@@ -7,6 +7,9 @@
 #   -Seconds  how long the program runs before the boot tool ends it (default 120).
 #   -Build    build the weave and run its sample tests first (default: the build in weave\build as it is).
 #   -Hidden   start it hidden (default: where you can see it, with a second window that shows its log).
+#   -Measure  a measuring run: the weave's measuring notes are on (WHIWHI_MEASURE=1). Without it the weave only
+#             answers, as the program meets it on the console: the notes run on the program's own threads and
+#             clock (ExCorvus, 2026-11-28: "the test script might introduce delay too").
 #
 # The run's record goes to <Out>\run-<time> (default %LOCALAPPDATA%\whiwhi\game-tests): its log, the call and
 # wants ledgers, what scripts\fullscreen_window.ps1 did, and run.txt (build, commit, times, whether the game folder
@@ -18,7 +21,8 @@ param(
     [switch]$Hidden,
     [string]$Out,
     [string]$StartedBy = 'by hand',
-    [switch]$Identity
+    [switch]$Identity,
+    [switch]$Measure
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'test_common.ps1')
@@ -79,12 +83,14 @@ $env:WHIWHI_CALL_LEDGER = Join-Path $run 'calls.tsv'
 $env:WHIWHI_WANTS_LEDGER = Join-Path $run 'wants.txt'
 $env:DISABLE_RTSS_LAYER = '1'
 $env:DISABLE_VULKAN_OBS_CAPTURE = '1'
+if ($Measure) { $env:WHIWHI_MEASURE = '1' } else { Remove-Item Env:\WHIWHI_MEASURE -ErrorAction SilentlyContinue }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process -FilePath (Join-Path $work 'boot_image.exe') -WorkingDirectory $work -PassThru `
     -WindowStyle $(if ($Hidden) { 'Hidden' } else { 'Normal' }) `
     -ArgumentList "`"$($exe.FullName)`"", "`"$Game`"", '--seconds', "$Seconds" `
     -RedirectStandardError $log -RedirectStandardOutput (Join-Path $run 'run.out')
 Remove-Item Env:\WHIWHI_CALL_LEDGER, Env:\WHIWHI_WANTS_LEDGER
+Remove-Item Env:\WHIWHI_MEASURE -ErrorAction SilentlyContinue
 if (-not $Hidden) {
     $logWindow = Start-Process -FilePath 'powershell.exe' -PassThru -WindowStyle Minimized -ArgumentList '-NoProfile', '-Command',
         "`$host.UI.RawUI.WindowTitle = 'program log'; Get-Content -LiteralPath '$log' -Wait -Tail 50"
@@ -104,6 +110,6 @@ $unchanged = ($before -eq (Get-Listing $Game)) -and ($exeHashBefore -eq (Get-Fil
 
 @("time=$stamp", "commit=$commit", "uncommitted_weave_files=$dirty", "build=$buildHash", "seconds=$Seconds",
     "elapsed=$elapsed", "game_folder_unchanged=$unchanged", "measure_key=$measureKey", "started=$StartedBy",
-    "game=$Game") | Set-Content -LiteralPath (Join-Path $run 'run.txt') -Encoding utf8
+    "game=$Game", "measuring=$([bool]$Measure)") | Set-Content -LiteralPath (Join-Path $run 'run.txt') -Encoding utf8
 Write-Output "the program ran $elapsed s; game folder unchanged: $unchanged; record: $run"
 if (-not $unchanged) { Write-Output 'THE GAME FOLDER CHANGED' }
