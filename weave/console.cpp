@@ -379,6 +379,50 @@ void set_package_root(const std::wstring& folder) {
     g_file_trace = GetEnvironmentVariableA("WHIWHI_FILE_TRACE", v, sizeof(v)) > 0 && v[0] == '1';
 }
 
+// ---- the program's window -----------------------------------------------------------------------------
+//
+// The program makes its one window itself (fn 0x2478440: CreateWindowExA, no extended style, style 0xcf0000 - an
+// overlapped window with a frame -, its own width and height, then ShowWindow once); its window function only hands
+// every message to DefWindowProcA, so it never changes the window afterwards. On the console that window is the
+// screen. The request is handed to Windows at that one call in the console's shape: a window without a frame
+// (WS_POPUP, the program's other style bits kept) over the whole main screen, in its pixels. Nothing changes the
+// window afterwards (ExCorvus, 2026-11-28: correct it at its source, not with a way back). Only a top-level window
+// with a frame is made so; any other window the program asks for is handed on unchanged.
+using CreateWindowExAFn = HWND(WINAPI*)(DWORD, LPCSTR, LPCSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE,
+                                        LPVOID);
+
+HWND WINAPI shim_CreateWindowExA(DWORD ex_style, LPCSTR class_name, LPCSTR title, DWORD style, int x, int y, int width,
+                                 int height, HWND parent, HMENU menu, HINSTANCE instance, LPVOID param) {
+    static const auto real = reinterpret_cast<CreateWindowExAFn>(
+        GetProcAddress(LoadLibraryExA("user32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32), "CreateWindowExA"));
+    if (!real) {
+        SetLastError(ERROR_PROC_NOT_FOUND);
+        return nullptr;
+    }
+    if (parent || !(style & WS_CAPTION) || (style & WS_CHILD)) {
+        return real(ex_style, class_name, title, style, x, y, width, height, parent, menu, instance, param);
+    }
+    MONITORINFOEXA monitor{};
+    monitor.cbSize = sizeof(monitor);
+    const POINT origin{0, 0};
+    GetMonitorInfoA(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), &monitor);
+    const RECT& screen = monitor.rcMonitor;
+    const DWORD console_style = WS_POPUP | (style & ~(WS_OVERLAPPEDWINDOW | WS_POPUP));
+    HWND window = real(ex_style, class_name, title, console_style, screen.left, screen.top, screen.right - screen.left,
+                       screen.bottom - screen.top, parent, menu, instance, param);
+    const DWORD error = GetLastError();
+    char line[400];
+    const int n = wsprintfA(line,
+                            "[window] the program's window (asked: style 0x%lx, %d x %d) made as on the console: no "
+                            "frame (style 0x%lx), over the main screen %s at %ld,%ld, %ld x %ld -> %s\r\n",
+                            style, width, height, console_style, monitor.szDevice, screen.left, screen.top,
+                            screen.right - screen.left, screen.bottom - screen.top, window ? "made" : "Windows refused");
+    DWORD written = 0;
+    WriteFile(GetStdHandle(STD_ERROR_HANDLE), line, static_cast<DWORD>(n), &written, nullptr);
+    SetLastError(error);
+    return window;
+}
+
 // WSAStartup, by name or by its ordinal in the PC's socket library.
 bool is_socket_library_start(const std::string& lower_library, const ImportedFunction& fn) {
     if (lower_library != "ws2_32.dll") {
@@ -416,6 +460,10 @@ void* resolve_console_import(HostLibraries& host, const std::string& library, co
         if (fn.name == "GetModuleHandleW") {
             return reinterpret_cast<void*>(&shim_GetModuleHandleW);
         }
+    }
+    if ((name.rfind("ext-ms-win-rtcore-ntuser-window-", 0) == 0 || name == "user32.dll") &&
+        fn.name == "CreateWindowExA") {
+        return reinterpret_cast<void*>(&shim_CreateWindowExA);
     }
     if (name.rfind("api-ms-win-core-file-", 0) == 0 || is_kernel(name)) {
         for (const FileShim& shim : kFileShims) {
