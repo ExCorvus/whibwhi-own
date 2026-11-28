@@ -12,7 +12,7 @@
 #             clock (ExCorvus, 2026-11-28: "the test script might introduce delay too").
 #
 # The run's record goes to <Out>\run-<time> (default %LOCALAPPDATA%\whiwhi\game-tests): its log, the call and
-# wants ledgers, what scripts\fullscreen_window.ps1 did, and run.txt (build, commit, times, whether the game folder
+# wants ledgers, and run.txt (build, commit, times, whether the game folder
 # stayed unchanged). scripts\game_test.ps1 -Run <that folder> judges it. Nothing of the game is written anywhere.
 param(
     [string]$Game = $env:WHIWHI_GAME,
@@ -22,8 +22,7 @@ param(
     [string]$Out,
     [string]$StartedBy = 'by hand',
     [switch]$Identity,
-    [switch]$Measure,
-    [switch]$NoWindowScript
+    [switch]$Measure
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'test_common.ps1')
@@ -95,12 +94,8 @@ Remove-Item Env:\WHIWHI_MEASURE -ErrorAction SilentlyContinue
 if (-not $Hidden) {
     $logWindow = Start-Process -FilePath 'powershell.exe' -PassThru -WindowStyle Minimized -ArgumentList '-NoProfile', '-Command',
         "`$host.UI.RawUI.WindowTitle = 'program log'; Get-Content -LiteralPath '$log' -Wait -Tail 50"
-    # The console shows the program's window as the whole screen; Windows is asked for that from outside
-    # (scripts\fullscreen_window.ps1). What it did is written to fullscreen.txt in the run's folder.
-    # -NoWindowScript: the program's window is left as the program and Windows made it (nothing changes it).
-    if (-not $NoWindowScript) { Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass',
-        '-File', "`"$(Join-Path $PSScriptRoot 'fullscreen_window.ps1')`"", '-ProcessId', "$($p.Id)",
-        '-Log', "`"$(Join-Path $run 'fullscreen.txt')`"", '-ProgramLog', "`"$log`"", '-Away', "`"program log`"" }
+    # The program's window is made in the console's shape at the one call that makes it (weave/console.cpp,
+    # shim_CreateWindowExA); nothing changes it from outside afterwards.
 }
 try { $p.PriorityClass = 'Normal' } catch {}
 if (-not $p.WaitForExit(($Seconds + 60) * 1000)) { try { $p.Kill() } catch {}; $p.WaitForExit(15000) | Out-Null }
@@ -112,6 +107,6 @@ $unchanged = ($before -eq (Get-Listing $Game)) -and ($exeHashBefore -eq (Get-Fil
 
 @("time=$stamp", "commit=$commit", "uncommitted_weave_files=$dirty", "build=$buildHash", "seconds=$Seconds",
     "elapsed=$elapsed", "game_folder_unchanged=$unchanged", "measure_key=$measureKey", "started=$StartedBy",
-    "game=$Game", "measuring=$([bool]$Measure)", "window_script=$(-not $NoWindowScript -and -not $Hidden)") | Set-Content -LiteralPath (Join-Path $run 'run.txt') -Encoding utf8
+    "game=$Game", "measuring=$([bool]$Measure)") | Set-Content -LiteralPath (Join-Path $run 'run.txt') -Encoding utf8
 Write-Output "the program ran $elapsed s; game folder unchanged: $unchanged; record: $run"
 if (-not $unchanged) { Write-Output 'THE GAME FOLDER CHANGED' }
