@@ -125,6 +125,8 @@ void compare_heaps(double seconds);  // defined below, after can_read
 void listen_beat();                  // defined below, after compare_heaps
 namespace rhythm {
 std::atomic<unsigned long long> presents{0}, waits{0}, waited_us{0}, submits{0}, lists{0};
+// Draws and dispatches recorded on the PC lists, and those held because no pipeline this library made was set.
+std::atomic<unsigned long long> draws_done{0}, draws_held{0}, dispatches_done{0}, dispatches_held{0};
 std::atomic<long long> last_present_us{-1}, longest_gap_us{0};
 
 long long now_us() {
@@ -149,8 +151,10 @@ void start() {
                 const unsigned long long p = presents.exchange(0), w = waits.exchange(0), wu = waited_us.exchange(0),
                                          s = submits.exchange(0), l = lists.exchange(0);
                 logf("[rhythm] %.1f s of the process: %llu presents, the longest stretch without one %.0f ms; %llu frame "
-                     "waits, %.0f ms waited together; %llu submissions to the queues, %llu command lists\n",
-                     now / 1e6, p, gap / 1e3, w, wu / 1e3, s, l);
+                     "waits, %.0f ms waited together; %llu submissions to the queues, %llu command lists; draws %llu "
+                     "recorded, %llu held; dispatches %llu recorded, %llu held (no pipeline)\n",
+                     now / 1e6, p, gap / 1e3, w, wu / 1e3, s, l, draws_done.exchange(0), draws_held.exchange(0),
+                     dispatches_done.exchange(0), dispatches_held.exchange(0));
             }
         }).detach();
     });
@@ -2627,7 +2631,13 @@ template <int Slot>
 void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5) {
     if (!pipeline_ready(self, Slot == 14 ? "a dispatch" : Slot == 13 ? "an indexed draw" : "a draw",
                         _ReturnAddress())) {
+        if (measuring()) {
+            ++(Slot == 14 ? rhythm::dispatches_held : rhythm::draws_held);
+        }
         return;
+    }
+    if (measuring()) {
+        ++(Slot == 14 ? rhythm::dispatches_done : rhythm::draws_done);
     }
     using Fn = void(__stdcall*)(void*, void*, void*, void*, void*, void*);
     if (Slot != 14 && self->rectangles.load()) {
@@ -6409,6 +6419,10 @@ unsigned row_texture_pixel_bytes(DXGI_FORMAT f) {
 // (as for buffers) and the PC texture is placed in it in the public row-major layout. Only for a two-dimensional
 // texture of one level and one slice, not drawn into, whose rows the PC lays out the same way (a row a multiple of
 // 256 bytes) and that starts on a 64 KiB boundary of the opened memory; any other texture is answered as before.
+// The textures that lie in the program's memory (address, bytes), for the measuring run's picture count.
+std::mutex g_in_memory_lock;
+std::vector<std::pair<unsigned long long, unsigned long long>> g_in_memory;
+
 HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned long long address,
                                   const D3D12_RESOURCE_DESC1& pc_desc, unsigned layout, const D3D12_CLEAR_VALUE* clear,
                                   void** out, bool show) {
@@ -6469,6 +6483,10 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
     wrapped->title_bytes = bytes;
     wrapped->over_image_memory = true;
     *out = wrapped;
+    if (measuring()) {
+        std::lock_guard<std::mutex> hold(g_in_memory_lock);
+        g_in_memory.emplace_back(address, bytes);
+    }
     static std::atomic<int> told{0};
     if (show || told.fetch_add(1) < 8) {
         logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d) lies in the program's memory, in rows of "
@@ -7547,6 +7565,24 @@ void log_picture_numbers(Wrap* surface, const D3D12_RESOURCE_DESC& desc, unsigne
          shown, token, desc.Width, desc.Height, static_cast<unsigned>(desc.Format), focus,
          read_back ? "read back from the graphics library's memory" : "read in the program's memory",
          capped ? "at least " : "", counts.size(), line, pixels);
+    // What the program has written into the textures that lie in its memory (the video's layers): bytes not zero.
+    std::vector<std::pair<unsigned long long, unsigned long long>> layers;
+    {
+        std::lock_guard<std::mutex> hold(g_in_memory_lock);
+        layers = g_in_memory;
+    }
+    for (const auto& [at, size] : layers) {
+        const auto* p = reinterpret_cast<const unsigned char*>(at);
+        if (!can_read(p, size)) {
+            continue;
+        }
+        unsigned long long written = 0;
+        for (unsigned long long i = 0; i < size; ++i) {
+            written += p[i] != 0;
+        }
+        logf("[picture] present %llu: the texture in the program's memory at 0x%llx (%llu bytes): %llu bytes not zero\n",
+             shown, at, size, written);
+    }
 }
 
 HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigned char* planes,
