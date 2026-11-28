@@ -3397,3 +3397,15 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   but nothing has asked for a video frame; the sound question (does a video wait for its sound) does not arise
   yet. The program loads about 140 MB of sound data and starts no voice.
 - Both runs PASS, the same fault.
+## 2026-11-28 - the video decoder is set up and never asked to open a video (call ledger of run 23:05; read in the exe)
+
+- The program's videos are decoded by a library of the installation itself, Bink2Scarlett.dll (23 functions
+  imported, loaded from the installation; the weave has no part in it). In run 23:05 the program set it up: its
+  memory, its file callbacks and its sound system once each, its platform information and four decoder threads.
+  Every other function was called 0 times: no video was opened, no frame asked for.
+- Read backwards from the import (texts and callers only): the set-up is one function (fn 0x577f500, which names
+  'bink_script_utils'); a video is opened from two places, one reached through a texture named with 'TXT_' (fn
+  0x199ef20), and the file names are built as 'movies/' + name + '.bk2'. Behind that the callers carry no texts;
+  not read further.
+- So nothing is wrong at the video decoder's border: it is ready, and the program has not got to the point where
+  it asks for a video. It is still loading when the fault in the user interface comes (entry above).
