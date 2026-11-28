@@ -17,7 +17,8 @@ param(
     [switch]$Build,
     [switch]$Hidden,
     [string]$Out,
-    [string]$StartedBy = 'by hand'
+    [string]$StartedBy = 'by hand',
+    [switch]$Identity
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'test_common.ps1')
@@ -52,6 +53,12 @@ if ($stale.Count) {
 # file of the same name would win (host_libraries.cpp loads from beside boot_image.exe first).
 Get-ChildItem -LiteralPath $work -File | Where-Object { Test-Path -LiteralPath (Join-Path $Game $_.Name) } |
     ForEach-Object { Write-Host "the installation ships $($_.Name) itself - the weave's file is left out"; Remove-Item -LiteralPath $_.FullName -Force }
+# -Identity: Windows' runtime takes the program's identity from MicrosoftGame.Config beside the process's own file
+# (measured 2026-11-28 with a probe on a local account: without it adding a user answers 0x80070002, with it
+# 0x89245106). The Windows console always has it with the program. Copied from the installation for this run only
+# and removed when the run has ended.
+$identityFile = Join-Path $work 'MicrosoftGame.Config'
+if ($Identity) { Copy-Item -LiteralPath (Join-Path $Game 'MicrosoftGame.Config') -Destination $identityFile -Force -ErrorAction Stop }
 # The build is recorded as built (the commit gate checks the build folder), not as the work folder holds it.
 $buildHash = Get-BuildHash $buildDir
 $commit = (git -C $repo rev-parse --short HEAD).Trim()
@@ -90,6 +97,7 @@ if (-not $Hidden) {
 try { $p.PriorityClass = 'Normal' } catch {}
 if (-not $p.WaitForExit(($Seconds + 60) * 1000)) { try { $p.Kill() } catch {}; $p.WaitForExit(15000) | Out-Null }
 $elapsed = [int]$sw.Elapsed.TotalSeconds
+if (Test-Path -LiteralPath $identityFile) { Remove-Item -LiteralPath $identityFile -Force }
 # The log window follows the log only while the program runs (the whole log stays in run.err).
 if ($logWindow) { Start-Sleep -Seconds 5; try { $logWindow.Kill() } catch {} }
 $unchanged = ($before -eq (Get-Listing $Game)) -and ($exeHashBefore -eq (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash)
