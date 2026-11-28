@@ -3261,3 +3261,14 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
 - Run 21:28: the program opens a save provider asynchronously (configuration ...-000000000001), and asks for the
   container 'Player' - not there on a first start, so no call back. It asks nothing more before the fault. The
   fault is the same as before, followed by the breakpoint at image+0x14a6390.
+## 2026-11-28 - the places the program names on its drives (read in the exe; game test 21:38)
+
+- Read (texts and the functions that use them): on T: the program names its cache ('T:\' + 'studiocache'), its
+  telemetry file, its crash log ('<name>.crash.log' on t:\) and its crash dumps ('.dmp' on T: or D:\LocalDumps); on
+  D: a folder 'decorations' with 'presets' and 'presetgroups' (and 'compressed_textures'), read in the same start-up
+  part as adding the user; on G: 'settings'. It names no 'users' or 'saves' folder on any drive (the save folder is
+  the weave's, as written above). The installation has no 'decorations' folder, only the characters' decoration
+  texture databases under data\ttdb\peds: the D: folders are developer folders, not there on a Windows console sold
+  to players, so "not found" is their true answer.
+- ExCorvus: the developer folders are left out; the rest made. scripts/install_port.ps1 makes T:\studiocache when it
+  installs (made on this PC too). Run 21:38: same fault and breakpoint; studiocache stays empty before the fault.
