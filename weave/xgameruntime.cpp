@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -573,6 +574,744 @@ void* object(bool second) {
 
 } // namespace user
 
+// ---- Saves, kept where the Windows console keeps them: on the title's own small drive -----------------------------
+//
+// The program asks for the save interface (provider {704c3f58-...}, interface {1bfff3af-...}) right after the user.
+// Windows hands that object out (measured with a probe that only asked for it), and names its methods by its own
+// texts ('GameSaveImpl::XGameSave...'); the places without a text follow the public order between them. Windows'
+// save service needs an Xbox user and keeps saves in the cloud, so it is not used (ExCorvus, 2026-11-28): the weave
+// keeps the saves itself, as the Windows console does on its own disk, on the T: drive (ExCorvus: "it's the T:
+// partition"), in users\<the local user's number>\saves\<the program's save configuration>\<container>\<piece>.
+// WHIWHI_SAVE_ROOT names another place, for anyone who wants one. The program's bytes go into the files and come
+// back out unchanged; the weave does not read them. Asynchronous calls finish through Windows' own base object,
+// the same way as adding the user. Every method not answered here is logged once and answered "not implemented".
+namespace save {
+
+using user::AsyncBlock;
+using user::ProviderData;
+
+constexpr long kInvalidContainerName = static_cast<long>(0x80830001L);  // the program checks for this one
+// Public names; their numbers are not measured (Windows' library holds 0x80830007 among its constants, 0x80830008
+// not): logged where they are given.
+constexpr long kBufferTooSmall = static_cast<long>(0x80830007L);
+constexpr long kBlobNotFound = static_cast<long>(0x80830008L);
+constexpr long kInvalidArg = static_cast<long>(0x80070057L);
+
+std::mutex g_files;
+
+void log_method(int offset, const char* how) { user::log_method("XGameSave", offset, how); }
+
+void log_each(const char* format, ...) {
+    char text[512];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    std::lock_guard<std::mutex> lock(g_log);
+    std::fprintf(stderr, "[xgameruntime] XGameSave: %s\n", text);
+    std::fflush(stderr);
+}
+
+std::wstring widen(const std::string& s) {
+    if (s.empty()) {
+        return std::wstring();
+    }
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring w(static_cast<std::size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), &w[0], n);
+    return w;
+}
+std::string narrow(const std::wstring& w) {
+    if (w.empty()) {
+        return std::string();
+    }
+    const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    std::string s(static_cast<std::size_t>(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), &s[0], n, nullptr, nullptr);
+    return s;
+}
+
+// A name as a file name: lower-case letters, digits, '.', '-' and '_' stay; every other byte (upper-case letters
+// too, because the drive does not tell cases apart) is written as %XX.
+std::wstring file_name(const std::string& name) {
+    std::wstring out;
+    for (unsigned char c : name) {
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || (c == '.' && !out.empty())) {
+            out.push_back(static_cast<wchar_t>(c));
+        } else {
+            wchar_t hex[4];
+            std::swprintf(hex, 4, L"%%%02X", c);
+            out += hex;
+        }
+    }
+    return out;
+}
+std::string name_of_file(const std::wstring& file) {
+    std::string out;
+    for (std::size_t i = 0; i < file.size(); ++i) {
+        if (file[i] == L'%' && i + 2 < file.size()) {
+            out.push_back(static_cast<char>(std::wcstoul(file.substr(i + 1, 2).c_str(), nullptr, 16)));
+            i += 2;
+        } else {
+            out.push_back(static_cast<char>(file[i]));
+        }
+    }
+    return out;
+}
+
+std::wstring root() {
+    static const std::wstring r = [] {
+        wchar_t v[MAX_PATH] = {};
+        std::wstring w = (GetEnvironmentVariableW(L"WHIWHI_SAVE_ROOT", v, MAX_PATH) && v[0]) ? std::wstring(v)
+                                                                                              : std::wstring(L"T:\\");
+        if (w.back() != L'\\') {
+            w.push_back(L'\\');
+        }
+        return w;
+    }();
+    return r;
+}
+
+void make_folders(const std::wstring& path) {
+    for (std::size_t i = 3; i < path.size(); ++i) {
+        if (path[i] == L'\\') {
+            CreateDirectoryW(path.substr(0, i).c_str(), nullptr);
+        }
+    }
+    CreateDirectoryW(path.c_str(), nullptr);
+}
+
+constexpr unsigned long long kProviderMagic = 0x766f725065766153ull;
+constexpr unsigned long long kContainerMagic = 0x746e6f4365766153ull;
+constexpr unsigned long long kUpdateMagic = 0x6470555f65766153ull;
+
+struct Provider {
+    unsigned long long magic;
+    std::wstring folder;  // ends with '\'
+};
+struct Container {
+    unsigned long long magic;
+    Provider* provider;
+    std::string name;
+    std::wstring folder;  // ends with '\'
+};
+struct Update {
+    unsigned long long magic;
+    Container* container;
+    std::string display;
+    std::vector<std::pair<std::string, std::vector<unsigned char>>> writes;
+    std::vector<std::string> deletes;
+};
+
+Provider* as_provider(void* h) {
+    auto* p = static_cast<Provider*>(h);
+    return p && p->magic == kProviderMagic ? p : nullptr;
+}
+Container* as_container(void* h) {
+    auto* c = static_cast<Container*>(h);
+    return c && c->magic == kContainerMagic ? c : nullptr;
+}
+Update* as_update(void* h) {
+    auto* u = static_cast<Update*>(h);
+    return u && u->magic == kUpdateMagic ? u : nullptr;
+}
+
+std::wstring container_folder(const Provider* p, const std::string& name) {
+    return p->folder + L"c_" + file_name(name) + L"\\";
+}
+
+long open_provider(void* user_handle, const char* configuration, void** out) {
+    if (!out || !user::is_local_user(user_handle)) {
+        return kInvalidArg;
+    }
+    char number[32];
+    std::snprintf(number, sizeof(number), "%016llx", user::local_user_id());
+    auto* p = new Provider{kProviderMagic,
+                           root() + L"users\\" + widen(number) + L"\\saves\\" +
+                               file_name(configuration ? configuration : "") + L"\\"};
+    {
+        std::lock_guard<std::mutex> lock(g_files);
+        make_folders(p->folder.substr(0, p->folder.size() - 1));
+    }
+    *out = p;
+    log_each("save provider opened for the local user, folder %s", narrow(p->folder).c_str());
+    return 0;
+}
+
+struct Piece {
+    std::string name;
+    unsigned long long size;
+};
+std::vector<Piece> pieces_of(const std::wstring& folder) {
+    std::vector<Piece> out;
+    WIN32_FIND_DATAW f;
+    HANDLE h = FindFirstFileW((folder + L"b_*").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE) {
+        return out;
+    }
+    do {
+        if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            out.push_back({name_of_file(std::wstring(f.cFileName).substr(2)),
+                           (static_cast<unsigned long long>(f.nFileSizeHigh) << 32) | f.nFileSizeLow});
+        }
+    } while (FindNextFileW(h, &f));
+    FindClose(h);
+    return out;
+}
+
+bool read_file(const std::wstring& path, std::vector<unsigned char>& bytes) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    LARGE_INTEGER size{};
+    GetFileSizeEx(h, &size);
+    bytes.resize(static_cast<std::size_t>(size.QuadPart));
+    DWORD got = 0;
+    const bool ok = bytes.empty() || (ReadFile(h, bytes.data(), static_cast<DWORD>(bytes.size()), &got, nullptr) &&
+                                      got == bytes.size());
+    CloseHandle(h);
+    return ok;
+}
+bool write_file(const std::wstring& path, const unsigned char* data, std::size_t size) {
+    const std::wstring part = path + L".part";
+    HANDLE h = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    DWORD put = 0;
+    bool ok = size == 0 || (WriteFile(h, data, static_cast<DWORD>(size), &put, nullptr) && put == size);
+    ok = FlushFileBuffers(h) && ok;
+    CloseHandle(h);
+    return ok && MoveFileExW(part.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+}
+
+// The public container description and blob description.
+struct ContainerInfo {
+    const char* name;
+    const char* display_name;
+    unsigned int blob_count;
+    unsigned long long total_size;
+    long long last_modified;  // seconds since 1970
+    bool needs_sync;
+};
+using ContainerCallback = bool(__stdcall*)(const ContainerInfo*, void*);
+struct BlobInfo {
+    const char* name;
+    unsigned int size;
+};
+using BlobCallback = bool(__stdcall*)(const BlobInfo*, void*);
+struct Blob {
+    BlobInfo info;
+    unsigned char* data;
+};
+
+// Lists the containers whose names start with the prefix (all when null) and hands each to the callback.
+long list_containers(Provider* p, const char* name_exact, const char* prefix, void* context, ContainerCallback cb) {
+    if (!p || !cb) {
+        return kInvalidArg;
+    }
+    struct Found {
+        std::string name;
+        std::string display;
+        unsigned int count;
+        unsigned long long total;
+        long long modified;
+    };
+    std::vector<Found> found;
+    {
+        std::lock_guard<std::mutex> lock(g_files);
+        WIN32_FIND_DATAW f;
+        HANDLE h = FindFirstFileW((p->folder + L"c_*").c_str(), &f);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+                    continue;
+                }
+                const std::string name = name_of_file(std::wstring(f.cFileName).substr(2));
+                if (name_exact && name != name_exact) {
+                    continue;
+                }
+                if (prefix && name.compare(0, std::strlen(prefix), prefix) != 0) {
+                    continue;
+                }
+                const std::wstring folder = p->folder + f.cFileName + L"\\";
+                Found x{name, std::string(), 0, 0, 0};
+                for (const Piece& piece : pieces_of(folder)) {
+                    ++x.count;
+                    x.total += piece.size;
+                }
+                std::vector<unsigned char> display;
+                if (read_file(folder + L"display", display)) {
+                    x.display.assign(display.begin(), display.end());
+                }
+                const unsigned long long t =
+                    (static_cast<unsigned long long>(f.ftLastWriteTime.dwHighDateTime) << 32) |
+                    f.ftLastWriteTime.dwLowDateTime;
+                x.modified = static_cast<long long>(t / 10000000ull) - 11644473600ll;
+                found.push_back(x);
+            } while (FindNextFileW(h, &f));
+            FindClose(h);
+        }
+    }
+    for (const Found& x : found) {
+        const ContainerInfo info{x.name.c_str(), x.display.c_str(), x.count, x.total, x.modified, false};
+        if (!cb(&info, context)) {
+            break;
+        }
+    }
+    return static_cast<long>(found.size());
+}
+
+long list_blobs(Container* c, const char* prefix, void* context, BlobCallback cb) {
+    if (!c || !cb) {
+        return -1;
+    }
+    std::vector<Piece> found;
+    {
+        std::lock_guard<std::mutex> lock(g_files);
+        for (const Piece& piece : pieces_of(c->folder)) {
+            if (!prefix || piece.name.compare(0, std::strlen(prefix), prefix) == 0) {
+                found.push_back(piece);
+            }
+        }
+    }
+    for (const Piece& piece : found) {
+        const BlobInfo info{piece.name.c_str(), static_cast<unsigned int>(piece.size)};
+        if (!cb(&info, context)) {
+            break;
+        }
+    }
+    return static_cast<long>(found.size());
+}
+
+// Reads the named pieces (all when none are named) into one block laid out as the public blob array followed by
+// the names and the bytes; the pointers are set when the block is placed in the program's buffer.
+struct ReadOut {
+    std::vector<std::pair<std::string, std::vector<unsigned char>>> pieces;
+    std::size_t size() const {
+        std::size_t n = pieces.size() * sizeof(Blob);
+        for (const auto& p : pieces) {
+            n += p.first.size() + 1 + p.second.size();
+        }
+        return n;
+    }
+    unsigned int place(void* buffer) const {
+        auto* blobs = static_cast<Blob*>(buffer);
+        auto* at = static_cast<unsigned char*>(buffer) + pieces.size() * sizeof(Blob);
+        for (std::size_t i = 0; i < pieces.size(); ++i) {
+            std::memcpy(at, pieces[i].first.c_str(), pieces[i].first.size() + 1);
+            blobs[i].info.name = reinterpret_cast<const char*>(at);
+            at += pieces[i].first.size() + 1;
+            if (!pieces[i].second.empty()) {
+                std::memcpy(at, pieces[i].second.data(), pieces[i].second.size());
+            }
+            blobs[i].info.size = static_cast<unsigned int>(pieces[i].second.size());
+            blobs[i].data = at;
+            at += pieces[i].second.size();
+        }
+        return static_cast<unsigned int>(pieces.size());
+    }
+};
+long read_pieces(Container* c, const char* const* names, unsigned int count, ReadOut& out) {
+    if (!c) {
+        return kInvalidArg;
+    }
+    std::lock_guard<std::mutex> lock(g_files);
+    std::vector<std::string> wanted;
+    if (names && count) {
+        for (unsigned int i = 0; i < count; ++i) {
+            wanted.push_back(names[i] ? names[i] : "");
+        }
+    } else {
+        for (const Piece& piece : pieces_of(c->folder)) {
+            wanted.push_back(piece.name);
+        }
+    }
+    for (const std::string& name : wanted) {
+        std::vector<unsigned char> bytes;
+        if (!read_file(c->folder + L"b_" + file_name(name), bytes)) {
+            log_each("read: container '%s' has no piece '%s' - answered 0x%08lx (blob not found; the number is the "
+                     "public one, not measured)", c->name.c_str(), name.c_str(), static_cast<unsigned long>(kBlobNotFound));
+            return kBlobNotFound;
+        }
+        out.pieces.emplace_back(name, std::move(bytes));
+    }
+    return 0;
+}
+
+long submit(Update* u) {
+    if (!u) {
+        return kInvalidArg;
+    }
+    Container* c = u->container;
+    std::lock_guard<std::mutex> lock(g_files);
+    make_folders(c->folder.substr(0, c->folder.size() - 1));
+    unsigned long long bytes = 0;
+    for (const auto& w : u->writes) {
+        if (!write_file(c->folder + L"b_" + file_name(w.first), w.second.data(), w.second.size())) {
+            log_each("update of container '%s': writing piece '%s' failed (Windows error %lu)", c->name.c_str(),
+                     w.first.c_str(), GetLastError());
+            return HRESULT_FROM_WIN32(GetLastError());
+        }
+        bytes += w.second.size();
+    }
+    for (const std::string& d : u->deletes) {
+        DeleteFileW((c->folder + L"b_" + file_name(d)).c_str());
+    }
+    if (!u->display.empty()) {
+        write_file(c->folder + L"display", reinterpret_cast<const unsigned char*>(u->display.data()),
+                   u->display.size());
+    }
+    log_each("update of container '%s' written: %zu piece(s), %llu bytes; %zu piece(s) deleted", c->name.c_str(),
+             u->writes.size(), bytes, u->deletes.size());
+    return 0;
+}
+
+long delete_container(Provider* p, const char* name) {
+    if (!p) {
+        return kInvalidArg;
+    }
+    if (!name || !*name) {
+        return kInvalidContainerName;
+    }
+    std::lock_guard<std::mutex> lock(g_files);
+    const std::wstring folder = container_folder(p, name);
+    WIN32_FIND_DATAW f;
+    HANDLE h = FindFirstFileW((folder + L"*").c_str(), &f);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+                DeleteFileW((folder + f.cFileName).c_str());
+            }
+        } while (FindNextFileW(h, &f));
+        FindClose(h);
+    }
+    RemoveDirectoryW(folder.substr(0, folder.size() - 1).c_str());
+    log_each("container '%s' deleted", name);
+    return 0;
+}
+
+// ---- asynchronous calls: the work is done at once (the files are on this PC), and the call is begun and finished
+// on the program's own block through Windows' base object, so the program's queue delivers it.
+struct Job {
+    long result;
+    std::size_t size;              // bytes the result read hands over
+    std::vector<unsigned char> raw;  // a plain result (a handle, a number)
+    ReadOut read;                  // or read pieces
+    bool is_read;
+};
+const char kIdentity = 0;
+
+long __stdcall job_provider(int op, const ProviderData* data) {
+    auto* job = static_cast<Job*>(data->context);
+    if (op == 0) {
+        if (const auto complete = reinterpret_cast<user::Complete>(user::base_method(0x50))) {
+            complete(user::windows_base(), data->async, job->result, job->result >= 0 ? job->size : 0);
+        }
+    } else if (op == 2 && data->buffer) {
+        if (job->is_read) {
+            job->read.place(data->buffer);
+        } else if (!job->raw.empty()) {
+            std::memcpy(data->buffer, job->raw.data(), job->raw.size());
+        }
+    } else if (op == 4) {
+        delete job;
+    }
+    return 0;
+}
+long begin_job(AsyncBlock* async, Job* job, const char* name) {
+    const auto begin = reinterpret_cast<user::Begin>(user::base_method(0x38));
+    if (!begin || !async) {
+        delete job;
+        return async ? kNotImplemented : kInvalidArg;
+    }
+    const long hr = begin(user::windows_base(), async, job, &kIdentity, name, reinterpret_cast<void*>(&job_provider));
+    if (hr < 0) {
+        delete job;
+    }
+    return hr;
+}
+long read_job(AsyncBlock* async, std::size_t size, void* buffer, unsigned long long* used) {
+    const auto result = reinterpret_cast<user::Result>(user::base_method(0x58));
+    return result ? result(user::windows_base(), async, &kIdentity, size, buffer, used) : kNotImplemented;
+}
+Job* plain_job(long result, const void* value, std::size_t size) {
+    auto* job = new Job{result, size, {}, {}, false};
+    if (value && size) {
+        job->raw.assign(static_cast<const unsigned char*>(value), static_cast<const unsigned char*>(value) + size);
+    }
+    return job;
+}
+
+// ---- the methods, at Windows' own places
+long __stdcall init_provider(void*, void* user_handle, const char* configuration, bool, void** out) {
+    const long hr = open_provider(user_handle, configuration, out);
+    log_method(0x18, "open a save provider");
+    return hr;
+}
+long __stdcall init_provider_async(void*, void* user_handle, const char* configuration, bool, AsyncBlock* async) {
+    void* p = nullptr;
+    const long hr = open_provider(user_handle, configuration, &p);
+    log_method(0x20, "open a save provider, asynchronously - begun on the program's block with Windows' base object");
+    return begin_job(async, plain_job(hr, &p, sizeof(p)), "XGameSaveInitializeProviderAsync");
+}
+long __stdcall init_provider_result(void*, AsyncBlock* async, void** out) {
+    void* p = nullptr;
+    unsigned long long used = 0;
+    const long hr = read_job(async, sizeof(p), &p, &used);
+    if (out) {
+        *out = hr >= 0 ? p : nullptr;
+    }
+    log_method(0x28, "the opened save provider - read through Windows' base object");
+    return hr;
+}
+void __stdcall close_provider(void*, void* h) {
+    if (Provider* p = as_provider(h)) {
+        p->magic = 0;
+        delete p;
+    }
+    log_method(0x30, "close a save provider");
+}
+long long free_bytes(Provider* p) {
+    ULARGE_INTEGER free{};
+    GetDiskFreeSpaceExW(p->folder.c_str(), &free, nullptr, nullptr);
+    return static_cast<long long>(free.QuadPart);
+}
+long __stdcall quota(void*, void* h, long long* remaining) {
+    Provider* p = as_provider(h);
+    if (!p || !remaining) {
+        return kInvalidArg;
+    }
+    *remaining = free_bytes(p);
+    log_method(0x38, "room left for saves - the free space of the save drive");
+    return 0;
+}
+long __stdcall quota_async(void*, void* h, AsyncBlock* async) {
+    Provider* p = as_provider(h);
+    long long remaining = p ? free_bytes(p) : 0;
+    log_method(0x40, "room left for saves, asynchronously - the free space of the save drive");
+    return begin_job(async, plain_job(p ? 0 : kInvalidArg, &remaining, sizeof(remaining)),
+                     "XGameSaveGetRemainingQuotaAsync");
+}
+long __stdcall quota_result(void*, AsyncBlock* async, long long* remaining) {
+    long long r = 0;
+    unsigned long long used = 0;
+    const long hr = read_job(async, sizeof(r), &r, &used);
+    if (remaining) {
+        *remaining = hr >= 0 ? r : 0;
+    }
+    log_method(0x48, "room left for saves - read through Windows' base object");
+    return hr;
+}
+long __stdcall delete_sync(void*, void* h, const char* name) {
+    log_method(0x50, "delete a container");
+    return delete_container(as_provider(h), name);
+}
+long __stdcall delete_async(void*, void* h, const char* name, AsyncBlock* async) {
+    log_method(0x58, "delete a container, asynchronously");
+    return begin_job(async, plain_job(delete_container(as_provider(h), name), nullptr, 0),
+                     "XGameSaveDeleteContainerAsync");
+}
+long __stdcall delete_result(void*, AsyncBlock* async) {
+    unsigned long long used = 0;
+    log_method(0x60, "deleting a container - its result read through Windows' base object");
+    return read_job(async, 0, nullptr, &used);
+}
+long __stdcall container_info(void*, void* h, const char* name, void* context, ContainerCallback cb) {
+    const long n = list_containers(as_provider(h), name ? name : "", nullptr, context, cb);
+    log_each("container '%s' asked for - %s", name ? name : "", n > 0 ? "there" : n == 0 ? "not there (no call back)"
+                                                                                       : "bad arguments");
+    log_method(0x68, "a container's description");
+    return n < 0 ? n : 0;
+}
+long __stdcall containers(void*, void* h, void* context, ContainerCallback cb) {
+    const long n = list_containers(as_provider(h), nullptr, nullptr, context, cb);
+    log_each("all containers listed - %ld", n);
+    log_method(0x70, "list the containers");
+    return n < 0 ? n : 0;
+}
+long __stdcall containers_by_name(void*, void* h, const char* prefix, void* context, ContainerCallback cb) {
+    const long n = list_containers(as_provider(h), nullptr, prefix, context, cb);
+    log_each("containers starting with '%s' listed - %ld", prefix ? prefix : "", n);
+    log_method(0x78, "list the containers by name");
+    return n < 0 ? n : 0;
+}
+long __stdcall create_container(void*, void* h, const char* name, void** out) {
+    Provider* p = as_provider(h);
+    if (!p || !out) {
+        return kInvalidArg;
+    }
+    if (!name || !*name) {
+        return kInvalidContainerName;
+    }
+    *out = new Container{kContainerMagic, p, name, container_folder(p, name)};
+    log_method(0x80, "take a container to read or write (made on the drive when an update is written)");
+    return 0;
+}
+void __stdcall close_container(void*, void* h) {
+    if (Container* c = as_container(h)) {
+        c->magic = 0;
+        delete c;
+    }
+    log_method(0x88, "close a container");
+}
+long __stdcall blobs(void*, void* h, void* context, BlobCallback cb) {
+    log_method(0x90, "list a container's pieces");
+    const long n = list_blobs(as_container(h), nullptr, context, cb);
+    return n < 0 ? kInvalidArg : 0;
+}
+long __stdcall blobs_by_name(void*, void* h, const char* prefix, void* context, BlobCallback cb) {
+    log_method(0x98, "list a container's pieces by name");
+    const long n = list_blobs(as_container(h), prefix, context, cb);
+    return n < 0 ? kInvalidArg : 0;
+}
+long __stdcall read_sync(void*, void* h, const char* const* names, unsigned int* count, std::size_t size, Blob* out) {
+    log_method(0xa0, "read pieces");
+    if (!count) {
+        return kInvalidArg;
+    }
+    ReadOut read;
+    const long hr = read_pieces(as_container(h), names, *count, read);
+    if (hr < 0) {
+        return hr;
+    }
+    if (!out || size < read.size()) {
+        return kBufferTooSmall;
+    }
+    *count = read.place(out);
+    return 0;
+}
+long __stdcall read_async(void*, void* h, const char* const* names, unsigned int count, AsyncBlock* async) {
+    log_method(0xa8, "read pieces, asynchronously");
+    auto* job = new Job{0, 0, {}, {}, true};
+    job->result = read_pieces(as_container(h), names, count, job->read);
+    job->size = job->read.size();
+    return begin_job(async, job, "XGameSaveReadBlobDataAsync");
+}
+long __stdcall read_result(void*, AsyncBlock* async, std::size_t size, Blob* out, unsigned int* count) {
+    log_method(0xb0, "the pieces read - through Windows' base object");
+    unsigned long long used = 0;
+    const long hr = read_job(async, size, out, &used);
+    if (count) {
+        // The block begins with the blob array and the first name follows it directly (ReadOut::place).
+        *count = hr >= 0 && out && used >= sizeof(Blob)
+                     ? static_cast<unsigned int>((reinterpret_cast<const unsigned char*>(out[0].info.name) -
+                                                  reinterpret_cast<const unsigned char*>(out)) / sizeof(Blob))
+                     : 0;
+    }
+    return hr;
+}
+long __stdcall create_update(void*, void* h, const char* display, void** out) {
+    Container* c = as_container(h);
+    if (!c || !out) {
+        return kInvalidArg;
+    }
+    *out = new Update{kUpdateMagic, c, display ? display : "", {}, {}};
+    log_method(0xb8, "begin an update of a container");
+    return 0;
+}
+void __stdcall close_update(void*, void* h) {
+    if (Update* u = as_update(h)) {
+        u->magic = 0;
+        delete u;
+    }
+    log_method(0xc0, "close an update");
+}
+long __stdcall write_piece(void*, void* h, const char* name, const unsigned char* data, std::size_t size) {
+    Update* u = as_update(h);
+    if (!u || !name || (!data && size)) {
+        return kInvalidArg;
+    }
+    u->writes.emplace_back(name, std::vector<unsigned char>(data, data + size));
+    log_method(0xc8, "a piece to write in the update");
+    return 0;
+}
+long __stdcall delete_piece(void*, void* h, const char* name) {
+    Update* u = as_update(h);
+    if (!u || !name) {
+        return kInvalidArg;
+    }
+    u->deletes.emplace_back(name);
+    log_method(0xd0, "a piece to delete in the update");
+    return 0;
+}
+long __stdcall submit_sync(void*, void* h) {
+    log_method(0xd8, "write the update");
+    return submit(as_update(h));
+}
+long __stdcall submit_async(void*, void* h, AsyncBlock* async) {
+    log_method(0xe0, "write the update, asynchronously");
+    return begin_job(async, plain_job(submit(as_update(h)), nullptr, 0), "XGameSaveSubmitUpdateAsync");
+}
+long __stdcall submit_result(void*, AsyncBlock* async) {
+    unsigned long long used = 0;
+    log_method(0xe8, "writing the update - its result read through Windows' base object");
+    return read_job(async, 0, nullptr, &used);
+}
+
+template <int Offset>
+long __stdcall not_answered() {
+    log_method(Offset, "not answered by the weave yet, answered 'not implemented'");
+    return kNotImplemented;
+}
+constexpr int kMethods = 64;
+template <std::size_t... I>
+void fill(void** table, std::index_sequence<I...>) {
+    ((table[I] = reinterpret_cast<void*>(&not_answered<static_cast<int>(I) * 8>)), ...);
+}
+
+void** table() {
+    static void* t[kMethods] = {};
+    static const bool made = [] {
+        fill(t, std::make_index_sequence<kMethods>{});
+        t[0] = reinterpret_cast<void*>(&user::query_interface);
+        t[1] = reinterpret_cast<void*>(&user::add_ref);
+        t[2] = reinterpret_cast<void*>(&user::release);
+        const std::pair<int, void*> methods[] = {
+            {0x18, reinterpret_cast<void*>(&init_provider)},   {0x20, reinterpret_cast<void*>(&init_provider_async)},
+            {0x28, reinterpret_cast<void*>(&init_provider_result)}, {0x30, reinterpret_cast<void*>(&close_provider)},
+            {0x38, reinterpret_cast<void*>(&quota)},           {0x40, reinterpret_cast<void*>(&quota_async)},
+            {0x48, reinterpret_cast<void*>(&quota_result)},    {0x50, reinterpret_cast<void*>(&delete_sync)},
+            {0x58, reinterpret_cast<void*>(&delete_async)},    {0x60, reinterpret_cast<void*>(&delete_result)},
+            {0x68, reinterpret_cast<void*>(&container_info)},  {0x70, reinterpret_cast<void*>(&containers)},
+            {0x78, reinterpret_cast<void*>(&containers_by_name)}, {0x80, reinterpret_cast<void*>(&create_container)},
+            {0x88, reinterpret_cast<void*>(&close_container)}, {0x90, reinterpret_cast<void*>(&blobs)},
+            {0x98, reinterpret_cast<void*>(&blobs_by_name)},   {0xa0, reinterpret_cast<void*>(&read_sync)},
+            {0xa8, reinterpret_cast<void*>(&read_async)},      {0xb0, reinterpret_cast<void*>(&read_result)},
+            {0xb8, reinterpret_cast<void*>(&create_update)},   {0xc0, reinterpret_cast<void*>(&close_update)},
+            {0xc8, reinterpret_cast<void*>(&write_piece)},     {0xd0, reinterpret_cast<void*>(&delete_piece)},
+            {0xd8, reinterpret_cast<void*>(&submit_sync)},     {0xe0, reinterpret_cast<void*>(&submit_async)},
+            {0xe8, reinterpret_cast<void*>(&submit_result)},
+        };
+        for (const auto& m : methods) {
+            t[m.first / 8] = m.second;
+        }
+        return true;
+    }();
+    (void)made;
+    return t;
+}
+
+struct Object {
+    void** table;
+};
+Object g_object{nullptr};
+
+void* object() {
+    static std::mutex m;
+    std::lock_guard<std::mutex> lock(m);
+    if (!g_object.table) {
+        g_object.table = table();
+    }
+    return &g_object;
+}
+
+const Pair kSavePair = {"XGameSave", {0x704c3f58, 0xe629, 0x4cc2, {0xb1, 0x97, 0x30, 0x51, 0x1b, 0x99, 0x6f, 0xe2}},
+                        {0x1bfff3af, 0xf14a, 0x40a3, {0x8e, 0x35, 0x9a, 0xda, 0x90, 0x65, 0x93, 0xf9}}};
+
+} // namespace save
+
 // On a local Windows account that has no Xbox user (ExCorvus, 2026-11-28: "run all of it on the new user and make
 // it give the correct answer (which might be no)"), the user pairs go to Windows' own runtime like the other pairs,
 // so Windows itself gives every answer. Only on the account named in WHIWHI_XUSER_ACCOUNT, and only when the
@@ -708,6 +1447,18 @@ long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
         log_once_per_pair(provider, iid,
                           (std::string(p->name) +
                            ": the weave's own object, answering as Windows does on an account with no Xbox user")
+                              .c_str());
+        return 0;
+    }
+    const Pair saves[] = {save::kSavePair};
+    if (find_pair(saves, provider, iid)) {
+        if (!out) {
+            return kNoInterface;
+        }
+        *out = save::object();
+        log_once_per_pair(provider, iid,
+                          (std::string("XGameSave: the weave's own object, the saves kept on ") +
+                           save::narrow(save::root()))
                               .c_str());
         return 0;
     }
