@@ -88,6 +88,8 @@ unsigned bits_per_pixel(unsigned format) {
     // 0x61ed5b8; measure/texture_formats.py). 118 is asked for as a depth-stencil texture (FINDINGS 2026-11-27).
     // 121 to 124 and 127 are in that table too but left out: whether they are block formats is not measured.
     if (format >= 118 && format <= 120) return 16;
+    // 115 (public B4G4R4A4) is 16 in the same table; the program asks for it at the screen's size.
+    if (format == 115) return 16;
     return 0;
 }
 
