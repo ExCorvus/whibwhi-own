@@ -98,6 +98,7 @@ int main() {
     CHECK(bits(0) == 0 && bits(66) == 0 && bits(100) == 0 && bits(0x79) == 0);
 // The console's 118 to 120: 16 bits, from the program's own table (measure/texture_formats.py).
 CHECK(bits(0x76) == 16 && bits(0x77) == 16 && bits(0x78) == 16 && bits(0x75) == 0);
+    CHECK(bits(0x73) == 16 && bits(0x74) == 0);
 
     // 64 x 32, 3 mips, 4 bytes per pixel, 2 array slices: mips of 8192, 2048 and 512 bytes.
     {
