@@ -22,7 +22,8 @@ param(
     [string]$Out,
     [string]$StartedBy = 'by hand',
     [switch]$Identity,
-    [switch]$Measure
+    [switch]$Measure,
+    [switch]$NoWindowScript
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'test_common.ps1')
@@ -96,9 +97,10 @@ if (-not $Hidden) {
         "`$host.UI.RawUI.WindowTitle = 'program log'; Get-Content -LiteralPath '$log' -Wait -Tail 50"
     # The console shows the program's window as the whole screen; Windows is asked for that from outside
     # (scripts\fullscreen_window.ps1). What it did is written to fullscreen.txt in the run's folder.
-    Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass',
+    # -NoWindowScript: the program's window is left as the program and Windows made it (nothing changes it).
+    if (-not $NoWindowScript) { Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass',
         '-File', "`"$(Join-Path $PSScriptRoot 'fullscreen_window.ps1')`"", '-ProcessId', "$($p.Id)",
-        '-Log', "`"$(Join-Path $run 'fullscreen.txt')`"", '-ProgramLog', "`"$log`"", '-Away', "`"program log`""
+        '-Log', "`"$(Join-Path $run 'fullscreen.txt')`"", '-ProgramLog', "`"$log`"", '-Away', "`"program log`"" }
 }
 try { $p.PriorityClass = 'Normal' } catch {}
 if (-not $p.WaitForExit(($Seconds + 60) * 1000)) { try { $p.Kill() } catch {}; $p.WaitForExit(15000) | Out-Null }
@@ -110,6 +112,6 @@ $unchanged = ($before -eq (Get-Listing $Game)) -and ($exeHashBefore -eq (Get-Fil
 
 @("time=$stamp", "commit=$commit", "uncommitted_weave_files=$dirty", "build=$buildHash", "seconds=$Seconds",
     "elapsed=$elapsed", "game_folder_unchanged=$unchanged", "measure_key=$measureKey", "started=$StartedBy",
-    "game=$Game", "measuring=$([bool]$Measure)") | Set-Content -LiteralPath (Join-Path $run 'run.txt') -Encoding utf8
+    "game=$Game", "measuring=$([bool]$Measure)", "window_script=$(-not $NoWindowScript -and -not $Hidden)") | Set-Content -LiteralPath (Join-Path $run 'run.txt') -Encoding utf8
 Write-Output "the program ran $elapsed s; game folder unchanged: $unchanged; record: $run"
 if (-not $unchanged) { Write-Output 'THE GAME FOLDER CHANGED' }
