@@ -3335,3 +3335,18 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   falls back to a texture of the PC's own, as before.
 - So the public D3D12 way does not exist for this. What the probe measured (a texture in rows on imported memory)
   is possible in Vulkan; it has to be offered by the fork (vkd3d-xbox), as for the heaps.
+## 2026-11-28 - the video's layers lie in the program's memory, through the fork (game tests 22:45 / 22:47, measured)
+
+- vkd3d-xbox (ExCorvus/vkd3d-xbox, branch whibwhi-own, 0b0f8611): a new export vkd3d_xbox_texture_on_memory - a
+  texture in rows on memory the caller already has: a linear Vulkan image on that memory, imported as it is (no
+  copy, no fallback), handed back as a D3D12 resource. Refused unless two-dimensional, one level, one slice,
+  row-major, not drawn into, on a 4 KiB boundary, and unless the driver lays out its rows exactly as the description
+  says (rows of the width times the pixel size, from the address). Its first use keeps what was written there before
+  (the first transition starts from the preinitialised layout). When the resource is let go, its image and the
+  imported memory go with it; the caller's memory stays the caller's.
+- weave/d3d12_xs.cpp texture_in_program_memory asks for it instead of the refused public way.
+- Run 22:47 (measuring): both video layers (2048 x 2048 and 1024 x 1024, format 65) now lie in the program's memory
+  in rows of 2048 and 1024 bytes. The program no longer asks for Map on them (no refusal): it opens them for writing
+  at their memory directly. The pictures are still one value (0x00000000) in all pixels, and the same fault in the
+  user interface follows. Whether the program writes into the layers, and whether the layers are drawn into the
+  picture, is the next measurement.
