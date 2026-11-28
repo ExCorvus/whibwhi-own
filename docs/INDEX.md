@@ -11,10 +11,33 @@ topic's state. Where this page and a dated entry disagree, the newer entry wins,
   with an empty script value. It happens in every run since 2026-11-27, at about 57 to 106 s. It is a cause of its
   own after loading, not a follow-on of refused pipelines.
   FINDINGS 2026-11-27 "the fault at about 70 s"; 2026-11-28 "second run with the sampler heap" (the correction).
+  It comes the same with and without the weave's measuring notes and with and without anything touching the
+  window. FINDINGS 2026-11-28 "two runs", "a run without the window script".
 - **The second stop** at image+0x344196 is the program's own stop on a "no size" answer for a texture.
-  FINDINGS 2026-11-27 "the second stop at image+0x344196".
+  FINDINGS 2026-11-27 "the second stop at image+0x344196". Another breakpoint, image+0x14a6390, follows the fault
+  in some runs and not in others (not followed). FINDINGS 2026-11-28 "the program's window made at its source".
 - **The same ending hides progress:** compare counts (frames, pipelines made), not where the run ends.
   [MAPPING-PITFALLS.md](MAPPING-PITFALLS.md); FINDINGS 2026-11-28 "a steady 30-frame rhythm".
+
+## How runs are made
+
+- **Two runs every time:** one with the weave only answering, one with its measuring notes on
+  (`WHIWHI_MEASURE=1`). The notes run on the program's own threads and clock and slow it; the answers are the same
+  in both. Nothing else runs beside the program. FINDINGS 2026-11-28 "two runs"; [BUILD-AND-RUN.md](BUILD-AND-RUN.md).
+- **Fix at the source, not with a way back:** a correction made after the fact (the window script, bytes copied
+  back) is looked for and replaced by the right answer where the thing is made. FINDINGS 2026-11-28 "a run without
+  the window script".
+
+## What is on screen
+
+- **Every picture the program shows is empty:** one value in all pixels, read back from the graphics library's
+  memory in the measuring run. One draw per picture, no compute work asked for. FINDINGS 2026-11-28 "the pictures
+  the program shows", "nothing is written into the video's layers".
+- **The intro video:** the program writes each frame itself into two one-channel layer textures that it places in
+  its own memory. They lie there now (see Heaps), but the program writes nothing into them. What makes it write a
+  frame is open. FINDINGS 2026-11-28 "the video's layers ..." (three entries).
+- **The program does not ask for Windows' screenshot feature** (it is in Windows' runtime, but not among the
+  interfaces the program asks for). FINDINGS 2026-11-28 "which runtime interfaces the program asks for, by name".
 
 ## The program's own clocks
 
@@ -96,22 +119,33 @@ Not all shaders come the same way. Do not treat them all the same.
   see are held twice, and the shell copies the library's bytes back into the program's memory.
   FINDINGS 2026-11-28 "every heap the shaders see is held twice", "one memory per heap, first run", "one memory
   for the heaps shaders see", "the shell listens to the heaps", "the shell speaks".
+- **A texture the program lays out in rows lies in the program's memory:** Direct3D 12 has no way for it (memory
+  opened from an address holds buffers only), so vkd3d-xbox offers its own call, a linear image on the program's
+  memory with no copy. Used for the video's layers. FINDINGS 2026-11-28 "the video's layers in the program's
+  memory: the public way is refused", "the video's layers lie in the program's memory, through the fork".
 - **The GPU on this PC** writes its own instruction words; the driver takes memory someone else chose as a heap.
   FINDINGS 2026-11-28 "the GPU on this PC answers", "the driver takes memory someone else chose".
 
 ## Windows answers
 
-- **The runtime and its interfaces** go to Windows' own runtime. The user is answered as Windows answers on an
-  account with no Xbox user. Networking is held. FINDINGS 2026-11-27 "every runtime interface the program asks
-  for"; 2026-11-28 "the user".
+- **The runtime and its interfaces** go to Windows' own runtime. Networking is held. FINDINGS 2026-11-27 "every
+  runtime interface the program asks for".
+- **The user** is the weave's own answer: the one signed in to Windows on this PC, locally, the same on every
+  question. Nothing of it goes to Windows' Xbox side (on the account that runs the weave, Windows would answer with
+  that account's Xbox user). What Windows itself answers without an Xbox user was measured on a second local
+  account. FINDINGS 2026-11-28 "the user", "the user answered by Windows itself", "the user is there".
+- **Saves** are the weave's own too (Windows' save service needs an Xbox user and the cloud): kept on the T:
+  drive. The program opens a save provider and asks for its container 'Player'. FINDINGS 2026-11-28 "saves".
 - **FidelityFX** goes to Windows' own AMD library (amd_fidelityfx_dx12.dll from the driver). FINDINGS
   2026-11-28 "the FidelityFX import answered by Windows' own AMD library". The program does not call it before the fault
   (FINDINGS 2026-11-28 "the program does not call FidelityFX before the fault").
 - **GameInput** goes to Windows' current GameInput (4.0). FINDINGS 2026-11-27 "the import GameInput.dll".
 - **IDXGIDevice** is answered from Windows' adapter and monitor. FINDINGS 2026-11-27 "the device's IDXGIDevice".
-- **Window and screens:** the program handles no window messages. A script makes the window fullscreen from
-  outside; the process manifest makes it aware of screen scaling. FINDINGS 2026-11-27 "console formats 118-120"
-  (fullscreen); 2026-11-28 "the window in front", "the screens plugged anew", "the shell's process tells Windows".
+- **Window and screens:** the program handles no window messages and makes its one window itself. That request is
+  handed to Windows in the console's shape at that one call: no frame, over the whole main screen. No script
+  changes the window any more; the process manifest makes it aware of screen scaling. FINDINGS 2026-11-28 "the
+  program's window made at its source"; earlier: "the window in front", "the screens plugged anew", "the shell's
+  process tells Windows".
 
 ## Sound, storage, files
 
@@ -119,7 +153,9 @@ Not all shaders come the same way. Do not treat them all the same.
   FINDINGS 2026-11-27 entries from "the program's audio setup" to "the silent answer".
 - **Files:** every archive and the texture database open fine. FINDINGS 2026-11-27 "which files the program asks
   Windows for", and the entry "the fault at about 70 s" (file trace).
-- **The T: drive:** FINDINGS 2026-11-27 "the T: drive".
+- **The T: drive:** FINDINGS 2026-11-27 "the T: drive". The places the program names on its drives (its cache,
+  telemetry file, crash log and dumps on T:; developer folders on D: that a sold console does not have):
+  FINDINGS 2026-11-28 "the places the program names on its drives".
 
 ## The executable as a whole
 
