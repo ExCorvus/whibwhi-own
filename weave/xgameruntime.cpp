@@ -12,6 +12,7 @@
 #include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -246,6 +247,43 @@ long __stdcall add_result(void*, AsyncBlock* async, void** user) {
     return hr;
 }
 
+// +0x108: be told when a user changes (queue, context, callback, token out). The program asks once (fn 0x59257e0,
+// through fn 0x55dcd58, callback fn 0x2211c80, token at its object +0x550). Windows takes this request whether or
+// not anyone is signed in, and calls back only when a user changes: so the weave takes it, gives a token, and keeps
+// the callback; no user changes here, so it is never called. "Not implemented" is an answer Windows never gives.
+struct ChangeRegistration {
+    void* queue;
+    void* context;
+    void* callback;
+};
+std::mutex g_changes_lock;
+std::vector<ChangeRegistration> g_changes;
+
+long __stdcall register_change(void*, void* queue, void* context, void* callback, unsigned long long* token) {
+    if (!callback || !token) {
+        log_method("XUser", 0x108, "be told when a user changes - no callback or no token given, answered E_INVALIDARG");
+        return static_cast<long>(0x80070057L);
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_changes_lock);
+        g_changes.push_back({queue, context, callback});
+        *token = g_changes.size();
+    }
+    log_method("XUser", 0x108, "be told when a user changes - taken, a token given (no user changes, so no call back)");
+    return 0;
+}
+// +0x110: no longer be told (token, wait).
+bool __stdcall unregister_change(void*, unsigned long long token, bool) {
+    std::lock_guard<std::mutex> lock(g_changes_lock);
+    const bool known = token >= 1 && token <= g_changes.size() && g_changes[token - 1].callback;
+    if (known) {
+        g_changes[token - 1].callback = nullptr;
+    }
+    log_method("XUser", 0x110, known ? "no longer be told when a user changes - the token's registration ended"
+                                     : "no longer be told when a user changes - token not known");
+    return known;
+}
+
 template <int Offset>
 long __stdcall not_measured_first() {
     log_method("XUser", Offset, "not measured with Windows yet, answered 'not implemented'");
@@ -288,6 +326,8 @@ void** first_table() {
         table[2] = reinterpret_cast<void*>(&release);
         table[0x38 / 8] = reinterpret_cast<void*>(&add_async);
         table[0x40 / 8] = reinterpret_cast<void*>(&add_result);
+        table[0x108 / 8] = reinterpret_cast<void*>(&register_change);
+        table[0x110 / 8] = reinterpret_cast<void*>(&unregister_change);
         return true;
     }();
     (void)made;
@@ -320,6 +360,71 @@ void* object(bool second) {
 }
 
 } // namespace user
+
+// On a local Windows account that has no Xbox user (ExCorvus, 2026-11-28: "run all of it on the new user and make
+// it give the correct answer (which might be no)"), the user pairs go to Windows' own runtime like the other pairs,
+// so Windows itself gives every answer. Only on the account named in WHIWHI_XUSER_ACCOUNT, and only when the
+// process really runs as that account: on any other account (an account signed in to Xbox among them) the weave's
+// own object above answers, and nothing of the user reaches Windows. Each method's answer is written down.
+namespace user_on_windows {
+
+bool on_the_named_account() {
+    static const bool yes = [] {
+        wchar_t want[256] = {};
+        if (!GetEnvironmentVariableW(L"WHIWHI_XUSER_ACCOUNT", want, 256) || !want[0]) {
+            return false;
+        }
+        wchar_t name[256] = {};
+        DWORD size = 256;
+        if (!GetUserNameW(name, &size)) {
+            return false;
+        }
+        return _wcsicmp(name, want) == 0;
+    }();
+    return yes;
+}
+
+struct Listened {
+    void** table;
+    void* inner;
+    bool second;
+};
+
+using U = unsigned long long;
+constexpr int kMethods = 64;
+
+template <int I>
+U __stdcall listen(Listened* self, U a, U b, U c, U d, U e, U f, U g) {
+    using F = U(__stdcall*)(void*, U, U, U, U, U, U, U);
+    const F fn = reinterpret_cast<F>((*static_cast<void***>(self->inner))[I]);
+    const U r = fn(self->inner, a, b, c, d, e, f, g);
+    static std::atomic<int> count{0};
+    const int n = ++count;
+    if (I > 2 && (n <= 4 || (n & (n - 1)) == 0)) {
+        std::lock_guard<std::mutex> lock(g_log);
+        std::fprintf(stderr, "[xgameruntime] XUser on Windows%s, method +0x%x call %d: Windows answered 0x%llx\n",
+                     self->second ? " (second interface)" : "", I * 8, n, r);
+        std::fflush(stderr);
+    }
+    return r;
+}
+
+template <std::size_t... I>
+void fill(void** table, std::index_sequence<I...>) {
+    ((table[I] = reinterpret_cast<void*>(&listen<static_cast<int>(I)>)), ...);
+}
+
+void* wrap(void* inner, bool second) {
+    static void* table[kMethods] = {};
+    static const bool made = [] {
+        fill(table, std::make_index_sequence<kMethods>{});
+        return true;
+    }();
+    (void)made;
+    return new Listened{table, inner, second};
+}
+
+} // namespace user_on_windows
 
 } // namespace
 
@@ -372,6 +477,20 @@ long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
     if (const Pair* p = find_pair(users, provider, iid)) {
         if (!out) {
             return kNoInterface;
+        }
+        if (user_on_windows::on_the_named_account()) {
+            using F = long(__stdcall*)(const GUID*, const GUID*, void**);
+            const auto f = windows_function<F>("QueryApiImpl");
+            void* inner = nullptr;
+            const long result = f ? f(provider, iid, &inner) : kNoInterface;
+            if (result >= 0 && inner) {
+                *out = user_on_windows::wrap(inner, p == &users[1]);
+            }
+            log_once_per_pair(provider, iid,
+                              (std::string(p->name) + ": on the named local account - Windows' own runtime answered " +
+                               (result >= 0 ? "with its object" : "a failure"))
+                                  .c_str());
+            return result;
         }
         *out = user::object(p == &users[1]);
         log_once_per_pair(provider, iid,
