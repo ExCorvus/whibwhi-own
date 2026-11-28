@@ -5,6 +5,7 @@
 #define NOMINMAX
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -200,10 +201,39 @@ void log_method(const char* which, int offset, const char* how) {
     }
 }
 
+// The user is the one signed in to Windows on this PC, locally (ExCorvus, 2026-11-28: "the answer needs to be
+// 'someone is there' but needs to refer to it being locally logged in"). The Windows console always has its user
+// signed in when the program starts; the program adds it silently and does not ask again when that fails. No Xbox
+// account is behind this user and nothing of it reaches Windows' Xbox side: it is the Windows account, by its name,
+// with a local number. (Windows' own answer on an account with no Xbox user is 0x89245106, no user: measured
+// 2026-11-28 on a local account; the weave answers the console's way instead, as decided.)
+struct LocalUser {
+    unsigned long long magic;
+    std::atomic<long> handles;
+    unsigned long long local_id;
+};
+constexpr unsigned long long kLocalUserMagic = 0x726573556c61636full;
+LocalUser g_local_user{kLocalUserMagic, {0}, 1};
+
+bool is_local_user(const void* h) {
+    return h == &g_local_user;
+}
+
+std::string windows_account_name() {
+    wchar_t name[256] = {};
+    DWORD size = 256;
+    if (!GetUserNameW(name, &size)) {
+        return "Player";
+    }
+    char utf8[512] = {};
+    const int n = WideCharToMultiByte(CP_UTF8, 0, name, -1, utf8, sizeof(utf8), nullptr, nullptr);
+    return n > 1 ? std::string(utf8) : std::string("Player");
+}
+
 long __stdcall provider(int op, const ProviderData* data) {
     if (op == 0) {
         if (const auto complete = reinterpret_cast<Complete>(base_method(0x50))) {
-            complete(windows_base(), data->async, kNoUserSignedIn, 0);
+            complete(windows_base(), data->async, 0, 0);
         }
     }
     return 0;
@@ -227,8 +257,8 @@ long __stdcall add_async(void*, unsigned int options, AsyncBlock* async) {
     char how[160];
     std::snprintf(how, sizeof(how),
                   "add a user (options 0x%x) - begun on the program's block with Windows' base object: 0x%08lx, "
-                  "completing with 0x%08lx (no user signed in)",
-                  options, static_cast<unsigned long>(hr), static_cast<unsigned long>(kNoUserSignedIn));
+                  "completing with success (the local Windows user)",
+                  options, static_cast<unsigned long>(hr));
     log_method("XUser", 0x38, how);
     return hr;
 }
@@ -240,11 +270,180 @@ long __stdcall add_result(void*, AsyncBlock* async, void** user) {
     const auto result = reinterpret_cast<Result>(base_method(0x58));
     unsigned long long used = 0;
     const long hr = result ? result(windows_base(), async, &kIdentity, 0, nullptr, &used) : kNotImplemented;
-    char how[128];
-    std::snprintf(how, sizeof(how), "the result of adding a user - Windows' base object read 0x%08lx, no user",
-                  static_cast<unsigned long>(hr));
+    if (hr >= 0 && user) {
+        ++g_local_user.handles;
+        *user = &g_local_user;
+    }
+    char how[160];
+    std::snprintf(how, sizeof(how),
+                  "the result of adding a user - Windows' base object read 0x%08lx; %s",
+                  static_cast<unsigned long>(hr), hr >= 0 ? "the local Windows user handed over" : "no user");
     log_method("XUser", 0x40, how);
     return hr;
+}
+
+// The local user's own questions (public argument order; the method places measured in Windows' own table).
+// +0x18 duplicate (user, user out).
+long __stdcall duplicate_user(void*, void* h, void** out) {
+    if (!is_local_user(h) || !out) {
+        log_method("XUser", 0x18, "duplicate a user - not the local user, answered E_INVALIDARG");
+        return static_cast<long>(0x80070057L);
+    }
+    ++g_local_user.handles;
+    *out = h;
+    log_method("XUser", 0x18, "duplicate a user - the local user");
+    return 0;
+}
+// +0x20 close (user).
+void __stdcall close_user(void*, void* h) {
+    if (is_local_user(h)) {
+        --g_local_user.handles;
+    }
+    log_method("XUser", 0x20, "close a user");
+}
+// +0x28 compare (user, user): 0 when the same.
+int __stdcall compare_users(void*, void* a, void* b) {
+    log_method("XUser", 0x28, "compare two users");
+    return a == b ? 0 : (a < b ? -1 : 1);
+}
+// +0x30 most users at once (count out).
+long __stdcall max_users(void*, unsigned int* count) {
+    if (count) {
+        *count = 1;
+    }
+    log_method("XUser", 0x30, "the most users at once - 1 (the local user)");
+    return 0;
+}
+// +0x48 local id (user, id out).
+long __stdcall local_id(void*, void* h, unsigned long long* id) {
+    if (!is_local_user(h) || !id) {
+        log_method("XUser", 0x48, "a user's local number - not the local user, answered E_INVALIDARG");
+        return static_cast<long>(0x80070057L);
+    }
+    *id = g_local_user.local_id;
+    log_method("XUser", 0x48, "a user's local number - 1");
+    return 0;
+}
+// +0x50 find by local id (id, user out).
+long __stdcall find_by_local_id(void*, unsigned long long id, void** out) {
+    if (out) {
+        *out = nullptr;
+    }
+    if (id != g_local_user.local_id || !out) {
+        log_method("XUser", 0x50, "find a user by local number - not known, answered no user");
+        return kNoUserSignedIn;
+    }
+    ++g_local_user.handles;
+    *out = &g_local_user;
+    log_method("XUser", 0x50, "find a user by local number - the local user");
+    return 0;
+}
+// +0x68 guest (user, bool out).
+long __stdcall is_guest(void*, void* h, bool* guest) {
+    if (!is_local_user(h) || !guest) {
+        return static_cast<long>(0x80070057L);
+    }
+    *guest = false;
+    log_method("XUser", 0x68, "is the user a guest - no");
+    return 0;
+}
+// +0x70 state (user, state out): 0 signed in.
+long __stdcall user_state(void*, void* h, unsigned int* state) {
+    if (!is_local_user(h) || !state) {
+        log_method("XUser", 0x70, "a user's state - not the local user, answered E_INVALIDARG");
+        return static_cast<long>(0x80070057L);
+    }
+    *state = 0;
+    log_method("XUser", 0x70, "a user's state - signed in (locally)");
+    return 0;
+}
+// +0x58 the user's id (user, id out). The program keeps it (fn 0x5abc960) and treats a failure as an error (fn
+// 0x5615f70). A local user has no Xbox id; the weave's choice: a number of its own made from the Windows account's
+// security id, the same on every run, with no meaning outside this PC.
+unsigned long long local_user_id() {
+    static const unsigned long long id = [] {
+        unsigned long long h = 0xcbf29ce484222325ull;
+        HANDLE token = nullptr;
+        if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+            unsigned char buffer[256] = {};
+            DWORD size = 0;
+            if (GetTokenInformation(token, TokenUser, buffer, sizeof(buffer), &size)) {
+                const auto* user = reinterpret_cast<const TOKEN_USER*>(buffer);
+                const DWORD length = GetLengthSid(user->User.Sid);
+                const auto* bytes = static_cast<const unsigned char*>(user->User.Sid);
+                for (DWORD i = 0; i < length; ++i) {
+                    h = (h ^ bytes[i]) * 0x100000001b3ull;
+                }
+            }
+            CloseHandle(token);
+        }
+        return (h & 0x0000ffffffffffffull) | 0x0009000000000000ull;
+    }();
+    return id;
+}
+long __stdcall user_id(void*, void* h, unsigned long long* id) {
+    if (!is_local_user(h) || !id) {
+        log_method("XUser", 0x58, "a user's id - not the local user, answered E_INVALIDARG");
+        return static_cast<long>(0x80070057L);
+    }
+    *id = local_user_id();
+    log_method("XUser", 0x58, "a user's id - the local user's own number (from the Windows account, this PC only)");
+    return 0;
+}
+// +0x98 age group (user, group out). The program keeps 1 to 3 and makes anything else 0 (fn 0x3db13a0). Not known
+// for a local user: answered 0, unknown (the weave's choice; ExCorvus decides if it should be another).
+long __stdcall age_group(void*, void* h, unsigned int* group) {
+    if (!is_local_user(h) || !group) {
+        return static_cast<long>(0x80070057L);
+    }
+    *group = 0;
+    log_method("XUser", 0x98, "a user's age group - unknown (a local user)");
+    return 0;
+}
+// +0xa0 privilege (user, options, privilege, has out, reasons out). Privileges are the online service's; a local
+// user without an Xbox account does not have them and nothing online is allowed (rule 3): has = no, reason 2
+// (restricted). Each privilege number asked is written down.
+long __stdcall check_privilege(void*, void* h, unsigned int options, unsigned int privilege, bool* has,
+                               unsigned int* reason) {
+    if (!is_local_user(h) || !has) {
+        return static_cast<long>(0x80070057L);
+    }
+    *has = false;
+    if (reason) {
+        *reason = 2;
+    }
+    static std::set<unsigned int> seen;
+    static std::mutex m;
+    std::lock_guard<std::mutex> lock(m);
+    if (seen.insert(privilege).second) {
+        std::lock_guard<std::mutex> l(g_log);
+        std::fprintf(stderr, "[xgameruntime] XUser, method +0xa0: privilege %u (options 0x%x) - not had (a local user, "
+                     "nothing online), reason restricted\n", privilege, options);
+        std::fflush(stderr);
+    }
+    return 0;
+}
+
+// Gamertag (user, component, size, text out, used out): the Windows account's name. Windows' first interface
+// +0x78 goes to its second interface +0x18 with the same arguments.
+long __stdcall gamertag(void*, void* h, unsigned int component, unsigned long long size, char* text,
+                        unsigned long long* used) {
+    if (!is_local_user(h) || !text || size == 0) {
+        log_method("XUser", 0x78, "a user's name - not the local user or no room, answered E_INVALIDARG");
+        return static_cast<long>(0x80070057L);
+    }
+    const std::string name = windows_account_name();
+    const std::size_t n = std::min<std::size_t>(name.size(), static_cast<std::size_t>(size - 1));
+    std::memcpy(text, name.data(), n);
+    text[n] = 0;
+    if (used) {
+        *used = n + 1;
+    }
+    char how[128];
+    std::snprintf(how, sizeof(how), "a user's name (component %u, room %llu) - the Windows account's name, %zu characters",
+                  component, size, n);
+    log_method("XUser", 0x78, how);
+    return 0;
 }
 
 // +0x108: be told when a user changes (queue, context, callback, token out). The program asks once (fn 0x59257e0,
@@ -328,6 +527,18 @@ void** first_table() {
         table[0x40 / 8] = reinterpret_cast<void*>(&add_result);
         table[0x108 / 8] = reinterpret_cast<void*>(&register_change);
         table[0x110 / 8] = reinterpret_cast<void*>(&unregister_change);
+        table[0x18 / 8] = reinterpret_cast<void*>(&duplicate_user);
+        table[0x20 / 8] = reinterpret_cast<void*>(&close_user);
+        table[0x28 / 8] = reinterpret_cast<void*>(&compare_users);
+        table[0x30 / 8] = reinterpret_cast<void*>(&max_users);
+        table[0x48 / 8] = reinterpret_cast<void*>(&local_id);
+        table[0x50 / 8] = reinterpret_cast<void*>(&find_by_local_id);
+        table[0x68 / 8] = reinterpret_cast<void*>(&is_guest);
+        table[0x70 / 8] = reinterpret_cast<void*>(&user_state);
+        table[0x78 / 8] = reinterpret_cast<void*>(&gamertag);
+        table[0x58 / 8] = reinterpret_cast<void*>(&user_id);
+        table[0x98 / 8] = reinterpret_cast<void*>(&age_group);
+        table[0xa0 / 8] = reinterpret_cast<void*>(&check_privilege);
         return true;
     }();
     (void)made;
@@ -340,6 +551,7 @@ void** second_table() {
         table[0] = reinterpret_cast<void*>(&query_interface);
         table[1] = reinterpret_cast<void*>(&add_ref);
         table[2] = reinterpret_cast<void*>(&release);
+        table[0x18 / 8] = reinterpret_cast<void*>(&gamertag);
         return true;
     }();
     (void)made;
