@@ -3285,3 +3285,11 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   pipelines and end at the same fault in the user interface, followed by the breakpoint at image+0x14a6390.
   Without the notes the program reaches the fault sooner, on its own way: the fault is not caused by the delay the
   notes add.
+## 2026-11-28 - a run without the window script (run 21:50, measured)
+
+- ExCorvus: corrections were built "as a way back" instead of at the source; the window script is one (it changes
+  the program's window from outside and sets it back every half second). scripts/run_program.ps1 -NoWindowScript
+  leaves the window as the program and Windows made it; run.txt records window_script.
+- Run 21:50 (only answering, no window script): ended after 69 s, frame token 1,536, the same pipelines made, the
+  same fault in the user interface. The breakpoint at image+0x14a6390 that followed the fault in the runs with the
+  script did not come. The fault itself is older than the script (since 2026-11-27 19:37).
