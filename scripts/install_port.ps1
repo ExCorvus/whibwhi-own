@@ -98,7 +98,6 @@ foreach ($file in Get-ChildItem -LiteralPath $weaveBuild -File | Where-Object { 
     }
     Copy-Item -LiteralPath $file.FullName -Destination $Target -Force
 }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fullscreen_window.ps1') -Destination $Target -Force
 
 $start = @"
 # Starts the original executable from your installation through the weave. Written by scripts\install_port.ps1.
@@ -115,10 +114,6 @@ Start-Sleep -Milliseconds 500
     -ArgumentList '"$exe"', '"$Game"', '--seconds', '86400' ``
     -RedirectStandardError `$log -RedirectStandardOutput (Join-Path `$here "logs\`$stamp.out")
 Write-Host "running; its log: `$log"
-# On the console the program's window is the screen: Windows is asked to show it frameless over the whole monitor.
-Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', ``
-    '-File', "``"`$(Join-Path `$here 'fullscreen_window.ps1')``"", '-ProcessId', "`$(`$p.Id)", ``
-    '-Log', "``"`$(Join-Path `$here "logs\`$stamp.fullscreen.txt")``"", '-ProgramLog', "``"`$log``""
 `$p.WaitForExit()
 Write-Host "ended (exit code `$(`$p.ExitCode))"
 "@
