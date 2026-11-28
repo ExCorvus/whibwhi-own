@@ -3233,3 +3233,17 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   0x89245106, no user. These are the answers the weave's own object gives. The run ended at the user-interface
   fault image+0x161b994 as on the other account. No connection of the process (net watch 0 TCP / 0 UDP).
 - So the answer to the user is right, and the fault in the user interface does not come from it.
+## 2026-11-28 - the user is there: the local Windows user (game tests 21:12 and 21:16, measured)
+
+- ExCorvus, 2026-11-28: "the answer needs to be 'someone is there' but needs to refer to it being locally logged
+  in". weave/xgameruntime.cpp: adding the default user now completes with success and hands over the user signed in
+  to Windows on this PC: its name is the Windows account's name, its local number 1, its id a number of the weave's
+  own made from the Windows account's security id (this PC only, the same on every run), state signed in, not a
+  guest, age group unknown; privileges (the online service's) not had, reason restricted (nothing online, rule 3).
+  Every repeated question is answered the same way. Nothing of the user reaches Windows' Xbox side.
+- Run 21:16: the program takes the user and asks: its id, its local number, a second handle and its close, its name
+  (room 21), guest, age group, and 15 privileges (185, 188, 189, 190, 196, 198, 203, 207, 208, 209, 220, 247, 252,
+  254, 255). It asks nothing else of the user. No method of the user is left unanswered.
+- The run still ends at the user-interface fault image+0x161b994 (flash.display.Sprite, empty script value), after
+  the user's questions, and a breakpoint of the program at image+0x14a6390 follows (new since the user is there; not
+  followed). So the user is not the empty value either.
