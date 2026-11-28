@@ -3272,3 +3272,16 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   to players, so "not found" is their true answer.
 - ExCorvus: the developer folders are left out; the rest made. scripts/install_port.ps1 makes T:\studiocache when it
   installs (made on this PC too). Run 21:38: same fault and breakpoint; studiocache stays empty before the fault.
+## 2026-11-28 - two runs: the weave only answering, and measuring (game tests 21:45 and 21:46, measured)
+
+- ExCorvus: "the test script might introduce delay too"; "we need to make 2 runs all the time". The notes in
+  weave/d3d12_xs.cpp that only measure (where a pipeline request comes from - a hand-walked stack -, where its
+  pieces lie, the shapes of its code, the request flow and its keys, the rhythm, the heaps compared and listened to,
+  the frame ring, the ray census, the picture numbers) ran on the program's own threads at every request, several
+  of them behind one shared lock. They are now on only with WHIWHI_MEASURE=1. scripts/run_program.ps1 -Measure sets
+  it and records it in run.txt; scripts/game_test.ps1 makes both runs one after the other and judges each.
+- Run 21:45 (only answering): ended after 64 s, frame token 1,628, the progress reports from 53.5 s of the process.
+  Run 21:46 (measuring): ended after 80 s, frame token 1,906, the progress reports from 52.1 s. Both made the same
+  pipelines and end at the same fault in the user interface, followed by the breakpoint at image+0x14a6390.
+  Without the notes the program reaches the fault sooner, on its own way: the fault is not caused by the delay the
+  notes add.
