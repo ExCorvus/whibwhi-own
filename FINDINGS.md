@@ -3306,3 +3306,12 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   the script. It comes in some runs and not in others: not the script's.
 - The game test's two runs (21:57 only answering, 21:58 measuring): both PASS, same fault.
 - Also found: scripts started by hand beside the runs (the network watch) were still running, two at once; stopped.
+## 2026-11-28 - the pictures the program shows, read back and counted (game test 22:09 / 22:11, measured)
+
+- weave/d3d12_xs.cpp PresentX, measuring run only: the pictures whose values are counted (the first three, then at
+  every power of two of presents) are also copied, in the same list as the copy to the window, into a buffer the CPU
+  can read, and counted once that copy has finished (the picture lies in the graphics library's memory, so it could
+  not be counted before). Numbers only; nothing of the picture is kept.
+- Run 22:11 (measuring): every counted picture, from present 1 to present 1,024, is 3840 x 2160, format 28, and holds
+  ONE value: 0x00000000 in all 8,294,400 pixels - black with alpha 0, nothing in it. The window never had the focus.
+  Both runs PASS, same fault. Whether the program checks the values of its own picture is not read.
