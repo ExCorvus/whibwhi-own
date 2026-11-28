@@ -3214,4 +3214,22 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
 - Not followed yet; whether it repeats is not known.- After the run the process did not end: the boot tool's end after 120 s and the test's own end (Kill after 180 s)
   failed, and a forced end from outside (Stop-Process) did not end it either. Ten minutes later one thread was
   left, waiting in the kernel ("Executive"), with about 10 GB still held. Windows lists the RX 9070 XT as working
-  (status OK). The next game test refused to start while it was there (one run at a time).
+  (status OK). The next game test refused to start while it was there (one run at a time).- Repeat after a restart of the PC (game test 20:56, same weave, committed as 04f693b): no device loss, the process
+  ended normally, and the run ended at the user-interface fault image+0x161b994 as before. The device loss of 20:44
+  did not repeat; its cause is not known. The texture of format 115 was not asked for in this run either.
+## 2026-11-28 - the user answered by Windows itself, on a local account without an Xbox user (runs 21:04 and 21:06 as that account, measured)
+
+- weave/xgameruntime.cpp: on the local account named in WHIWHI_XUSER_ACCOUNT, and only when the process runs as
+  that account, the user pairs go to Windows' own runtime like the other pairs, and every answer of its user object
+  is written down. On every other account the weave's own object answers as before, and nothing of the user reaches
+  Windows. The weave's own object now also takes the program's request to be told when a user changes (+0x108,
+  gives a token, never calls back) and its end (+0x110), instead of answering "not implemented".
+- scripts/run_program.ps1 -Identity: the installation's MicrosoftGame.Config lies beside the process's file for the
+  run and is removed afterwards (Windows' runtime takes the program's identity from it).
+- Run 21:04 (fresh account, nothing in its shader store or vkd3d cache): the program translated pipelines for the
+  whole run and presented once; it did not reach the user step.
+- Run 21:06 (same account, store filled): Windows' own runtime answered the program's three user requests:
+  be told when a user changes (+0x108) 0x0; add the default user silently (+0x38) 0x0; its result (+0x40)
+  0x89245106, no user. These are the answers the weave's own object gives. The run ended at the user-interface
+  fault image+0x161b994 as on the other account. No connection of the process (net watch 0 TCP / 0 UDP).
+- So the answer to the user is right, and the fault in the user interface does not come from it.
