@@ -3384,3 +3384,16 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   and the executable holds no text naming it. So no check of the program goes through that feature.
 - The Current state block and docs/INDEX.md were brought up to date with this evening's entries (the user, the
   saves, the window, the two runs, the video's layers, what is on screen).
+## 2026-11-28 - which files the program reads from: its video archive never (game tests 23:04 / 23:05, measured)
+
+- weave/xcrdapi.cpp, measuring run only: per file, the reads and bytes the program asked of the storage library,
+  written at every power of two of a file's reads (the place in the log gives the order against everything else).
+- Run 23:05: the program reads from shaders.rpf first (the most reads), then audio.rpf (the most bytes, about 140
+  MB), then data, textures, common, script, levels, packs, anim, the texture database files one after another, and
+  the two pack archives. It never reads from movies.rpf (opened at the start, not one read), nor from appdata0.rpf
+  or navmeshes.rpf. It is still reading data.rpf, textures.rpf and common.rpf just before the fault in the user
+  interface: the program is still loading when it falls over.
+- So the program has not started on any video. The two one-channel textures that now lie in its memory are ready
+  but nothing has asked for a video frame; the sound question (does a video wait for its sound) does not arise
+  yet. The program loads about 140 MB of sound data and starts no voice.
+- Both runs PASS, the same fault.
