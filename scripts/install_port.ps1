@@ -49,6 +49,10 @@ $Game = (Resolve-Path -LiteralPath $Game).Path
 $exe = Join-Path $Game 'game_scarlett_master.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "no game_scarlett_master.exe in $Game" }
 if (-not (Test-Path 'T:\')) { throw 'the console temporary drive T: does not exist (docs/BUILD-AND-RUN.md)' }
+# The folder the program itself names on that drive (its cache, 'T:\' + 'studiocache'). Its crash log and crash
+# dumps go to the drive's top level; its saves are kept by the weave under T:\users. The developer folders it looks
+# for on D: (character decoration presets, local dumps) are not made: a Windows console sold to players has none.
+New-Item -ItemType Directory -Force -Path 'T:\studiocache' | Out-Null
 # The installed port is for your own PC and for research on it; it is never shared and never part of the repository.
 $targetFull = [IO.Path]::GetFullPath($Target).TrimEnd('\') + '\'
 foreach ($inside in @($repo, $Game)) {
