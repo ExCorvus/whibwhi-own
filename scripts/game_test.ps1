@@ -12,7 +12,8 @@
 #
 #   scripts\game_test.ps1 -Game <your game folder> -Run <run folder> [-Accept]       judge a run you started
 #   scripts\game_test.ps1 -Game <your game folder> [-Seconds 60] [-NoBuild] [-Show] [-Accept]
-#                         build, measure, start the program as a process of its own (run_program.ps1), judge it
+#                         build, measure, start the program twice as a process of its own (run_program.ps1):
+#                         once with the weave only answering, once measuring (-Measure); both are judged
 #
 #   -Run      a run folder written by scripts\run_program.ps1 (or 'last' for the newest one).
 #   -Seconds  how long the program runs (default 60).
@@ -54,18 +55,39 @@ if (-not $Run) {
         if (-not ($buildLog -match '100% tests passed')) { $buildLog | Select-Object -Last 15; throw 'the build or its sample tests failed: the program was not started' }
     }
     & (Join-Path $PSScriptRoot 'measure_test.ps1') -Game $Game -Out $outFull | ForEach-Object { Write-Host $_ }
-    # The program is started by a process of its own, with nothing of this script around it.
-    $known = @(Get-ChildItem -LiteralPath $outFull -Directory -Filter 'run-*' -ErrorAction SilentlyContinue | ForEach-Object Name)
-    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'run_program.ps1')`"",
-        '-Game', "`"$Game`"", '-Seconds', "$Seconds", '-Out', "`"$outFull`"", '-StartedBy', "`"the game test`"")
-    if (-not $Show) { $arguments += '-Hidden' }
-    # Waited for as one process: Start-Process -Wait would also wait for every process it starts (measured
-    # 2026-11-28: the log window kept the game test waiting after the program had ended).
-    $starter = Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -WindowStyle $(if ($Show) { 'Minimized' } else { 'Hidden' }) -PassThru
-    $starter.WaitForExit()
-    $new = @(Get-ChildItem -LiteralPath $outFull -Directory -Filter 'run-*' | Where-Object { $known -notcontains $_.Name } | Sort-Object Name)
-    if (-not $new.Count) { throw 'scripts\run_program.ps1 wrote no run folder: the program was not started' }
-    $Run = $new[-1].FullName
+    # Two runs, one after the other (ExCorvus, 2026-11-28: "we need to make 2 runs all the time"): the first with
+    # the weave only answering, as the program meets it on the console; the second with its measuring notes on
+    # (run_program.ps1 -Measure), which run on the program's own clock. Each is judged; the test passes when both do.
+    $runs = @()
+    foreach ($measuring in @($false, $true)) {
+        # The program is started by a process of its own, with nothing of this script around it.
+        $known = @(Get-ChildItem -LiteralPath $outFull -Directory -Filter 'run-*' -ErrorAction SilentlyContinue | ForEach-Object Name)
+        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'run_program.ps1')`"",
+            '-Game', "`"$Game`"", '-Seconds', "$Seconds", '-Out', "`"$outFull`"", '-StartedBy', "`"the game test`"")
+        if (-not $Show) { $arguments += '-Hidden' }
+        if ($measuring) { $arguments += '-Measure' }
+        # Waited for as one process: Start-Process -Wait would also wait for every process it starts (measured
+        # 2026-11-28: the log window kept the game test waiting after the program had ended).
+        $starter = Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -WindowStyle $(if ($Show) { 'Minimized' } else { 'Hidden' }) -PassThru
+        $starter.WaitForExit()
+        $new = @(Get-ChildItem -LiteralPath $outFull -Directory -Filter 'run-*' | Where-Object { $known -notcontains $_.Name } | Sort-Object Name)
+        if (-not $new.Count) { throw 'scripts\run_program.ps1 wrote no run folder: the program was not started' }
+        $runs += $new[-1].FullName
+    }
+    $verdicts = @()
+    foreach ($r in $runs) {
+        $judged = if ($Accept -and $r -eq $runs[0]) { & $PSCommandPath -Game $Game -Run $r -Out $outFull -Accept } else { & $PSCommandPath -Game $Game -Run $r -Out $outFull }
+        $judged
+        $verdicts += [bool]($judged | Select-Object -First 1 | Where-Object { $_ -match '^GAME TEST PASS' })
+    }
+    $both = if ($verdicts -notcontains $false) { 'PASS' } else { 'FAIL' }
+    $buildHash = Get-BuildHash (Join-Path $repo 'weave\build')
+    $commit = (Read-Pairs (Join-Path $runs[0] 'run.txt'))['commit']
+    @("verdict=$both", "build=$buildHash", "run=$($runs[0])", "measuring_run=$($runs[1])", "commit=$commit") |
+        Set-Content -LiteralPath (Join-Path $outFull 'last.txt') -Encoding utf8
+    "GAME TEST (both runs) $both"
+    if ($both -eq 'FAIL') { exit 1 }
+    exit 0
 } elseif ($Run -eq 'last') {
     $Run = (Get-ChildItem -LiteralPath $outFull -Directory -Filter 'run-*' | Sort-Object Name | Select-Object -Last 1).FullName
 }
