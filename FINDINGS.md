@@ -4,23 +4,32 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-28, game test 20:10)
+## Current state (2026-11-28, game tests 22:52 / 22:54)
 
 Look things up first in [docs/INDEX.md](docs/INDEX.md), the same state sorted by topic.
 
-- **Where a run ends (game test 20:10, PASS):** the program loads, runs its frame rhythm and then falls over at
+- **Where a run ends (both runs PASS):** the program loads, runs its frame rhythm and then falls over at
   image+0x161b994 in its user interface (`flash.display.Sprite` with an empty script value). This is a cause of
-  its own after loading. Its watchdog and frame pacer run normally up to that moment. A second stop, the program's
-  own breakpoint image+0x344196, follows a "no size" answer for a texture. Entries "the fault at about 70 s",
-  "second run with the sampler heap", "the watchdog's and the frame pacer's last 10 s".
-- **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` runs the
-  whole installation in three parts (measure only when changed, start the program, judge).
-- **Windows answers where it has the same thing:** the runtime and its interfaces, the user (as on an account with
-  no Xbox user), IDXGIDevice, GameInput (4.0), and FidelityFX (Windows' own AMD library from the driver). The
-  program's own frame pacer sets the frame interval. XNetworking stays held; the network stays refused.
+  its own after loading; it comes the same with and without the weave's measuring notes, and with and without
+  anything touching the window. Its watchdog and frame pacer run normally up to that moment. In some runs the
+  program's own breakpoint follows (image+0x14a6390; earlier image+0x344196 after a "no size" answer for a
+  texture). Entries "the fault at about 70 s", "two runs", "the program's window made at its source".
+- **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
+  only when something changed, then makes two runs of the whole installation and judges each: one with the weave
+  only answering, one with its measuring notes on (`WHIWHI_MEASURE=1`). The notes run on the program's own clock,
+  so they are off otherwise.
+- **Windows answers where it has the same thing:** the runtime and its interfaces, IDXGIDevice, GameInput (4.0), and
+  FidelityFX (Windows' own AMD library from the driver). The program's own frame pacer sets the frame interval.
+  XNetworking stays held; the network stays refused.
+- **The user and the saves are the weave's own, as on the console:** the user is the one signed in to Windows on
+  this PC, locally, answered the same on every question; nothing of it reaches Windows' Xbox side. The saves are
+  kept on the T: drive; on a first start there are none, and the program asks for its container 'Player'.
+- **The window** is made at the program's one call in the console's shape: no frame, over the whole main screen.
+  Nothing changes it from outside any more.
 - **Graphics:** a Direct3D 12 device on Vulkan through vkd3d-xbox. The heaps the shaders see share one memory with
-  the program; the shell listens to the heaps and speaks the library's bytes back. Samplers go through Windows'
-  sampler heap. The rectangle list is drawn through a geometry shader.
+  the program; the shell listens to the heaps and speaks the library's bytes back. A texture the program lays out
+  in rows lies in the program's memory too (the fork's own call; Direct3D 12 has none). Samplers go through
+  Windows' sampler heap. The rectangle list is drawn through a geometry shader.
 - **How the program hands over its GPU code:** one effect loader for all passes. It always prepares two things: its
   finished code, lying in a region of its own memory (asked first, slots 57 graphics and 67 compute; the
   installation's FidelityFX library names slot 67 "DeserializeComputePipelineStateX"), and a parcel on the asking
@@ -29,10 +38,11 @@ Look things up first in [docs/INDEX.md](docs/INDEX.md), the same state sorted by
   shaders unchanged at the shader). So the program's own compute shaders, ray tests and lighting calculations
   among them, do not run yet. Plan (not built): the finished code goes to the driver through Vulkan, the parcels
   keep going through Direct3D (open hypothesis in docs/CODEWEB-THEORY.md).
-- **What is on screen:** the program presents its picture into its own window, which a script makes fullscreen
-  from outside. No frame has anything of the program's picture drawn yet.
-- **Older state:** the block of 2026-11-27 is replaced by this one; the dated entries below keep it.
-
+- **What is on screen:** every picture the program shows is empty: one value in all its pixels (read back and
+  counted in the measuring run). Each picture has one draw, and no compute work is asked for at all. The two
+  layers of the program's intro video lie in its memory, ready to be written, but the program writes nothing into
+  them. What makes it write a video frame is open.
+- **Older state:** the block of 2026-11-28 20:10 is replaced by this one; the dated entries below keep it.
 ## 2026-11-25 - the project restarts as its own shell
 
 - All code of the earlier attempt was removed from the repository; see docs/EARLY-HISTORY.md. From here on the
@@ -3362,3 +3372,15 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
 - Open: what makes the program write a video frame. Not measured yet; noted from the record: the program's sound
   output is not running yet (no voice, stream or page, Current state), and a video player commonly takes its clock
   from the sound it plays.
+## 2026-11-28 - which runtime interfaces the program asks for, by name; the screenshot feature is not among them (probe, measured)
+
+- A probe of Windows' own runtime (no program; it asks for each pair the weave passes to Windows and calls no
+  method) named each object by the source paths Windows' library carries inside its methods: the system; the
+  PACKAGE interface (package and install monitor - the weave's log calls this one "state reporting", which is a
+  wrong label, not a wrong answer: Windows answers it unchanged); the display mode (with game events);
+  accessibility; process launch. One pair Windows refuses itself. With the user, the saves and networking (held)
+  that is everything the program asks for before the fault.
+- Windows' runtime also holds the screenshot and recording feature (AppCapture). The program does not ask for it,
+  and the executable holds no text naming it. So no check of the program goes through that feature.
+- The Current state block and docs/INDEX.md were brought up to date with this evening's entries (the user, the
+  saves, the window, the two runs, the video's layers, what is on screen).
