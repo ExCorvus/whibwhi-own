@@ -3247,3 +3247,17 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
 - The run still ends at the user-interface fault image+0x161b994 (flash.display.Sprite, empty script value), after
   the user's questions, and a breakpoint of the program at image+0x14a6390 follows (new since the user is there; not
   followed). So the user is not the empty value either.
+## 2026-11-28 - saves: kept on the T: drive, as on the Windows console (game test 21:28, measured)
+
+- The program asks for the save interface right after the user. Until now the weave answered "does not exist",
+  which Windows never answers (a probe that only asked for it got Windows' object). Windows' save service needs an
+  Xbox user and keeps the saves in the cloud, so it is not used (ExCorvus): the weave keeps the saves itself, on the
+  T: drive (ExCorvus: "it's the T: partition"), in users\<the local user's number>\saves\<the program's save
+  configuration>\<container>\<piece>. WHIWHI_SAVE_ROOT names another place. The method places are Windows' own
+  (named by its texts, the rest in the public order between them); the program's bytes are kept unchanged and not
+  read; the asynchronous calls finish through Windows' base object, as adding the user does.
+- T: was cleared first (ExCorvus): the program's own file from earlier runs was removed; Windows' system folder and
+  the empty wastebasket folder of the second local account stay (Windows does not let them be removed).
+- Run 21:28: the program opens a save provider asynchronously (configuration ...-000000000001), and asks for the
+  container 'Player' - not there on a first start, so no call back. It asks nothing more before the fault. The
+  fault is the same as before, followed by the breakpoint at image+0x14a6390.
