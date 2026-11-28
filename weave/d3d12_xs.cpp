@@ -98,6 +98,19 @@ void logf(const char* format, ...) {
 // returns to) and what it was given, so the call can be read in the image.
 void want(const void* from, const char* format, ...);
 
+// Measuring is a run of its own (ExCorvus, 2026-11-28: "the test script might introduce delay too", "we need to make
+// 2 runs all the time"). The notes below that only measure - where a request comes from, where its pieces lie, the
+// shapes of its code, the flow of requests, the rhythm, the heaps compared and listened to, the frame ring, the ray
+// census - run on the program's own threads and on its clock. They are on only when WHIWHI_MEASURE=1; without it the
+// library only answers. What it answers is the same either way.
+bool measuring() {
+    static const bool on = [] {
+        char v[8] = {};
+        return GetEnvironmentVariableA("WHIWHI_MEASURE", v, sizeof(v)) > 0 && v[0] == '1';
+    }();
+    return on;
+}
+
 namespace flow {
 void note_order(int slot);
 double run_seconds();
@@ -144,6 +157,9 @@ void start() {
 }
 
 void note_present() {
+    if (!measuring()) {
+        return;
+    }
     start();
     ++presents;
     const long long now = now_us();
@@ -156,12 +172,18 @@ void note_present() {
 }
 
 void note_wait(long long us) {
+    if (!measuring()) {
+        return;
+    }
     start();
     ++waits;
     waited_us += static_cast<unsigned long long>(us > 0 ? us : 0);
 }
 
 void note_submit(unsigned count) {
+    if (!measuring()) {
+        return;
+    }
     start();
     ++submits;
     lists += count;
@@ -204,6 +226,9 @@ std::string summary() {
 }
 
 void note_translated(const std::uint8_t* code, std::size_t bytes) {
+    if (!measuring()) {
+        return;
+    }
     const unsigned long long h = hash(code, bytes);
     AcquireSRWLockExclusive(&lock);
     const bool added = translated.insert(h).second;
@@ -288,6 +313,9 @@ void note_first(const std::string& place, int slot) {
 // For the containers of slots 62 and 86: the place of each one counted by slot and stage; the counts are written
 // at every power of two (from 8) of the slot's containers.
 void count(int slot, const char* what, const void* address) {
+    if (!measuring()) {
+        return;
+    }
     ULONG_PTR low = 0, high = 0;
     GetCurrentThreadStackLimits(&low, &high);
     const auto at = reinterpret_cast<ULONG_PTR>(address);
@@ -339,7 +367,7 @@ std::mutex lock;
 
 void note(int slot, const void* caller) {
     MEMORY_BASIC_INFORMATION info{};
-    if (!caller || !VirtualQuery(caller, &info, sizeof(info))) {
+    if (!measuring() || !caller || !VirtualQuery(caller, &info, sizeof(info))) {
         return;
     }
     const auto image = reinterpret_cast<unsigned long long>(info.AllocationBase);
@@ -428,7 +456,7 @@ void note_compiled_pairs(int slot, const void* caller, const void* description) 
     static unsigned long long calls[2] = {};
     const auto* base = static_cast<const std::uint8_t*>(description);
     constexpr int kPairs = 12;
-    if (!base || !can_read(base, 8 + kPairs * 16)) {
+    if (!measuring() || !base || !can_read(base, 8 + kPairs * 16)) {
         return;
     }
     std::vector<std::string> pair_shapes;
@@ -1834,6 +1862,9 @@ bool can_read(const void* address, std::size_t bytes) {
 // 10 s, for each such heap, slot by slot: what is in the program's memory, what is in the driver's, and whether
 // they are the same. Counts, and the first slot of each kind of difference as words. Read only.
 void compare_heaps(double seconds) {
+    if (!measuring()) {
+        return;
+    }
     std::vector<HeapRange> heaps;
     AcquireSRWLockShared(&g_heaps_lock);
     heaps = g_heaps;
@@ -3409,6 +3440,9 @@ std::map<std::pair<int, int>, unsigned long long> order;
 thread_local int last_slot = 0;
 
 void note_order(int slot) {
+    if (!measuring()) {
+        return;
+    }
     AcquireSRWLockExclusive(&lock);
     ++order[{last_slot, slot}];
     ReleaseSRWLockExclusive(&lock);
@@ -3491,6 +3525,9 @@ std::string whole_picture(double at) {
 }
 
 void done(int which, const Timer& t, unsigned long long key, void* signature, HRESULT hr, bool object) {
+    if (!measuring()) {
+        return;
+    }
     const double us = microseconds_since(t.start);
     --at_once;
     const double at = run_seconds();
@@ -3843,9 +3880,12 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
     std::memcpy(&pc, description, sizeof(pc));
     // The request by its contents: the shader's bytes, the root signature, and the rest of the description.
     void* const program_signature = pc.pRootSignature;
-    unsigned long long key = flow::hash(&pc.NodeMask, sizeof(pc) - offsetof(D3D12_COMPUTE_PIPELINE_STATE_DESC, NodeMask));
-    key = flow::hash(&program_signature, sizeof(program_signature), key);
-    if (pc.CS.pShaderBytecode && pc.CS.BytecodeLength <= 0x1000000 &&
+    unsigned long long key = 0;
+    if (measuring()) {
+        key = flow::hash(&pc.NodeMask, sizeof(pc) - offsetof(D3D12_COMPUTE_PIPELINE_STATE_DESC, NodeMask));
+        key = flow::hash(&program_signature, sizeof(program_signature), key);
+    }
+    if (measuring() && pc.CS.pShaderBytecode && pc.CS.BytecodeLength <= 0x1000000 &&
         can_read(pc.CS.pShaderBytecode, static_cast<std::size_t>(pc.CS.BytecodeLength))) {
         key = flow::hash(pc.CS.pShaderBytecode, static_cast<std::size_t>(pc.CS.BytecodeLength), key);
     }
@@ -4416,6 +4456,9 @@ void log_ray_census_locked() {
 }
 
 void note_ray_census(const std::vector<std::uint8_t>& stream, const std::string& answer) {
+    if (!measuring()) {
+        return;
+    }
     std::vector<std::pair<const std::uint8_t*, std::size_t>> containers;
     for (std::size_t at = 0; at + 4 <= stream.size();) {
         unsigned type = 0;
@@ -4475,6 +4518,9 @@ void note_ray_census(const std::vector<std::uint8_t>& stream, const std::string&
 // raytracing ones"): each different shader read once for the ray test; logged at every power of two of the
 // requests, with the process time. Numbers only.
 void note_compute_ray_census(const void* bytes, unsigned long long length) {
+    if (!measuring()) {
+        return;
+    }
     static std::mutex m;
     static std::unordered_map<unsigned long long, RayShader> shaders;
     static unsigned long long requests = 0, with_ray = 0, unread = 0;
@@ -5314,6 +5360,9 @@ void write_shader_check() {
 // samplers inside it) and what else the shader reads from that same table, at which words. Each different picture
 // is logged once (up to 48), with its count at every power of two.
 void note_sampler_place(const Wrap* w, const whiwhi::weave::PcShader& shader, const whiwhi::weave::PcBinding& b) {
+    if (!measuring()) {
+        return;
+    }
     using whiwhi::weave::PcBindingKind;
     std::string key;
     char part[160];
@@ -5468,8 +5517,10 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
                     break;
                 }
                 code_place::count(86, vertex ? "vertex container" : "pixel container", code.pShaderBytecode);
-                shader_named_at.emplace_back(at + payload_at,
-                                             flow::hash(code.pShaderBytecode, static_cast<std::size_t>(code.BytecodeLength)));
+                if (measuring()) {
+                    shader_named_at.emplace_back(
+                        at + payload_at, flow::hash(code.pShaderBytecode, static_cast<std::size_t>(code.BytecodeLength)));
+                }
                 record_shader_against_signature(game_signature, static_cast<const std::uint8_t*>(code.pShaderBytecode),
                                                 static_cast<std::uint32_t>(code.BytecodeLength), vertex);
                 check_shader_tables(game_signature, static_cast<const std::uint8_t*>(code.pShaderBytecode),
@@ -5615,7 +5666,7 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
         note_ray_census(std::vector<std::uint8_t>(stream, stream + static_cast<std::size_t>(size)),
                         hr == 0 ? std::string("made") : "not made: " + reason);
     }
-    {
+    if (measuring()) {
         // The request by its contents: the stream as the program gave it, each shader named by its bytes.
         unsigned long long key = 1469598103934665603ull;
         if (!copy.empty()) {
@@ -5985,6 +6036,9 @@ void report_last_frames() {
 
 void frame_ledger(const char* what, void* returns_to, unsigned a, unsigned b, unsigned c, unsigned long long in,
                   unsigned long long out, long long held_us) {
+    if (!measuring()) {
+        return;
+    }
     const long long at = g_clock.frequency ? clock_now_us() : -1;
     {
         AcquireSRWLockExclusive(&g_frame_ring_lock);
@@ -7329,6 +7383,9 @@ bool presenter_start(Presenter& p, Wrap* queue, const D3D12_RESOURCE_DESC& surfa
 // The window's focus at that moment is logged with it.
 void log_picture_numbers(Wrap* surface, const D3D12_RESOURCE_DESC& desc, unsigned long long token,
                          unsigned long long shown, HWND window) {
+    if (!measuring()) {
+        return;
+    }
     unsigned bytes_per_pixel = 0;
     switch (desc.Format) {
     case DXGI_FORMAT_R16G16B16A16_FLOAT:
