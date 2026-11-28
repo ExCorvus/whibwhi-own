@@ -152,7 +152,19 @@ struct File {
     std::wstring path;  // the file on the PC, for the log only
     std::atomic<int> reads_open{0};  // reads on this file at this moment (measurement only)
     std::atomic<int> most_open{0};
+    std::atomic<unsigned long long> reads{0}, bytes{0};  // counted in a measuring run only
 };
+
+// A measuring run (WHIWHI_MEASURE=1, scripts\run_program.ps1 -Measure): which file the program reads from, and how
+// much, written at every power of two of a file's reads. In the order of the log this shows when the program starts
+// on a file (its videos, its sound). Counts only.
+bool measuring() {
+    static const bool on = [] {
+        char v[8] = {};
+        return GetEnvironmentVariableA("WHIWHI_MEASURE", v, sizeof(v)) > 0 && v[0] == '1';
+    }();
+    return on;
+}
 
 // Measurement: one line each time a file reaches a new highest number of reads open at once (first 32 lines),
 // naming the thread that started the read.
@@ -613,6 +625,16 @@ long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
     }
 
     const OpenRead open_read(const_cast<File*>(file), number);
+    if (measuring()) {
+        auto* counted = const_cast<File*>(file);
+        const unsigned long long n = ++counted->reads;
+        const unsigned long long b = (counted->bytes += source_bytes);
+        if ((n & (n - 1)) == 0) {
+            const wchar_t* name = wcsrchr(file->path.c_str(), L'\\');
+            logf("measure: file \"%ls\": %llu read(s) so far, %llu bytes (request #%llu)\n",
+                 name ? name + 1 : file->path.c_str(), n, b, number);
+        }
+    }
     unsigned long error = 0;
     if (options == 0) {
         if (!read_exactly(file->handle, offset, reinterpret_cast<void*>(destination), source_bytes, error)) {
