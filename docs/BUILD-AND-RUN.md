@@ -84,6 +84,13 @@ the front (measured 2026-11-28: started from a console in the background, Window
 -Run` starts nothing: it judges the run folder (`last` = the newest). Without `-Run`, `game_test.ps1` does all
 three: it builds the weave, measures, starts `run_program.ps1` as a process of its own, and judges that run.
 
+It makes two runs, one after the other (ExCorvus, 2026-11-28: "we need to make 2 runs all the time"). In the
+first the weave only answers, as the program meets it on the console. In the second (`run_program.ps1 -Measure`,
+`WHIWHI_MEASURE=1`) its measuring notes are on as well: where each request comes from, where its pieces lie, the
+flow of requests, the rhythm, the heaps compared and listened to. Those run on the program's own threads and
+clock, so they slow it. The answers are the same in both runs. Each run is judged, and the test passes when both
+pass.
+
 In more detail: it builds the weave, then runs every measurement in [measure/](../measure/README.md) on your copy (read-only; each
 checks results of FINDINGS.md and says `same` or `DIFFERS`; the output goes to `measure.txt` of the run; the C++
 one is compiled with the weave's compiler and run beside the weave's PC graphics library, so it needs Python with
