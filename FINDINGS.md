@@ -3409,3 +3409,26 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   not read further.
 - So nothing is wrong at the video decoder's border: it is ready, and the program has not got to the point where
   it asks for a video. It is still loading when the fault in the user interface comes (entry above).
+## 2026-11-28 - which texture views the program asks for: nearly all in layout number 0x105 (game tests 23:17 / 23:18, measured)
+
+- weave/d3d12_xs.cpp device slot 70, measuring run only: each different texture view asked for is written once
+  (the texture's description, the view's dimension, whether its address lies on a 4 KiB boundary). None is answered
+  yet (as before).
+- Run 23:18: 256 texture views before the fault, more than 96 different kinds, every address on a 4 KiB boundary.
+  The first ones are small default textures (1 x 1 in several formats, as a cube, as arrays, as a volume, one
+  256 x 128) with layout number 0: for these the program asks the layout library to suggest the number, the library
+  refuses, and the number stays 0. One kind has 0x100. All others - 83 kinds, nearly every texture that comes from
+  the archives - have layout number 0x105: with up to 12 levels, block-compressed formats, cubes, arrays of up to
+  53 slices, volumes.
+- The program asks the layout library for a "computer" only for the few textures it fills itself (layout numbers
+  0x100 and 0x10a, entries above). For the 0x105 textures it asks nothing: their bytes are read from the archive
+  into its memory and viewed at their address as they are. Its own code treats 0x105 as "not linear"
+  (docs/console-libs/xg-xs.md 2.1).
+- Public source, not the program: AMD's address library (MIT licence, part of AMD's open-source Vulkan driver)
+  numbers its swizzle modes 0 linear, 2 "256B_D", 5 "4KB_S", 10 "64KB_D". The program's layout numbers 0x100, 0x102,
+  0x105 and 0x10a are 0x100 plus exactly these. Inference, not proven: the layout number is 0x100 plus AMD's
+  swizzle mode, and the textures in the archives are stored in the console GPU's 4 KiB "standard" block
+  arrangement. The proof is still to do: one texture rearranged by that rule, in memory, becomes a picture.
+- If so: a PC driver chooses its own arrangement of a texture and cannot be told to read this one, so the same
+  pixels have to be put into the PC's arrangement. That is the "console texture layout" the weave's comments have
+  named as not answered since 2026-11-26.
