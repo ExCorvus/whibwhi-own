@@ -3315,3 +3315,23 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
 - Run 22:11 (measuring): every counted picture, from present 1 to present 1,024, is 3840 x 2160, format 28, and holds
   ONE value: 0x00000000 in all 8,294,400 pixels - black with alpha 0, nothing in it. The window never had the focus.
   Both runs PASS, same fault. Whether the program checks the values of its own picture is not read.
+## 2026-11-28 - the video's layers in the program's memory: the public way is refused (game tests 22:26 / 22:28, measured)
+
+- The two textures the program asks to write into (FINDINGS above: the refused Map) are the layers of its intro
+  video (ExCorvus: "it's drawing the video ... layers of the same video"): 2048 x 2048 and 1024 x 1024, one channel
+  (format 65), one level, placed in the program's memory; Map with the range 0..0 (it writes, it does not read). The
+  program's own texture-open function (fn 0x5121690) lays out their rows as the texture layout library told it
+  (XGCreateTextureComputer from fn 0x5121980: the untiled layout, rows of 2048 / 1024 bytes, nothing between) and
+  quietly gives up when Map is refused.
+- A probe on this PC's driver (no program, nothing drawn): a one-channel texture in rows can live on memory the
+  driver imports, with rows of exactly 2048 / 1024 bytes, offset 0; imported and bound: success for both sizes.
+- weave/d3d12_xs.cpp texture_in_program_memory: a texture placed by the program that can lie in rows (two
+  dimensions, one level, one slice, not drawn into, a row a multiple of 256 bytes, on a 64 KiB boundary) is placed
+  in the program's memory opened as a heap, in the public row-major layout. Runs 22:26 / 22:28: vkd3d refuses it
+  (0x80070057) for both layers, and for the other candidates; the program's memory is still not the texture, the
+  pictures are still empty, the same fault. Read in vkd3d (device.c, OpenExistingHeapFromAddress1): memory opened
+  that way is a heap for buffers only, CPU-visible (custom, write-back), and vkd3d's own rules refuse a row-major
+  texture in a CPU-visible custom heap (resource.c). That is the public D3D12 rule too. Left as it is: the weave
+  falls back to a texture of the PC's own, as before.
+- So the public D3D12 way does not exist for this. What the probe measured (a texture in rows on imported memory)
+  is possible in Vulkan; it has to be offered by the fork (vkd3d-xbox), as for the heaps.
