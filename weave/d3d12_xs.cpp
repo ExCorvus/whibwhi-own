@@ -7382,7 +7382,8 @@ bool presenter_start(Presenter& p, Wrap* queue, const D3D12_RESOURCE_DESC& surfa
 // the number of different values (counted up to 65,536). Numbers only; nothing of the picture is kept or written.
 // The window's focus at that moment is logged with it.
 void log_picture_numbers(Wrap* surface, const D3D12_RESOURCE_DESC& desc, unsigned long long token,
-                         unsigned long long shown, HWND window) {
+                         unsigned long long shown, HWND window, const unsigned char* read_back = nullptr,
+                         unsigned long long row_pitch = 0) {
     if (!measuring()) {
         return;
     }
@@ -7406,8 +7407,9 @@ void log_picture_numbers(Wrap* surface, const D3D12_RESOURCE_DESC& desc, unsigne
     const char* focus = front == window ? "has the focus" : "does not have the focus";
     const unsigned long long pixels = desc.Width * desc.Height;
     const unsigned long long bytes = pixels * bytes_per_pixel;
-    const auto* base = reinterpret_cast<const unsigned char*>(surface->title_address);
-    if (!bytes_per_pixel || !base || !can_read(base, bytes)) {
+    const auto* base = read_back ? read_back : reinterpret_cast<const unsigned char*>(surface->title_address);
+    const unsigned long long pitch = read_back ? row_pitch : desc.Width * bytes_per_pixel;
+    if (!bytes_per_pixel || !base || (!read_back && !can_read(base, bytes))) {
         logf("[picture] present %llu (frame token %llu): format %u, %s - the picture's values are not counted (%s)\n",
              shown, token, static_cast<unsigned>(desc.Format), focus,
              !bytes_per_pixel ? "a format not counted here"
@@ -7420,7 +7422,7 @@ void log_picture_numbers(Wrap* surface, const D3D12_RESOURCE_DESC& desc, unsigne
     bool capped = false;
     for (unsigned long long i = 0; i < pixels; ++i) {
         unsigned long long value = 0;
-        std::memcpy(&value, base + i * bytes_per_pixel, bytes_per_pixel);
+        std::memcpy(&value, base + (i / desc.Width) * pitch + (i % desc.Width) * bytes_per_pixel, bytes_per_pixel);
         auto found = counts.find(value);
         if (found != counts.end()) {
             ++found->second;
@@ -7439,10 +7441,11 @@ void log_picture_numbers(Wrap* surface, const D3D12_RESOURCE_DESC& desc, unsigne
         at += std::snprintf(line + at, sizeof(line) - at, "%s0x%0*llx x %llu", i ? ", " : "",
                             static_cast<int>(bytes_per_pixel * 2), top[i].first, top[i].second);
     }
-    logf("[picture] present %llu (frame token %llu): %llu x %u, format %u, %s; %s%zu different values; most "
+    logf("[picture] present %llu (frame token %llu): %llu x %u, format %u, %s, %s; %s%zu different values; most "
          "frequent: %s (of %llu pixels)\n",
-         shown, token, desc.Width, desc.Height, static_cast<unsigned>(desc.Format), focus, capped ? "at least " : "",
-         counts.size(), line, pixels);
+         shown, token, desc.Width, desc.Height, static_cast<unsigned>(desc.Format), focus,
+         read_back ? "read back from the graphics library's memory" : "read in the program's memory",
+         capped ? "at least " : "", counts.size(), line, pixels);
 }
 
 HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigned char* planes,
@@ -7545,11 +7548,51 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
     barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
     barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
     p.list->ResourceBarrier(1, &barrier);
+    // Measuring run only: the pictures whose values are counted are also copied, in the same list, into a buffer
+    // the CPU can read (the picture lies in the graphics library's memory, FINDINGS 2026-11-27), and counted there
+    // once the copy has finished.
+    ID3D12Resource* read_back = nullptr;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+    const unsigned long long next_shown = p.shown + 1;
+    if (measuring() && (next_shown <= 3 || (next_shown & (next_shown - 1)) == 0)) {
+        ID3D12Device* device = nullptr;
+        if (source->GetDevice(IID_PPV_ARGS(&device)) == 0 && device) {
+            unsigned long long total = 0;
+            device->GetCopyableFootprints(&desc, 0, 1, 0, &footprint, nullptr, nullptr, &total);
+            D3D12_HEAP_PROPERTIES heap{};
+            heap.Type = D3D12_HEAP_TYPE_READBACK;
+            D3D12_RESOURCE_DESC buffer{};
+            buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            buffer.Width = total;
+            buffer.Height = 1;
+            buffer.DepthOrArraySize = 1;
+            buffer.MipLevels = 1;
+            buffer.SampleDesc.Count = 1;
+            buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            if (total && device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer,
+                                                         D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                         IID_PPV_ARGS(&read_back)) == 0) {
+                D3D12_TEXTURE_COPY_LOCATION to{};
+                to.pResource = read_back;
+                to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                to.PlacedFootprint = footprint;
+                D3D12_TEXTURE_COPY_LOCATION from{};
+                from.pResource = source;
+                from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                from.SubresourceIndex = 0;
+                p.list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+            }
+            device->Release();
+        }
+    }
     hr = p.list->Close();
     back->Release();
     if (hr != 0) {
         if (few(refused, 6)) {
             logf("PresentX: the copy could not be recorded (0x%lx) - not shown\n", static_cast<unsigned long>(hr));
+        }
+        if (read_back) {
+            read_back->Release();
         }
         return hr;
     }
@@ -7580,9 +7623,29 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
             note_frame_shown(shown.present_count, shown.present_qpc_time);
         }
         note_frame_presented(token, present_count, static_cast<unsigned long long>(presented.QuadPart));
-        if (p.shown <= 3 || (p.shown & (p.shown - 1)) == 0) {
+        if (read_back) {
+            if (p.fence->GetCompletedValue() < p.copies && p.fence->SetEventOnCompletion(p.copies, p.reached) == 0) {
+                WaitForSingleObject(p.reached, 2000);
+            }
+            void* mapped = nullptr;
+            const D3D12_RANGE whole{0, static_cast<SIZE_T>(footprint.Offset + footprint.Footprint.RowPitch *
+                                                           static_cast<unsigned long long>(desc.Height))};
+            if (p.fence->GetCompletedValue() >= p.copies && read_back->Map(0, &whole, &mapped) == 0 && mapped) {
+                log_picture_numbers(static_cast<Wrap*>(surface), desc, token, p.shown, p.window,
+                                    static_cast<const unsigned char*>(mapped) + footprint.Offset,
+                                    footprint.Footprint.RowPitch);
+                const D3D12_RANGE nothing{0, 0};
+                read_back->Unmap(0, &nothing);
+            } else {
+                logf("[picture] present %llu: the copy to read it back did not finish or could not be read\n",
+                     p.shown);
+            }
+        } else if (p.shown <= 3 || (p.shown & (p.shown - 1)) == 0) {
             log_picture_numbers(static_cast<Wrap*>(surface), desc, token, p.shown, p.window);
         }
+    }
+    if (read_back) {
+        read_back->Release();
     }
     if (hr != 0 || (p.shown & (p.shown - 1)) == 0) {
         logf("PresentX: frame token %llu - the image's surface (%llu x %u) copied and presented to the window when "
