@@ -6715,6 +6715,44 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
             logf("device slot 70: a texture view (block A type %u) - not answered yet (console texture layout)\n",
                  type);
         }
+        // Measuring run: which texture views are asked for - the texture's description (block A, the same
+        // structure the texture layout library is handed, docs/exe-map/DESCRIPTORS.md B.2), the view's dimension,
+        // and whether the texture's address lies on a 4 KiB boundary. Each different one once, with a count at the
+        // end of every power of two of requests. Nothing is answered differently.
+        if (measuring() && can_read(block_a, 0x38) && can_read(block_b, 0x30)) {
+            unsigned long long width = 0, at = 0;
+            unsigned height = 0, format = 0, mode = 0, flags = 0, view_format = 0, view_dimension = 0;
+            unsigned short depth = 0, mips = 0;
+            std::memcpy(&width, block_a + 0x10, 8);
+            std::memcpy(&height, block_a + 0x18, 4);
+            std::memcpy(&depth, block_a + 0x1c, 2);
+            std::memcpy(&mips, block_a + 0x1e, 2);
+            std::memcpy(&format, block_a + 0x20, 4);
+            std::memcpy(&mode, block_a + 0x2c, 4);
+            std::memcpy(&flags, block_a + 0x30, 4);
+            std::memcpy(&view_format, block_b, 4);
+            std::memcpy(&view_dimension, block_b + 4, 4);
+            std::memcpy(&at, block_b + 0x28, 8);
+            char key[240];
+            std::snprintf(key, sizeof(key),
+                          "type %u, %llu x %u x %u, %u mips, format %u, layout number 0x%x, flags 0x%x; view dimension "
+                          "%u, format %u; its address %s",
+                          type, width, height, static_cast<unsigned>(depth), static_cast<unsigned>(mips), format, mode,
+                          flags, view_dimension, view_format,
+                          !at ? "is 0" : (at & 0xFFFull) ? "is not on a 4 KiB boundary" : "is on a 4 KiB boundary");
+            static std::mutex lock;
+            static std::map<std::string, unsigned long long> kinds;
+            static unsigned long long asked = 0;
+            std::lock_guard<std::mutex> hold(lock);
+            const unsigned long long n = ++asked;
+            const bool first = ++kinds[key] == 1;
+            if (first && kinds.size() <= 96) {
+                logf("[texture views] request %llu, a new kind: %s\n", n, key);
+            }
+            if ((n & (n - 1)) == 0) {
+                logf("[texture views] %llu asked so far, %zu different kinds\n", n, kinds.size());
+            }
+        }
         return;
     }
     unsigned long long bytes = 0;
