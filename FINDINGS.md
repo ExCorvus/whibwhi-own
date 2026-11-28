@@ -3350,3 +3350,15 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   at their memory directly. The pictures are still one value (0x00000000) in all pixels, and the same fault in the
   user interface follows. Whether the program writes into the layers, and whether the layers are drawn into the
   picture, is the next measurement.
+## 2026-11-28 - nothing is written into the video's layers; no compute work at all (game tests 22:52 / 22:54, measured)
+
+- Measuring run only: the bytes not zero in each texture that lies in the program's memory are counted at the
+  picture count, and the rhythm line counts draws and dispatches recorded on the PC lists and those held because no
+  pipeline of this library was set.
+- Run 22:54: both video layers stay all zero from present 2 to present 1,024 - the program writes nothing into
+  them. Per second: as many draws recorded as presents (about one each), none held; NO dispatch at all, recorded or
+  held. So the compute shaders that are not made are not what keeps the video out here: no compute work is asked
+  for. Same fault in the user interface.
+- Open: what makes the program write a video frame. Not measured yet; noted from the record: the program's sound
+  output is not running yet (no voice, stream or page, Current state), and a video player commonly takes its clock
+  from the sound it plays.
