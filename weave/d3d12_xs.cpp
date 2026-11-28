@@ -6386,6 +6386,85 @@ ID3D12Device13* pc_device13(Wrap* self);
 // memory. The bytes at the image's address are NOT the texture's pixels and nothing copies between the two here;
 // code of the image that read or wrote those bytes directly would not see or change the picture.
 // Dropped from the description: the console layout number and the console-only flag bits.
+// Bytes per pixel of the plain (not block-compressed, not depth) formats a texture in rows can have; 0 otherwise.
+unsigned row_texture_pixel_bytes(DXGI_FORMAT f) {
+    const unsigned n = static_cast<unsigned>(f);
+    if (n >= 60 && n <= 65) {
+        return 1;  // R8 family, A8
+    }
+    if ((n >= 48 && n <= 54) || (n >= 56 && n <= 59)) {
+        return 2;  // R8G8 family, R16 family without D16
+    }
+    if ((n >= 23 && n <= 39) || (n >= 41 && n <= 43) || (n >= 87 && n <= 93)) {
+        return 4;  // R10G10B10A2, R11G11B10, R8G8B8A8, R16G16, R32 without D32, B8G8R8A8 / X8
+    }
+    return 0;
+}
+
+// A texture the program reads or writes in rows lies IN the program's memory, as on the console (ExCorvus,
+// 2026-11-28: the video's layers, written by the program frame after frame). The program lays out such a texture
+// as the texture layout library told it: row after row, nothing between the rows (xg_xs.cpp, the untiled layout).
+// Measured on this PC's driver (a probe, 2026-11-28): a one-channel texture in rows can be read straight from
+// memory the driver imports, with exactly those rows. So the program's memory at that address is opened as a heap
+// (as for buffers) and the PC texture is placed in it in the public row-major layout. Only for a two-dimensional
+// texture of one level and one slice, not drawn into, whose rows the PC lays out the same way (a row a multiple of
+// 256 bytes) and that starts on a 64 KiB boundary of the opened memory; any other texture is answered as before.
+HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned long long address,
+                                  const D3D12_RESOURCE_DESC1& pc_desc, unsigned layout, const D3D12_CLEAR_VALUE* clear,
+                                  void** out, bool show) {
+    const unsigned pixel = row_texture_pixel_bytes(pc_desc.Format);
+    const unsigned drawn = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL |
+                           D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    if (pc_desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || pc_desc.MipLevels != 1 ||
+        pc_desc.DepthOrArraySize != 1 || pc_desc.SampleDesc.Count != 1 || !pixel ||
+        (static_cast<unsigned>(pc_desc.Flags) & drawn) || (pc_desc.Width * pixel) % 256 != 0) {
+        return S_FALSE;
+    }
+    const unsigned long long bytes = pc_desc.Width * pixel * pc_desc.Height;
+    unsigned long long offset = 0;
+    HRESULT hr = 0;
+    ID3D12Heap* heap = span_heap(self, address, bytes, offset, hr);
+    if (!heap || (offset & 0xFFFFull)) {
+        static std::atomic<int> told{0};
+        if (told.fetch_add(1) < 4) {
+            logf("device slot 133: the texture at 0x%llx could not lie in the program's memory (%s, 0x%lx) - a PC "
+                 "texture of its own instead\n",
+                 address, heap ? "not on a 64 KiB boundary" : "its memory was not opened", static_cast<unsigned long>(hr));
+        }
+        return S_FALSE;
+    }
+    D3D12_RESOURCE_DESC1 rows = pc_desc;
+    rows.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    rows.Flags = static_cast<D3D12_RESOURCE_FLAGS>(static_cast<unsigned>(rows.Flags) |
+                                                   D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER);
+    ID3D12Resource* resource = nullptr;
+    hr = device->CreatePlacedResource2(heap, offset, &rows, static_cast<D3D12_BARRIER_LAYOUT>(layout), clear, 0,
+                                       nullptr, __uuidof(ID3D12Resource), reinterpret_cast<void**>(&resource));
+    if (hr != 0 || !resource) {
+        static std::atomic<int> told{0};
+        if (told.fetch_add(1) < 4) {
+            logf("device slot 133: the PC device refused the texture in rows at 0x%llx (%llu x %u, format %d, initial "
+                 "layout 0x%x): 0x%lx - a PC texture of its own instead\n",
+                 address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
+                 layout, static_cast<unsigned long>(hr));
+        }
+        return S_FALSE;
+    }
+    Wrap* wrapped = wrap_kind(resource, kResource);
+    wrapped->title_address = address;
+    wrapped->title_bytes = bytes;
+    wrapped->over_image_memory = true;
+    *out = wrapped;
+    static std::atomic<int> told{0};
+    if (show || told.fetch_add(1) < 8) {
+        logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d) lies in the program's memory, in rows of "
+             "%llu bytes, as on the console - what the program writes there is the texture\n",
+             address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
+             static_cast<unsigned long long>(rows.Width * pixel));
+    }
+    return 0;
+}
+
 HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOURCE_DESC* desc, unsigned layout,
                        const D3D12_CLEAR_VALUE* clear, void** out, bool show) {
     ID3D12Device13* device = pc_device13(self);
@@ -6401,6 +6480,9 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     pc_desc.Layout = public_texture_layout(static_cast<unsigned>(desc->Layout), "device slot 133");
     pc_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(
         public_resource_flags(static_cast<unsigned>(desc->Flags), "device slot 133"));
+    if (texture_in_program_memory(self, device, address, pc_desc, layout, clear, out, show) == 0) {
+        return 0;
+    }
     D3D12_HEAP_PROPERTIES heap{};
     heap.Type = D3D12_HEAP_TYPE_DEFAULT;
     heap.CreationNodeMask = 1;
@@ -6950,9 +7032,14 @@ HRESULT __stdcall w_resource_map(Wrap* self, unsigned int subresource, const D3D
     if (self->title_address) {
         static std::atomic<int> shown{0};
         if (shown.fetch_add(1) < 8) {
-            logf("resource: Map asked for the texture the image placed at 0x%llx (subresource %u, returns to %p) - "
-                 "its pixels are not in memory the image can read; refused\n",
-                 self->title_address, subresource, _ReturnAddress());
+            const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(self->pc)->GetDesc();
+            logf("resource: Map asked for the texture the image placed at 0x%llx (subresource %u, range %llu..%llu, "
+                 "returns to %p; the texture: dimension %u, %llu x %u x %u, %u mips, format %u, flags 0x%x) - its pixels "
+                 "are not in memory the image can read; refused\n",
+                 self->title_address, subresource, range ? static_cast<unsigned long long>(range->Begin) : 0ull,
+                 range ? static_cast<unsigned long long>(range->End) : 0ull, _ReturnAddress(),
+                 static_cast<unsigned>(d.Dimension), d.Width, d.Height, static_cast<unsigned>(d.DepthOrArraySize),
+                 static_cast<unsigned>(d.MipLevels), static_cast<unsigned>(d.Format), static_cast<unsigned>(d.Flags));
         }
         if (data) {
             *data = nullptr;
