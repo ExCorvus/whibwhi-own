@@ -3293,3 +3293,16 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
 - Run 21:50 (only answering, no window script): ended after 69 s, frame token 1,536, the same pipelines made, the
   same fault in the user interface. The breakpoint at image+0x14a6390 that followed the fault in the runs with the
   script did not come. The fault itself is older than the script (since 2026-11-27 19:37).
+## 2026-11-28 - the program's window made at its source (runs 21:55, 21:57, 21:58, measured)
+
+- weave/console.cpp: the program's one CreateWindowExA (fn 0x2478440; its window function only hands every message
+  to DefWindowProcA) is handed to Windows in the console's shape: no frame (WS_POPUP, its other style bits kept),
+  over the whole main screen in its pixels. Only a top-level window with a frame is made so. The window script
+  (scripts/fullscreen_window.ps1, which changed the window from outside and set it back every half second) is no
+  longer started by scripts/run_program.ps1 or by the port's start.ps1.
+- Run 21:55: asked style 0xcf0000, 3840 x 2160; made with style 0x80000000 over \\.\DISPLAY1 at 0,0, 3840 x 2160 -
+  the same screen the weave's adapter names as the program's output. Same fault in the user interface.
+- Correction to the entry above: the breakpoint at image+0x14a6390 after the fault came in run 21:55 too, without
+  the script. It comes in some runs and not in others: not the script's.
+- The game test's two runs (21:57 only answering, 21:58 measuring): both PASS, same fault.
+- Also found: scripts started by hand beside the runs (the network watch) were still running, two at once; stopped.
