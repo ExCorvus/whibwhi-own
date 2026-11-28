@@ -3200,3 +3200,18 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   of every import agrees independently: all four FidelityFX imports were called 0 times. Up to the fault the program
   makes no upscaler, so FSR plays no part in what happens before it. The border stays in place for runs that get
   further.
+## 2026-11-28 - the GPU device lost at the eighth picture, once (game test 20:44, measured; written first, rule 7)
+
+- Build: format 115 given 16 bits in weave/xg_xs.cpp (the program's own table, measure/texture_formats.py); the
+  program did not ask for that texture in this run, so the change was not exercised.
+- About 52 s into the process, right after the eighth present and a rectangle draw, vkd3d reports
+  "d3d12_command_queue_execute: Failed to submit queue(s), vr -4" (Vulkan's device lost), then failed semaphore and
+  fence waits; the program reaches its own fatal stop for graphics errors (breakpoint image+0x2474606, in fn
+  0x2474500, MAP.md section 2.1). No present, no frame wait and no submission after it. The user-interface fault
+  of every earlier run did not come (the run ended before that point).
+- Windows' system log shows no display driver event in the 15 minutes around the run (no reset recorded). The run
+  before (20:21, same weave apart from the FidelityFX border and this format line) had no device loss.
+- Not followed yet; whether it repeats is not known.- After the run the process did not end: the boot tool's end after 120 s and the test's own end (Kill after 180 s)
+  failed, and a forced end from outside (Stop-Process) did not end it either. Ten minutes later one thread was
+  left, waiting in the kernel ("Executive"), with about 10 GB still held. Windows lists the RX 9070 XT as working
+  (status OK). The next game test refused to start while it was there (one run at a time).
