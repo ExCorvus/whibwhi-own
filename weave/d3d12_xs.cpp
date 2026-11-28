@@ -6421,25 +6421,39 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
         return S_FALSE;
     }
     const unsigned long long bytes = pc_desc.Width * pixel * pc_desc.Height;
-    unsigned long long offset = 0;
-    HRESULT hr = 0;
-    ID3D12Heap* heap = span_heap(self, address, bytes, offset, hr);
-    if (!heap || (offset & 0xFFFFull)) {
+    // The public way (the memory opened as a heap, a row-major texture placed in it) is refused by the PC library:
+    // such memory holds buffers only (FINDINGS 2026-11-28). The fork offers it: vkd3d_xbox_texture_on_memory.
+    using OnMemory = HRESULT(__stdcall*)(ID3D12Device*, const D3D12_RESOURCE_DESC1*, void*, D3D12_RESOURCE_STATES,
+                                         REFIID, void**);
+    static const auto on_memory = [] {
+        const HMODULE core = GetModuleHandleA("d3d12core.dll");
+        return core ? reinterpret_cast<OnMemory>(GetProcAddress(core, "vkd3d_xbox_texture_on_memory")) : nullptr;
+    }();
+    if (!on_memory || (address & 0xFFFull)) {
         static std::atomic<int> told{0};
         if (told.fetch_add(1) < 4) {
-            logf("device slot 133: the texture at 0x%llx could not lie in the program's memory (%s, 0x%lx) - a PC "
-                 "texture of its own instead\n",
-                 address, heap ? "not on a 64 KiB boundary" : "its memory was not opened", static_cast<unsigned long>(hr));
+            logf("device slot 133: the texture at 0x%llx could not lie in the program's memory (%s) - a PC texture of "
+                 "its own instead\n",
+                 address, on_memory ? "not on a 4 KiB boundary" : "the graphics library has no texture on memory");
         }
         return S_FALSE;
     }
+    (void)clear;
     D3D12_RESOURCE_DESC1 rows = pc_desc;
     rows.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     rows.Flags = static_cast<D3D12_RESOURCE_FLAGS>(static_cast<unsigned>(rows.Flags) |
                                                    D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER);
+    // The slot's fourth argument is a layout number of the newer calls; the fork's call takes the older state.
+    const D3D12_RESOURCE_STATES state = layout == D3D12_BARRIER_LAYOUT_SHADER_RESOURCE
+                                            ? D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE
+                                        : layout == D3D12_BARRIER_LAYOUT_GENERIC_READ ? D3D12_RESOURCE_STATE_GENERIC_READ
+                                        : layout == D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS
+                                            ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+                                            : D3D12_RESOURCE_STATE_COMMON;
     ID3D12Resource* resource = nullptr;
-    hr = device->CreatePlacedResource2(heap, offset, &rows, static_cast<D3D12_BARRIER_LAYOUT>(layout), clear, 0,
-                                       nullptr, __uuidof(ID3D12Resource), reinterpret_cast<void**>(&resource));
+    HRESULT hr = on_memory(static_cast<ID3D12Device*>(self->pc), &rows, reinterpret_cast<void*>(address), state,
+                           __uuidof(ID3D12Resource), reinterpret_cast<void**>(&resource));
+    (void)device;
     if (hr != 0 || !resource) {
         static std::atomic<int> told{0};
         if (told.fetch_add(1) < 4) {
