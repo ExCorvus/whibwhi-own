@@ -1,5 +1,10 @@
 # Every channel that can hand a memory / GPU address to the GPU
 
+> **This page is being redone from the program file (ExCorvus, 2026-11-29).** Parts of this map were carried over
+> from before this project or patched afterwards, and it also says things about the weave and about runs that do
+> not belong in a map of the executable. Until a page is replaced, read it as a list of questions, not as answers.
+> The folder is locked: [AGENTS.md](../../AGENTS.md) rule 13.
+
 Read from the original executable's own calls (see MAP.md). The weave answers all of them through one model:
 the game's memory is host memory on the PC, and the weave shows it to the GPU when graphics calls name it. What
 is banned everywhere: sparse buffers with `VK_BUFFER_CREATE_DEVICE_ADDRESS_CAPTURE_REPLAY_BIT` (it crashes the
