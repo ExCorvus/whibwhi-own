@@ -895,6 +895,9 @@ struct Wrap {
     // an offset inside the buffer.
     bool over_image_memory = false;
     unsigned long long placed_delta = 0;
+    // A depth texture the program also marked 'writable by compute' (device slot 133): the PC has no such texture,
+    // so it was made as a depth target and the other mark is remembered here.
+    bool wanted_writable = false;
     // For a surface that can be displayed: the block asked of XMemAlloc on its behalf (see device slot 127), given
     // back with XMemFree and the same attributes when the surface goes.
     unsigned long long requested_block = 0;
@@ -2278,6 +2281,27 @@ void tell_shown_resource(void* program_resource, const void* view) {
 template <int Slot, int First, int Second>
 void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6) {
     void* a[7] = {nullptr, to_pc(a1), to_pc(a2), to_pc(a3), to_pc(a4), to_pc(a5), to_pc(a6)};
+    if (Slot == 19 && a1 && is_wrap(a1) && static_cast<const Wrap*>(a1)->wanted_writable) {
+        // A writable view of a depth texture the program also marked 'writable by compute' (device slot 133). The
+        // PC's texture is a depth target only, and a writable view of it is something the graphics driver has no
+        // rule for. So the view is made of no resource: what a shader writes through it goes nowhere. That is
+        // said here and counted - it is work NOT done, never shown as done.
+        static std::atomic<unsigned long long> asked{0};
+        const unsigned long long n = asked.fetch_add(1) + 1;
+        if (n <= 8 || (n & (n - 1)) == 0) {
+            unsigned view_format = 0, view_kind = 0;
+            if (a3 && can_read(a3, 8)) {
+                std::memcpy(&view_format, a3, 4);
+                std::memcpy(&view_kind, static_cast<const unsigned char*>(a3) + 4, 4);
+            }
+            logf("device slot 19: A WRITABLE VIEW IS ASKED of a depth texture the image marked 'writable by compute' "
+                 "(at the image's 0x%llx; view format %u, kind %u; the %llu. time; returns to %p). The PC "
+                 "cannot give it on this texture: the view is made of no resource, writes through it are NOT done\n",
+                 static_cast<const Wrap*>(a1)->title_address, view_format, view_kind, n, _ReturnAddress());
+        }
+        a[1] = nullptr;
+        a[2] = nullptr;
+    }
     if (!wants_path().empty()) {
         static const char* const names[] = {"a constant-buffer view", "a shader-resource view",
                                             "an unordered-access view", "a render-target view", "a depth view",
@@ -9888,6 +9912,20 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     pc_desc.Layout = public_texture_layout(static_cast<unsigned>(desc->Layout), "device slot 133");
     pc_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(
         public_resource_flags(static_cast<unsigned>(desc->Flags), "device slot 133"));
+    // A texture marked both 'depth target' and 'writable by compute' (the program's shadow target: 768 x 768, six
+    // slices, 16-bit depth). The Windows console makes one; a PC does not: Direct3D 12 refuses the pair (the PC
+    // library at its flag check, 0x80070057), and the graphics driver, asked directly on 2026-11-29, lists no
+    // depth format that compute can write. So the texture is made as a depth target, the other mark is left off
+    // and remembered on the object, and the states are passed on as the program names them (the PC library turns
+    // 'writable by compute' into the same general layout at creation and at every state change). What the program
+    // does with the mark shows at the views it asks for: a writable view of such a texture is answered at device
+    // slot 19.
+    const unsigned depth_and_writable = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+    const bool wanted_writable = (static_cast<unsigned>(pc_desc.Flags) & depth_and_writable) == depth_and_writable;
+    if (wanted_writable) {
+        pc_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(static_cast<unsigned>(pc_desc.Flags) &
+                                                          ~static_cast<unsigned>(D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS));
+    }
     if (texture_in_program_memory(self, device, address, pc_desc, layout, clear, out, show) == 0) {
         return 0;
     }
@@ -9911,7 +9949,18 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     }
     Wrap* wrapped = wrap_kind(resource, kResource);
     wrapped->title_address = address;
+    wrapped->wanted_writable = wanted_writable;
     *out = wrapped;
+    if (wanted_writable) {
+        static std::atomic<int> told{0};
+        if (told.fetch_add(1) < 8) {
+            logf("device slot 133: the texture at 0x%llx (%llu x %u x %u, format %d) is marked 'depth target' and "
+                 "'writable by compute'; a PC has no such texture, so it is made as a depth target and the other mark "
+                 "is remembered (first state 0x%x passed on as named)\n",
+                 address, static_cast<unsigned long long>(desc->Width), desc->Height,
+                 static_cast<unsigned>(desc->DepthOrArraySize), static_cast<int>(desc->Format), layout);
+        }
+    }
     if (show) {
         logf("device slot 133: a real PC texture stands for the one the image placed at 0x%llx; its pixels are in "
              "the PC device's memory, not at that address\n",
