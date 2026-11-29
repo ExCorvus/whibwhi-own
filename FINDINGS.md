@@ -3507,3 +3507,26 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   value never written, the driver reads whatever lies there) - the same work mostly goes through and sometimes
   does not; and afterwards the program "sits in the GPU without leaving". Way to check it, as then: one run with
   Vulkan's validation layer between vkd3d and the driver. Not done yet.
+## 2026-11-29 01:19 - who else is there in the first frames: both cards' drivers, AMD's hook, and the window not in front (game test 01:19 / 01:20, measured)
+
+- Why: the two runs that lost the device do the same steps as the runs that go through; this library's log does not
+  tell them apart. ExCorvus: "we already know the failures somewhere but we need to attach the failures correctly";
+  her lead: "the amd driver said yes and showed the radeon logo, but then it was missing the textures things".
+- weave/d3d12_xs.cpp `attached`: at pictures 1, 2, 4, 8, 16 of every run, and at the moment the PC device is found
+  lost (asked of the device after every picture), the run writes down which libraries are in the process that are
+  neither Windows' own files nor the weave's, which came in since the last look, and where the program's window
+  stands. Read only; nothing is switched off.
+- Registered on this PC to attach themselves to any program that draws through Vulkan (read in the registry, not
+  from a run): AMD's own layer for each of the two graphics cards, a game shop's overlay and shader recorder, a
+  recording program's capture hook.
+- Both runs, the same: nine such libraries, all there at the first picture, none coming in later up to picture 16.
+  Three are the installation's own. Six are AMD's: the Vulkan driver of BOTH graphics cards (the RX 9070 XT's and
+  the processor's built-in one), a video encoder library twice (once from each card's package), a library named
+  amdihk64.dll from the built-in card's package, and amdxc64.dll from the RX 9070 XT's. What each of them does in
+  the process was not read. The shop's overlay, its recorder and the capture hook are NOT in the process.
+- The window: over its whole screen, without a frame, and NOT in front at any of the five pictures - in front is a
+  terminal window of another process (runs started by the agent from the background; Windows refuses them the
+  front, FINDINGS 2026-11-28). The Radeon sign was seen when ExCorvus started a run herself and the window came in
+  front (2026-11-28 12:58).
+- Both runs go through to the usual fault; no device lost. So this is the picture of a run that goes through. The
+  two lost runs were made before this note existed: what was different in them is still not known.
