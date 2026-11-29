@@ -3732,3 +3732,65 @@ the block holds no cull or fill setting. Measured since (run 04:44, every value 
 tables, no bit left over): +0x9c is PA_CL_CLIP_CNTL (0x00080000), and +0xa0 is PA_SU_SC_MODE_CNTL: 0x00201a40 no
 culling, 0x00201a41 cull front, 0x00201a42 cull back. The cull setting is in the block. No list call between the
 pipeline and the draw carries one.
+## 2026-11-29 - the first way, step by step: PC pipelines from the program's finished code, its draws reach the graphics card, its constants are found (single measuring runs 05:05-12:49 with WHIWHI_FIRST_WAY=1; game test 13:02 / 13:03 with the switch off, measured)
+
+Everything below is behind the switch WHIWHI_FIRST_WAY=1 except the answer of device slot 17. With the switch off the
+weave behaves as before (game test 13:02 / 13:03: both runs pass, the usual fault at image+0x161b994, no device lost).
+
+- **PC pipelines from the stored pieces** (weave/shader_pc.*, weave/d3d12_xs.cpp `first_way`). When the program asks
+  device slot 57, the weave reads the pieces it is handed: the fixed state (the graphics chip's register values, read
+  with AMD's public register tables), the input layout (public form), the pixel and the vertex program with their
+  notes (the notes give the tables the weave's reader otherwise takes from a container). The pass that writes PC
+  shaders learned what these programs do that container programs did not: a vertex program that fetches its inputs
+  itself through a table of vertex-buffer records (handed to the PC's own input stage: each fetch becomes the layout
+  element it reads), the 64-bit copy of an address pair, attributes that are not interpolated, and a sampler whose
+  four words the program's code writes itself as constants. Whatever a pipeline has that the weave cannot read stays
+  kept without a PC pipeline, with its reason counted; its draws are held and said so.
+- Run 05:05, before any of this could be made: 24,656 asked, 0 made, 59 different reasons (the largest: a third
+  program in place of the vertex program 9,640; stencil on 1,460; colour formats other than 8-8-8-8 unorm about
+  4,600; input layouts of another form 1,114; depth test on 811; more than four targets 722). Run 05:43: the two
+  pipelines the program draws its frames with are both made and accepted by the PC device; 8 made of about 16,000.
+- **A sampler written into the code** (run 05:31). The second frame pipeline's pixel program samples with a sampler
+  that comes from no table: its four words are constants in the code. Read with AMD's public sampler fields they say
+  wrap / wrap / wrap, anisotropy 4, linear mips, levels 0 to 12, no comparison. Four pipelines use this program; three
+  name a root signature with no fixed sampler, one names a root signature with 22 fixed samplers, and that one's
+  sampler number 2 (the number the shader's note names) is field for field the same. So for this sampler the shader
+  compiler wrote the fixed sampler into the code, and the truth is in the code, not in the root signature the
+  program names. The weave gives such a pipeline its own PC root signature: the program's, plus that sampler. Fields
+  with no public twin (the Windows console driver's tuning: anisotropy threshold, performance numbers) are left out;
+  a stated choice.
+- **The draw** (run 05:58). Device slot 55 (a variant of a stored pipeline: records of kind 1 = public rasteriser
+  description, kind 2 = public blend description) makes a second PC pipeline from the stored one's shaders. At the
+  draw the weave sets the pipeline's own PC root signature and hands on again the root arguments the program set
+  (the program sets its pipeline before its root signature and tables, so the draw is the moment). List slot 48
+  (vertex buffers, public 16-byte records) is answered. 4,290 draws passed on, none held, no device lost.
+- **What the graphics card does with them** (runs 06:06 and 12:49, PC pipeline-statistics queries around sampled
+  draws). Each frame is two draws of one full-screen rectangle. Draw 1: corners (-1,1) (-1,-1) (1,-1), blending off.
+  Draw 2: corners in pixels (0,0) (0,2160) (3840,2160) with texture coordinates, one picture sampled, blending
+  ONE / ONE_MINUS_SRC_ALPHA. At 06:06 draw 2 reached no pixel: nothing was left after clipping.
+- **Why: its constants were not there** (runs 12:25, 12:36). The weave notes which device call wrote each place of
+  the heaps and looks at the tables at the draw, at list close and at submission. The place of each draw's constant
+  buffer was empty. The program asks device slot 17 (constant-buffer view) for it, about 6,500 times in a run, with
+  the constants in its own memory (a part already open on the PC device) and a size of 128 bytes. The weave had
+  handed the description on unchanged; vkd3d-proton writes nothing when the size is not a multiple of 256 (Windows'
+  rule) and treats the address as its own.
+- **The answer of device slot 17** (weave/d3d12_xs.cpp `w_device_slot17`, not behind the switch): an address in the
+  program's memory that is open on the PC device is answered with the PC's address of the same bytes; the size is
+  asked as the next multiple of 256 (the whole rounded range must be open). Stated choice: the PC's view covers up
+  to 255 bytes more than the program named. An address in the graphics-only view is refused and said. Run 12:49:
+  the place is filled, both draws now cover every pixel (8,294,400 pixel-shader runs each).
+- A first try put the size rule into the vkd3d fork instead (taken as given for a caller that hands in its own heap
+  memory): that run hung (entry 12:44 above). The fork is back at its pushed state. Why it hung: not measured.
+- **The picture is still one value, 0x00000000, in every pixel** (read back at every counted picture, run 12:49).
+  Both draws run on every pixel and the result is black. Inference, not measured: the target is cleared to zero,
+  draw 1 writes its constant colour and draw 2 adds its picture times a colour; black is what comes out when the
+  colour or the picture is zero. Whether that is what the program means at this stage or an error of the weave is
+  open. The two video layers in the program's memory are still all zero, and the program has not asked its video
+  decoder to open anything (BinkOpenWithOptions 0 calls in every run).
+- Read in the exe: set-up fn 0x15e3c10 hands the decoder four of the program's own file functions
+  (BinkSetOSFileCallbacks: fn 0x1946220, fn 0x92ebc0, fn 0x442e890, fn 0x1a400f0) and two memory functions
+  (BinkSetMemory). The decoder library also imports CreateFile2 and ReadFile from Windows itself. The weave counts
+  neither the decoder's calls into the program nor plain Windows file reads; "nothing is read from movies.rpf" is
+  measured only for reads through the storage library. Open idea (ExCorvus): the program does not go and read the
+  video files, it expects them to be given from somewhere. To be measured by listening at the decoder's border.
+- Still unanswered on the frame's list: slots 44, 47, 70, 71, 72, 74, 75, 126, 142, 146.
