@@ -2,13 +2,17 @@
 // program's first instruction when the program is the process's own program, because the program names this
 // library in its import table.
 //
-// What is attached here is the fault report (fault_report.cpp): when the program is started by Windows itself,
-// nothing else in the process writes down where it stops. It only writes; every exception goes on to whoever
-// handles it, and the process ends the way the program and Windows decide.
+// The program is known by what it exports: the table of its two allocation routines (__XMemAllocationHooks__),
+// which a program made for the Windows console hands to this library. For such a program two things are attached
+// here: the fault report (fault_report.cpp), because nothing else in the process writes down where the program
+// stops, and the weave's own answers (own_process.cpp). The report only writes; every exception goes on to
+// whoever handles it, and the process ends the way the program and Windows decide.
 //
-// When the boot tool hosts the program for measuring, the tool writes the report itself and says so before it
-// connects any library (WHIWHI_HOSTED_BY_TOOL); then nothing is attached here.
+// In any other process - the boot tool, which places the program itself and writes the report itself, a test, a
+// helper - nothing is attached.
+#include "console.hpp"
 #include "fault_report.hpp"
+#include "own_process.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -62,11 +66,10 @@ LONG WINAPI on_exception(EXCEPTION_POINTERS* info) {
 }
 
 void attach() {
-    char hosted[8] = {};
-    if (GetEnvironmentVariableA("WHIWHI_HOSTED_BY_TOOL", hosted, sizeof(hosted)) > 0) {
+    const HMODULE program = GetModuleHandleW(nullptr);
+    if (!whiwhi::weave::find_image_export(program, "__XMemAllocationHooks__")) {
         return;
     }
-    const HMODULE program = GetModuleHandleW(nullptr);
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(program);
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const unsigned char*>(program) + dos->e_lfanew);
     g_image.base = reinterpret_cast<std::uintptr_t>(program);
@@ -77,6 +80,7 @@ void attach() {
     GetModuleFileNameA(program, path, sizeof(path));
     std::fprintf(stderr, "[fault] the fault report is attached; this process's own program: %s\n", path);
     std::fflush(stderr);
+    whiwhi::weave::attach_to_own_program();
 }
 
 } // namespace
