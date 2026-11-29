@@ -3840,3 +3840,83 @@ measurement of it.
   user-interface fault at image+0x161b994 lies before it.
 - Game test 13:18 / 13:20 (the first way off): both runs pass, the usual fault at image+0x161b994, the decoder's
   counts the same (nothing asked).
+## 2026-11-29 afternoon - the user-interface fault read to its root, the controller border, the title's number, and where the loading minute goes (runs 13:48, 14:03, 14:26, 14:36; game test 14:55 / 14:56, measured)
+
+**ExCorvus's note for this commit:** the Radeon sign (the AMD driver's own sign that it takes the window for a game)
+now shows up regularly when the program's window comes. The weave does not log the sign itself. What the log of
+these runs has beside it: since the run script was written bare (2026-11-29, nothing switched off any more), the
+process holds AMD's libraries of both graphics cards and the capture hook of a recording program
+(`graphics-hook64.dll`), which the older script had kept out without that ever having been measured. The sign had
+been seen once before (2026-11-28 12:58).
+
+**The fault at image+0x161b994, read step by step in the exe and in memory** (read only; correction of 2026-11-27:
+fn 0x161b950 reads its SIXTH argument, the parent's holder, not a part at +0x128):
+- The program's user interface is a tree of nodes; each node has a holder (class 0x61b1ce0) for one script value:
+  +0x20 the movie the value lives in, +0x28 its kind, +0x30 the object. fn 0xeadcd0 makes a node under its parent
+  and calls fn 0x161b950, which reads the PARENT holder's +0x20 and then through it, without looking at the kind.
+- The parent is node number 1, the root of a top-level piece of the user interface. The root's holder is filled
+  exactly once (fn 0x40420f0 -> fn 0x124a200 -> fn 0x124a6d0): right after the piece's movie is made and stepped
+  for the first time, the program asks the movie for its variable "_root" and copies the answer.
+- Measured in memory at the fault (the fault report's new look, measuring runs only): the root holder's kind is 1
+  and it has no object. The movie exists, is an ActionScript 3 movie (script kind 2), its stage has one child - the
+  main timeline - and that child's two script-object words are both 0. The movie's method (fn 0x124a7b0 ->
+  fn 0x1be55b0) finds the child by the name "root1" and hands back its script object: a null. So the movie answered
+  "yes: nothing", the program kept that, and the first piece that is built under this root reads through it.
+- The movie is the user interface's host movie: its owner names "generic_movie" and "input_icons", the movie itself
+  "platform_xbsx.generic_movie"; two instances exist, both with the same answer. The piece being built under it at
+  the fault hangs on texts of a sign-in host panel.
+- Not known: why the main timeline has no script object when the program asks. That is decided inside the
+  user-interface middleware's first step (its source is not public and is not used, rule 12).
+- The program's own readiness check (fn 0x530d6f0) tests that the root node and its holder exist, not that the
+  holder has a value.
+
+**The controller border** (ExCorvus: the first thing the program wants is the A button, shown as an input icon):
+- Read in the exe: the one input import is called from fn 0x59258a0 only; the program uses seven methods of the
+  input object (current reading, device registration with a callback, a device by its id); the shapes fit the
+  public GameInput interface.
+- A probe on this PC (no game involved): Windows' in-box GameInput.dll hands back an object whose methods lie in
+  the installed GameInputRedist.dll 4.0 - the in-box library passes on to the installed one by itself. Correction
+  of the 2026-11-27 entry: loading the installed library directly ends in the same object as Windows' own way; it
+  did not change which implementation answers.
+- weave/input_border.* (measuring runs): a listener in front of Windows' input object, everything passed on. Run
+  14:26: Windows reports the controller to the program 2.4 s after start (connected, family 1); keyboards and
+  mice are registered at about 63 s; current readings are asked and given. No method is left unanswered. The
+  controller side is whole.
+- The last things the program asks before the fault, in this order: the title's interface, the save provider, the
+  user's name, guest, age group, fifteen privileges, the save container 'Player' (not there), then the fault.
+
+**The title's own number** (weave/xgameruntime.cpp `title`): the program asks one runtime interface for the
+title's number and names its save folder after it. That question went to Windows' own runtime, which answers 1 in
+a process that has no identity file beside it and the real number when the exe is started from the installation -
+so the save folder's name depended on the way of starting. The weave now reads the number from the installation's
+identity file (MicrosoftGame.Config) and gives it itself; the rest of that interface stays Windows' own object.
+Run 14:36: the number is given, the save folder carries it, the fault is unchanged - the number alone is not what
+the host movie misses.
+
+**The program's own crash logs on T:** the three starts of the exe by Windows itself (02:40, 03:01, 03:10) left the
+program's own crash logs and memory dumps on T:. ExCorvus had them removed together with the save trees of the
+tests (T: holds only the empty studiocache folder now), so that no later start can read an earlier crash.
+
+**The watchdog in run 14:36:** the loading scope is open from 3.2 s to 61.1 s (58 s of its 300 s). After the window
+comes the program is below its frame clock for about 13 s (1 to 77 pictures a second where 90 are due), then
+steady. No run ended at the watchdog's place.
+
+**Where the loading minute goes** (weave/xcrdapi.cpp `spent`, measuring runs; game test 14:56):
+- Between about 6 s and 59 s of a run the log holds almost only the storage library: one thread asks for about
+  3,700 pieces of the shader archive, each 64 KiB when unpacked.
+- The counter: by the end of that stretch 55.3 s were spent inside the weave's storage library, of which reading
+  the file took 0.08 s and DECODING took 55.15 s. The program's own time between two requests: 0.01 s together.
+  The first 523 pieces (34 MiB unpacked) took 0.07 s to decode; the next 3,676 (230 MiB unpacked from 128 MiB)
+  took 55 s. Over the whole run: 57.5 s in the library, reading 0.8 s, decoding 56.0 s.
+- So the long start is neither the program, nor the disk, nor vkd3d: it is the weave's own decoder
+  (weave/inflate.cpp), which is slow on these pieces - about 4 MiB a second. On the Windows console this decoding
+  is the storage system's job and costs the program nothing.
+- This was stacking, and is written down as such: the storage answer was built in the first days, the long start
+  was taken for "loading", and the shader store, the vkd3d cache and the measurement cache were added around it
+  without anyone measuring where the start's time went. The decoder is not changed in this commit.
+
+**The whole run on one page:** after every run a page is made from its log (key moments, who spoke in each
+stretch, pictures a second, long silences) and read before anything else (ExCorvus's rule of this day). The first
+page showed the 55 s stretch with one speaker at a glance.
+
+Game test 14:55 / 14:56: both runs PASS; the fault at image+0x161b994 at 70 s (plain run) and 91 s (measuring run).
