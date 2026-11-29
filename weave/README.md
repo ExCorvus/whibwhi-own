@@ -41,6 +41,12 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 
 - `xmem.h` / `xmem.cpp` → `xmem.dll`. The console's memory library: 64 KiB physical pages, address ranges the
   pages are mapped into, committed memory. Keeps a record of every region with the flags the game asked for.
+- `xmem_start.cpp` (in `xmem.dll`) — the memory library's start-up moment, which Windows runs before the program's
+  first instruction when the program is the process's own program. It attaches the fault report there; under the
+  boot tool, which writes the report itself, it attaches nothing.
+- `fault_report.hpp` / `fault_report.cpp` (in `xmem.dll` and in the boot tool) — what is written down when the
+  program stops at an exception: where, the registers and what they point at, the calls that led there. Only
+  writing.
 - `d3d12_xs.h` / `d3d12_xs.cpp` → `d3d12_xs.dll`. The console's graphics entry points. Creates a PC D3D12
   device and hands the game its own objects around the PC ones: functions the two share are forwarded, the
   console-only ones the game uses are written out as they are measured (queues and submission, command lists,
@@ -65,8 +71,6 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 - `chad.h` / `chad.cpp` → `chad.dll`. A console audio library: a skeleton that logs and answers failure.
 - `xg_xs.h` / `xg_xs.cpp` → `xg_xs.dll`. The texture layout library: answers with the weave's own untiled layout
   for formats in the public format list, copies rows in and out, refuses everything else.
-- `xbox_bvh_builder.h` / `xbox_bvh_builder.cpp` → `XboxBvhBuilder.dll`. Ray-tracing builder: a skeleton that
-  logs and answers failure.
 
 ## Tools
 
