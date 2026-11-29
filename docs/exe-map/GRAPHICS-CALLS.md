@@ -1,5 +1,10 @@
 # What the original executable asks of the console graphics libraries (measured)
 
+> **This page is being redone from the program file (ExCorvus, 2026-11-29).** Parts of this map were carried over
+> from before this project or patched afterwards, and it also says things about the weave and about runs that do
+> not belong in a map of the executable. Until a page is replaced, read it as a list of questions, not as answers.
+> The folder is locked: [AGENTS.md](../../AGENTS.md) rule 13.
+
 Every statement below was read from the image's own code or from a boot of the image in this weave. RVAs are
 image-relative (image base 0x140000000); they name functions, never bytes. No game data is reproduced here.
 
