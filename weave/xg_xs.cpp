@@ -439,13 +439,26 @@ long XGCreateTextureComputer(const WhiwhiXgDescription* description, void** obje
     return kOk;
 }
 
+// "You choose the arrangement." Read in the image (2026-11-29): the image asks this whenever a texture's own
+// record says "let the library choose" (its layout byte is 0xff) - nearly every texture it makes itself - and
+// writes no number of its own when no answer comes: the description's field then keeps whatever lay in that
+// memory before. The numbers are the image's own: 0x100 + the swizzle mode of AMD's public address library
+// (measured on the archive textures, FINDINGS 2026-11-29), and 0x100 is what the image itself writes for a
+// texture whose record says "no arrangement". This library lays every texture it is asked to fill in plain rows
+// (see XGCreateTextureComputer), and the PC's graphics card takes rows. So the answer that is true here is 0x100.
 long XGSuggestSwizzleMode(const WhiwhiXgDescription* description, unsigned second, unsigned* mode) {
-    g_suggestions.fetch_add(1);
+    const unsigned long long nth = g_suggestions.fetch_add(1) + 1;
     (void)second;
-    (void)mode;  // nothing is written: the numbering of the modes is not known
-    log_description("XGSuggestSwizzleMode", description, _ReturnAddress(),
-                    "refused, the mode numbering is not known");
-    return kNotImplemented;
+    if (!description || !memory_is_usable(mode, sizeof(*mode), true)) {
+        log_description("XGSuggestSwizzleMode", description, _ReturnAddress(), "refused: no place for the answer");
+        return description ? kPointer : kInvalidArgument;
+    }
+    const unsigned before = *mode;
+    *mode = 0x100;
+    char outcome[120];
+    std::snprintf(outcome, sizeof(outcome), "answered 0x100 (rows); the field held 0x%x before (call %llu)", before, nth);
+    log_description("XGSuggestSwizzleMode", description, _ReturnAddress(), outcome);
+    return kOk;
 }
 
 void whiwhi_xg_counts(unsigned long long* creates, unsigned long long* suggestions) {
