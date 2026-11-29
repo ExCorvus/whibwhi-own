@@ -19,8 +19,8 @@ target_compile_definitions(whiwhi_seat PUBLIC WHIWHI_THREAD_BLOCK_STATIC)
 target_include_directories(whiwhi_seat PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 # The console's memory library, answered on a PC. An image imports it by this file name.
-add_library(xmem SHARED xmem.cpp xmem_start.cpp fault_report.cpp own_process.cpp console.cpp offline.cpp
-                        host_libraries.cpp)
+add_library(xmem SHARED xmem.cpp xmem_start.cpp fault_report.cpp own_process.cpp console.cpp decoder_border.cpp
+                        offline.cpp host_libraries.cpp)
 target_compile_definitions(xmem PRIVATE WHIWHI_XMEM_BUILD)
 target_link_libraries(xmem PRIVATE onecore)
 
@@ -95,7 +95,8 @@ target_link_libraries(xgameruntime PRIVATE onecore)
 
 # Weave core: image mapper, import table reader, image loader, host-library resolver, console imports, flat
 # hosting model.
-add_library(whiwhi_weave STATIC console.cpp fault_report.cpp hosting.cpp host_libraries.cpp image.cpp imports.cpp
+add_library(whiwhi_weave STATIC console.cpp decoder_border.cpp fault_report.cpp hosting.cpp host_libraries.cpp
+                               image.cpp imports.cpp
                                loader.cpp offline.cpp shader_access.cpp shader_container.cpp shader_dxbc.cpp
                                shader_emit_flow.cpp shader_flow.cpp shader_isa.cpp shader_meaning.cpp
                                shader_names.cpp shader_pc.cpp shader_program.cpp shader_shape.cpp
