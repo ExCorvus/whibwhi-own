@@ -1,6 +1,6 @@
 # Builds the Opus decoder library (libopus) as a DLL for the weave's stream channel.
 #
-# The program sends its streamed sound through the console's stream channel (xapu.dll) in packets of 960 samples
+# The program sends its streamed sound through the Windows console's stream channel (xapu.dll) in packets of 960 samples
 # (docs/console-libs/acp-xapu.md, FINDINGS.md). The weave does not decode them itself: it hands each packet to
 # libopus (BSD licence). libopus is not part of this repository (AGENTS.md rule 8): you get its source yourself
 # (https://github.com/xiph/opus), this script builds the library alone (no programs, no tests) and copies opus.dll
@@ -39,7 +39,7 @@ $build = Join-Path $Work 'build'
 New-Item -ItemType Directory -Force -Path $build | Out-Null
 
 $configure = "cmake -S `"$Source`" -B `"$build`" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON " +
-             "-DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -DBUILD_TESTING=OFF"
+             "-DOPUS_STATIC_RUNTIME=ON -DOPUS_BUILD_PROGRAMS=OFF -DOPUS_BUILD_TESTING=OFF -DBUILD_TESTING=OFF"
 $ErrorActionPreference = 'Continue'
 cmd /c "`"$vcvars`" >nul && $configure && cmake --build `"$build`""
 $code = $LASTEXITCODE
