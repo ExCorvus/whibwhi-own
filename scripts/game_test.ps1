@@ -48,6 +48,9 @@ $Game = $g.folder
 $outFull = Get-TestOut $Out
 if ($outFull.StartsWith($Game, [StringComparison]::OrdinalIgnoreCase)) { throw 'the records must not go inside the game folder' }
 if (Get-Process boot_image -ErrorAction SilentlyContinue) { throw 'a run is going: it is judged when it has ended' }
+if (-not $Run -and (Get-Process texture_proof, windows_check -ErrorAction SilentlyContinue)) {
+    throw 'a helper of an earlier run is still open (texture_proof or windows_check): close its window first - nothing was run'
+}
 
 if (-not $Run) {
     if (-not $NoBuild) {
