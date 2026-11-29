@@ -1,5 +1,10 @@
 # Descriptor creation in the original executable (measured)
 
+> **This page is being redone from the program file (ExCorvus, 2026-11-29).** Parts of this map were carried over
+> from before this project or patched afterwards, and it also says things about the weave and about runs that do
+> not belong in a map of the executable. Until a page is replaced, read it as a list of questions, not as answers.
+> The folder is locked: [AGENTS.md](../../AGENTS.md) rule 13.
+
 How the image builds sampler descriptors (device slot 61) and shader-resource / unordered-access views (device
 slot 70), and what it does with the descriptor memory afterwards. Every statement below was read in the image's
 own code; RVAs are image-relative (image base 0x140000000) and name functions or instructions, never bytes.
