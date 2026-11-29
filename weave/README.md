@@ -77,7 +77,9 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   `XCRDAPI.dll`.
 - `xgameruntime.h` / `xgameruntime.cpp` → `xgameruntime.dll`. The runtime library the game loads at start:
   its start, end and the interfaces measured with Windows' own runtime are passed to that runtime unchanged;
-  networking is held (rule 3); the user is the local Windows user and the saves are kept on the PC, both answered
+  the program's network part is the weave's own object in front of Windows' (what the connection is and the local
+  port are Windows' answers; questions about a server stay with the weave and end as a request that could not
+  connect; sending stays closed); the user is the local Windows user and the saves are kept on the PC, both answered
   by the weave's own objects; the title's own number is read from the installation's identity file and given by
   the weave, so that this question does not reach Windows' Xbox part; a pair not measured yet is refused and
   logged.
