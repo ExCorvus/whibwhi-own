@@ -4114,3 +4114,75 @@ fetch, the samplers written into the code). Held on ExCorvus's word until the pi
 **Not built:** views of textures the program placed itself (a PC texture already stands for those; one address was
 seen with two descriptions, a canvas placed as one format and viewed as another), the empty volumes, and archive
 textures with slices or depth.
+## 2026-11-29 evening - the player, the start, the real boot, and two places the program now has (game test 19:11 / 19:12; runs 16:55, 17:06, 18:40 x2, 19:05)
+
+All runs end at the same fault as before (image+0x161b994, the user-interface host movie answers 'null' for its
+root). What follows is what was tried against it and left standing, and what the weave gives now.
+
+**What the program asks about its own start** (read in the executable, read only). Almost nothing: the command
+line only for three memory switches and one argument ('-skipToIIS', sets a flag at image+0x74fc238; not used by
+us); it ignores the show value, asks nothing about front window, focus or activation, reads no environment. It
+registers for 'held / woken' and 'made small / full' notifications (fn 0x1d10a30) and keeps its own life state
+(byte image+0x71b9048).
+
+**The player table.** The program keeps its players itself: a table at image+0x9ab3020 (the context of its
+gamepad registration): slots of 0xa0 bytes from +0x28 (user handle +0x08, controller count +0x24), copies from
++0x2a8, the controllers of nobody at +0x564 / +0x568. The binder fn 0x6aeb00 takes the first slot with a user and
+no controller and binds the first controller nobody owns whose current reading has ANY button held. The program
+never asks the system which controller belongs to its user (none of its 21 user calls does).
+
+**The runs with the A button** (ExCorvus's idea: "does the game expect the player to hammer A"). weave/
+input_border.cpp (measuring runs) now logs each look of the program at the controller with the buttons held, and
+reads the player table 50 times a second (read only). Two runs started by ExCorvus's own hand at 18:40:
+- Windows reports the controller at about 3.5 s. The program looks at it ONCE before the fault (about 13.7 s).
+- Run 1: no button held at that look: no tie. Run 2: A held: slot 0 gets the controller at once, the user joins a
+  second later. The press arrives and the tie is made as the code says.
+- The fault still comes in run 2. 'The player has no controller' is not what the fault is made of.
+- The table's copies are updated once more together with the per-tick loop's switch (bit 0 of image+0x7453ed4)
+  going on for the first time; the fault follows within about 0.3 s: the program falls at the moment it goes over
+  from loading to its running front end.
+- On screen (ExCorvus's eyes, which the log cannot replace): the Radeon sign appeared in both runs and the window
+  filled the screen.
+Run 17:06 gave the weave's player every privilege ('an ordinary adult who may', weave/xgameruntime.cpp;
+WHIWHI_PLAYER_MAY_NOT=1 gives the earlier answers): same fault. Four different players so far (no interface,
+nobody signed in, a local user without rights, a local adult who may): one wall.
+
+**What the program hands with each picture** (weave/d3d12_xs.cpp, measuring runs, '[present fields]'): 3840 x
+2160, rectangle {0, 0, 3840, 2160}, sixteen bytes {0, 0, 1.0, 1.0}, the size again in the parameters. Taken to
+mean 'the whole picture, at the corner, full size'.
+
+**The video decoder is a filler of textures** (from the record, laid together; ExCorvus: "there still is a
+'video player' in the files... another liar"): the program registers frame buffers with it and uses the result as
+a texture by name; of it the program imports Wait, ShouldSkip, NextFrame, DoFrame: questions about time. It was
+never asked to open a video in any run.
+
+**The real boot** (ExCorvus: "what is missing is the real actual boot... it is not in the exe"). Read in the
+installation's plain files, read only: the package names a dependency on the title's own operating system
+('Microsoft.GameOs') and ships it as one sealed file; the application's entry point is a proxy of the system's;
+the configuration has a section for a virtual machine and asks 2,048 MB of permanent local storage. The sealed
+file was not opened and will not be (rule 3). The program file's own texts hold no boot, intro or front-end
+words. ExCorvus's direction: this is not a new library to build; what the real boot would have handed the program
+is attached to the weave that exists, piece by piece, like the title's number.
+
+**Permanent local storage** (a correction first: the T: drive is the TEMPORARY local storage; the permanent one
+is a separate place with no fixed letter that a title asks the system for; an earlier message of the agent mixed
+them up). Read in the executable: the program asks once (fn 0x28cb050 through thunk fn 0x55e09a0, method +0x20,
+room 0x100); with a path it builds '<path>settings/' (fn 0x22367a0); with none it falls back to a fixed
+'G://settings/' marked with a flag. Windows' own runtime refuses the question in the program's process, so the
+program had no settings place. Microsoft's public documentation: "For PC devices, we provide access to a local
+storage folder's location on the PC". The weave now answers it that way (weave/xgameruntime.cpp, `permanent`): a
+folder in the user's local application data, named after the title's number, made before it is named. Game test
+19:11 / 19:12: asked once, given; the program made three folders there by itself (settings, cloudcache,
+cloudpers).
+
+**The drive called Player** (ExCorvus: "the T: drive is called 'Player'"; asked whether to rename the drive or
+to make the box the drive: "both"). 'Player' is the program's own word for the save container it asks for. The
+save drive's label is now 'Player', and in the weave the container that carries the save drive's own name IS the
+drive (its pieces lie at the drive's root; no name is written into the weave, it asks Windows for the drive's
+name). Game test 19:11 / 19:12: 'Player' asked for, answered 'there'; the program then asks the box's
+description and nothing more of the save service.
+
+**Left standing.** In run 19:05 and in the plain run of the game test the fault comes BEFORE the program has
+asked about 'Player' at all: the player questions and the user-interface fault run on two threads side by side,
+and 'the last thing before the wall' was only the order they happened to have. Neither the controller tie, nor
+the player's rights, nor the save box, nor the permanent place moves the fault. No device was lost in these runs.
