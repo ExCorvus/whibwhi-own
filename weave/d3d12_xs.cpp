@@ -12125,6 +12125,64 @@ void note(unsigned long long shown, HWND window, ID3D12DeviceChild* any) {
 
 }  // namespace attached
 
+// Measuring runs: what the image itself says, with each picture it hands over, about how that picture goes onto the
+// screen. These are the fields of the call this library does not use yet (see the comment above the presentation
+// part): the rectangle of the picture, the 16 bytes behind the pointer at +0x20, the number at +0x28, the rest of the
+// plane record, and the first words of the present parameters. Written down as given, not interpreted; a line at
+// the first pictures and whenever one of these values is new.
+void note_present_fields(const unsigned char* planes, unsigned int plane_count, const void* parameters,
+                         const D3D12_RESOURCE_DESC& picture) {
+    static std::atomic<unsigned long long> last{0};
+    static std::atomic<int> lines{0};
+    int rectangle[4] = {}, more[4] = {};
+    unsigned long long rest[4] = {}, words[8] = {};
+    const void* at_rectangle = nullptr;
+    const void* at_more = nullptr;
+    std::memcpy(&at_rectangle, planes + 0x18, 8);
+    std::memcpy(&at_more, planes + 0x20, 8);
+    std::memcpy(rest, planes + 0x28, sizeof(rest));
+    const bool has_rectangle = can_read(at_rectangle, 16), has_more = can_read(at_more, 16);
+    if (has_rectangle) {
+        std::memcpy(rectangle, at_rectangle, 16);
+    }
+    if (has_more) {
+        std::memcpy(more, at_more, 16);
+    }
+    const bool has_words = can_read(parameters, sizeof(words));
+    if (has_words) {
+        std::memcpy(words, parameters, sizeof(words));
+    }
+    unsigned long long print = 1469598103934665603ull;
+    const auto mix = [&print](const void* data, std::size_t bytes) {
+        const auto* b = static_cast<const unsigned char*>(data);
+        for (std::size_t i = 0; i < bytes; ++i) {
+            print = (print ^ b[i]) * 1099511628211ull;
+        }
+    };
+    mix(rectangle, sizeof(rectangle));
+    mix(more, sizeof(more));
+    mix(rest, sizeof(rest));
+    mix(words, sizeof(words));
+    mix(&plane_count, sizeof(plane_count));
+    if (last.exchange(print) == print || lines.fetch_add(1) >= 32) {
+        return;
+    }
+    char rect_text[96] = "its rectangle cannot be read", more_text[96] = "nothing readable there";
+    if (has_rectangle) {
+        std::snprintf(rect_text, sizeof(rect_text), "%d, %d, %d, %d", rectangle[0], rectangle[1], rectangle[2], rectangle[3]);
+    }
+    if (has_more) {
+        std::snprintf(more_text, sizeof(more_text), "%d, %d, %d, %d", more[0], more[1], more[2], more[3]);
+    }
+    logf("[present fields] %.2f s of the process: the image hands over a picture of %llu x %u (format %d), %u plane(s); as "
+         "given: rectangle {%s}; the 16 bytes behind +0x20 (%s) {%s}; from +0x28 on 0x%llx 0x%llx 0x%llx 0x%llx; the "
+         "present parameters%s 0x%llx 0x%llx 0x%llx 0x%llx 0x%llx 0x%llx 0x%llx 0x%llx\n",
+         flow::run_seconds(), static_cast<unsigned long long>(picture.Width), picture.Height, static_cast<int>(picture.Format),
+         plane_count, rect_text, at_more ? "a pointer" : "no pointer", more_text, rest[0], rest[1], rest[2], rest[3],
+         has_words ? ", their first words" : " cannot be read:", words[0], words[1], words[2], words[3], words[4], words[5],
+         words[6], words[7]);
+}
+
 HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigned char* planes,
                              const void* parameters) {
     rhythm::note_present();
@@ -12163,6 +12221,9 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
             logf("PresentX: the surface named is not a plain two-dimensional texture - not shown\n");
         }
         return 0x80004001L;
+    }
+    if (measuring()) {
+        note_present_fields(planes, plane_count, parameters, desc);
     }
 
     Presenter& p = g_presenter;
