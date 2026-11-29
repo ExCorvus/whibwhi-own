@@ -3534,3 +3534,31 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   time: amdxc64.dll (from the RX 9070 XT's package) is not there at picture 1 and comes in before picture 2, where
   in the two runs started from the background it was there at picture 1. The swap chain is made and made again
   twice, as in every run. So the window being in front does not by itself lose the device (one run).
+## 2026-11-29 02:29 - the weave's libraries carry their own C++ runtime; the run script made bare (game test 02:29 / 02:31, measured)
+
+- Decision (ExCorvus, 2026-11-29): "could it be just that... we need to use the original executable of the game?"
+  and "not the executable is the web, the entire software is. the executable is the key". The original executable
+  is to be started itself, as the process's own program, from a full second copy of the installation on the PC
+  with the weave's libraries beside it; the boot tool stays as what it was built as, a measurement tool ("it
+  wasn't wasted at all, it was a measurement tool"). Not built yet; this entry is the first step towards it.
+- Read in the file: the executable is an ordinary 64-bit Windows program file (subsystem: Windows GUI). It names
+  68 libraries: Windows' own, the installation's own (video, http, the builder, the upscaler's loader) and seven
+  system libraries of the Windows console, which are the ones the weave builds under those names.
+- Why the runtime had to change first (FINDINGS 2026-11-26): the installation ships its own copies of the
+  Microsoft C++ runtime beside its executable (14.29); the weave's libraries were built against the PC's (14.52)
+  and faulted when the older copies were found first. Since then test folders left the installation's copies out,
+  so the program itself has been running on the PC's runtime instead of its own. Started from its installation,
+  the program finds its own copies again, so the weave's libraries must not need any.
+- ExCorvus: "our libraries. our runtime". weave/CMakeLists.txt builds every weave library with the runtime inside
+  it; scripts/setup_addrlib.ps1, scripts/setup_opus.ps1 and the vkd3d fork's build line (scripts/install_port.ps1,
+  docs/BUILD-AND-RUN.md: -Db_vscrt=mt) do the same. Checked with dumpbin: none of the 15 libraries in the build
+  folder names a C++ runtime library any more. Between the weave's libraries only plain C functions cross.
+- scripts/run_program.ps1 written new and bare (ExCorvus: "is it your script, are you applying fixes backwards
+  instead of the root again?"): it places the build, starts the boot tool, waits, writes the record. Gone: two
+  environment variables that switched other programs' overlays off (set since the first run script of 2026-11-26,
+  never measured, so 'nothing else is in the process' was not a clean result), minimising all windows, the
+  separate log window, the refusal on leftover helpers. scripts/install_port.ps1 lost the same lines.
+- Game test 02:29 / 02:31 on this build: both runs PASS, the same fault at image+0x161b994, no device loss, the
+  game folder unchanged. The runtime change and the bare script change nothing that is measured.
+- On this PC: a Windows firewall rule blocks every connection, in and out, of the executable in the second copy
+  (ExCorvus: "add the firewall rule"), as a net under the weave's own refusals.
