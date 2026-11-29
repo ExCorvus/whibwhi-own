@@ -400,9 +400,6 @@ int main(int argc, char** argv) {
         }
     }
 
-    // This tool writes the fault report itself; the memory library, which attaches one when the program is the
-    // process's own program, reads this and attaches nothing (weave/xmem_start.cpp).
-    SetEnvironmentVariableA("WHIWHI_HOSTED_BY_TOOL", "1");
     AddVectoredExceptionHandler(1, &on_exception);
     // When nothing handles an exception the process ends; say first what the network boundary refused.
     SetUnhandledExceptionFilter([](EXCEPTION_POINTERS*) -> LONG {
