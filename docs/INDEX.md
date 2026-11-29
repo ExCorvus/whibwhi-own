@@ -200,6 +200,16 @@ Not all shaders come the same way. Do not treat them all the same.
   archive takes a tenth of a second and decoding its pieces (weave/inflate.cpp) all the rest; the program's own
   time between two requests is nothing. Not vkd3d, not the disk. FINDINGS 2026-11-29 afternoon "where the loading
   minute goes".
+- **Why it was slow, and gone at its source:** the program asks its loading memory write-combined; a decoder that
+  reads back what it wrote is about thirty times slower there. The weave now decodes into its own memory and
+  hands the bytes over in one copy: the same 4,199 pieces take about 2 s, the window comes after about 3 s and
+  the first pictures after about 11 s. FINDINGS 2026-11-29 "the loading minute is gone".
+- **How the program asks for storage (requests, Submit, waiting):** docs/console-libs/xcrdapi-dstorage.md
+  section 9 (corrections of 2026-11-29).
+- **Which user-interface movies exist and what each depends on:** a user-interface movie is an entry of the
+  program's own streaming module for them (store at image+0xab42f70); its one declared dependency is a texture
+  set. At the fault five are placed, among them the host movie (number 49) and the input icons (number 47), each
+  depending on its own texture set. FINDINGS 2026-11-29 "the loading minute is gone" (second half).
 - **Files:** every archive and the texture database open fine. FINDINGS 2026-11-27 "which files the program asks
   Windows for", and the entry "the fault at about 70 s" (file trace).
 - **The T: drive:** FINDINGS 2026-11-27 "the T: drive". The places the program names on its drives (its cache,
