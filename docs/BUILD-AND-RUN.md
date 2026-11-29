@@ -128,6 +128,23 @@ System32 only, in a process of its own). The result (`%LOCALAPPDATA%\whiwhi\wind
 by side, what vkd3d and what Windows answered to each. With Windows' optional "Graphics Tools" feature installed,
 its debug layer would also say why something is refused; without it only the answer numbers are known.
 
+### The texture proof
+
+```
+git clone --filter=blob:none --sparse https://github.com/GPUOpen-Drivers/pal <folder>
+git -C <folder> sparse-checkout set src/core/imported/addrlib
+powershell -ExecutionPolicy Bypass -File scripts\setup_addrlib.ps1 -Source <folder>\src\core\imported\addrlib
+powershell -ExecutionPolicy Bypass -File scripts\texture_proof_test.ps1 -Game <your game folder> [-Seconds 120] [-Show]
+```
+
+The first three lines are done once: they build AMD's public address library (MIT, see NOTICE.md) and the weave's
+interface to it into `weave\build\whiwhi_addr.dll`, and check it against itself. The last line is the game test
+with one addition in its measuring run: a few of the textures the program asks views of are read where the
+program's own page record says their bytes are, and handed to `weave\build\texture_proof.exe`, which shows each
+one twice in a window - as the bytes lie, and rearranged by AMD's rule for the arrangement the program names.
+Numbers go to `%LOCALAPPDATA%\whiwhi\texture-proof\<time>.txt`. The textures stay in memory: no picture is
+written to disk, and none belongs in the repository (AGENTS.md rule 2).
+
 ## Run the weave against the game
 
 Run `boot_image.exe` from the build folder (`weave\build`), where the weave's own libraries sit beside it. Give
