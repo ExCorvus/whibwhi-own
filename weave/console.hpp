@@ -21,6 +21,11 @@ namespace whiwhi::weave {
 // The address to connect one import of a console image to, or nullptr if nothing provides it.
 void* resolve_console_import(HostLibraries& host, const std::string& library, const ImportedFunction& fn);
 
+// When the program is the process's own program, Windows has connected every import already. This names only what
+// the weave answers itself although Windows has a function of that name (the same list as above, without the
+// main-module answer, which Windows gives correctly there), or nullptr when the import stays with Windows.
+void* weave_answer_in_own_process(const std::string& library, const ImportedFunction& fn);
+
 // Records the hosted image's base so GetModuleHandleA/W(NULL) answers with the game, not the weave tool.
 void set_hosted_image_base(void* base);
 
