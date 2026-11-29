@@ -207,7 +207,7 @@ pipelines and the run stops about 5 seconds in.
 ```
 git clone --recurse-submodules -b whibwhi-own https://github.com/ExCorvus/vkd3d-xbox.git vkd3d-proton
 # install meson, ninja, and widl (e.g. the MSYS2 mingw-w64-x86_64-tools package) first
-meson setup build --buildtype release -Denable_tests=false   # inside an MSVC vcvars64 command prompt, LC_ALL=C
+meson setup build --buildtype release -Db_vscrt=mt -Denable_tests=false   # inside an MSVC vcvars64 command prompt, LC_ALL=C
 meson compile -C build
 copy build\libs\d3d12\d3d12.dll  weave\build\d3d12_vk.dll
 copy build\libs\d3d12core\d3d12core.dll  weave\build\d3d12core.dll
