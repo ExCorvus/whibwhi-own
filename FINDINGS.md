@@ -4405,3 +4405,67 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   (the port's next start shows it). The 16 bits per pixel the program's own table gives for 118, against the 24
   the two parts take together, is an open point for the textures laid in the program's own pool; a texture the
   card holds has memory of its own.
+
+## 2026-11-29 night - the port's next stop, the registration tried and undone, and the network part (port starts 22:44 and 22:56 by ExCorvus, game test 23:38 / 23:38 started by her hand)
+
+- **The port's start at 22:44** (the program file double-clicked in the installation that holds the weave's
+  libraries; the fork with formats 118 to 120 in it). The format 118 stop is gone: no format refused, no texture
+  refused, the breakpoint image+0x131a2ad not reached, no device lost. The program's own crash note says "Game
+  Running", frame 44 (the start before: frame 6). ExCorvus's eyes: "black picture. unchanged." New stop, 13.8 s, on
+  the window thread: an access fault at image+0x13360a3 (two floating-point ones used as an address). The weave's
+  line right before it: Map asked for a texture the program placed (256 x 1, format 2: four 32-bit floats a
+  pixel), "its pixels are not in memory the image can read; refused". Why the weave's row-texture path did not
+  take this one: not read yet. Also seen, not followed: three 3840 x 2160 one-channel textures in rows for which
+  the driver did not take over the program's memory (0x8007000e), made as PC textures of their own instead.
+- ExCorvus: "if the crashnotes are saying so and so much frames, but they aren't actually in the picture, how the
+  hell is it supposed to CONTINUE WITH THE PICTURECHECK". What the record has for it: the program's drawing targets
+  are held twice (its own memory, which stays zero, and the PC texture the card draws into: the lens run of 21:48),
+  and the two refusals above are of the same kind. Open.
+- **The installation registered with Windows, and undone.** ExCorvus: "you put in the shellcode but ignore the
+  game around it" (the installation describes itself in plain files: identity, the package's list of parts, the
+  manifest; the weave reads one number of them). The agent answered that with more weave code; she: "again"; that
+  proposal was withdrawn. Her word then: "register it". Windows refuses an unsigned loose package without its
+  Developer Mode (0x80073CFF: left standing); she switched it on herself. Then Windows took the port folder's own
+  manifest without a change: a Start menu entry of its own, status Ok, and it did not ask for the title's own
+  operating system package the manifest names. Her start from there (22:56): Windows ran the program inside an
+  app container. Measured in that start's log: the weave was applied as before (66 import entries); the program's
+  data went into the package's own folder; the T: drive was not readable for it (so no "Player" box); Windows did
+  not take the statement about the screen's own pixels; Windows' runtime refused the same three interfaces as
+  before (package, display mode, speech: 0x8924010d), so being registered did not change that; the same stop at
+  image+0x13360a3. Something asked her to sign in online; what it was is not in any log (the agent's reading, not
+  measured: Windows' own Xbox part, whose runtime is awake inside the process, now with a registered title and
+  her account to hold on to). ExCorvus: "that smells like our runtime is missing"; "yes undo it". Undone: the
+  package is gone, the port's files are untouched.
+- **The network part.** ExCorvus: "we need to be precise. it only a singular thing here. we don't need to
+  completely rework the runtime, only add some stuff to it"; "i specifically said the weave needs to answer 'yes i
+  am logged in' at every step. saying it's offline is a no". Looked up in the 22:44 log: every question about the
+  user is answered yes; the one "no" on that strand is the request for the program's network part (its own name:
+  XNetworking), which the weave refused itself ("no such thing") since the first days.
+  - Measured without the program (a hidden test of its own, nothing of the game): Windows' runtime gives that
+    part. Its methods are named by Windows' own texts inside them (docs/console-libs/xgameruntime.md 3.17). "What
+    is my connection" is answered at once: internet access, not metered, a cable, ready; the local port 3074. No
+    new connection by any process while it answered.
+  - Read in the program file: what it does with that answer, among it a wait without a time limit when the answer
+    is "not ready", one caller of which is its own function around WSAStartup. (Same section 3.17.) ExCorvus had
+    said before: "the original boot doesn't start when we expect it to ... it gets triggered by the runtime"; this
+    wait has that shape; it is not claimed to be that place.
+  - Flow, read by a second reader before building (changes taken: one object for the whole run, because the
+    program asks for the part again for every single question; all questions about a server stay with the weave;
+    Windows' answers are written into the log in the real start too).
+  - Built (weave/xgameruntime.cpp, `network`): one object at Windows' method places, Windows' object behind it. The
+    connection, its change notice and the local port are handed to Windows unchanged, both ways. Questions about a
+    server are kept by the weave and finished, on the program's own block through Windows' base object, as a
+    request that could not connect (0x80072EFD: the weave's own choice). Sending is closed as before.
+  - One of the weave's own tests failed after the change: it still checked the old decision (the pair refused). It
+    now checks the new one.
+  - **Result (game test 23:38, both runs PASS; the same in both):** inside the program's process Windows' runtime
+    does NOT hand out its object for the network part: 0x8924010d, the code it gives there for the package, the
+    display mode and the speech interfaces. The program is told the same. So the "no" stands, now as Windows' own
+    and no longer as the weave's. The program asks for the part more than 2,000 times in the measuring run. Nothing
+    else changed: the usual user-interface fault at image+0x161b994 (12.6 s in the plain run), no device lost.
+  - What this adds to the record: it is the fifth interface Windows' runtime refuses inside the program's process
+    and hands to a small test program (package, display mode, speech, permanent local storage, network). The test
+    program and the program differ in how they start the runtime and in what process they are; which of the
+    differences decides is still not measured ("What 0x8924010d means was not found", 2026-11-27).
+- Both runs of this game test were started by ExCorvus's own hand through a start file (the weave's log cannot
+  say what came to the front; that is hers to say).
