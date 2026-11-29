@@ -56,7 +56,13 @@ answers (AGENTS.md rule 13).
   docs/BUILD-AND-RUN.md "The texture proof"; FINDINGS 2026-11-29 "the port runs twelve seconds".
 - **Format 118 (16-bit depth with 8-bit stencil, a number only the Windows console has):** the port's stop of
   2026-11-29 21:25 (the program's breakpoint image+0x131a2ad after the refusal). The PC's card makes that format;
-  the Direct3D layer has no name for it. Not answered yet. FINDINGS 2026-11-29 "the port runs twelve seconds".
+  the Direct3D layer had no name for it. Answered in the vkd3d fork since 2026-11-29 night (118, 119, 120 known,
+  made as the card's own 16-bit depth with stencil); not yet seen with the program. FINDINGS 2026-11-29 "the port
+  runs twelve seconds" and "format 118 gets its name in the fork".
+- **The program's own compute shaders (device slot 62, console containers):** not made; only the builder library's
+  PC compute shaders are. The agreed plan of 2026-11-28 was never built. docs/SEQUENCE.md beat 3.
+- **A run that is watched is started by the player's own hand:** only then does Windows let its window come to the
+  front. That was never a line of code. FINDINGS 2026-11-29 "format 118 gets its name in the fork", last part.
 
 ## What is on screen
 
