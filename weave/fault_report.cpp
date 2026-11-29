@@ -385,6 +385,104 @@ void host_movie_look(Line& line, const FaultImage& image, const CONTEXT& at_faul
     put(line, "%s   (deeper: %d places from the movie; read only)\n", image.prefix, count);
 }
 
+// Which user-interface movies there are at that fault, and which are made ready (measuring runs). Read in the
+// image: the movies' store is the object at image+0xab42f70; fn 0x1722fb0 -> fn 0x3b530 finds a movie's record by
+// its number: records at [store+0x38], each of [store+0x40] bytes, with one "in use" bit per number in the map at
+// [store+0x60]. In a record, +8 is the movie's definition (there once the movie was placed), +0x10 the number of
+// the one thing it depends on (its texture set), +0x14 the name it was placed under (empty until then). For the
+// texture set the same kind of look is tried on the object at image+0xab42e88, TAKEN to keep its records the same
+// way (not read): its lines say so. Read only, into the run's log only.
+void movies_look(Line& line, const FaultImage& image) {
+    const auto word_at = [&](std::uintptr_t address, std::uintptr_t* value) {
+        if (readable_bytes(address) < 8) {
+            return false;
+        }
+        *value = *reinterpret_cast<const std::uintptr_t*>(address);
+        return true;
+    };
+    struct Store {
+        std::uintptr_t records = 0, map = 0;
+        unsigned size = 0;
+        bool known = false;
+    };
+    const auto store_at = [&](std::uintptr_t object) {
+        Store s;
+        std::uintptr_t size_word = 0;
+        s.known = word_at(object + 0x38, &s.records) && word_at(object + 0x40, &size_word) &&
+                  word_at(object + 0x60, &s.map);
+        s.size = static_cast<unsigned>(size_word & 0xffffffffu);
+        s.known = s.known && s.records && s.map && s.size >= 0x20 && s.size <= 0x1000;
+        return s;
+    };
+    const auto record_of = [&](const Store& s, unsigned number, bool* in_use) -> std::uintptr_t {
+        *in_use = false;
+        const std::uintptr_t map_byte = s.map + number / 8;
+        if (!s.known || readable_bytes(map_byte & ~static_cast<std::uintptr_t>(7)) < 8) {
+            return 0;
+        }
+        *in_use = ((*reinterpret_cast<const unsigned char*>(map_byte)) >> (number & 7)) & 1;
+        const std::uintptr_t record = s.records + static_cast<std::uintptr_t>(number) * s.size;
+        return readable_bytes(record) >= s.size ? record : 0;
+    };
+    const Store movies = store_at(image.base + 0xab42f70);
+    const Store sets = store_at(image.base + 0xab42e88);
+    put(line, "%s   movies: the store at image+0xab42f70: %s, records of %u bytes; the texture sets' object at "
+              "image+0xab42e88 read the same way (taken, not read): %s, records of %u bytes\n",
+        image.prefix, movies.known ? "read" : "NOT readable as expected", movies.size,
+        sets.known ? "readable" : "not readable that way", sets.size);
+    if (!movies.known) {
+        return;
+    }
+    int in_use_count = 0, placed = 0;
+    for (unsigned number = 0; number < 1024; ++number) {
+        bool in_use = false;
+        const std::uintptr_t record = record_of(movies, number, &in_use);
+        if (!record) {
+            put(line, "%s   movies: the look ends at number %u (its map byte or its record cannot be read)\n",
+                image.prefix, number);
+            break;
+        }
+        if (!in_use) {
+            continue;
+        }
+        ++in_use_count;
+        std::uintptr_t first = 0, definition = 0;
+        word_at(record, &first);
+        word_at(record + 8, &definition);
+        const unsigned depends = *reinterpret_cast<const unsigned*>(record + 0x10);
+        char name[100] = {};
+        const char* text = reinterpret_cast<const char*>(record + 0x14);
+        std::size_t n = 0;
+        while (n + 1 < sizeof(name) && 0x14 + n < movies.size && text[n] >= 0x20 && text[n] < 0x7f) {
+            name[n] = text[n];
+            ++n;
+        }
+        if (definition) {
+            ++placed;
+        }
+        put(line, "%s   movie %u: first word 0x%llx, definition %s, placed under \"%s\", depends on number 0x%x",
+            image.prefix, number, static_cast<unsigned long long>(first), definition ? "there" : "NOT there", name,
+            depends);
+        bool set_in_use = false;
+        const unsigned set_number = depends & 0x3fffff;
+        const std::uintptr_t set = (depends != 0xffffffffu && set_number != 0x3fffff)
+                                       ? record_of(sets, set_number, &set_in_use)
+                                       : 0;
+        if (set) {
+            std::uintptr_t w[4] = {};
+            for (int i = 0; i < 4; ++i) {
+                word_at(set + i * 8, &w[i]);
+            }
+            put(line, "; that texture set's record (taken): %s, words 0x%llx 0x%llx 0x%llx 0x%llx",
+                set_in_use ? "in use" : "NOT in use", static_cast<unsigned long long>(w[0]),
+                static_cast<unsigned long long>(w[1]), static_cast<unsigned long long>(w[2]),
+                static_cast<unsigned long long>(w[3]));
+        }
+        put(line, "\n");
+    }
+    put(line, "%s   (movies: %d in use, %d with a definition; read only)\n", image.prefix, in_use_count, placed);
+}
+
 void record_cpp_exception(const FaultImage& image, const _EXCEPTION_RECORD* record) {
     Line line;
     static volatile LONG seen = 0;
@@ -560,6 +658,7 @@ void report_exception(const FaultImage& image, _EXCEPTION_POINTERS* info) {
             objects_on_the_way(line, image, *info->ContextRecord);
             if (rip - image.base == 0x161b994) {
                 host_movie_look(line, image, *info->ContextRecord);
+                movies_look(line, image);
             }
         }
     }
