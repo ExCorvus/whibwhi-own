@@ -137,8 +137,13 @@ counts, and inside a beat it can change from run to run.
 
 - **G** The first wave of pipeline requests. The program asks its first way first (device slots 57 and 67:
   finished code): NO, unless the first-way switch is on. So it falls back to its second way (slots 86 and 62:
-  containers), which the weave translates; most are made, the rest refused, each with its reason.
-  FINDINGS 2026-11-29 "the first way, step by step".
+  containers). Slot 86 (graphics): the weave translates the containers; most are made, the rest refused, each
+  with its reason. Slot 62 (compute) is two kinds: the builder library's own PC shaders are made (53 pipelines,
+  through the dxil-spirv fork); the program's own compute containers, which hold the Windows console chip's
+  finished code, are NOT made (about 2,700 asked, "not covered yet"): NO. The plan for them (2026-11-28: handed
+  on unchanged, read in the dxil-spirv fork) was agreed and never built.
+  FINDINGS 2026-11-29 "the first way, step by step" and 2026-11-28 "plan (not a finding): the program's own shaders
+  unchanged to vkd3d-xbox".
 - **G** The first clears: WHOLE. Samplers, through Windows' sampler heap: WHOLE. Constants (device slot 17): the
   program's own memory: WHOLE; the size rounded up: OWN.
 - **G** The draws: held while no PC pipeline stands behind them (first way off). NO. The rectangle list is drawn
@@ -190,6 +195,12 @@ Several strands arrive here in the same second, on different threads.
   the writes through them are not done: that part is NO. The same 8 MiB slot of memory is described three ways
   (six faces, one large face, three layers). After it a new group of shaders is asked for and mostly refused.
   FINDINGS 2026-11-29 03:09 and "the port's first stop".
+- **G** A depth texture in format 118 (16-bit depth with 8-bit stencil; 119 and 120 are its two parts read as
+  numbers). The PC's card makes that format; the Direct3D layer had no name for the three numbers, so the texture
+  was refused and the program stopped at its own breakpoint (image+0x131a2ad): the stop of the port's start of
+  2026-11-29 21:25, which the game test's runs do not reach. Since 2026-11-29 night the vkd3d fork knows the three
+  numbers and hands the texture to the card as it is asked: WHOLE as far as a hand-made probe shows, NOT yet seen
+  with the program. FINDINGS 2026-11-29 "format 118 gets its name in the fork".
 - **U** The host movie of the user interface was made and stepped once. It is asked for its root once and answers
   "nothing". The first piece built under it falls: **the fault at image+0x161b994, where the game test's runs
   end.** Not every run has it: with the first way on, one run of 110 s had none.
