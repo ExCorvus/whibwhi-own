@@ -112,7 +112,11 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 - `texture_proof <result file>` — the helper of the texture proof: started by the graphics library in a measuring
   run when `WHIWHI_TEXTURE_PROOF` is set, it is sent a few textures as they lie in the program's memory, asks
   AMD's address library (`whiwhi_addr.dll`) for their arrangement, and shows them in a window as the bytes lie and
-  rearranged. Numbers go to the result file; no picture is written to disk.
+  rearranged. Numbers go to the result file; no picture is written to disk. In the same run it is also the lens
+  (ExCorvus, 2026-11-29: "what this texture proof is only a decoder"): every texture the graphics library answers
+  a view of (archive textures after rearranging, textures the program made itself) and every texture the program
+  writes in its own memory is shown as a tile with a line saying who made it and how, so that eyes can say what
+  each one is. What the card holds for a texture the program draws into is not shown.
 - `addr_bridge.h` / `addr_bridge.cpp` — `whiwhi_addr.dll`, the weave's own small interface to AMD's public address
   library (where each element of a texture lies in a given arrangement, and a texture put into rows). Not built by
   `build.cmd`: `scripts\setup_addrlib.ps1` builds it together with AMD's library from a checkout you get yourself.
