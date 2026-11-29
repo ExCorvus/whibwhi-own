@@ -19,7 +19,8 @@ target_compile_definitions(whiwhi_seat PUBLIC WHIWHI_THREAD_BLOCK_STATIC)
 target_include_directories(whiwhi_seat PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 # The console's memory library, answered on a PC. An image imports it by this file name.
-add_library(xmem SHARED xmem.cpp xmem_start.cpp fault_report.cpp)
+add_library(xmem SHARED xmem.cpp xmem_start.cpp fault_report.cpp own_process.cpp console.cpp offline.cpp
+                        host_libraries.cpp)
 target_compile_definitions(xmem PRIVATE WHIWHI_XMEM_BUILD)
 target_link_libraries(xmem PRIVATE onecore)
 
