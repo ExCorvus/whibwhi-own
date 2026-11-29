@@ -4288,3 +4288,63 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   takes the same branch as 'no HDR'. I had sorted both as harmless. ExCorvus: "we cannot test it with a no" - a
   refused question is a missing thread, and a run with a missing thread proves nothing about it. Both stay
   unanswered, to be answered under their right names through what Windows has.
+## 2026-11-29 night - the port runs twelve seconds: the save side is read, the stop is a depth format; and the lens (port start 21:25 by ExCorvus, measuring run 21:48, game test 21:52)
+
+- THE PORT, started by ExCorvus herself at 21:25 (the installation's second copy, its own program file, the weave's
+  libraries beside it; the weave's log file of this start has 1,141 lines from every library): the program's own
+  crash note says game state "Game Running", frame 6, twelve seconds (its start of 21:02 said "Game Init", frame
+  0). 512 pictures were presented. The user-interface fault image+0x161b994 did not come in these twelve seconds.
+- New on the save side in that start: the box 'Player' is there, and the program reads it: it asks for the piece
+  'Save Game Header' (not there; answered "not found") and then for a box 'SettingsProfileSettings' (not there).
+- The stop: device slot 133 asks a texture 1024 x 1024, one level, format 118, marked depth target; the Direct3D
+  layer (vkd3d) says "Invalid format 118"; the program then stops itself at image+0x131a2ad on a job thread.
+  Public names (Microsoft's DirectXTex, MIT, DirectXTexP.h; the Windows SDK's dxgiformat.h): 53 R16_TYPELESS, 55
+  D16_UNORM, 56 R16_UNORM; numbers only the Windows console has: 116 and 117 two 10-bit float colour formats, 118
+  D16_UNORM_S8_UINT (16-bit depth with 8-bit stencil), 119 R16_UNORM_X8_TYPELESS (its depth part read as
+  numbers), 120 X16_TYPELESS_G8_UINT (its stencil part). The PC's card (RX 9070 XT, vulkaninfo of 2026-11-28)
+  lists FORMAT_D16_UNORM_S8_UINT among the formats it makes images of. So the format is missing only in the
+  Direct3D layer's list of names, in a gap of the public numbering that layer calls invalid (116 to 129). Not
+  answered yet.
+- ExCorvus: "we need to analyze what these bastards really are" - the textures that are called one thing and act
+  as another. A second reader read the program file for it (read only; from the file alone):
+  - The shadow slots are one memory used three ways. Blocks of three sizes are made once at lighting start-up, and
+    each is described three times on the same bytes (six faces, one large face, a stack of three), by the kind of
+    light. The program's own size formula gives the shapes and the address steps the runs showed.
+  - "Depth target" is honest: there is a depth view per face and the program draws depth into them. It reads them
+    only as plain 16-bit numbers.
+  - "Writable by compute" is a copy: every writable view is the "numbers" view of the depth part, and one compute
+    job copies, per frame and for up to twenty lights, one block of a light into the light's other block. By that
+    reading the program skips the job itself when its compute pass is missing (not measured).
+  - Format 118 is read as 119 and 120 and written as 56 and 62 in the program's own code, which agrees with the
+    public names. The 1024 x 1024 one is made at lighting start-up; three render functions read it and each puts
+    a stand-in in its place when it is missing. Both textures of that format come from a shared pool that a
+    one-time job builds later, which is why the stop is on a job thread.
+  - Open, not measured: the program's own table says 16 bits per pixel for 118, and the weave answers that; the
+    public library counts 24. What the size answer has to cover is not established.
+  - In the same start the weave's log says "a dispatch asked with no pipeline state set - NOT DRAWN": the
+    program's own compute shaders are not carried to the PC yet, so that copy would not happen today whatever the
+    view is. The same hole seen from two sides.
+- THE LENS. ExCorvus: "in a way, what this texture proof is only a decoder- i think it reveals what these idiots
+  lie about". The texture proof's helper now also shows, in a measuring run with WHIWHI_TEXTURE_PROOF set, every
+  texture the weave answers as a picture, with its numbers in a file (weave/tools/texture_proof.cpp, a second
+  message kind; weave/d3d12_xs.cpp `lens`): archive textures after the rearranging by AMD's rule, textures the
+  program made itself and the weave handed on as they lie, textures the program writes in its own memory (looked
+  at again when their bytes change), and the bytes at the address the program chose for a texture the card
+  holds. A copy is taken only after the PC texture was made, by one sending thread, with limits; no program
+  thread waits for the helper; Windows is asked before every read of the program's memory. The plan was read by
+  a second reader before it was built. The game test never switches it on.
+- Measuring run 21:48 with the lens: 336 pictures. 240 archive textures after rearranging (2 all zero, 5 of one
+  value); 74 made by the program itself (28 all zero, 1 of one value, 45 with content); the two large one-channel
+  textures the program writes in its own memory (2048 and 1024 square) all zero, as before; 20 "bytes at the
+  address of a texture the card holds". ExCorvus, looking over the window as a whole: "i didn't check them
+  individually but there were clear traces of everything". No tile was judged one by one.
+- An expectation of ours that was wrong: for a texture the card holds, we expected no bytes at the address the
+  program chose. For most of them that address is committed memory of the program's own pool, readable, and all
+  zero at the look (the screen-sized ones, the 1280 x 720 ones, the 128 x 72 ones); a few have no bytes there.
+  So these drawing targets exist twice: the program's own memory, zero, and the PC texture the card draws into,
+  which the lens does not see. Whether the program ever reads or writes those bytes itself is not known.
+- A mistake of the work, written down: a try of the lens's helper with four hand-made pictures flashed up on
+  ExCorvus's screen and looked like a result of the program to her. A test window on her screen is announced
+  beforehand or kept hidden.
+- Game test 21:52 (two starts, lens off): both pass; the plain run reaches the user-interface fault
+  image+0x161b994 at about 12 s, the measuring run at about 35 s; no device lost.
