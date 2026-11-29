@@ -3,6 +3,7 @@
 
 #include "console.hpp"
 #include "imports.hpp"
+#include "own_log.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -25,8 +26,7 @@ std::string lower(const char* text) {
 }
 
 void say(const std::string& line) {
-    std::fwrite(line.data(), 1, line.size(), stderr);
-    std::fflush(stderr);
+    log_write(line.data(), line.size());
 }
 
 // GameInput (ExCorvus, 2026-11-27): the program names GameInput.dll (GameInputCreate). Windows' file of that name
