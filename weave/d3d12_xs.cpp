@@ -32,6 +32,7 @@
 // were read and matched: 8 queue, 9 allocator, 14 descriptor heap, 26 custom heap properties, 41 command
 // signature, and the console-only methods above slot 43). See docs/exe-map/GRAPHICS-CALLS.md.
 #include "d3d12_xs.h"
+#include "addr_bridge.h"         // the weave's own interface of whiwhi_addr.dll (AMD's address library, built on the PC)
 #include "shader_access.hpp"     // what a memory, interpolation or export instruction reaches, for the look
 #include "shader_check.hpp"      // a second, minimal reader of the shader tables, for the check
 #include "shader_container.hpp"  // the chunks of a shader container
@@ -10030,6 +10031,8 @@ unsigned element_bytes(unsigned format) {
     if (format >= 23 && format <= 47) return 4;
     if (format >= 48 && format <= 59) return 2;
     if (format >= 60 && format <= 65) return 1;
+    if (format == 67) return 4;                  // three 9-bit numbers and a shared exponent in one word
+    if (format >= 87 && format <= 93) return 4;  // the blue-first 8-bit and 10-bit forms
     return 0;
 }
 
@@ -10361,6 +10364,465 @@ void note(unsigned type, unsigned long long width, unsigned height, unsigned dep
 
 }  // namespace texture_proof
 
+// The answer for a view of a texture the image keeps in its own memory in the console's arrangement (device slot
+// 70 with a texture description; ExCorvus, 2026-11-29: "let's weave it as it expects"). Measured (FINDINGS
+// 2026-11-29, "the first textures"): the address the image names lies in its graphics-only view, the bytes are in
+// its page pool where its own page record (queue slot 31) says, and they are arranged by the layout number in the
+// description - 0x100 + the swizzle mode of AMD's public address library. On the console the graphics chip reads
+// them where they lie. A PC graphics card takes a texture in rows, so the same answer in the PC's language is:
+// the bytes found by the page record, each level put into rows by AMD's rule (whiwhi_addr.dll, built on the PC by
+// scripts\setup_addrlib.ps1), a PC texture of the same description filled with those rows, and the view the image
+// described written at the descriptor it named. Only for what was proven by the picture: two-dimensional textures
+// with layout number 0x105. Everything else is refused by its name and counted, and stays unanswered as before.
+// What is not the same as on the console: the texture's bytes exist a second time, in rows, on the PC's card.
+// Nothing is let go in this first form; pages the image takes away under a texture made here are counted.
+namespace file_textures {
+
+bool on() {
+    static const bool value = [] {
+        char text[8] = {};
+        return !(GetEnvironmentVariableA("WHIWHI_FILE_TEXTURES", text, sizeof(text)) > 0 && text[0] == '0');
+    }();
+    return value;
+}
+
+struct Made {
+    ID3D12Resource* pc = nullptr;
+    unsigned long long bytes = 0;
+};
+
+std::mutex g_lock;  // one texture is made at a time
+std::map<std::string, Made> g_made;
+std::map<std::string, unsigned long long> g_reasons;
+unsigned long long g_asked = 0, g_answered = 0, g_taken_again = 0, g_row_bytes = 0;
+long long g_read_ticks = 0, g_rows_ticks = 0, g_card_ticks = 0;
+std::mutex g_pages_lock;  // a leaf lock: nothing else is taken while it is held
+std::unordered_set<unsigned long long> g_pages_under;
+std::atomic<unsigned long long> g_pages_taken_away{0}, g_pages_shown_again{0};
+
+WhiwhiAddrLayoutFn g_layout = nullptr;
+WhiwhiAddrRowsFn g_rows = nullptr;
+
+bool address_library() {
+    static const bool there = [] {
+        HMODULE self = nullptr;
+        wchar_t file[MAX_PATH] = {};
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                reinterpret_cast<LPCWSTR>(&address_library), &self) ||
+            !GetModuleFileNameW(self, file, MAX_PATH)) {
+            return false;
+        }
+        std::wstring path = file;
+        path = path.substr(0, path.find_last_of(L"\\/") + 1) + L"whiwhi_addr.dll";
+        const HMODULE library = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (!library) {
+            return false;
+        }
+        g_layout = reinterpret_cast<WhiwhiAddrLayoutFn>(GetProcAddress(library, "whiwhi_addr_layout"));
+        g_rows = reinterpret_cast<WhiwhiAddrRowsFn>(GetProcAddress(library, "whiwhi_addr_rows"));
+        return g_layout && g_rows;
+    }();
+    return there;
+}
+
+// The format family a texture is made in, so that the view may name any member of it (the image's description
+// and its view do not always name the same one, e.g. the plain and the sRGB form).
+unsigned family_of(unsigned format) {
+    if (format >= 70 && format <= 84) {
+        return 70 + ((format - 70) / 3) * 3;
+    }
+    if (format >= 94 && format <= 99) {
+        return 94 + ((format - 94) / 3) * 3;
+    }
+    if (format >= 27 && format <= 32) {
+        return 27;
+    }
+    if (format == 87 || format == 90 || format == 91) {
+        return 90;
+    }
+    return format;
+}
+
+long long ticks() {
+    LARGE_INTEGER now{};
+    QueryPerformanceCounter(&now);
+    return now.QuadPart;
+}
+
+double seconds(long long t) {
+    static const double per = [] {
+        LARGE_INTEGER f{};
+        QueryPerformanceFrequency(&f);
+        return 1.0 / static_cast<double>(f.QuadPart);
+    }();
+    return static_cast<double>(t) * per;
+}
+
+// The weave's own way to the PC's graphics card for filling a texture: a queue, one list, a fence. Each filling
+// is waited for before the call returns, so a draw of the image can only come after it.
+struct Card {
+    ID3D12CommandQueue* queue = nullptr;
+    ID3D12CommandAllocator* allocator = nullptr;
+    ID3D12GraphicsCommandList* list = nullptr;
+    ID3D12Fence* fence = nullptr;
+    HANDLE reached = nullptr;
+    unsigned long long value = 0;
+    bool tried = false, ready = false;
+};
+Card g_card;
+
+bool card_ready(ID3D12Device* device) {
+    Card& c = g_card;
+    if (c.tried) {
+        return c.ready;
+    }
+    c.tried = true;
+    D3D12_COMMAND_QUEUE_DESC description{};
+    description.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+    HRESULT hr = device->CreateCommandQueue(&description, IID_PPV_ARGS(&c.queue));
+    if (hr == 0) {
+        hr = device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&c.allocator));
+    }
+    if (hr == 0) {
+        hr = device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, c.allocator, nullptr, IID_PPV_ARGS(&c.list));
+    }
+    if (hr == 0) {
+        c.list->Close();
+        hr = device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&c.fence));
+    }
+    c.reached = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    c.ready = hr == 0 && c.reached;
+    if (!c.ready) {
+        logf("[file textures] the PC device made no queue and list for filling textures (0x%lx)\n",
+             static_cast<unsigned long>(hr));
+    }
+    return c.ready;
+}
+
+void page_taken_away(unsigned long long view_page) {
+    std::lock_guard<std::mutex> hold(g_pages_lock);
+    if (g_pages_under.count(view_page)) {
+        ++g_pages_taken_away;
+    }
+}
+
+void page_shown(unsigned long long view_page) {
+    std::lock_guard<std::mutex> hold(g_pages_lock);
+    if (g_pages_under.count(view_page)) {
+        ++g_pages_shown_again;
+    }
+}
+
+void picture(const char* why) {  // g_lock held
+    logf("[file textures] %s: %llu texture view(s) asked, %llu answered (%llu PC texture(s) made, %llu taken again), "
+         "%llu bytes in rows on the PC's card; finding the bytes %.3f s, putting them into rows %.3f s, the PC's card "
+         "%.3f s; pages the image took away under a texture made here %llu, pages shown anew under one %llu\n",
+         why, g_asked, g_answered, static_cast<unsigned long long>(g_made.size()), g_taken_again, g_row_bytes,
+         seconds(g_read_ticks), seconds(g_rows_ticks), seconds(g_card_ticks), g_pages_taken_away.load(),
+         g_pages_shown_again.load());
+    for (const auto& reason : g_reasons) {
+        logf("[file textures]   not answered, %llu time(s): %s\n", reason.second, reason.first.c_str());
+    }
+}
+
+bool refuse(const char* format, ...) {  // g_lock held
+    char text[300];
+    va_list arguments;
+    va_start(arguments, format);
+    std::vsnprintf(text, sizeof(text), format, arguments);
+    va_end(arguments);
+    if (++g_reasons[text] == 1 && g_reasons.size() <= 64) {
+        logf("[file textures] a view not answered: %s\n", text);
+    }
+    return false;
+}
+
+// True when the view was made. False: the caller goes on as before (the view stays unanswered and is said so).
+bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block_b, unsigned long long destination) {
+    if (!on() || !can_read(block_a, 0x38) || !can_read(block_b, 0x30)) {
+        return false;
+    }
+    unsigned type = 0, height = 0, format = 0, mode = 0, flags = 0;
+    unsigned long long width = 0, address = 0;
+    unsigned short depth = 0, mips = 0;
+    std::memcpy(&type, block_a, 4);
+    std::memcpy(&width, block_a + 0x10, 8);
+    std::memcpy(&height, block_a + 0x18, 4);
+    std::memcpy(&depth, block_a + 0x1c, 2);
+    std::memcpy(&mips, block_a + 0x1e, 2);
+    std::memcpy(&format, block_a + 0x20, 4);
+    std::memcpy(&mode, block_a + 0x2c, 4);
+    std::memcpy(&flags, block_a + 0x30, 4);
+    std::memcpy(&address, block_b + 0x28, 8);
+    D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+    std::memcpy(&view, block_b, sizeof(view));
+
+    std::lock_guard<std::mutex> hold(g_lock);
+    const unsigned long long asked = ++g_asked;
+    struct AtEnd {
+        unsigned long long n;
+        ~AtEnd() {
+            if (n >= 16 && (n & (n - 1)) == 0) {
+                picture("so far");
+            }
+        }
+    } at_end{asked};
+
+    if (type != 3) {
+        return refuse("a texture of type %u (only two-dimensional ones, type 3, were proven)", type);
+    }
+    if (depth != 1) {
+        return refuse("a two-dimensional texture of %u slices (arrays and cubes were not proven)",
+                      static_cast<unsigned>(depth));
+    }
+    if (mode != 0x105) {
+        return refuse("layout number 0x%x (only 0x105 was proven)", mode);
+    }
+    if (view.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D) {
+        return refuse("a view of dimension %u on a two-dimensional texture", static_cast<unsigned>(view.ViewDimension));
+    }
+    if (!width || !height || width > 16384 || height > 16384 || !mips || mips > 15) {
+        return refuse("a size the weave does not take (%llu x %u, %u levels)", width, height,
+                      static_cast<unsigned>(mips));
+    }
+    if (!address) {
+        return refuse("no address");
+    }
+    unsigned block_bytes = 0;
+    bool decoded = false;
+    const bool blocks = texture_proof::block_compressed(format, block_bytes, decoded);
+    const unsigned element_size = blocks ? block_bytes : element_bytes(format);
+    if (element_size != 1 && element_size != 2 && element_size != 4 && element_size != 8 && element_size != 16) {
+        return refuse("format %u, whose element size the weave does not know", format);
+    }
+    const unsigned view_format = view.Format ? static_cast<unsigned>(view.Format) : format;
+    if (family_of(view_format) != family_of(format)) {
+        return refuse("a view of format %u on a texture of format %u (another family)", view_format, format);
+    }
+    view.Format = static_cast<DXGI_FORMAT>(view_format);
+    if (view.Texture2D.MostDetailedMip >= mips) {
+        return refuse("a view that starts past the texture's last level");
+    }
+    if (!address_library()) {
+        return refuse("the address library is not beside the weave (whiwhi_addr.dll, scripts\\setup_addrlib.ps1)");
+    }
+    auto* device = static_cast<ID3D12Device*>(self->pc);
+
+    WhiwhiAddrSurface surface{};
+    surface.mode = mode - 0x100;
+    surface.kind = 1;
+    surface.element_bits = element_size * 8;
+    surface.width = blocks ? static_cast<std::uint32_t>((width + 3) / 4) : static_cast<std::uint32_t>(width);
+    surface.height = blocks ? (height + 3) / 4 : height;
+    surface.slices = 1;
+    surface.levels = mips;
+    WhiwhiAddrLevel levels[16] = {};
+    std::uint64_t whole = 0;
+    std::uint32_t alignment = 0;
+    const int laid = g_layout(&surface, &whole, &alignment, levels);
+    if (laid != 0 || !whole || whole > (1ull << 30)) {
+        return refuse("the address library gave no layout (answer %d) for format %u, %u levels", laid, format,
+                      static_cast<unsigned>(mips));
+    }
+
+    D3D12_RESOURCE_DESC texture{};
+    texture.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    texture.Width = width;
+    texture.Height = height;
+    texture.DepthOrArraySize = 1;
+    texture.MipLevels = mips;
+    texture.Format = static_cast<DXGI_FORMAT>(family_of(format));
+    texture.SampleDesc.Count = 1;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT places[16] = {};
+    UINT row_counts[16] = {};
+    UINT64 row_sizes[16] = {};
+    UINT64 rows_bytes = 0;
+    device->GetCopyableFootprints(&texture, 0, mips, 0, places, row_counts, row_sizes, &rows_bytes);
+    if (!rows_bytes) {
+        return refuse("the PC device names no rows for format %u", format);
+    }
+    for (unsigned level = 0; level < mips; ++level) {
+        if (levels[level].height_elements != row_counts[level] ||
+            static_cast<UINT64>(levels[level].width_elements) * element_size != row_sizes[level]) {
+            return refuse("a texture whose levels the address library and the PC device count differently (%llu x "
+                          "%u, format %u, level %u)",
+                          width, height, format, level);
+        }
+    }
+
+    // The bytes: by the image's page record, or where they lie when the address is ordinary memory.
+    const long long t0 = ticks();
+    std::vector<std::uint8_t> bytes;
+    unsigned named = 0;
+    bool in_a_row = true;
+    std::size_t have = texture_proof::through_page_record(address, static_cast<std::size_t>(whole), bytes, named,
+                                                          in_a_row);
+    const bool by_record = have != 0;
+    if (!by_record && can_read(reinterpret_cast<const void*>(address), static_cast<std::size_t>(whole))) {
+        bytes.resize(static_cast<std::size_t>(whole));
+        have = texture_proof::guarded_copy(bytes.data(), reinterpret_cast<const void*>(address),
+                                           static_cast<std::size_t>(whole))
+                   ? static_cast<std::size_t>(whole)
+                   : 0;
+    }
+    g_read_ticks += ticks() - t0;
+    if (have < whole) {
+        return refuse(have ? "a texture only part of whose pages the image has shown"
+                           : "a texture none of whose bytes can be found (no page shown at its address)");
+    }
+
+    // The same texture asked again: the same address, description, pool pages and a sample of the bytes.
+    std::uint64_t print = 1469598103934665603ull;
+    const auto mix = [&](const void* data, std::size_t count) {
+        const auto* p = static_cast<const std::uint8_t*>(data);
+        for (std::size_t i = 0; i < count; ++i) {
+            print = (print ^ p[i]) * 1099511628211ull;
+        }
+    };
+    for (std::size_t at = 0; at + 16 <= bytes.size(); at += 4096) {
+        mix(bytes.data() + at, 16);
+    }
+    std::vector<unsigned long long> view_pages;
+    for (unsigned long long page = address >> 16; by_record && page <= (address + whole - 1) >> 16; ++page) {
+        unsigned pool_page = 0;
+        whiwhi_d3d12_view_page(page << 16, &pool_page);
+        mix(&pool_page, sizeof(pool_page));
+        view_pages.push_back(page);
+    }
+    char key[160];
+    std::snprintf(key, sizeof(key), "%llx|%llu|%u|%u|%u|%llx", address, width, height, static_cast<unsigned>(mips),
+                  format, static_cast<unsigned long long>(print));
+    Made& made = g_made[key];
+    const bool again = made.pc != nullptr;
+    if (!again) {
+        // Each level into rows, in ordinary memory (never read back from the card's memory).
+        const long long t1 = ticks();
+        std::vector<std::uint8_t> rows(static_cast<std::size_t>(rows_bytes));
+        for (unsigned level = 0; level < mips; ++level) {
+            const int copied = g_rows(&surface, level, 0, bytes.data(), bytes.size(), rows.data() + places[level].Offset,
+                                      places[level].Footprint.RowPitch);
+            if (copied != 0) {
+                g_rows_ticks += ticks() - t1;
+                g_made.erase(key);
+                return refuse("the address library gave no rows (answer %d) for level %u of a texture of format %u",
+                              copied, level, format);
+            }
+        }
+        g_rows_ticks += ticks() - t1;
+
+        const long long t2 = ticks();
+        if (!card_ready(device)) {
+            g_made.erase(key);
+            return refuse("the PC device made no queue for filling textures");
+        }
+        D3D12_HEAP_PROPERTIES card_memory{};
+        card_memory.Type = D3D12_HEAP_TYPE_DEFAULT;
+        ID3D12Resource* pc = nullptr;
+        HRESULT hr = device->CreateCommittedResource(&card_memory, D3D12_HEAP_FLAG_NONE, &texture,
+                                                     D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&pc));
+        ID3D12Resource* carrier = nullptr;
+        if (hr == 0) {
+            D3D12_HEAP_PROPERTIES carrier_memory{};
+            carrier_memory.Type = D3D12_HEAP_TYPE_UPLOAD;
+            D3D12_RESOURCE_DESC buffer{};
+            buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            buffer.Width = rows_bytes;
+            buffer.Height = 1;
+            buffer.DepthOrArraySize = 1;
+            buffer.MipLevels = 1;
+            buffer.SampleDesc.Count = 1;
+            buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            hr = device->CreateCommittedResource(&carrier_memory, D3D12_HEAP_FLAG_NONE, &buffer,
+                                                 D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&carrier));
+        }
+        void* mapped = nullptr;
+        if (hr == 0) {
+            const D3D12_RANGE none{0, 0};
+            hr = carrier->Map(0, &none, &mapped);
+        }
+        Card& c = g_card;
+        if (hr == 0) {
+            std::memcpy(mapped, rows.data(), rows.size());
+            carrier->Unmap(0, nullptr);
+            hr = c.allocator->Reset();
+        }
+        if (hr == 0) {
+            hr = c.list->Reset(c.allocator, nullptr);
+        }
+        if (hr == 0) {
+            for (unsigned level = 0; level < mips; ++level) {
+                D3D12_TEXTURE_COPY_LOCATION to{}, from{};
+                to.pResource = pc;
+                to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                to.SubresourceIndex = level;
+                from.pResource = carrier;
+                from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                from.PlacedFootprint = places[level];
+                c.list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+            }
+            D3D12_RESOURCE_BARRIER filled{};
+            filled.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            filled.Transition.pResource = pc;
+            filled.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+            filled.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+            filled.Transition.StateAfter = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE |
+                                           D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+            c.list->ResourceBarrier(1, &filled);
+            hr = c.list->Close();
+        }
+        if (hr == 0) {
+            ID3D12CommandList* const lists[] = {c.list};
+            c.queue->ExecuteCommandLists(1, lists);
+            hr = c.queue->Signal(c.fence, ++c.value);
+            if (hr == 0) {
+                hr = c.fence->SetEventOnCompletion(c.value, c.reached);
+            }
+            if (hr == 0 && WaitForSingleObject(c.reached, 20000) != WAIT_OBJECT_0) {
+                hr = static_cast<HRESULT>(0x800705B4L);  // the wait ran out
+            }
+        }
+        if (carrier) {
+            carrier->Release();
+        }
+        g_card_ticks += ticks() - t2;
+        if (hr != 0) {
+            if (pc) {
+                pc->Release();
+            }
+            g_made.erase(key);
+            return refuse("the PC device did not take a texture of %llu x %u, %u levels, format %u (0x%lx)", width,
+                          height, static_cast<unsigned>(mips), static_cast<unsigned>(texture.Format),
+                          static_cast<unsigned long>(hr));
+        }
+        made.pc = pc;
+        made.bytes = rows_bytes;
+        g_row_bytes += rows_bytes;
+        std::lock_guard<std::mutex> pages(g_pages_lock);
+        g_pages_under.insert(view_pages.begin(), view_pages.end());
+    } else {
+        ++g_taken_again;
+    }
+
+    const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
+    device->CreateShaderResourceView(made.pc, &view, at);
+    speak_slots(destination, 1, 70);
+    if (++g_answered <= 12) {
+        logf("[file textures] view %llu answered: a texture of %llu x %u, %u level(s), format %u, layout number 0x%x, "
+             "flags 0x%x at the image's 0x%llx (%s, %llu bytes as they lie) - %s, %llu bytes in rows; the view (format "
+             "%u, levels %u from %u) written where the image named\n",
+             asked, width, height, static_cast<unsigned>(mips), format, mode, flags, address,
+             by_record ? (in_a_row ? "found by its page record, pool pages in a row" : "found by its page record")
+                       : "ordinary memory",
+             static_cast<unsigned long long>(whole),
+             again ? "the PC texture already made for it is taken again" : "a PC texture made and filled",
+             static_cast<unsigned long long>(made.bytes), view_format, view.Texture2D.MipLevels,
+             view.Texture2D.MostDetailedMip);
+    }
+    return true;
+}
+
+}  // namespace file_textures
+
 void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const unsigned char* block_b,
                                unsigned long long destination) {
     static std::atomic<int> shown{0};
@@ -10371,12 +10833,15 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
     unsigned type = 0;
     std::memcpy(&type, block_a, sizeof(type));
     if (type != 1) {
-        if (few(textures)) {
-            logf("device slot 70: a texture view (block A type %u) - not answered yet (console texture layout)\n",
-                 type);
-        }
-        if (writers::on()) {
-            writers::note_unanswered(destination, 70);
+        if (!file_textures::answer(self, block_a, block_b, destination)) {
+            if (few(textures)) {
+                logf("device slot 70: a texture view (block A type %u) - not answered (the reason is said once in a "
+                     "[file textures] line)\n",
+                     type);
+            }
+            if (writers::on()) {
+                writers::note_unanswered(destination, 70);
+            }
         }
         // Measuring run: which texture views are asked for - the texture's description (block A, the same
         // structure the texture layout library is handed, docs/exe-map/DESCRIPTORS.md B.2), the view's dimension,
@@ -10404,17 +10869,92 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
                           type, width, height, static_cast<unsigned>(depth), static_cast<unsigned>(mips), format, mode,
                           flags, view_dimension, view_format,
                           !at ? "is 0" : (at & 0xFFFull) ? "is not on a 4 KiB boundary" : "is on a 4 KiB boundary");
+            // What each kind really is (ExCorvus, 2026-11-29: "even the descriptions of the kinds of textures are
+            // wrong ... we need to analyze what these liars really are"): how often it is asked, from where in the
+            // image, where its bytes lie and what they hold when it is first asked. Read only, into the log only.
+            struct Kind {
+                unsigned long long count = 0;
+                unsigned number = 0;
+                std::set<void*> callers;
+            };
             static std::mutex lock;
-            static std::map<std::string, unsigned long long> kinds;
+            static std::map<std::string, Kind> kinds;
             static unsigned long long asked = 0;
+            void* const caller = _ReturnAddress();
             std::lock_guard<std::mutex> hold(lock);
             const unsigned long long n = ++asked;
-            const bool first = ++kinds[key] == 1;
+            Kind& kind = kinds[key];
+            const bool first = ++kind.count == 1;
+            if (kind.callers.size() < 4) {
+                kind.callers.insert(caller);
+            }
             if (first && kinds.size() <= 96) {
+                kind.number = static_cast<unsigned>(kinds.size());
                 logf("[texture views] request %llu, a new kind: %s\n", n, key);
+                unsigned block = 0;
+                bool decoded = false;
+                const bool blocks = texture_proof::block_compressed(format, block, decoded);
+                const unsigned long long element = blocks ? block : element_bytes(format);
+                const unsigned long long elements =
+                    blocks ? ((width + 3) / 4) * ((height + 3) / 4) : width * static_cast<unsigned long long>(height);
+                const unsigned long long level0 = elements * element * (depth ? depth : 1);
+                const std::size_t want = static_cast<std::size_t>((std::min)(level0 ? level0 : 64ull, 4096ull));
+                std::vector<std::uint8_t> bytes;
+                unsigned named = 0;
+                bool in_a_row = true;
+                std::size_t have = at ? texture_proof::through_page_record(at, want, bytes, named, in_a_row) : 0;
+                const char* lies = "found by the image's page record";
+                if (!have && at && can_read(reinterpret_cast<const void*>(at), want)) {
+                    bytes.resize(want);
+                    have = texture_proof::guarded_copy(bytes.data(), reinterpret_cast<const void*>(at), want) ? want : 0;
+                    lies = "in ordinary memory of the process";
+                }
+                if (!have) {
+                    logf("[texture views]   kind %u (returns to %p): level 0 would be %llu bytes; nothing can be read "
+                         "at its address 0x%llx (no page shown, no memory)\n",
+                         kind.number, caller, level0, at);
+                } else {
+                    std::size_t not_zero = 0;
+                    std::set<std::uint32_t> words;
+                    for (std::size_t i = 0; i < have; ++i) {
+                        not_zero += bytes[i] != 0;
+                    }
+                    for (std::size_t i = 0; i + 4 <= have && words.size() < 9; i += 4) {
+                        std::uint32_t w = 0;
+                        std::memcpy(&w, bytes.data() + i, 4);
+                        words.insert(w);
+                    }
+                    char start[100] = {};
+                    int used = 0;
+                    for (std::size_t i = 0; i < have && i < 24 && used < 90; ++i) {
+                        used += std::snprintf(start + used, sizeof(start) - used, "%02x%s", bytes[i],
+                                              (i & 3) == 3 ? " " : "");
+                    }
+                    logf("[texture views]   kind %u (returns to %p): level 0 would be %llu bytes; its bytes are %s at "
+                         "0x%llx; of the first %zu, %zu are not zero, %s%zu different 32-bit value(s); they start %s\n",
+                         kind.number, caller, level0, lies, at, have, not_zero, words.size() >= 9 ? "at least " : "",
+                         words.size(), start);
+                }
             }
             if ((n & (n - 1)) == 0) {
                 logf("[texture views] %llu asked so far, %zu different kinds\n", n, kinds.size());
+                if (n >= 64) {
+                    std::vector<const std::pair<const std::string, Kind>*> by_count;
+                    for (const auto& k : kinds) {
+                        by_count.push_back(&k);
+                    }
+                    std::sort(by_count.begin(), by_count.end(),
+                              [](const auto* a, const auto* b) { return a->second.count > b->second.count; });
+                    for (std::size_t i = 0; i < by_count.size() && i < 24; ++i) {
+                        char from[120] = {};
+                        int used = 0;
+                        for (void* c : by_count[i]->second.callers) {
+                            used += std::snprintf(from + used, sizeof(from) - used, " %p", c);
+                        }
+                        logf("[texture views]   asked %llu time(s), from%s: kind %u = %.110s\n",
+                             by_count[i]->second.count, from, by_count[i]->second.number, by_count[i]->first.c_str());
+                    }
+                }
             }
         }
         return;
@@ -10905,11 +11445,13 @@ HRESULT apply_page_mappings(unsigned batch_count, const WhiwhiPageBatch* batches
             const WhiwhiPageRange& range = batch.ranges[r];
             if (range.kind == kPageRangeShow) {
                 g_view_pages[page] = range.first_pool_page;
+                file_textures::page_shown(page);
                 ++page;
                 ++shown;
             } else {
                 for (unsigned i = 0; i < range.count; ++i) {
                     removed += g_view_pages.erase(page + i);
+                    file_textures::page_taken_away(page + i);
                 }
                 page += range.count;
             }
