@@ -36,7 +36,7 @@ int main() {
     }
 
     // The runtime library: the names the game resolves; Windows' own runtime answers what was measured with it, and
-    // the weave's answer is exactly Windows' (compared here directly); held and unmeasured pairs are refused.
+    // the weave's answer is exactly Windows' (compared here directly); unmeasured pairs are refused.
     const HMODULE xgr = LoadLibraryA("xgameruntime.dll");
     CHECK(xgr != nullptr);
     if (xgr) {
@@ -63,12 +63,27 @@ int main() {
             CHECK(out == nullptr);
             CHECK(std::memcmp(&id, &before, sizeof(GUID)) == 0);
             CHECK(query(&id, &id, nullptr) == 0x80004002L);
-            // A held pair (networking): refused although Windows has it.
+            // The network part (ExCorvus, 2026-11-29): given when Windows gives it, as one object of the weave's that
+            // stands in front of Windows' own; asked again, it is the same object. No method of it is called here.
             static const GUID net_provider = {0x37e56907, 0x2f10, 0x41e8, {0xb7, 0x2f, 0x36, 0xed, 0xb1, 0x85, 0x33, 0x1a}};
             static const GUID net = {0xbf2346b2, 0x39af, 0x4658, {0xb5, 0xea, 0x44, 0x71, 0x3c, 0x7e, 0x83, 0xb3}};
-            out = reinterpret_cast<void*>(static_cast<size_t>(1));
-            CHECK(query(&net_provider, &net, &out) == 0x80004002L);
-            CHECK(out == nullptr);
+            if (windows_query) {
+                void* theirs = nullptr;
+                const long b = windows_query(&net_provider, &net, &theirs);
+                out = reinterpret_cast<void*>(static_cast<size_t>(1));
+                const long a = query(&net_provider, &net, &out);
+                CHECK((a >= 0) == (b >= 0 && theirs != nullptr));
+                CHECK((out != nullptr) == (a >= 0));
+                if (out) {
+                    HMODULE m = nullptr;
+                    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                       static_cast<const char*>(**reinterpret_cast<void***>(out)), &m);
+                    CHECK(m == xgr);
+                    void* again = nullptr;
+                    CHECK(query(&net_provider, &net, &again) == a);
+                    CHECK(again == out);
+                }
+            }
             // A measured pair (the system interface): the weave's answer is Windows' own answer.
             static const GUID provider = {0xe349bd1a, 0xfc20, 0x4e40, {0xb9, 0x9c, 0x41, 0x78, 0xcc, 0x6b, 0x40, 0x9f}};
             static const GUID system = {0x1861cf2e, 0xe18b, 0x4834, {0xa9, 0xf5, 0xb4, 0xa4, 0xe6, 0xef, 0xb4, 0xcf}};
