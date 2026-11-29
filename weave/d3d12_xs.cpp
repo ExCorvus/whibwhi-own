@@ -1677,6 +1677,25 @@ std::unordered_map<unsigned long long, Last> g_last;       // by the place's add
 std::unordered_map<unsigned long long, int> g_written;     // fingerprint of a record a call wrote -> the call
 std::unordered_map<unsigned long long, int> g_unanswered;  // a place a call named and the weave wrote nothing to
 
+// What a call was told about the one place it wrote: in words, and where the thing it names lies in the
+// program's own memory when it does (constants; a texture in rows), so that a draw can say what is there now.
+struct Told {
+    int by = 0;
+    std::string text;
+    unsigned long long address = 0;
+    unsigned long long bytes = 0;
+};
+std::unordered_map<unsigned long long, Told> g_told;  // by the fingerprint of the record the call wrote
+thread_local Told t_tell;
+
+// Before a call writes its one place: what it was told. Taken by note() for that call on this thread.
+void tell(int by, const std::string& text, unsigned long long address, unsigned long long bytes) {
+    t_tell.by = by;
+    t_tell.text = text;
+    t_tell.address = address;
+    t_tell.bytes = bytes;
+}
+
 unsigned long long print_of(const unsigned char* at, unsigned step) {
     unsigned long long hash = 1469598103934665603ull;
     for (unsigned i = 0; i < step; ++i) {
@@ -1732,10 +1751,54 @@ void note(unsigned long long program_handle, unsigned count, int by) {
         }
         if (!empty(bytes, step) && g_written.size() < 4000000) {
             g_written.emplace(print, by);
+            if (count == 1 && t_tell.by == by && g_told.size() < 400000) {
+                g_told[print] = t_tell;
+            }
         }
         g_unanswered.erase(at);
     }
     ReleaseSRWLockExclusive(&g_lock);
+    t_tell.by = 0;
+}
+
+// What the call that wrote these bytes was told, and what lies there now. The lock is held.
+std::string told_of(unsigned long long print) {
+    const auto told = g_told.find(print);
+    if (told == g_told.end()) {
+        return std::string();
+    }
+    std::string out = " {the call was told: " + told->second.text;
+    const Told& t = told->second;
+    if (t.address && t.bytes && t.by == 17) {
+        const unsigned words = static_cast<unsigned>(t.bytes < 128 ? t.bytes / 4 : 32);
+        if (can_read(reinterpret_cast<const void*>(t.address), words * 4u)) {
+            out += "; there now, as floating-point numbers:";
+            for (unsigned i = 0; i < words; ++i) {
+                float value;
+                std::memcpy(&value, reinterpret_cast<const void*>(t.address + i * 4ull), 4);
+                char one[32];
+                std::snprintf(one, sizeof(one), "%s%.4g", i % 4 == 0 ? (i ? " / " : " ") : " ", static_cast<double>(value));
+                out += one;
+            }
+        } else {
+            out += "; its memory cannot be read now";
+        }
+    } else if (t.address && t.bytes) {
+        if (can_read(reinterpret_cast<const void*>(t.address), static_cast<std::size_t>(t.bytes))) {
+            const auto* p = reinterpret_cast<const unsigned char*>(t.address);
+            unsigned long long not_zero = 0;
+            for (unsigned long long i = 0; i < t.bytes; ++i) {
+                not_zero += p[i] != 0;
+            }
+            char one[96];
+            std::snprintf(one, sizeof(one), "; of its %llu bytes in the program's memory %llu are not zero now", t.bytes,
+                          not_zero);
+            out += one;
+        } else {
+            out += "; its memory cannot be read now";
+        }
+    }
+    return out + "}";
 }
 
 void note_unanswered(unsigned long long program_handle, int by) {
@@ -1765,7 +1828,7 @@ std::string of(unsigned long long at, unsigned step) {
     const unsigned long long print = print_of(bytes, step);
     if (last != g_last.end() && last->second.print == print) {
         std::snprintf(text, sizeof(text), "as device slot %d left it here", last->second.by);
-        return text;
+        return text + told_of(print);
     }
     const auto elsewhere = g_written.find(print);
     const char* before = asked != g_unanswered.end() ? "; a call named this place and the weave wrote nothing"
@@ -1777,7 +1840,7 @@ std::string of(unsigned long long at, unsigned step) {
     } else {
         std::snprintf(text, sizeof(text), "bytes no call wrote, put here without a call%s", before);
     }
-    return text;
+    return text + told_of(print);
 }
 
 // The places a table names, from the address the program sees: runs of places in the same state, in words.
@@ -2175,6 +2238,40 @@ void note(const void* description, unsigned long long written_at) {
 
 }  // namespace constants_measure
 
+// Measuring: what a shader-resource view call (device slot 18) was told - the resource it shows, in words, and
+// where its bytes lie when they lie in the program's own memory (so a draw can say whether anything is in them).
+void tell_shown_resource(void* program_resource, const void* view) {
+    char text[300];
+    unsigned long long address = 0, bytes = 0;
+    if (!program_resource) {
+        std::snprintf(text, sizeof(text), "no resource");
+    } else if (!is_wrap(program_resource)) {
+        std::snprintf(text, sizeof(text), "a resource this library did not make (%p)", program_resource);
+    } else {
+        const Wrap* w = static_cast<const Wrap*>(program_resource);
+        const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(w->pc)->GetDesc();
+        unsigned view_format = 0, view_kind = 0;
+        if (view && can_read(view, 8)) {
+            std::memcpy(&view_format, view, 4);
+            std::memcpy(&view_kind, static_cast<const unsigned char*>(view) + 4, 4);
+        }
+        const bool in_program = w->over_image_memory && w->title_address && w->title_bytes;
+        std::snprintf(text, sizeof(text),
+                      "a resource of dimension %d, %llu x %u x %u, %u level(s), format %d, flags 0x%x (the view: format "
+                      "%u, kind %u); %s, the program's address for it 0x%llx",
+                      static_cast<int>(d.Dimension), static_cast<unsigned long long>(d.Width), d.Height,
+                      static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels),
+                      static_cast<int>(d.Format), static_cast<unsigned>(d.Flags), view_format, view_kind,
+                      in_program ? "its bytes lie in the program's memory" : "its bytes lie in the PC library's memory",
+                      w->title_address);
+        if (in_program && w->title_bytes <= (64ull << 20)) {
+            address = w->title_address;
+            bytes = w->title_bytes;
+        }
+    }
+    writers::tell(18, text, address, bytes);
+}
+
 // Device methods that take descriptor handles by value (one 8-byte value each). First and Second are the
 // positions of the handle arguments after the object (Second 0 = none).
 template <int Slot, int First, int Second>
@@ -2204,6 +2301,9 @@ void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
     using Fn = void(__stdcall*)(void*, void*, void*, void*, void*, void*, void*);
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a[1], a[2], a[3], a[4], a[5], a[6]);
     if (Slot == 17 || Slot == 18 || Slot == 19 || Slot == 22) {
+        if (Slot == 18 && writers::on()) {
+            tell_shown_resource(a1, a[2]);
+        }
         speak_slots(written_at, 1, Slot);
         if (Slot == 17 && writers::on()) {
             constants_measure::note(a[1], written_at);
@@ -9614,6 +9714,13 @@ void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC
     }
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     static_cast<ID3D12Device*>(self->pc)->CreateConstantBufferView(given, at);
+    if (writers::on() && description) {
+        char told[160];
+        std::snprintf(told, sizeof(told), "constants of %u bytes at the program's 0x%llx%s", description->SizeInBytes,
+                      static_cast<unsigned long long>(description->BufferLocation),
+                      translated ? "" : " (handed on as given)");
+        writers::tell(17, told, translated ? description->BufferLocation : 0, description->SizeInBytes);
+    }
     speak_slots(destination, 1, 17);
     if (writers::on()) {
         constants_measure::note(description, destination);
