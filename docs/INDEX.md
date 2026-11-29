@@ -73,7 +73,15 @@ Not all shaders come the same way. Do not treat them all the same.
   draw reached no pixel. The same size rule put into the vkd3d fork hung a run ("a run hung before its first
   frame"). FINDINGS 2026-11-29 "the first way, step by step".
 - **The video decoder's border:** the program hands the decoder its own file and memory functions at set-up; the
-  open call has not been made in any run; calls from the decoder into the program are not counted yet. Same entry.
+  open call has not been made in any run. Counted in measuring runs (`weave/decoder_border.cpp`): the decoder never
+  calls the file functions and opens nothing itself. The video has its own thread, which opens a video only on a
+  queued command. FINDINGS 2026-11-29 "the black frame is the program's own, and nobody has asked for the video".
+- **What the two frame draws are:** draw 1 fills with the colour the program's own constants give (0,0,0,0), draw 2
+  lays one of the program's own full-screen targets onto the picture. Same entry.
+- **Plain Windows reads:** besides the storage library the program reads the start of every archive with plain
+  Windows reads (counted in measuring runs). Same entry.
+- **Pace with real draws:** with the two draws done the program presents less often than its frame clock asks and
+  hardly waits; cause not measured. Same entry.
 - **Where the 57/67 pieces lie:** the code is in one region of the program's own memory, and the pieces around it
   are in another. The program names the place; it hands over no container. FINDINGS 2026-11-28 "where the pieces
   handed to slots 57 and 67 lie". The parcels of 62 and 86 lie elsewhere: on the stack of the thread that asks. For
