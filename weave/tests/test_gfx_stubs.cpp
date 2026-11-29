@@ -1,6 +1,5 @@
-// Unit tests for the skeleton libraries (no GPU, no game data): the built DLLs beside this test must export every
-// imported name (mangled names for the BVH builder) and answer failure. The texture layout library has its own
-// test (test_xg.cpp).
+// Unit tests for two of the weave's libraries (no GPU, no game data): the memory library's query and the runtime
+// library's names and answers. The texture layout library has its own test (test_xg.cpp).
 #include <cstdio>
 #include <cstring>
 
@@ -18,30 +17,8 @@ static int failures = 0;
     } while (0)
 
 int main() {
-    const HMODULE bvh = LoadLibraryA("XboxBvhBuilder.dll");
-    CHECK(bvh != nullptr);
-    if (bvh) {
-        // The seven mangled names from the image's import table.
-        const char* names[] = {
-            "??0XboxBvhBuilder@@QEAA@PEAUID3D12Device11@@_N@Z",
-            "??1XboxBvhBuilder@@QEAA@XZ",
-            "?BuildRaytracingAccelerationStructureBatched2X@XboxBvhBuilder@@QEAAXPEAUID3D12GraphicsCommandList6@@IPEBUD3D12XBOX_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_BATCHED_DESC2@@@Z",
-            "?CopyRaytracingAccelerationStructure@XboxBvhBuilder@@QEAAXPEAUID3D12GraphicsCommandList4@@_K1W4D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE@@@Z",
-            "?GetRaytracingAccelerationStructurePrebuildInfo@XboxBvhBuilder@@QEAAXPEBUD3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS@@PEAUD3D12XBOX_XDXR_STREAM_DESC@@PEAUD3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO@@@Z",
-            "?RehydrateRaytracingAccelerationStructureBatched2X@XboxBvhBuilder@@QEAAJPEAUID3D12GraphicsCommandList8@@IPEBUD3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC@@PEB_K@Z",
-            "?Set64BitMortonCodes@XboxBvhBuilder@@QEAAX_N@Z",
-        };
-        for (const char* n : names) {
-            CHECK(GetProcAddress(bvh, n) != nullptr);
-        }
-        if (void* rehydrate = GetProcAddress(bvh, names[5])) {
-            using Fn = long (*)(void*, void*, void*, unsigned long long, int);
-            CHECK(reinterpret_cast<Fn>(rehydrate)(nullptr, nullptr, nullptr, 0, 0) == 0x80004001L);
-        }
-    }
-
-    // The memory library must export XMemVirtualQuery (XboxBvhBuilder.dll imports it) and answer from the
-    // region registry / Windows.
+    // The memory library must export XMemVirtualQuery (the installation's ray-tracing builder imports it) and
+    // answer from the region registry / Windows.
     const HMODULE xmem = LoadLibraryA("xmem.dll");
     CHECK(xmem != nullptr);
     if (xmem) {
