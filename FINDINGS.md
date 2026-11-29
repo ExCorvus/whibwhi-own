@@ -4044,3 +4044,73 @@ from where, where its bytes lie and what they hold when first asked. Measured:
   archive textures no (the program never rearranges them; the Windows console's chip reads them as they lie);
   for these thirteen kinds that is exactly the danger, and nothing is built for them until the program's side is
   read (a helper is reading it) and each one's existing PC texture, if any, is known.
+## 2026-11-29 - a shader is a rule and what completes it; the layout question answered "rows"; the program's own textures handed on as they lie (game test 16:12 / 16:13)
+
+**The paragraph this entry is for.** In this program a shader is not one finished thing. It is a rule (its code)
+and what completes that rule when it is loaded: tables the program bakes itself, volumes other shaders fill, file
+textures used as numbers, and stand-ins for everything that is not bound, found by number in the table of views at
+run time. Our own counts: about a thousand different shaders arrive, and over fifty thousand different pipeline
+requests are made from them. If every completed combination is taken for a finished shader of its own, every
+combination has to be stored, and the pile grows without end. Understood as a few rules, each completed as it is
+loaded, the pile stays small. ExCorvus's observation on this, as her own: "people were building terabytes of shader
+libraries because of these errors". This entry gives no verdict on anybody's work; it says what this program does.
+
+- **ExCorvus, in order (2026-11-29):** "even the descriptions of the kinds of textures are wrong. like some of the
+  shaders, i think they are also not what they say they are" - "we need to analyze what these liars really are" -
+  "we're not giving the fixes tasks that the exe already does, right?" - "the erroring shaders are running through
+  the code and get completed as they are being loaded. folded together with the texture-proof textures" - "the
+  shaders are made of 2 parts and the weave completes them as they are getting loaded."
+- **What follows from it for the weave** (stated, so that later work is held to it): a description names a shape a
+  shader declares, not what a thing is. The weave's "errors" on such shaders are the holes of one part seen alone.
+  A fix must not be given a task the executable already does. For a texture the dividing line is who laid the
+  bytes: an address the page record shows is an archive texture in the Windows console's arrangement (AMD's rule);
+  an address in ordinary memory was laid by the program itself through the weave's layout library, in rows.
+
+**What the program's own textures are (read in the exe by a read-only helper, its page kept on the PC).**
+- One start-up function (fn 0x5bfe430, called once from fn 0x374f390) makes about 23 one-pixel textures whose
+  pixels the code writes itself: white, white with alpha 0, black, black with alpha 255, all zero, grey, 0.0 / 1.0
+  as floating-point numbers, the flat-surface colour; as a flat picture, a volume, a cube, a stack of 6, a cube
+  stack of 12, a stack of 2; and a line of 256 white pixels. They are made through the program's texture maker
+  (fn 0x34beb0): a description, memory, and the layout library's computer copying the pixels in. There is no
+  resource object; the only thing asked of the graphics side is the view (device slot 70).
+- Six of them are kept as view positions and used wherever something is not bound (fn 0x39c50: a material without
+  a texture gets the flat-surface position; the white one is read by 93 functions, the black one by 116). They
+  are stand-ins.
+- Others are tables: 26 curves computed point by point (fn 0x1dda8b0) and baked into lines of 128 pixels; thirteen
+  volumes of 33 x 33 x 33 created empty and filled later on the graphics side. A cube is not a kind of description:
+  it is a two-dimensional texture of 6 or 12 slices, and "cube" exists only in the view.
+- **Why the program asks the layout question (XGSuggestSwizzleMode):** a texture record has a layout byte; 0xff
+  means "let the library choose" (338 of 540 places that fill such a record). The rule in fn 0x4ecc940: byte 0 ->
+  0x100; any other byte -> 0x100 | byte (the archives' 0x105 is byte 5); 0xff -> ask. While the weave refused the
+  question nothing was written, and the field kept whatever lay on the stack.
+
+**What was built.**
+- weave/xg_xs.cpp: the layout question is answered 0x100. Why this is the true answer and not a made-up success:
+  the question is "you choose"; the one that lays the pixels is this same library, and it lays rows; the PC's card
+  reads rows; 0x100 is the program's own number for rows. The choice, the laying and the reading now say the same.
+  Game test: asked 10 times, the field held 0 each time before the answer.
+- weave/d3d12_xs.cpp (`file_textures::own_rows`): a view of a texture in ordinary memory (not shown by the page
+  record) with layout number 0 or 0x100 is answered: the layout is taken from the weave's own layout library, the
+  rows are copied as they lie into a PC texture of the described shape (line, flat, volume, stack; a cube only as
+  a view), checked row for row against the PC device's own count. Nothing is rearranged: the executable already
+  did that work. The same memory viewed in two kinds is one PC texture. Refused by name: any other layout number
+  in ordinary memory. The archive path (0x105, AMD's rule) no longer falls back to ordinary memory.
+- Game test 16:12 / 16:13 (both runs pass): of 256 texture views asked before the fault, 136 are answered (75
+  before): 76 archive textures and 60 of the program's own, 14 of those all zero when asked (possible canvases:
+  whether the program writes into them after the view exists is not measured). No graphics device lost. Still
+  refused by name: volumes and stacks from the archives.
+- **The fault did not move:** image+0x161b994 in the user interface, at 12.2 s in the plain run and 39.2 s in the
+  measuring run, then in the measuring run the breakpoint image+0x14a6390 after the refused shadow depth cube map.
+
+**The late wave of refused pipelines, looked up again and held.** In the measuring run of 15:50 the pipeline
+requests that are not made and were first seen in the last four seconds before the fault are about 3,300: vertex
+programs that fetch their inputs themselves (1,451), a shader stage the pass does not write (628), and smaller
+groups of single instructions and of programs with words after their end. This is the wave the entry of 2026-11-28
+set aside when it called the user-interface fault "its own cause". It fits ExCorvus's reading above; it is not
+proof (with the program's first way switched on these requests were never made and the fault came later, in runs
+that were also slower). Two pieces that would answer part of it exist only on the first way so far (the vertex
+fetch, the samplers written into the code). Held on ExCorvus's word until the picture is clearer; nothing built.
+
+**Not built:** views of textures the program placed itself (a PC texture already stands for those; one address was
+seen with two descriptions, a canvas placed as one format and viewed as another), the empty volumes, and archive
+textures with slices or depth.
