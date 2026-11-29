@@ -44,7 +44,10 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 - `xmem_start.cpp` (in `xmem.dll`) — the memory library's start-up moment, which Windows runs before the program's
   first instruction when the program is the process's own program. For a program made for the Windows console (it
   exports its allocation routines) it attaches the fault report and the weave's own answers there; in the boot
-  tool, a test or a helper it attaches nothing.
+  tool, a test or a helper it attaches nothing. When that process has no place for the weave's words (the program
+  was started by itself), it gives the process a log file: `%LOCALAPPDATA%\whiwhi\port-logs\<time>.log`.
+- `own_log.hpp` — one line of the log written with one write to the process's standard error handle, asked at each
+  write; used by the files of the memory library, whose own C runtime started before the log file was there.
 - `own_process.hpp` / `own_process.cpp` (in `xmem.dll`) — the weave in the program's own process, when Windows
   itself starts the executable with the weave's libraries beside it: the answers the weave gives itself (the list
   in `console.cpp`) are written into the program's import address table, the table Windows fills; the program's
