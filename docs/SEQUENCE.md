@@ -1,0 +1,240 @@
+# The one start-up sequence: the web, laid sideways
+
+ExCorvus, 2026-11-29: "the entire process is one single startup sequence, it just doesn't happen with 1 double
+click". And, on how the work had been going: "you were weaving a tower instead of a web."
+
+**Why this page exists.** [FINDINGS.md](../FINDINGS.md) is a diary: one entry on top of the last. Whoever reads it
+again rebuilds a tower, in which every finding looks like a new floor that has to be built. The same knowledge is
+written here once more in the shape it has: strands that run side by side through one sequence and hold each
+other.
+
+**How to use it.** Read it before every task. Before building anything, find the strand and the beat it belongs
+to, and read what is already there. Change the entry in the same commit that changes the thing.
+[INDEX.md](INDEX.md) lists the same knowledge by topic. Where this page and a dated entry disagree, the newer entry
+wins and this page is corrected.
+
+**What this page is not.** It is not the map of the executable. That is [exe-map/](exe-map/), which holds only what
+the program file does, is locked and is being made again (AGENTS.md rule 13). This page is where the program,
+Windows and the weave meet. It was checked against the record by a second reader before it was written here.
+
+**The marks.** Each line says who answers, and how:
+
+| mark | meaning |
+|---|---|
+| WHOLE | answered the way the program expects; measured |
+| OWN | answered by a rule the weave made up itself: a stated choice, not measured on the Windows console |
+| NO | asked and refused, or not answered |
+| IDLE | set up and ready; nobody has asked for it in any run |
+| NEVER | something that should come from outside the program and does not come |
+
+"Read once" after a sentence means: read in the executable by one reader, not yet repeatable by a script.
+
+## The strands
+
+| | strand | whose it is |
+|---|---|---|
+| R | the system's runtime | Windows' own, inside the program's process, with the weave in front of single questions |
+| S | storage and loading | the weave's storage library, the program's own streaming |
+| G | graphics | the weave's graphics library on vkd3d-xbox, the PC's driver |
+| T | time | the program's own pacer, run loop and watchdog; the weave's frame clock |
+| A | sound | the weave's sound parts; Windows' sound output, which the program opens itself |
+| P | the player | Windows' GameInput; the weave's user and saves |
+| N | network | refused by the weave (rule 3), and by a firewall rule on the installation that is started directly |
+| U | the user interface | the program's own |
+| V | the video decoder | the installation's own library |
+| O | what comes from outside | the system, the player's hands |
+
+## Layers of the sequence that lie before the program's first instruction
+
+The sequence does not begin in the program file. On the Windows console the system does these things before, or
+around, the program. Each is a layer of the same sequence.
+
+- **The start itself (O).** On the Windows console the player starts the title from the system's shell, with the
+  controller. With us it is a start from a script or by hand. FINDINGS 2026-11-29 evening "the real boot", "what
+  the program asks about its own start" (it asks Windows almost nothing about how it was started).
+- **The title's own operating system (O).** The installation's plain files name one, in a sealed file. Not opened
+  (rule 3). What it would hand the program is attached to the weave piece by piece. Same entry.
+- **The package (R, S).** Three neighbouring things:
+  1. The program asks ITSELF whether it is a packaged program: a Windows switch (ForceUseLocalServices, 1 on this
+     PC, set with ExCorvus's approval) and the runtime file beside it. With both it loads the runtime from beside
+     itself. WHOLE. FINDINGS 2026-11-26 "install path and the Game Runtime", "the install folder and xgameruntime".
+  2. Its archives come from drive G:, given by the weave from the installation for every file call, read only;
+     the program's own package check passes. WHOLE. FINDINGS 2026-11-26 "runtime version, the package drive".
+  3. The package interface of Windows' runtime: refused inside the program's process. NO (see beat 1).
+- **Who the title is (R).** The title's number, read from the installation's identity file and given by the weave.
+  WHOLE. Without the weave in front, Windows answers 1 when the file is not beside the program.
+  FINDINGS 2026-11-29 afternoon "the title's own number".
+- **The places to keep things (S, P).** Temporary storage T: is a real partition: WHOLE. Its drive name is
+  'Player'. Permanent local storage is a folder in the user's local application data, given by the weave the PC's
+  way; the program makes its own three folders in it: WHOLE. The developers' drive D: is not there, which is the
+  true answer on a sold machine. FINDINGS 2026-11-27 "the T: drive"; 2026-11-28 "the places the program names on
+  its drives"; 2026-11-29 evening "permanent local storage".
+- **The weave's own preparation.** Its libraries are connected and carry their own C++ runtime, so the program
+  keeps the one the installation ships. Thread storage index 0 belongs to the program. The program's exported
+  allocation routines are connected to the memory library. The fault report is attached. The shader store is
+  loaded, so that this time is not on the program's clock.
+  FINDINGS 2026-11-26 "TLS slot 0"; 2026-11-28 "the shader store"; 2026-11-29 02:29, 02:56.
+- **Two ways of starting.** The boot tool, which places the program file in its own process (tests and
+  measuring). And the program file itself, started by Windows from an installation that holds the weave's
+  libraries beside it; there the weave writes its answers into the program's import table at its own start-up
+  moment. FINDINGS 2026-11-29 02:40 "the first start of the executable itself", 03:09 "the executable runs as the
+  process's own program".
+
+## The sequence, beat by beat
+
+Times are from the game test of 2026-11-29 19:11 (boot tool, first way off) and are rough. The order is what
+counts, and inside a beat it can change from run to run.
+
+### Beat 1: the first tenth of a second
+
+- **R** The runtime is started with the program's own start values and hands out its base object, which most
+  runtime calls touch first. Windows' own: WHOLE. The system interface (the sandbox name the program compares) is
+  Windows' own too. FINDINGS 2026-11-27 "the runtime's start and base object", "every runtime interface".
+- **R** The package interface (Windows' own name for it: package and install monitor) is asked for four times
+  while the archives open. Windows' runtime refuses to hand it out in this process (0x8924010d), so none of its
+  methods is called. NO. Read once: its first questions are "am I a packaged program" and "which package", and on
+  a refusal the program leaves out a part-by-part check of what is installed.
+- **S, G** Memory start-up: the two large views and the fixed pools, through the weave's memory library; the
+  page pool is opened as a heap on the PC device, nothing copied. The program's own stops in this part are not
+  reached. FINDINGS 2026-11-26 entries on the memory start-up and device slot 74.
+- **S** The storage factory and the archives on G:. WHOLE.
+- **G** The window: made at that one call without a frame, over the whole main screen, and the process counts in
+  screen pixels: OWN (the Windows console has no windows to choose from).
+  FINDINGS 2026-11-28 "the program's window made at its source".
+- **G** The device, the queues (the main one and four through a Windows-console method), the lists.
+- **G** Heaps: the two that shaders see lie on one memory with the program: WHOLE. Heaps the shaders do not see
+  are held twice, and the weave copies the graphics library's bytes back into the program's memory: OWN.
+  FINDINGS 2026-11-28 "one memory for the heaps shaders see", "the shell listens to the heaps", "the shell speaks".
+- **G** Fences: the program reads a fence's completed value at an address; the weave keeps that value current:
+  OWN in how. FINDINGS 2026-11-26 (boots b75-b79).
+- **G** The builder library's compute pipelines, made by vkd3d-xbox unchanged (its root signature flags are ones
+  Windows' own Direct3D refuses): WHOLE. None has run: IDLE.
+- **G** The program's stand-in textures and small tables; the layout question answered "rows": WHOLE.
+  FINDINGS 2026-11-29 "a shader is a rule and what completes it".
+- **T** The watchdog thread is alive from the first tenth; its crash callback is an empty function.
+- **G, R, T - one step, done three times in a run.** The program's display function asks the runtime's
+  display-mode interface, then the screen's list of modes, then sets the frame clock.
+  - The display-mode interface: refused by Windows' runtime in this process. NO. The program passes (0, 0) there
+    and does not look at the result. Read once: by its shape it is the public "try to switch on HDR mode".
+  - The list of modes: from Windows' adapter and screen. The program asks in format 0; the weave asks Windows in
+    format 28, the picture's own format: OWN. FINDINGS 2026-11-27 "the display's refresh rate is asked through the
+    device", "the device's IDXGIDevice".
+  - The frame clock: 33,333 microseconds, depth three. See "Across the whole sequence".
+
+### Beat 2: "I am loading", first time (about 3 to 6 s)
+
+- **T** A watch scope opens: the program is under its watchdog's long allowance.
+- **S** The shader database: about 4,200 pieces in five batches, then submit, then "done?". The weave unpacks the
+  pieces itself, into its own memory, and hands each over in one copy. Every request is finished inside the call
+  that asks for it: OWN (the program's design expects the work to go on behind it).
+  [console-libs/xcrdapi-dstorage.md](console-libs/xcrdapi-dstorage.md) section 9;
+  FINDINGS 2026-11-29 "the loading minute is gone at its source".
+- **G** The display surfaces (3840 x 2160, format 28), the swap chain on the window in the same format with no
+  colour space set, the two one-channel row textures on the program's memory.
+  FINDINGS 2026-11-28 "the video's layers lie in the program's memory, through the fork".
+
+### Beat 3: "I am loading", second time (about 6 to 8 s)
+
+- **G** The first wave of pipeline requests. The program asks its first way first (device slots 57 and 67:
+  finished code): NO, unless the first-way switch is on. So it falls back to its second way (slots 86 and 62:
+  containers), which the weave translates; most are made, the rest refused, each with its reason.
+  FINDINGS 2026-11-29 "the first way, step by step".
+- **G** The first clears: WHOLE. Samplers, through Windows' sampler heap: WHOLE. Constants (device slot 17): the
+  program's own memory: WHOLE; the size rounded up: OWN.
+- **G** The draws: held while no PC pipeline stands behind them (first way off). NO. The rectangle list is drawn
+  through a geometry shader that adds the fourth corner. Every picture handed over is empty: one value in all
+  pixels. FINDINGS 2026-11-28 "the pictures the program shows".
+- **T** The first "yes, I am running" comes here, then many times a second. It stops while a wave of pipeline
+  requests is answered and comes again right after. For some seconds after the window comes the program is below
+  its frame clock. FINDINGS 2026-11-28 "the progress reports stop while the pipelines are asked".
+- **R** The accessibility interface: refused by Windows' runtime in this process. NO.
+- **A** The sound chip, the stream channel and the fourth sound part are set up. What they answer at set-up is
+  what the program was read to expect; that results come at once, the rate and the test answer of the fourth part
+  are the weave's: OWN. Windows' spatial sound is opened by the program itself. Sound data is loaded; no voice,
+  stream or page is started: IDLE. FINDINGS 2026-11-27 entries from "the program's audio setup" on.
+- **V** The decoder is handed the program's own file and memory functions. Never asked to open: IDLE.
+  FINDINGS 2026-11-29 "the black frame is the program's own, and nobody has asked for the video".
+- **S** Page mappings and streaming requests begin. The page record is kept exactly; the PC's graphics side does
+  not follow it by itself, the weave reads it when a texture is asked for. The program also reads the beginning
+  of every archive with plain Windows reads.
+- **N** Name look-up and the http library's start: refused by the weave.
+- **P, O** Windows reports the controller to the program by its call-back, two to four seconds in. It lies in
+  nobody's list. Keyboards and mice are registered later. FINDINGS 2026-11-29 afternoon "the controller border".
+
+### Beat 4: "I am loading", third time (about 8 to 10 s)
+
+- **S** Streaming in full flow, on several queues.
+- **G** Texture views (device slot 70): flat archive textures (copied to the PC's card by AMD's rule) and the
+  program's own row textures (handed on as they lie): WHOLE. Views of textures the program placed itself, volumes
+  and stacks from the archives: NO, by name. FINDINGS 2026-11-29 "file textures answered on the PC's card".
+- **T** Frames run, reports flow.
+
+### Beat 5: from loading to the running front end (about 10 to 13 s)
+
+Several strands arrive here in the same second, on different threads.
+
+- **P** The user and the saves. That a user is there at all, who it is (the local Windows user, an ordinary adult
+  who may) and where the saves lie (T:, the box 'Player' is the drive) are the weave's answers by ExCorvus's
+  decision: OWN. Windows itself would answer "no user" here.
+  FINDINGS 2026-11-28 "the user is there", "saves"; 2026-11-29 evening.
+- **P, O** The program looks at the controller once. With a button held at that look the controller is tied to
+  the player; without, it is not. The fault below comes either way. FINDINGS 2026-11-29 evening "the player table".
+- **G** The late kinds of shaders arrive and are refused: NO. With the first way on they are never asked.
+- **G** A depth texture with six faces that is also written by compute: the PC's device refuses the pair of
+  uses. NO. The program stops at its own breakpoint (image+0x14a6390). In the game test this comes after the
+  fault below; when the program file was started by Windows itself it came first.
+  FINDINGS 2026-11-29 03:09.
+- **U** The host movie of the user interface was made and stepped once. It is asked for its root once and answers
+  "nothing". The first piece built under it falls: **the fault at image+0x161b994, where the game test's runs
+  end.** Not every run has it: with the first way on, one run of 110 s had none.
+  FINDINGS 2026-11-29 afternoon "the user-interface fault read to its root".
+- **T** Frames and reports are still running normally when it falls. The run loop arms the program's own crash
+  marker for part of each frame; the fault came while it was armed.
+- **N, R** After a stop the program's own crash reporting runs: it asks one more runtime interface and tries to
+  go online, which is refused.
+
+## Across the whole sequence
+
+- **T, the program's side.** The pacer sets the frame length and the depth. The run loop sleeps a frame and says
+  "yes, I am running". The watchdog only listens for that: thirty seconds without it, or three hundred inside a
+  watch scope. All three are the program's own and run normally up to the fault. The weave does nothing to them
+  (rule 6). FINDINGS 2026-11-27 "the frame rhythm and the frame pacer"; 2026-11-28 "the watchdog's whole state",
+  "the watchdog's and the frame pacer's last 10 s".
+- **T, the weave's side.** The frame clock is the weave's own, on Windows' timer and not on the screen: OWN. The
+  program's depth is stored and not used; the program gets round its frame loop three times in each frame. The
+  picture is handed over at once; its frame token, its rectangle and its colour-space number (0 in the runs
+  looked at) are not used, and the swap chain is given no colour space: OWN. The frame statistics: a shown time
+  only for some frames, and one kind never answered: NO. "Still missing: the frame statistics" (FINDINGS
+  2026-11-27) still holds.
+- **The same rule in many places.** Storage requests, the system's tasks for user and saves (delivered when the
+  program pumps its queue), sound results, the picture, work the weave does on a program thread: each is done the
+  moment it is asked. The program was written for a system in which these take time and come back later. Whether
+  that matters, and where, is not measured.
+- **O, what comes from outside and what does not.** After the start, two things come on their own: Windows'
+  controller report and the player's button presses. Three call-backs the program registered for never come:
+  "held / woken" and "made small / made full" (registered with Windows' runtime), and "a user changed" (registered
+  with the weave's own user object, which never calls back: OWN). NEVER.
+- **R, the four interfaces Windows' runtime refuses in this process.** Package, display mode, accessibility, and
+  permanent local storage. The fourth is answered by the weave since 2026-11-29. The other three stand. A small
+  test program asking Windows' runtime for the same interfaces gets them. Why the program's process does not is
+  not measured ("What 0x8924010d means was not found", FINDINGS 2026-11-27). ExCorvus's reading: these are
+  earlier layers of the same sequence that were never laid in front of Windows, so it has nothing to say yes
+  about. One thing in the record that touches it: the program tells the runtime at its start whether it is a
+  packaged program (inferred from its start flags, not measured in a run).
+- **G, what has happened twice and is not explained.** The PC's graphics device was lost in the first frames of
+  two runs (2026-11-28 20:44, 2026-11-29 00:52); the program stopped itself as it should, the process stayed
+  stuck. Not reproduced on a clean PC. Written down first each time (rule 7).
+
+## Ready and idle
+
+Sound (data loaded, nothing started), the video decoder (never asked to open), the upscaler (answered by the
+driver's own library, never called), the builder library's pipelines (made, never run).
+
+## Not known
+
+- Whether the late shaders, the refused depth texture, the player and the fault in beat 5 depend on each other
+  or only happen together.
+- Whether one of the things that never come is what the user interface's first step needs.
+- What the road looks like on which Windows' runtime hands out the three refused interfaces.
+- Whether those three are still refused when the program file is started by Windows itself with its identity file
+  beside it.
