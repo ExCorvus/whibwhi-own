@@ -3606,3 +3606,47 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
 - Seen in these logs, and already in the logs of 02:29: lines of different libraries run into each other. Each
   weave library now has its own C++ runtime and so its own error stream; a line written in several pieces can be
   cut by another library's line. The verdict is not affected; the record is harder to read. Open.
+## 2026-11-29 03:09 - the executable runs as the process's own program (second and third start; game test 03:22 / 03:23)
+
+- Second start (03:01): the weave's fault report, attached by the memory library before the program's first
+  instruction, wrote the stop down: a breakpoint at image+0x2237178, one second into the process. That is the
+  package check measured on 2026-11-26 (fn 0x2236e00 requires at least one mounted package and asks for
+  `G:\appdata0.rpf` first). Windows has no drive G:, and started by Windows nothing answered for it.
+- Who answers G: (ExCorvus, 2026-11-29): the weave, as under the boot tool - "it's not doing it instead of
+  windows, it is giving the correct answer in a different language"; "it could very well be the shell code who
+  decides where the drive goes to". It stays read-only for now, and every refused write is written down
+  (ExCorvus: "we need to test 1 first, because they might have changed it since").
+- weave/console.cpp: one list of what the weave answers itself although Windows has a function of that name (the
+  package drive's file calls, the window as on the console, VirtualFree through the memory library, the network
+  refusals). The boot tool connects it as before. weave/own_process.cpp (new): when Windows has started the
+  program, the same list is written into the program's import address table - the table Windows itself fills -
+  in the memory library's start-up moment; no instruction of the program is changed. Also there: the program's
+  own allocation routines are handed to the memory library, GameInputCreate goes to Microsoft GameInput 4.0 when
+  it is installed, the FidelityFX calls go through the weave's border, and Windows is told that the process counts
+  in the screen's own pixels (the executable has no manifest; without it a 3840 x 2160 screen at 150 % scaling was
+  seen as 2560 x 1440). weave/xmem_start.cpp attaches all this only in a process whose own program exports
+  `__XMemAllocationHooks__`, which marks a program made for the Windows console; in the boot tool, a test or a
+  helper nothing is attached.
+- Not attached: the breakpoint stubs of rule 4. The executable's load configuration has no dynamic relocation
+  table, so Windows' loader rewrites none of those places; in the third start none was reached.
+- Third start (03:09), on the local account without an Xbox account: 66 entries of the import table answered by
+  the weave. The program passed the package check and went on as it does under the boot tool - archives, runtime,
+  user, saves, window, graphics device, descriptor heaps on one memory, the builder's compute pipelines, pipelines,
+  the first picture - for 56 seconds. No write to G: was tried, the graphics device was not lost.
+- Where it stopped: a breakpoint at image+0x14a6390 on a job thread, the one that followed the user-interface fault
+  in some runs under the boot tool and had not been followed. Read now: the lighting set-up (fn 0xcba630) calls
+  fn 0x56fffa0, whose own texts are "shadowZCM" and "shadtexture_ld"; five calls further fn 0x14a62e0 gets nothing
+  back from fn 0x5204e60 and stops. The weave's line before it: device slot 133, a placed texture 768 x 768 with
+  six faces, format 53, clear value in format 55 (16-bit depth), flags depth-stencil and unordered access
+  together (plus console bits), refused by the PC device with 0x80070057. Direct3D 12 on a PC does not allow that
+  pair; the Windows console does. It is the lighting's shadow depth cube map. It was the only texture refused in
+  the run. What the program does with unordered access on it is not read.
+- The user-interface fault at image+0x161b994 did not occur in the third start. Whether it is gone is not known:
+  under the boot tool the two stops come within the same seconds (game test 03:22 / 03:23: the fault as before).
+- Correction to the entry of 02:40: provider {b884675d-...} is asked after the stop (the second last line of the
+  log, followed by a refused WinHttpOpen): it is the program's own crash reporting, which collects system
+  information and tries to send. It is not a different road at start. Under the boot tool the tool ended the
+  process before that.
+- The fault report writes each line with one write, and so does the storage library's log line: with a C++ runtime
+  in each library, a line written in pieces was cut by other libraries' lines (entry of 02:56).
+- Game test 03:22 / 03:23 (the boot tool's way) on this build: both runs PASS, the game folder unchanged.
