@@ -30,6 +30,17 @@ v2.1 or later** for the parts used here; its source and licence are at <https://
 decoders from a source checkout you get yourself, and places `avcodec-*.dll` and `avutil-*.dll` beside the weave.
 They are loaded by file name at run time, so they can be replaced with any compatible build.
 
+## Third-party library used at run time: AMD's address library (MIT)
+
+The arrangement of a texture's elements in memory (which element lies where, level by level) is asked of **AMD's
+address library** (addrlib), the public code AMD's own drivers use for it. It is copyright Advanced Micro Devices,
+Inc. and licensed under the **MIT licence**; its source and licence are in AMD's Platform Abstraction Library,
+<https://github.com/GPUOpen-Drivers/pal> (`src/core/imported/addrlib`, see `LICENSE.txt`). It is not vendored into
+this repository: `scripts/setup_addrlib.ps1` builds it from a checkout you get yourself, together with the weave's
+own small interface to it (`weave/addr_bridge.cpp`), into `whiwhi_addr.dll` beside the weave. The public source
+builds as it is only with GNU-style compilers; the script makes the Windows compiler's choice of 64-bit integer
+type in a copy of the source, as the library's own comments name it, and leaves the checkout untouched.
+
 ## Required credit (additional term under GNU GPL v3 §7(b)–(c))
 
 This program is free software under the GNU General Public License v3 (or later). In addition, as permitted
