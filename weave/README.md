@@ -42,8 +42,14 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 - `xmem.h` / `xmem.cpp` → `xmem.dll`. The console's memory library: 64 KiB physical pages, address ranges the
   pages are mapped into, committed memory. Keeps a record of every region with the flags the game asked for.
 - `xmem_start.cpp` (in `xmem.dll`) — the memory library's start-up moment, which Windows runs before the program's
-  first instruction when the program is the process's own program. It attaches the fault report there; under the
-  boot tool, which writes the report itself, it attaches nothing.
+  first instruction when the program is the process's own program. For a program made for the Windows console (it
+  exports its allocation routines) it attaches the fault report and the weave's own answers there; in the boot
+  tool, a test or a helper it attaches nothing.
+- `own_process.hpp` / `own_process.cpp` (in `xmem.dll`) — the weave in the program's own process, when Windows
+  itself starts the executable with the weave's libraries beside it: the answers the weave gives itself (the list
+  in `console.cpp`) are written into the program's import address table, the table Windows fills; the program's
+  allocation routines go to the memory library; Windows is told that the process counts in the screen's own
+  pixels. No instruction of the program is changed.
 - `fault_report.hpp` / `fault_report.cpp` (in `xmem.dll` and in the boot tool) — what is written down when the
   program stops at an exception: where, the registers and what they point at, the calls that led there. Only
   writing.
