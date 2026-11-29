@@ -1,5 +1,10 @@
 # The shader path: how the game's shader bytes reach the device
 
+> **This page is being redone from the program file (ExCorvus, 2026-11-29).** Parts of this map were carried over
+> from before this project or patched afterwards, and it also says things about the weave and about runs that do
+> not belong in a map of the executable. Until a page is replaced, read it as a list of questions, not as answers.
+> The folder is locked: [AGENTS.md](../../AGENTS.md) rule 13.
+
 This file records what the original executable's own code does between "the renderer wants a pipeline" and "the
 device is called with shader bytes". It was read from the image's code with the private map (function bodies, call
 sites, data references); nothing here is a disassembly listing. RVAs are image-relative (image base 0x140000000).
