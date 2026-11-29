@@ -180,10 +180,16 @@ Several strands arrive here in the same second, on different threads.
 - **P, O** The program looks at the controller once. With a button held at that look the controller is tied to
   the player; without, it is not. The fault below comes either way. FINDINGS 2026-11-29 evening "the player table".
 - **G** The late kinds of shaders arrive and are refused: NO. With the first way on they are never asked.
-- **G** A depth texture with six faces that is also written by compute: the PC's device refuses the pair of
-  uses. NO. The program stops at its own breakpoint (image+0x14a6390). In the game test this comes after the
-  fault below; when the program file was started by Windows itself it came first.
-  FINDINGS 2026-11-29 03:09.
+- **G** A depth texture with six faces that the program also marks "writable by compute" (its shadow target).
+  A PC has no such texture: Direct3D 12 refuses the pair, and the graphics driver lists no depth format that
+  compute can write. The weave makes it as a depth target and remembers the other mark; a writable view of it
+  would be made of no resource, said and counted: OWN. Until 2026-11-29 evening this was NO and the program
+  stopped at its own breakpoint (image+0x14a6390) - in the game test after the fault below, in a start of the
+  program file by itself before it. Since then the program goes on past that point, and it USES the mark: it asks
+  writable views of these textures in a 16-bit number format (several hundred in the last seconds of a run), and
+  the writes through them are not done: that part is NO. The same 8 MiB slot of memory is described three ways
+  (six faces, one large face, three layers). After it a new group of shaders is asked for and mostly refused.
+  FINDINGS 2026-11-29 03:09 and "the port's first stop".
 - **U** The host movie of the user interface was made and stepped once. It is asked for its root once and answers
   "nothing". The first piece built under it falls: **the fault at image+0x161b994, where the game test's runs
   end.** Not every run has it: with the first way on, one run of 110 s had none.
