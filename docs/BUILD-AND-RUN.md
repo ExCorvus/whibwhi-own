@@ -145,6 +145,14 @@ one twice in a window - as the bytes lie, and rearranged by AMD's rule for the a
 Numbers go to `%LOCALAPPDATA%\whiwhi\texture-proof\<time>.txt`. The textures stay in memory: no picture is
 written to disk, and none belongs in the repository (AGENTS.md rule 2).
 
+The same window is also a lens on everything else: below the proof's two rows it shows, as small tiles, every
+texture the weave answers a view of in that run (archive textures after they were rearranged, textures the program
+made itself and handed on as they lie) and the textures the program writes in its own memory, each with a line
+saying which it is. Click a tile to see it large; the wheel moves the list. The weave can only count their bytes
+(all zero, one value, how much is not zero: those numbers are in the result file); whether a tile is a whole
+picture is for the person at the screen to say. The window stays open for fifteen minutes or until it is closed,
+and while it is open no other run can be placed in the work folder.
+
 ## Run the weave against the game
 
 Run `boot_image.exe` from the build folder (`weave\build`), where the weave's own libraries sit beside it. Give
