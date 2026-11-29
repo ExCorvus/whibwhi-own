@@ -36,8 +36,9 @@ typedef struct WhiwhiXgDescription {
     unsigned format;               // +0x20  format code; the public DXGI_FORMAT numbers up to 99
     unsigned samples;              // +0x24  samples per pixel: 1, 2, 4, 8 or 16
     unsigned sample_quality;       // +0x28
-    unsigned layout;               // +0x2c  a console tiling number (0x100 and up; the image itself writes 0x105
-                                   //        for a volume), or what XGSuggestSwizzleMode writes; not used here
+    unsigned layout;               // +0x2c  the arrangement's number: 0x100 + a swizzle mode of AMD's public address
+                                   //        library (0x100 rows, 0x105 the archive textures'), written by the image
+                                   //        or by XGSuggestSwizzleMode; this library lays rows whatever it says
     unsigned flags;                // +0x30  the public resource flags plus console-only bits
     unsigned not_written_34;       // +0x34
 } WhiwhiXgDescription;
@@ -61,9 +62,11 @@ typedef struct WhiwhiXgDescription {
 // Every other offset is logged and refused.
 WHIWHI_XG_XS_API long XGCreateTextureComputer(const WhiwhiXgDescription* description, void** object);
 
-// Asks which tiling mode a format should use; the image passes the description, 0, and the address of the
-// description's own layout field. Refused, nothing written: the numbering of the modes is not known, and
-// the image does not depend on the answer.
+// "You choose the arrangement": the image passes the description, 0, and the address of the description's own
+// layout field, whenever a texture's own record leaves the choice to the library (nearly every texture the image
+// makes itself). Answered 0x100 - the image's own number for plain rows, which is how this library lays every
+// texture it fills and what a PC's graphics card takes. (Until 2026-11-29 this was refused with nothing written;
+// the image then kept whatever lay in the field before.)
 WHIWHI_XG_XS_API long XGSuggestSwizzleMode(const WhiwhiXgDescription* description, unsigned second,
                                            unsigned* mode);
 
