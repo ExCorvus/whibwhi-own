@@ -3991,3 +3991,56 @@ arrangement of their pixels was proven on 2026-11-29 with AMD's address library,
 Whether those views are the user-interface movies' texture sets, and what the program does when a texture set
 comes back without them, is not measured. About the intro itself ExCorvus: "the entire intro video is a huge
 puzzle of normal things that are rendered in a weird way".
+## 2026-11-29 - file textures answered on the PC's card; and what the "kinds" of textures really are (measuring run 15:41, game test 15:49 / 15:50)
+
+**The answer for file textures (weave/d3d12_xs.cpp, `file_textures`).** ExCorvus, on the flow: "let's weave it as
+it expects"; and on the second copy of the bytes: "that the game as well as the graphics card hold them might
+just be another discovery we made". When the program asks the view of a texture it keeps in its own memory in
+the Windows console's arrangement (device slot 70), the weave now finds the bytes through the program's own page
+record, puts each level into rows by AMD's rule (whiwhi_addr.dll), makes a PC texture of the same description,
+fills it over a queue of its own and waits for that, and writes the view the program described at the
+descriptor it named. Answered: two-dimensional textures with one slice and layout number 0x105 - what was proven
+by the picture. Every other kind is refused by its name and counted, and stays unanswered as before. Before a
+level is handed over, the rows the address library counts are compared with the rows the PC device counts.
+- Run 15:41: by the 256th view 75 were answered: 75 PC textures made and filled, 15 MB in rows, none asked a
+  second time; finding the bytes and putting them into rows took a few thousandths of a second together, the
+  PC's card a quarter of a second (the wait for each filling). The program took no page away under any of them.
+  No device was lost. The game test 15:49 / 15:50 passed with it.
+- What did not change: the fault at image+0x161b994 comes at the same place, about a second after these views
+  (11 s after the start in the plain run). The flat file textures alone are not what the host movie misses.
+- A switch exists for comparing: WHIWHI_FILE_TEXTURES=0 leaves these views unanswered as before.
+
+**What the kinds really are (measuring run 15:50, read only).** ExCorvus: "even the descriptions of the kinds of
+textures are wrong. like some of the shaders, i think they are also not what they say they are ... we need to
+analyze what these liars really are". The measuring run now writes for each kind of view: how often it is asked,
+from where, where its bytes lie and what they hold when first asked. Measured:
+- Every view, of every kind, is asked from one place in the image (the call returns to image+0x4ecc821): one
+  door for all of them.
+- Of 96 kinds, 83 have their bytes behind the page record (the archive textures) and 13 in ordinary memory of
+  the process. Those 13 are the ones the program makes itself, from the very start of a run, and they are not
+  what their descriptions suggest:
+  - one-pixel stand-ins in every shape: a white one described as flat, a white one described as
+    three-dimensional (the kind asked more than a hundred times - I had reported it to ExCorvus as "volume
+    textures are by far the most"), an opaque black one, a zero in a floating-point format, a black one
+    described as a cube (asked with a cube view and with an array view), a white one described as a cube array,
+    and a two-slice one holding the colour of a flat normal;
+  - tables: a strip of 256 white values and a strip of 128 values rising evenly, both described as
+    one-dimensional textures; a 256 x 128 sheet of single bytes with no two neighbours alike;
+  - two empty canvases the program fills later (128 x 72 with seven levels in a floating-point format, layout
+    number 0x100; and 1280 x 720).
+  So a description names a shape that fits what a shader declares, not what the thing is: these are stand-ins
+  (what a shader reads when nothing real is bound) and tables.
+- All of them carry layout number 0 because the program asked the layout library for the number
+  (XGSuggestSwizzleMode) and the weave gives no answer there yet.
+- For the one-pixel ones the log also shows who put the pixel there: the program itself, through the weave's
+  layout library ("copied subresource 0 (4 bytes) ... into texture memory"). Their bytes already lie the way the
+  weave's library laid them. An answer for them must therefore not rearrange anything.
+- The 1280 x 720 canvas is one address with two descriptions: the program placed it (device slot 133) as a
+  texture of one 32-bit number per pixel that a compute shader may write, and the weave made a PC texture for it
+  then; the view asks for the same address as a colour format of the same size per pixel. On the Windows console
+  a view is an address and a description, so both are the same memory; on the PC the view has to attach to the
+  texture that already exists, not to a new one.
+- ExCorvus asked at this point: "we're not giving the fixes tasks that the exe already does, right?" - for the
+  archive textures no (the program never rearranges them; the Windows console's chip reads them as they lie);
+  for these thirteen kinds that is exactly the danger, and nothing is built for them until the program's side is
+  read (a helper is reading it) and each one's existing PC texture, if any, is known.
