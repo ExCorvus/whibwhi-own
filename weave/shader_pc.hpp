@@ -109,6 +109,56 @@ struct PcInstruction {
     std::vector<dxbc::Operand> operands;
 };
 
+// A vertex program that fetches its inputs itself (the program's finished code, handed over without a container:
+// docs/exe-map/GRAPHICS-CALLS.md, device slot 57). Measured on the program's own code (FINDINGS 2026-11-29): a pair
+// of starting scalar registers holds the address of a table of 16-byte vertex-buffer records; the program loads
+// one record and reads each input element from it by element number (the vertex number plus a starting scalar
+// register) and the element's byte offset inside one vertex. The PC's own input stage does exactly that fetch from
+// the pipeline's input layout, so the written shader takes each such read from the input register of the layout
+// element at that buffer and offset (ExCorvus, 2026-11-29: the fetch is handed to the PC's input stage).
+// Taken to be so: the starting register added to the vertex number is the draw's first vertex, which the PC's
+// input stage adds by itself; it reads as 0 here.
+struct PcVertexFetchElement {
+    std::uint32_t buffer = 0;          // which vertex buffer: its record's number in the table
+    std::uint32_t byte_offset = 0;     // inside one vertex
+    std::uint32_t components = 0;      // how many the layout's format has (1 to 4)
+    bool words = false;                // the format's components are 32-bit words (an untyped read sees the same bits)
+    std::uint32_t input_register = 0;  // the written shader's input register for it
+};
+
+struct PcVertexFetch {
+    std::uint32_t table_register = 0;         // the first of the two scalar registers holding the table's address
+    std::uint32_t first_vertex_register = 0;  // the scalar register the program adds to the vertex number
+    std::vector<PcVertexFetchElement> elements;
+};
+
+// One read the written shader took from the input stage, for the caller to check against the layout.
+struct PcFetched {
+    std::uint32_t input_register = 0;
+    std::uint32_t components = 0;   // how many the program read
+    bool typed = false;             // read with a format of the graphics chip's own
+    std::uint32_t data_format = 0;  // that format's number (typed only)
+};
+
+// A sampler the program puts together itself in four scalar registers and samples with (its sampler comes from no
+// table). Noted for measuring: what last wrote each of the four words, and the word when it is a constant.
+struct PcCodeSampler {
+    std::uint32_t words[4] = {};
+    // For each word: 'w' a one-word move of a constant; 'l' the lower half of a two-word move of a constant; 'h'
+    // the upper half of such a move (the word given is the constant moved: how the upper half is filled is not
+    // established); 'i' the value the register started with; 's' different writes on different ways; 'o' another
+    // instruction (its format and number are in other_format / other_opcode).
+    char how[4] = {'?', '?', '?', '?'};
+    std::uint16_t other_format[4] = {};
+    std::uint16_t other_opcode[4] = {};
+    // All four words are constants the code itself gives (an upper half counts when the constant's top bit is
+    // clear: zeros and the sign fill it alike, and the word given is then 0).
+    bool constant = false;
+    // The sampler register the written shader names it by, in PcShaderInput::code_sampler_space; -1 when the
+    // shader was not written against it.
+    std::int32_t pc_register = -1;
+};
+
 struct PcShaderInput {
     PcStage stage = PcStage::kPixel;
     const DecodedShader* program = nullptr;        // required
@@ -116,6 +166,18 @@ struct PcShaderInput {
     const Signature* inputs = nullptr;             // the container's input elements; may be null (none)
     const Signature* outputs = nullptr;            // the container's output elements; may be null (none)
     const DeclaredResources* declared = nullptr;   // the resources the container declares; may be null (none)
+    const PcVertexFetch* fetch = nullptr;          // a vertex program that fetches its inputs itself; null otherwise
+    // A sampler the program puts together itself from constants in its code (measured, FINDINGS 2026-11-29: the
+    // console's shader compiler writes a fixed sampler of the root signature the shader was compiled against into
+    // the code as the graphics chip's four sampler words, and the root signature a pipeline names at run time
+    // mostly does not carry it). With a register space given here, a sample with such a sampler is written against
+    // sampler register k of that space, k counting the shader's different code samplers (PcShader::code_samplers
+    // says which words each is); the caller gives the PC a sampler of those settings there. kPcNoRootParameter:
+    // such a sample is refused, as before.
+    std::uint32_t code_sampler_space = kPcNoRootParameter;
+    // Pixel program: bit n set = the pipeline takes attribute n from one vertex without interpolating (finished
+    // code's fixed state says so, attribute by attribute); the input is declared constant.
+    std::uint32_t flat_attributes = 0;
 };
 
 struct PcShader {
@@ -131,6 +193,10 @@ struct PcShader {
     std::map<std::uint32_t, std::uint32_t> vector_temp;
     std::uint32_t condition_temp = 0;      // SCC: not zero means set
     std::size_t console_instructions = 0;  // instructions of the console program that were carried over or skipped
+    std::vector<PcFetched> fetched;        // the reads taken from the input stage (PcShaderInput::fetch)
+    // The samplers the program put together itself, one for each such sample met (also filled when the shader was
+    // refused: it is a note about the program, not part of the written shader).
+    std::vector<PcCodeSampler> code_samplers;
 };
 
 PcShader write_pc_shader(const PcShaderInput& input);
