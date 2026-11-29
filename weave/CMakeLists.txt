@@ -4,6 +4,13 @@ project(whiwhi_weave LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# The weave's libraries carry their own C++ runtime inside (ExCorvus, 2026-11-29: "our libraries. our runtime").
+# The installation ships the Microsoft C++ runtime it was made with (14.29) beside its executable, and Windows
+# gives that copy to everything in the process that asks for the shared one. The weave is built with a newer
+# compiler; leaning on the installation's copy made a lock in the graphics library read address 0 (FINDINGS
+# 2026-11-26). So nothing of the weave asks for the shared runtime, and the installation's copy stays the program's.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # Per-thread storage block the loader lends to a loaded image, living in the EXE's own thread-local section
 # (index 0 - the same slot the console gives the game, so the game's hardcoded slot-0 reads and its
 # index-variable reads hit the same block).
