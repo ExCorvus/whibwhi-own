@@ -48,9 +48,6 @@ $Game = $g.folder
 $outFull = Get-TestOut $Out
 if ($outFull.StartsWith($Game, [StringComparison]::OrdinalIgnoreCase)) { throw 'the records must not go inside the game folder' }
 if (Get-Process boot_image -ErrorAction SilentlyContinue) { throw 'a run is going: it is judged when it has ended' }
-if (-not $Run -and (Get-Process texture_proof, windows_check -ErrorAction SilentlyContinue)) {
-    throw 'a helper of an earlier run is still open (texture_proof or windows_check): close its window first - nothing was run'
-}
 
 if (-not $Run) {
     if (-not $NoBuild) {
@@ -59,7 +56,7 @@ if (-not $Run) {
     }
     & (Join-Path $PSScriptRoot 'measure_test.ps1') -Game $Game -Out $outFull | ForEach-Object { Write-Host $_ }
     # Two runs, one after the other (ExCorvus, 2026-11-28: "we need to make 2 runs all the time"): the first with
-    # the weave only answering, as the program meets it on the console; the second with its measuring notes on
+    # the weave only answering; the second with its measuring notes on
     # (run_program.ps1 -Measure), which run on the program's own clock. Each is judged; the test passes when both do.
     $runs = @()
     foreach ($measuring in @($false, $true)) {
