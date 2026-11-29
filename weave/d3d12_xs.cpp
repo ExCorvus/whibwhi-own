@@ -32,12 +32,14 @@
 // were read and matched: 8 queue, 9 allocator, 14 descriptor heap, 26 custom heap properties, 41 command
 // signature, and the console-only methods above slot 43). See docs/exe-map/GRAPHICS-CALLS.md.
 #include "d3d12_xs.h"
+#include "shader_access.hpp"     // what a memory, interpolation or export instruction reaches, for the look
 #include "shader_check.hpp"      // a second, minimal reader of the shader tables, for the check
 #include "shader_container.hpp"  // the chunks of a shader container
 #include "shader_dxbc.hpp"       // the rectangle geometry shader
 #include "shader_isa.hpp"        // the console instruction reader
 #include "shader_pc.hpp"         // the pass that writes a PC shader for a console program, and the weave's layout
 #include "shader_program.hpp"    // the packed program inside a shader container, unpacked in memory
+#include "shader_shape.hpp"      // the shape of a decoded program, for the look at kept finished code
 #include "shader_walk.hpp"       // the instruction walk (formats and opcodes), for the ray census
 #include "xg_xs.h"  // the texture description; the library's functions are looked up by name at run time
 #include "xmem.h"   // the memory library's region records; its functions are looked up by name at run time
@@ -112,6 +114,66 @@ bool measuring() {
     }();
     return on;
 }
+
+// Fingerprints of shaders, for comparing the two ways the program hands its shaders over (measuring run): the 16
+// bytes a shader's own description carries about it - a container's 'HASH' part, a finished program's note. Kept
+// in memory and written as text to %LOCALAPPDATA%\whiwhi\fingerprints\<name>.txt. A fingerprint is not the shader
+// (AGENTS.md rule 5); nothing of it belongs in the repository.
+namespace fingerprints {
+struct Set {
+    const char* name;
+    SRWLOCK lock = SRWLOCK_INIT;
+    std::set<std::string> seen;
+};
+
+void write_locked(Set& set) {
+    char base[MAX_PATH];
+    const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof(base));
+    if (n == 0 || n >= sizeof(base)) {
+        return;
+    }
+    const std::string folder = std::string(base) + "\\whiwhi\\fingerprints";
+    CreateDirectoryA((std::string(base) + "\\whiwhi").c_str(), nullptr);
+    CreateDirectoryA(folder.c_str(), nullptr);
+    std::FILE* file = nullptr;
+    if (fopen_s(&file, (folder + "\\" + set.name + ".txt").c_str(), "wb") != 0 || !file) {
+        return;
+    }
+    for (const std::string& text : set.seen) {
+        std::fprintf(file, "%s\n", text.c_str());
+    }
+    std::fclose(file);
+}
+
+// Written again each time the number of different ones reaches a power of two (from 16 on), and by write().
+void add(Set& set, const std::uint8_t* bytes, std::size_t size) {
+    static const char digits[] = "0123456789abcdef";
+    std::string text;
+    for (std::size_t i = 0; i < size; ++i) {
+        text += digits[bytes[i] >> 4];
+        text += digits[bytes[i] & 15];
+    }
+    AcquireSRWLockExclusive(&set.lock);
+    if (set.seen.insert(std::move(text)).second) {
+        const std::size_t count = set.seen.size();
+        if (count >= 16 && (count & (count - 1)) == 0) {
+            write_locked(set);
+        }
+    }
+    ReleaseSRWLockExclusive(&set.lock);
+}
+
+std::size_t write(Set& set) {
+    AcquireSRWLockExclusive(&set.lock);
+    write_locked(set);
+    const std::size_t count = set.seen.size();
+    ReleaseSRWLockExclusive(&set.lock);
+    return count;
+}
+
+Set g_containers{"containers"};
+Set g_notes{"notes"};
+}  // namespace fingerprints
 
 namespace flow {
 void note_order(int slot);
@@ -773,6 +835,9 @@ struct Wrap {
     // (drawn through the rectangle pipelines, see "rectangles" below).
     std::atomic<void*> pipeline_pc{nullptr};
     std::atomic<bool> rectangles{false};
+    // For a command list: the pipeline last set on it when that one is finished code the weave keeps (see "the
+    // first way" below); nullptr otherwise. Draws and dispatches are held while it is set.
+    std::atomic<const Wrap*> kept_pipeline{nullptr};
     // For a root signature the program's own code created (device slot 16): one letter for each parameter
     // (program_layout_signature) and each table's number of places. Empty for any other.
     std::string layout_shape;
@@ -1162,6 +1227,9 @@ void forget_descriptor_heap(Wrap* heap);
 void give_back_requested_block(Wrap* surface);
 void forget_console_signature(const Wrap* signature);
 void note_pipeline_let_go();
+namespace first_way {
+void forget(const Wrap* pipeline);
+}
 
 ULONG __stdcall w_release(Wrap* self) {
     const long r = self->refs.fetch_sub(1) - 1;
@@ -1175,6 +1243,9 @@ ULONG __stdcall w_release(Wrap* self) {
         }
         if (self->kind_id == kPipeline) {
             note_pipeline_let_go();
+            if (!self->pc) {
+                first_way::forget(self);
+            }
         }
         if (self->pc) {
             using Fn = ULONG(__stdcall*)(void*);
@@ -2354,10 +2425,877 @@ void __stdcall w_list_clear_target(Wrap* self, unsigned long long handle, const 
     }
 }
 
+// ---- the first way: finished code, kept (a trial, only with WHIWHI_FIRST_WAY=1) ------------------------------------
+//
+// ExCorvus, 2026-11-29: "maybe we don't need to do anything with them, but literally just hand them on unchanged
+// from the install files right into the gamecode", and: "if it is a shader something that our driver refuses, we
+// need to make the weave accept it, but also not make it have a different shape when it gets handed back."
+//
+// The program asks for its pipelines a first way (FINDINGS 2026-11-28): device slot 57 (graphics, from a job at load
+// time) and device slot 67 (compute) hand a root signature and pieces of finished code with small pieces beside
+// them; a pipeline slot 57 made goes into the program's own table, and at draw time the program asks device slot
+// 55 for a variant of a stored one (the stored pipeline, a count, records of 0x14c bytes). Only when that way gives
+// nothing does it send whole containers (slots 86 and 62). Without the switch the weave does not answer the first
+// way, as before.
+//
+// With the switch the weave accepts: it makes a pipeline object of the shape the program gets from slot 86, with
+// no PC object behind it, and keeps in memory, byte for byte, what was handed over - the pieces the description
+// names and the first bytes of the description itself (how long the description is, is not measured). Nothing is
+// translated and the PC device is not asked. The border to the driver is not built: when the program sets such a
+// pipeline on a list, nothing is set on the PC list, and every draw or dispatch with it is HELD and counted here
+// (which kind of kept pipeline, how many different ones). Nothing is answered as drawn.
+namespace first_way {
+
+bool on() {
+    static const bool value = [] {
+        char text[8] = {};
+        return GetEnvironmentVariableA("WHIWHI_FIRST_WAY", text, sizeof(text)) == 1 && text[0] == '1';
+    }();
+    return value;
+}
+
+using Bytes = std::shared_ptr<const std::vector<std::uint8_t>>;
+
+struct Kept {
+    int slot = 0;                    // 57, 67 or 55
+    Wrap* base = nullptr;            // slot 55: the kept pipeline this is a variant of (one reference held)
+    Wrap* root_signature = nullptr;  // slots 57 and 67: the root signature named first (one reference held)
+    Bytes description;               // the first bytes of the description (slot 55: the records)
+    std::vector<Bytes> pieces;       // the pieces the description names, in its order; nullptr for an empty pair
+    std::vector<bool> code_aligned;  // per piece: handed over at an address on the GPU's code alignment (256 bytes)
+    std::size_t bytes = 0;
+    unsigned records = 0;            // slot 55: the count handed over
+    unsigned long long sets = 0;
+    unsigned long long held = 0;
+};
+
+SRWLOCK g_lock = SRWLOCK_INIT;
+std::map<const Wrap*, std::unique_ptr<Kept>> g_kept;
+std::unordered_map<unsigned long long, std::vector<Bytes>> g_same;  // equal pieces are kept once
+unsigned long long g_made[3] = {};       // by slot: 57, 67, 55
+unsigned long long g_not_kept[3] = {};
+unsigned long long g_bytes = 0, g_bytes_once = 0;
+unsigned long long g_sets = 0, g_set_different = 0;
+unsigned long long g_held_draws = 0, g_held_dispatches = 0, g_held_different = 0;
+unsigned long long g_held_by_slot[3] = {};
+unsigned long long g_let_go = 0;
+
+int index_of(int slot) {
+    return slot == 57 ? 0 : slot == 67 ? 1 : 2;
+}
+
+bool copy_guarded(std::uint8_t* to, const void* from, std::size_t bytes) {
+    __try {
+        std::memcpy(to, from, bytes);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// A copy of `bytes` bytes at `from`; nullptr when they cannot be read. The lock is held.
+Bytes keep(const void* from, std::size_t bytes) {
+    std::vector<std::uint8_t> copy(bytes);
+    if (bytes && !copy_guarded(copy.data(), from, bytes)) {
+        return nullptr;
+    }
+    unsigned long long hash = 1469598103934665603ull;
+    for (const std::uint8_t b : copy) {
+        hash = (hash ^ b) * 1099511628211ull;
+    }
+    g_bytes += bytes;
+    std::vector<Bytes>& same = g_same[hash];
+    for (const Bytes& have : same) {
+        if (*have == copy) {
+            return have;
+        }
+    }
+    g_bytes_once += bytes;
+    same.push_back(std::make_shared<const std::vector<std::uint8_t>>(std::move(copy)));
+    return same.back();
+}
+
+void whole_picture(const char* why) {
+    logf("[first way] %s: kept - slot 57: %llu, slot 67: %llu, slot 55 (variants): %llu; not kept: %llu / %llu / "
+         "%llu; let go by the program: %llu; bytes kept %llu (%llu with equal pieces counted once); set on a list "
+         "%llu times (%llu different); held: %llu draws, %llu dispatches, with %llu different kept pipelines (of "
+         "slot 57: %llu, of slot 67: %llu, variants: %llu)\n",
+         why, g_made[0], g_made[1], g_made[2], g_not_kept[0], g_not_kept[1], g_not_kept[2], g_let_go, g_bytes,
+         g_bytes_once, g_sets, g_set_different, g_held_draws, g_held_dispatches, g_held_different,
+         g_held_by_slot[0], g_held_by_slot[1], g_held_by_slot[2]);
+}
+
+Wrap* object_for(std::unique_ptr<Kept> kept) {
+    Wrap* made = wrap_object(nullptr, kPipeline,
+                             kept->slot == 55 ? "pipeline state (a variant of kept finished code)"
+                                              : "pipeline state (finished code, kept)",
+                             2, {{7, reinterpret_cast<void*>(&w_get_device)}});
+    const int i = index_of(kept->slot);
+    AcquireSRWLockExclusive(&g_lock);
+    g_kept[made] = std::move(kept);
+    const unsigned long long n = ++g_made[i];
+    const unsigned long long all = g_made[0] + g_made[1] + g_made[2];
+    const bool say = (all & (all - 1)) == 0 && all >= 8;
+    if (say) {
+        whole_picture("so far");
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    (void)n;
+    return made;
+}
+
+// The census of everything handed at device slot 57 (measuring run): which values each word of the fixed-state
+// piece (pair 0) takes over all pipelines, how many different input layouts (pair 1) there are, what the notes
+// beside the programs hold, and which registers the programs start from. Values of the descriptions and counts;
+// of the code only what the weave's readers make of it.
+namespace census {
+struct Values {
+    std::map<std::uint32_t, unsigned> seen;
+    bool more = false;
+    void add(std::uint32_t value) {
+        const auto found = seen.find(value);
+        if (found != seen.end()) {
+            ++found->second;
+        } else if (seen.size() < 24) {
+            seen[value] = 1;
+        } else {
+            more = true;
+        }
+    }
+};
+
+SRWLOCK g_census_lock = SRWLOCK_INIT;
+unsigned long long g_calls = 0;
+std::map<std::size_t, unsigned> g_state_sizes;
+std::map<std::size_t, std::vector<Values>> g_state_words;
+std::map<unsigned long long, std::pair<unsigned, Bytes>> g_layouts;
+std::map<std::string, unsigned> g_facts;
+bool g_facts_full = false;
+
+void fact(const char* format, ...) {
+    char text[320];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    const auto found = g_facts.find(text);
+    if (found != g_facts.end()) {
+        ++found->second;
+    } else if (g_facts.size() < 400) {
+        g_facts[text] = 1;
+    } else {
+        g_facts_full = true;
+    }
+}
+
+void note_of(int pair, const std::vector<std::uint8_t>& bytes) {
+    std::vector<std::uint32_t> w(bytes.size() / 4);
+    std::memcpy(w.data(), bytes.data(), w.size() * 4);
+    if (w.size() < 4) {
+        fact("pair %d note: shorter than its four header words", pair);
+        return;
+    }
+    fact("pair %d note: header word 0 = 0x%x", pair, w[0]);
+    fact("pair %d note: header word 1 %s the note's size minus 12", pair, w[1] + 12 == bytes.size() ? "is" : "is NOT");
+    fact("pair %d note: header word 2 = 0x%x", pair, w[2]);
+    fact("pair %d note: header word 3 = 0x%x", pair, w[3]);
+    std::size_t at = 4;
+    unsigned reached = 0;
+    std::string order;
+    for (; at + 8 <= w.size(); at += 8) {
+        const std::uint32_t tag = w[at];
+        order += tag == 0x41 ? 'A' : tag == 0x42 ? 'B' : tag == 0x43 ? 'C' : '?';
+        if (tag == 0x41) {
+            ++reached;
+            const std::uint32_t kind = w[at + 1], last = w[at + 5];
+            fact("record 0x41: class %u arriving as %u, a descriptor of %u word(s), through scalar register %u", kind & 0xff,
+                 kind >> 8 & 0xff, last & 0xff, last >> 8 & 0xff);
+            fact("record 0x41: class %u arriving as %u, third byte of the last word = %u", kind & 0xff, kind >> 8 & 0xff,
+                 last >> 16 & 0xff);
+            fact("record 0x41: class %u, word 3 = 0x%x", kind & 0xff, w[at + 4]);
+            if (kind >> 16 || last >> 24) {
+                fact("record 0x41: bits above those read (kind word 0x%x, last word 0x%x)", kind, last);
+            }
+            if (w[at + 6] != 0xffffffffu || w[at + 7] != 0) {
+                fact("record 0x41: its two closing words are not (0xffffffff, 0)");
+            }
+        } else if (tag == 0x42) {
+            fact("record 0x42: word 0x%06x, the words around it %s (0, register, 1, 0, 0xffffffff, 0)", w[at + 2],
+                 w[at + 1] == 0 && w[at + 4] == 1 && w[at + 5] == 0 && w[at + 6] == 0xffffffffu && w[at + 7] == 0
+                     ? "are"
+                     : "are NOT");
+        } else if (tag == 0x43) {
+            fingerprints::add(fingerprints::g_notes, bytes.data() + (at + 1) * 4, 16);
+            if (w[at + 5] || w[at + 6] || w[at + 7]) {
+                fact("record 0x43: its three closing words are not zero");
+            }
+        } else {
+            fact("pair %d note: a record with tag 0x%x", pair, tag);
+        }
+    }
+    fact("pair %d note: records in the order %s%s", pair, order.c_str(), at == w.size() ? "" : ", then words left over");
+    fact("pair %d note: third byte of header word 3 %s the number of 0x41 records", pair,
+         (w[3] >> 16 & 0xff) == reached ? "is" : "is NOT");
+}
+
+void program_of(int pair, const std::vector<std::uint8_t>& bytes) {
+    using namespace whiwhi::weave;
+    std::vector<std::uint32_t> words(bytes.size() / 4);
+    std::memcpy(words.data(), bytes.data(), words.size() * 4);
+    const WalkResult walk = walk_program(words.data(), words.size());
+    if (!walk.reached_end) {
+        fact("pair %d program: the walk does not reach an end of the program", pair);
+        return;
+    }
+    const DecodedShader decoded = decode_shader(bytes.data(), (walk.end_word_index + 1) * 4, ShaderStage::kUnknown);
+    if (!decoded.ok) {
+        fact("pair %d program: the instruction reader refuses it", pair);
+        return;
+    }
+    const ProgramShape shape = shape_of(decoded);
+    const std::uint64_t targets = shape.export_targets;
+    unsigned parameters = 0;
+    for (unsigned bit = 32; bit < 64; ++bit) {
+        parameters += targets >> bit & 1 ? 1 : 0;
+    }
+    fact("pair %d program: starts from scalar %s, vector %s", pair, register_set_text(shape.scalar_inputs).c_str(),
+         register_set_text(shape.vector_inputs).c_str());
+    fact("pair %d program: exports colours 0x%x, depth %s, positions 0x%x, %u parameter(s); %s interpolation, %s "
+         "branches",
+         pair, static_cast<unsigned>(targets & 0xff), targets >> 8 & 1 ? "yes" : "no",
+         static_cast<unsigned>(targets >> 12 & 0xf), parameters, shape.interpolations ? "with" : "no",
+         shape.branches ? "with" : "no");
+}
+
+void say();
+
+void note(const Kept& kept) {
+    AcquireSRWLockExclusive(&g_census_lock);
+    ++g_calls;
+    std::string pattern;
+    for (std::size_t i = 0; i < kept.pieces.size(); ++i) {
+        pattern += !kept.pieces[i] ? '-' : kept.code_aligned[i] ? 'C' : 'n';
+    }
+    fact("pairs: %s   (C code, n a note, - empty)", pattern.c_str());
+    if (!kept.pieces.empty() && kept.pieces[0] && !kept.code_aligned[0]) {
+        const std::vector<std::uint8_t>& state = *kept.pieces[0];
+        ++g_state_sizes[state.size()];
+        std::vector<Values>& words = g_state_words[state.size()];
+        words.resize(state.size() / 4);
+        for (std::size_t i = 0; i < words.size(); ++i) {
+            std::uint32_t value = 0;
+            std::memcpy(&value, state.data() + i * 4, 4);
+            words[i].add(value);
+        }
+    }
+    if (kept.pieces.size() > 1 && kept.pieces[1]) {
+        unsigned long long hash = 1469598103934665603ull;
+        for (const std::uint8_t byte : *kept.pieces[1]) {
+            hash = (hash ^ byte) * 1099511628211ull;
+        }
+        auto& layout = g_layouts[hash];
+        if (++layout.first == 1) {
+            layout.second = kept.pieces[1];
+        }
+    }
+    for (std::size_t i = 2; i < kept.pieces.size(); ++i) {
+        if (!kept.pieces[i]) {
+            continue;
+        }
+        if (kept.code_aligned[i]) {
+            program_of(static_cast<int>(i), *kept.pieces[i]);
+        } else {
+            note_of(static_cast<int>(i), *kept.pieces[i]);
+        }
+    }
+    const bool now = g_calls == 2048 || g_calls == 16384;
+    if (now) {
+        say();
+    }
+    ReleaseSRWLockExclusive(&g_census_lock);
+}
+
+void say() {
+    logf("[first way census] after %llu pipeline(s) handed at device slot 57:\n", g_calls);
+    for (const auto& [size, count] : g_state_sizes) {
+        logf("[first way census]   the fixed-state piece (pair 0) has %zu bytes in %u of them\n", size, count);
+    }
+    for (const auto& [size, words] : g_state_words) {
+        std::string same;
+        unsigned same_count = 0;
+        for (std::size_t i = 0; i < words.size(); ++i) {
+            if (words[i].seen.size() == 1 && !words[i].more) {
+                char text[40];
+                std::snprintf(text, sizeof(text), " +0x%03zx=%08x", i * 4, words[i].seen.begin()->first);
+                same += text;
+                if (++same_count % 6 == 0) {
+                    same += "\n[first way census]      ";
+                }
+            }
+        }
+        logf("[first way census]   size %zu: %u word(s) are the same in every pipeline:\n[first way census]      %s\n",
+             size, same_count, same.c_str());
+        for (std::size_t i = 0; i < words.size(); ++i) {
+            if (words[i].seen.size() == 1 && !words[i].more) {
+                continue;
+            }
+            std::vector<std::pair<unsigned, std::uint32_t>> order;
+            for (const auto& [value, count] : words[i].seen) {
+                order.emplace_back(count, value);
+            }
+            std::sort(order.rbegin(), order.rend());
+            std::string text;
+            for (std::size_t k = 0; k < order.size() && k < 12; ++k) {
+                char one[40];
+                std::snprintf(one, sizeof(one), " %08x (%u)", order[k].second, order[k].first);
+                text += one;
+            }
+            logf("[first way census]   size %zu word +0x%03zx: %zu%s different value(s):%s%s\n", size, i * 4,
+                 words[i].seen.size(), words[i].more ? " or more" : "", text.c_str(), order.size() > 12 ? " ..." : "");
+        }
+    }
+    logf("[first way census]   %zu different input layout(s) (pair 1)\n", g_layouts.size());
+    std::vector<std::pair<unsigned, unsigned long long>> layouts;
+    for (const auto& [hash, layout] : g_layouts) {
+        layouts.emplace_back(layout.first, hash);
+    }
+    std::sort(layouts.rbegin(), layouts.rend());
+    for (std::size_t k = 0; k < layouts.size() && k < 6; ++k) {
+        const Bytes& bytes = g_layouts[layouts[k].second].second;
+        logf("[first way census]   input layout in %u pipeline(s), %zu bytes, as words:\n", layouts[k].first,
+             bytes ? bytes->size() : 0);
+        if (bytes) {
+            for (std::size_t at = 0; at < bytes->size(); at += 32) {
+                std::string line;
+                for (std::size_t b = at; b < at + 32 && b + 4 <= bytes->size(); b += 4) {
+                    std::uint32_t word = 0;
+                    std::memcpy(&word, bytes->data() + b, 4);
+                    char one[12];
+                    std::snprintf(one, sizeof(one), " %08x", word);
+                    line += one;
+                }
+                logf("[first way census]     +0x%03zx:%s\n", at, line.c_str());
+            }
+        }
+    }
+    std::vector<std::pair<std::string, unsigned>> facts(g_facts.begin(), g_facts.end());
+    for (const auto& [text, count] : facts) {
+        logf("[first way census]   %7u x %s\n", count, text.c_str());
+    }
+    if (g_facts_full) {
+        logf("[first way census]   (more different facts than the 400 kept)\n");
+    }
+    const std::size_t notes = fingerprints::write(fingerprints::g_notes);
+    logf("[first way census]   %zu different fingerprint(s) in the notes, written to the fingerprints folder\n", notes);
+}
+}  // namespace census
+
+// Device slots 57 and 67: (description, identifier, out). The description starts with the root signature and goes
+// on with (pointer, length) pairs (12 read for slot 57, 4 for slot 67, whose description is laid out differently
+// after them - FINDINGS 2026-11-28).
+HRESULT accept(int slot, const void* description, void** out, const void* caller) {
+    static std::atomic<int> shown[2] = {};
+    flow::note_order(slot);
+    lighting_map::note(slot, caller);
+    note_compiled_pairs(slot, caller, description);
+    const int pairs = slot == 57 ? 12 : 4;
+    const auto* base = static_cast<const std::uint8_t*>(description);
+    if (!out || !base || !can_read(base, 8 + static_cast<std::size_t>(pairs) * 16)) {
+        want(caller, "first way | device slot %d | not kept: the description cannot be read - not implemented", slot);
+        AcquireSRWLockExclusive(&g_lock);
+        ++g_not_kept[index_of(slot)];
+        ReleaseSRWLockExclusive(&g_lock);
+        return 0x80004001L;
+    }
+    auto kept = std::make_unique<Kept>();
+    kept->slot = slot;
+    std::memcpy(&kept->root_signature, base, sizeof(void*));
+    if (kind_of(kept->root_signature) == kRootSignature) {
+        w_addref(kept->root_signature);
+    } else {
+        kept->root_signature = nullptr;
+    }
+    const std::size_t described = can_read(base, 0x100) ? 0x100 : 8 + static_cast<std::size_t>(pairs) * 16;
+    int read = 0, with_bytes = 0;
+    AcquireSRWLockExclusive(&g_lock);
+    kept->description = keep(base, described);
+    for (; read < pairs; ++read) {
+        std::uint64_t pointer = 0, length = 0;
+        std::memcpy(&pointer, base + 8 + read * 16, 8);
+        std::memcpy(&length, base + 16 + read * 16, 8);
+        if (!pointer && !length) {
+            kept->pieces.push_back(nullptr);
+            kept->code_aligned.push_back(false);
+            continue;
+        }
+        if (length > (16u << 20) || !can_read(reinterpret_cast<const void*>(pointer), length ? length : 1)) {
+            break;  // not a (pointer, length): the description goes on in another form here
+        }
+        Bytes piece = keep(reinterpret_cast<const void*>(pointer), static_cast<std::size_t>(length));
+        if (!piece) {
+            break;
+        }
+        kept->bytes += piece->size();
+        kept->pieces.push_back(std::move(piece));
+        kept->code_aligned.push_back((pointer & 0xff) == 0 && (length & 3) == 0 && length != 0);
+        ++with_bytes;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    if (slot == 57 && measuring()) {
+        census::note(*kept);
+    }
+    const std::size_t bytes = kept->bytes;
+    const bool has_root = kept->root_signature != nullptr;
+    Wrap* made = object_for(std::move(kept));
+    *out = made;
+    want(caller, "first way | device slot %d | accepted: finished code kept unchanged, nothing translated", slot);
+    if (few(shown[index_of(slot)], 4)) {
+        logf("[first way] device slot %d (returns to %p): accepted - %d piece(s) with %zu bytes kept unchanged (%d "
+             "pairs read, the first %zu bytes of the description), root signature %s; the object %p has no PC "
+             "pipeline behind it\n",
+             slot, caller, with_bytes, bytes, read, described,
+             has_root ? "one of this library's, held" : "not one of this library's", static_cast<void*>(made));
+    }
+    return 0;
+}
+
+HRESULT __stdcall slot57(Wrap*, const void* description, const GUID*, void** out, void*, void*, void*, void*, void*) {
+    return accept(57, description, out, _ReturnAddress());
+}
+
+HRESULT __stdcall slot67(Wrap*, const void* description, const GUID*, void** out, void*, void*, void*, void*, void*) {
+    return accept(67, description, out, _ReturnAddress());
+}
+
+// Device slot 55: (the stored pipeline, a count, records of 0x14c bytes, identifier, out) - GRAPHICS-CALLS.md.
+HRESULT __stdcall slot55(Wrap*, void* stored, unsigned long long count, const void* records, const GUID*, void** out,
+                         void*, void*, void*) {
+    static std::atomic<int> shown{0}, refused{0};
+    constexpr std::size_t kRecord = 0x14c;
+    AcquireSRWLockShared(&g_lock);
+    const auto found = g_kept.find(static_cast<const Wrap*>(stored));
+    const int base_slot = found == g_kept.end() ? 0 : found->second->slot;
+    ReleaseSRWLockShared(&g_lock);
+    const std::size_t bytes = static_cast<std::size_t>(count) * kRecord;
+    if (!out || !base_slot || count > 4096 || (count && !can_read(records, bytes))) {
+        want(_ReturnAddress(), "first way | device slot 55 | not kept - not implemented");
+        AcquireSRWLockExclusive(&g_lock);
+        ++g_not_kept[2];
+        ReleaseSRWLockExclusive(&g_lock);
+        if (few(refused, 8)) {
+            logf("[first way] device slot 55 (returns to %p): (stored %p, count %llu, records %p) - %s; answered not "
+                 "implemented\n",
+                 _ReturnAddress(), stored, count, records,
+                 !base_slot ? "the stored pipeline is not one kept here" : "the records cannot be read");
+        }
+        return 0x80004001L;
+    }
+    auto kept = std::make_unique<Kept>();
+    kept->slot = 55;
+    kept->base = static_cast<Wrap*>(stored);
+    w_addref(kept->base);
+    kept->records = static_cast<unsigned>(count);
+    AcquireSRWLockExclusive(&g_lock);
+    kept->description = keep(records, bytes);
+    ReleaseSRWLockExclusive(&g_lock);
+    kept->bytes = bytes;
+    Wrap* made = object_for(std::move(kept));
+    *out = made;
+    want(_ReturnAddress(), "first way | device slot 55 | accepted: a variant kept with its records unchanged");
+    if (few(shown, 6)) {
+        logf("[first way] device slot 55 (returns to %p): accepted - a variant of the kept pipeline %p (of slot %d) "
+             "with %llu record(s) of 0x14c bytes kept unchanged; the object %p has no PC pipeline behind it\n",
+             _ReturnAddress(), stored, base_slot, count, static_cast<void*>(made));
+    }
+    return 0;
+}
+
+bool is_kept(const void* pipeline) {
+    if (!on()) {
+        return false;
+    }
+    AcquireSRWLockShared(&g_lock);
+    const bool yes = g_kept.find(static_cast<const Wrap*>(pipeline)) != g_kept.end();
+    ReleaseSRWLockShared(&g_lock);
+    return yes;
+}
+
+void note_set(const Wrap* pipeline) {
+    AcquireSRWLockExclusive(&g_lock);
+    const auto found = g_kept.find(pipeline);
+    if (found != g_kept.end()) {
+        ++g_sets;
+        if (found->second->sets++ == 0) {
+            ++g_set_different;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// The look at a kept pipeline the program really uses (measuring run, the first few different ones): what its
+// pieces are, by shape. Of a code piece only what the weave's readers make of it is written (lengths, instruction
+// formats and counts, the program's shape, how far the PC writer gets) - never its words. The small pieces beside
+// the code, the description's first bytes and a variant's records are written as words: they are what has to be
+// read next, and they are the program's descriptions, not its code.
+struct Look {
+    int slot = 0;
+    unsigned records = 0;
+    Bytes description;
+    std::vector<Bytes> pieces;
+    std::vector<bool> code_aligned;
+};
+
+void say_words(const char* indent, const std::uint8_t* bytes, std::size_t size, std::size_t limit) {
+    const std::size_t shown = size < limit ? size : limit;
+    for (std::size_t at = 0; at < shown; at += 32) {
+        std::string line;
+        for (std::size_t w = at; w < at + 32 && w + 4 <= shown; w += 4) {
+            std::uint32_t word = 0;
+            std::memcpy(&word, bytes + w, 4);
+            char text[12];
+            std::snprintf(text, sizeof(text), " %08x", word);
+            line += text;
+        }
+        if (at + 32 > shown && (shown & 3)) {
+            line += " (+" + std::to_string(shown & 3) + " byte(s))";
+        }
+        logf("[first way] %s+0x%03zx:%s\n", indent, at, line.c_str());
+    }
+    if (shown < size) {
+        logf("[first way] %s(%zu more bytes not written)\n", indent, size - shown);
+    }
+}
+
+// The memory steps, exports and interpolations of a program, and where each register it starts from is first
+// read: facts of single instructions (what kind, which registers, which places) - not the code.
+void look_at_steps(const whiwhi::weave::DecodedShader& decoded, const whiwhi::weave::ProgramShape& shape) {
+    using namespace whiwhi::weave;
+    std::map<unsigned, unsigned> attributes;
+    for (std::size_t k = 0; k < decoded.instructions.size(); ++k) {
+        const Instruction& ins = decoded.instructions[k];
+        const AccessInfo a = access_of(ins);
+        if (!a.found) {
+            continue;
+        }
+        const char* name = a.name ? a.name : access_kind_name(a.kind);
+        char offset[48] = "";
+        switch (a.kind) {
+        case AccessKind::kScalarLoad:
+        case AccessKind::kScalarBufferLoad:
+            if (!a.offset_register_is_null) {
+                std::snprintf(offset, sizeof(offset), " + register code %u", a.offset_register);
+            }
+            logf("[first way]         step %zu, %s: %u word(s) into s%u.. from %s s%u.. at byte 0x%x%s\n", k, name,
+                 a.words, a.first_destination,
+                 a.kind == AccessKind::kScalarLoad ? "the address in" : "the buffer described in",
+                 a.kind == AccessKind::kScalarLoad ? a.address_register : a.descriptor_register, a.immediate_offset,
+                 offset);
+            break;
+        case AccessKind::kBufferLoad:
+        case AccessKind::kTypedBufferLoad: {
+            char index[40] = "", voffset[40] = "", soffset[40] = "", format[40] = "";
+            if (a.idxen) {
+                std::snprintf(index, sizeof(index), ", element number in v%u", a.index_register);
+            }
+            if (a.offen) {
+                std::snprintf(voffset, sizeof(voffset), ", byte offset in v%u", a.voffset_register);
+            }
+            if (a.soffset_is_register) {
+                std::snprintf(soffset, sizeof(soffset), ", plus s%u", a.soffset_register);
+            } else if (!a.soffset_is_zero) {
+                std::snprintf(soffset, sizeof(soffset), ", offset field 0x%x", a.soffset_field);
+            }
+            if (a.kind == AccessKind::kTypedBufferLoad) {
+                std::snprintf(format, sizeof(format), ", format field %u", a.data_format);
+            }
+            logf("[first way]         step %zu, %s: %u component(s) into v%u.. from the buffer described in s%u.. at "
+                 "byte 0x%x%s%s%s%s\n",
+                 k, name, a.components, a.first_data_register, a.descriptor_register_buffer,
+                 a.immediate_offset_buffer, index, voffset, soffset, format);
+            break;
+        }
+        case AccessKind::kExport:
+            logf("[first way]         step %zu, export to %s (target field %u), enable bits 0x%x%s%s\n", k,
+                 export_target_class_name(a.target_class), a.target, a.enable_mask, a.compressed ? ", compressed" : "",
+                 a.done ? ", the last one" : "");
+            break;
+        case AccessKind::kInterp:
+            ++attributes[a.attr];
+            break;
+        default:
+            break;
+        }
+    }
+    for (const auto& [attribute, steps] : attributes) {
+        logf("[first way]         attribute %u: %u interpolation step(s)\n", attribute, steps);
+    }
+    const auto first_read = [&](OperandKind kind, unsigned reg, const char* letter) {
+        for (std::size_t k = 0; k < decoded.instructions.size(); ++k) {
+            const Instruction& ins = decoded.instructions[k];
+            bool reads = false;
+            for (unsigned s = 0; s < ins.source_count && s < 3; ++s) {
+                reads = reads || (ins.src[s].kind == kind && ins.src[s].index == reg);
+            }
+            const AccessInfo a = access_of(ins);
+            const char* how = "as a source";
+            if (!reads && a.found) {
+                if (kind == OperandKind::kSgpr) {
+                    if (a.kind == AccessKind::kScalarLoad && reg >= a.address_register && reg < a.address_register + 2) {
+                        reads = true;
+                        how = "as the address of a scalar load";
+                    } else if (a.kind == AccessKind::kScalarBufferLoad && reg >= a.descriptor_register &&
+                               reg < a.descriptor_register + 4) {
+                        reads = true;
+                        how = "as the description of a scalar buffer load";
+                    } else if ((a.kind == AccessKind::kBufferLoad || a.kind == AccessKind::kTypedBufferLoad) &&
+                               ((reg >= a.descriptor_register_buffer && reg < a.descriptor_register_buffer + 4) ||
+                                (a.soffset_is_register && reg == a.soffset_register))) {
+                        reads = true;
+                        how = reg == a.soffset_register && a.soffset_is_register ? "as the offset of a buffer load"
+                                                                                  : "as the description of a buffer load";
+                    }
+                } else if (a.kind == AccessKind::kBufferLoad || a.kind == AccessKind::kTypedBufferLoad) {
+                    if (a.idxen && reg == a.index_register) {
+                        reads = true;
+                        how = "as the element number of a buffer load";
+                    } else if (a.offen && reg == a.voffset_register) {
+                        reads = true;
+                        how = "as the byte offset of a buffer load";
+                    }
+                } else if (a.kind == AccessKind::kInterp && reg == a.vsrc && a.interp != InterpStep::kNone) {
+                    reads = true;
+                    how = "as the coordinate of an interpolation step";
+                }
+            }
+            if (!reads) {
+                continue;
+            }
+            char into[48] = "";
+            if (ins.has_destination) {
+                std::snprintf(into, sizeof(into), ", result into %s %u",
+                              ins.dst.kind == OperandKind::kSgpr   ? "s"
+                              : ins.dst.kind == OperandKind::kVgpr ? "v"
+                                                                   : "special register",
+                              ins.dst.index);
+            }
+            logf("[first way]         %s%u is first read at step %zu (%s %s) %s%s\n", letter, reg, k,
+                 isa_format_name(ins.format), ins.name ? ins.name : "unnamed", how, into);
+            return;
+        }
+        logf("[first way]         %s%u: its first read was not found among sources and memory steps\n", letter, reg);
+    };
+    for (unsigned reg = 0; reg < 102; ++reg) {
+        if (shape.scalar_inputs[reg]) {
+            first_read(OperandKind::kSgpr, reg, "s");
+        }
+    }
+    for (unsigned reg = 0; reg < 256; ++reg) {
+        if (shape.vector_inputs[reg]) {
+            first_read(OperandKind::kVgpr, reg, "v");
+        }
+    }
+}
+
+void look_at_code(int pair, const std::vector<std::uint8_t>& bytes) {
+    using namespace whiwhi::weave;
+    std::vector<std::uint32_t> words(bytes.size() / 4);
+    std::memcpy(words.data(), bytes.data(), words.size() * 4);
+    std::vector<WalkStep> steps;
+    const WalkResult walk = walk_program(words.data(), words.size(), &steps);
+    std::map<std::string, unsigned> formats;
+    for (const WalkStep& step : steps) {
+        ++formats[walk_format_name(step.format)];
+    }
+    std::string format_text;
+    for (const auto& [name, count] : formats) {
+        format_text += " " + name + " " + std::to_string(count);
+    }
+    char how[160];
+    if (walk.reached_end) {
+        std::snprintf(how, sizeof(how), "reaches the end of the program at word %zu of %zu", walk.end_word_index,
+                      words.size());
+    } else if (walk.stopped_unknown) {
+        std::snprintf(how, sizeof(how), "stops at word %zu of %zu on a word of no known format (top bits 0x%x)",
+                      walk.stopped_word_index, words.size(), walk.stopped_top_bits);
+    } else {
+        std::snprintf(how, sizeof(how), "runs to the last of %zu words without an end of the program", words.size());
+    }
+    logf("[first way]     pair %d: code, %zu bytes: the walk reads %zu instruction(s) and %s; by format:%s\n", pair,
+         bytes.size(), walk.instructions, how, format_text.c_str());
+    if (!walk.reached_end) {
+        return;
+    }
+    std::size_t after = 0, not_filler = 0;
+    for (std::size_t i = walk.end_word_index + 1; i < words.size(); ++i) {
+        ++after;
+        not_filler += words[i] != 0xBF9F0000u ? 1 : 0;
+    }
+    logf("[first way]       after the end: %zu word(s), %zu of them not filler\n", after, not_filler);
+    const DecodedShader decoded =
+        decode_shader(bytes.data(), (walk.end_word_index + 1) * 4, ShaderStage::kUnknown);
+    if (!decoded.ok) {
+        logf("[first way]       the instruction reader: refused - %s\n", decoded.bad_reason.c_str());
+        return;
+    }
+    const ProgramShape shape = shape_of(decoded);
+    logf("[first way]       the program's shape: %zu instructions, %u branch(es) (%u backward); reads before "
+         "writing: scalar %s, vector %s; %u scalar load(s), %u buffer load(s), %u image instruction(s), %u buffer "
+         "instruction(s), %u other memory; %u interpolation(s) (highest attribute %u); %u export(s), targets "
+         "0x%llx\n",
+         shape.instructions, shape.branches, shape.backward_branches,
+         register_set_text(shape.scalar_inputs).c_str(), register_set_text(shape.vector_inputs).c_str(),
+         shape.scalar_loads, shape.buffer_loads, shape.image_instructions, shape.buffer_instructions,
+         shape.other_memory, shape.interpolations, shape.highest_attribute, shape.exports,
+         static_cast<unsigned long long>(shape.export_targets));
+    std::map<std::string, unsigned> reached;
+    for (const ResourceReference& r : shape.resources) {
+        ++reached[std::string(resource_use_name(r.use)) + " through " + origin_text(r.origin)];
+    }
+    for (const auto& [text, count] : reached) {
+        logf("[first way]         %u x %s\n", count, text.c_str());
+    }
+    look_at_steps(decoded, shape);
+    for (const PcStage stage : {PcStage::kVertex, PcStage::kPixel}) {
+        PcShaderInput input;
+        input.stage = stage;
+        input.program = &decoded;
+        const PcShader written = write_pc_shader(input);
+        logf("[first way]       the PC writer, as a %s shader with no tables and no signatures: %s%s (%zu bytes)\n",
+             stage == PcStage::kVertex ? "vertex" : "pixel", written.ok ? "written" : "refused - ",
+             written.ok ? "" : written.reason.c_str(), written.container.size());
+    }
+}
+
+void look_at(const char* whose, const Look& look) {
+    logf("[first way]   %s: kept from device slot %d, %zu pair(s)\n", whose, look.slot, look.pieces.size());
+    if (look.slot == 55) {
+        if (look.description) {
+            logf("[first way]     its %u record(s) of 0x14c bytes, as words:\n", look.records);
+            say_words("      ", look.description->data(), look.description->size(), 0x600);
+        }
+        return;
+    }
+    if (look.description) {
+        logf("[first way]     the first %zu bytes of its description, as words:\n", look.description->size());
+        say_words("      ", look.description->data(), look.description->size(), 0x100);
+    }
+    for (std::size_t i = 0; i < look.pieces.size(); ++i) {
+        if (!look.pieces[i]) {
+            logf("[first way]     pair %zu: empty\n", i);
+        } else if (look.code_aligned[i]) {
+            look_at_code(static_cast<int>(i), *look.pieces[i]);
+        } else {
+            logf("[first way]     pair %zu: a small piece, %zu bytes, as words:\n", i, look.pieces[i]->size());
+            say_words("      ", look.pieces[i]->data(), look.pieces[i]->size(), 0x400);
+        }
+    }
+}
+
+Look look_of(const Kept& kept) {
+    Look look;
+    look.slot = kept.slot;
+    look.records = kept.records;
+    look.description = kept.description;
+    look.pieces = kept.pieces;
+    look.code_aligned = kept.code_aligned;
+    return look;
+}
+
+// A draw or dispatch asked while a kept pipeline is set: held, counted, the first different ones said.
+void note_held(const Wrap* pipeline, bool dispatch) {
+    AcquireSRWLockExclusive(&g_lock);
+    const auto found = g_kept.find(pipeline);
+    if (found == g_kept.end()) {
+        ReleaseSRWLockExclusive(&g_lock);
+        return;
+    }
+    Kept& kept = *found->second;
+    const unsigned long long all = ++(dispatch ? g_held_dispatches : g_held_draws);
+    const bool first = kept.held++ == 0;
+    if (first) {
+        ++g_held_different;
+        ++g_held_by_slot[index_of(kept.slot)];
+    }
+    const unsigned long long different = g_held_different;
+    const int slot = kept.slot;
+    const std::size_t bytes = kept.bytes;
+    const unsigned records = kept.records;
+    const std::size_t pieces = kept.pieces.size();
+    const bool say = (all & (all - 1)) == 0;
+    if (say) {
+        whole_picture(dispatch ? "a dispatch held" : "a draw held");
+    }
+    const bool looking = first && different <= 4 && measuring();
+    Look own, of_base;
+    bool has_base = false;
+    if (looking) {
+        own = look_of(kept);
+        const auto base = kept.base ? g_kept.find(kept.base) : g_kept.end();
+        if (base != g_kept.end()) {
+            of_base = look_of(*base->second);
+            has_base = true;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    if (looking) {
+        logf("[first way] the look at kept pipeline %p, the %llu. different one the program draws with:\n",
+             static_cast<const void*>(pipeline), different);
+        look_at("the pipeline itself", own);
+        if (has_base) {
+            look_at("the stored pipeline it is a variant of", of_base);
+        }
+    }
+    if (first && different <= 16) {
+        if (slot == 55) {
+            logf("[first way] %s HELD: its pipeline %p is a variant (%u record(s), %zu bytes) of kept finished code "
+                 "- the border to the driver is not built (different kept pipelines used so far: %llu)\n",
+                 dispatch ? "a dispatch" : "a draw", static_cast<const void*>(pipeline), records, bytes, different);
+        } else {
+            logf("[first way] %s HELD: its pipeline %p is finished code kept from slot %d (%zu pair(s), %zu bytes) "
+                 "- the border to the driver is not built (different kept pipelines used so far: %llu)\n",
+                 dispatch ? "a dispatch" : "a draw", static_cast<const void*>(pipeline), slot, pieces, bytes,
+                 different);
+        }
+    }
+}
+
+void forget(const Wrap* pipeline) {
+    std::unique_ptr<Kept> gone;
+    AcquireSRWLockExclusive(&g_lock);
+    const auto found = g_kept.find(pipeline);
+    if (found != g_kept.end()) {
+        gone = std::move(found->second);
+        g_kept.erase(found);
+        ++g_let_go;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    if (gone) {
+        if (gone->root_signature) {
+            w_release(gone->root_signature);
+        }
+        if (gone->base) {
+            w_release(gone->base);
+        }
+    }
+}
+
+}  // namespace first_way
+
 // List slot 25, SetPipelineState(pipeline state), in the part of the order shared with the public list. Kept
 // track of because the PC library draws with whatever is set without checking that anything is.
 void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
     static std::atomic<int> shown{0}, refused{0};
+    if (first_way::is_kept(state)) {
+        // Finished code the weave keeps: there is no PC pipeline to set. Draws with it are held (pipeline_ready).
+        want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | finished code kept by the weave - "
+                               "nothing set on the PC list");
+        self->pipeline_set.store(false);
+        self->pipeline_pc.store(nullptr);
+        self->kept_pipeline.store(static_cast<const Wrap*>(state));
+        first_way::note_set(static_cast<const Wrap*>(state));
+        return;
+    }
+    self->kept_pipeline.store(nullptr);
     want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | %s",
          kind_of(state) == kPipeline ? "set on the PC list" : "not one this library made - not passed on");
     if (kind_of(state) != kPipeline) {
@@ -2436,6 +3374,12 @@ void __stdcall w_list_topology(Wrap* self, unsigned int number) {
 std::atomic<unsigned long long> g_draws_without_pipeline{0};
 
 bool pipeline_ready(Wrap* self, const char* what, const void* from = nullptr) {
+    if (const Wrap* kept = self->kept_pipeline.load()) {
+        want(from, "8 drawing | %s | held: its pipeline is finished code the weave keeps (the border to the driver "
+                   "is not built)", what);
+        first_way::note_held(kept, std::strcmp(what, "a dispatch") == 0);
+        return false;
+    }
     want(from, "8 drawing | %s | %s", what,
          !self->pipeline_set.load()      ? "held: no pipeline state set"
          : !self->topology_known.load() ? "held: a primitive topology the PC list does not have"
@@ -2887,6 +3831,7 @@ HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* f
         self->graphics_heap_parameter.store(UINT_MAX);
         self->compute_heap_parameter.store(UINT_MAX);
         self->pipeline_pc.store(nullptr);
+        self->kept_pipeline.store(nullptr);
         self->rectangles.store(false);
     }
     const int n = shown.fetch_add(1);
@@ -4239,6 +5184,14 @@ void keep(unsigned long long key, unsigned long long check, std::uint32_t bytes,
 
 std::shared_ptr<const whiwhi::weave::PcShader> translated_shader(const std::uint8_t* container, std::uint32_t bytes,
                                                                  whiwhi::weave::PcStage stage) {
+    if (measuring()) {
+        // The container's own fingerprint of its shader (the 'HASH' part: a flags word and 16 bytes).
+        const whiwhi::weave::ShaderContainer parts = whiwhi::weave::read_shader_container(container, bytes);
+        const whiwhi::weave::ShaderChunk* hash = parts.ok() ? chunk_named(parts, "HASH") : nullptr;
+        if (hash && hash->size >= 20 && static_cast<std::uint64_t>(hash->offset) + 8 + 20 <= bytes) {
+            fingerprints::add(fingerprints::g_containers, container + hash->offset + 12, 16);
+        }
+    }
     unsigned long long key = 1469598103934665603ull ^ static_cast<unsigned long long>(stage);
     for (std::uint32_t i = 0; i < bytes; ++i) {
         key = (key ^ container[i]) * 1099511628211ull;
@@ -8371,6 +9324,13 @@ long __stdcall D3D12XboxCreateDevice(IUnknown* adapter, const void* parameters, 
          {79, reinterpret_cast<void*>(&w_schedule_frame_event)},
          {80, reinterpret_cast<void*>(&w_wait_frame_event)},
          {81, reinterpret_cast<void*>(&w_device_slot81)}});
+    if (first_way::on()) {
+        g_device->vt[55] = reinterpret_cast<void*>(&first_way::slot55);
+        g_device->vt[57] = reinterpret_cast<void*>(&first_way::slot57);
+        g_device->vt[67] = reinterpret_cast<void*>(&first_way::slot67);
+        logf("[first way] WHIWHI_FIRST_WAY=1, a trial: device slots 57, 67 and 55 are accepted in this run - the "
+             "finished code is kept unchanged, nothing is translated, and draws with it are held and counted\n");
+    }
     *device = g_device;
     logf("D3D12XboxCreateDevice: PC device created, wrapper returned\n");
     return 0;
