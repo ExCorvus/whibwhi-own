@@ -3529,4 +3529,8 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   front, FINDINGS 2026-11-28). The Radeon sign was seen when ExCorvus started a run herself and the window came in
   front (2026-11-28 12:58).
 - Both runs go through to the usual fault; no device lost. So this is the picture of a run that goes through. The
-  two lost runs were made before this note existed: what was different in them is still not known.
+  two lost runs were made before this note existed: what was different in them is still not known.- Run 01:25, started by ExCorvus herself (plain run): the window is IN FRONT, over its whole screen, at all five
+  pictures. The run goes through to the usual fault; no device lost. The same nine libraries; one difference in
+  time: amdxc64.dll (from the RX 9070 XT's package) is not there at picture 1 and comes in before picture 2, where
+  in the two runs started from the background it was there at picture 1. The swap chain is made and made again
+  twice, as in every run. So the window being in front does not by itself lose the device (one run).
