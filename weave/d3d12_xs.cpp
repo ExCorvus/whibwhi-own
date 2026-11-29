@@ -70,6 +70,8 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <tlhelp32.h>
+#include <cwctype>
 #include <thread>
 #include <tuple>
 #include <unordered_map>
@@ -7909,6 +7911,120 @@ void log_picture_numbers(Wrap* surface, const D3D12_RESOURCE_DESC& desc, unsigne
     }
 }
 
+// ---- who else is there in the first frames (ExCorvus, 2026-11-29) ------------------------------------------------
+//
+// Twice (2026-11-28 20:44, 2026-11-29 00:51) the PC's graphics device was lost in the first frames, in runs that do
+// the same steps in the same order as the runs that go through: this library's log does not tell them apart. So
+// every run writes down, at its first pictures (1, 2, 4, 8, 16) and at the moment the device is found lost, what
+// this library does not do itself: which libraries are in the process that are neither Windows' own files nor the
+// weave's (drivers, and whatever attaches itself to a program that draws - overlays, recorders, capture hooks), and
+// where the program's window stands (in front or not, over its whole screen or not). Read only, a few lines per
+// run; nothing is switched off or changed.
+namespace attached {
+
+std::mutex lock;
+std::set<std::wstring> seen;
+bool lost_said = false;
+ID3D12Device* device = nullptr;
+
+std::wstring lowered(std::wstring text) {
+    for (wchar_t& c : text) {
+        c = static_cast<wchar_t>(towlower(c));
+    }
+    return text;
+}
+
+// The libraries that came into the process since the last look. Called with the lock held.
+void libraries(const char* when) {
+    static const std::wstring windows = [] {
+        wchar_t text[MAX_PATH] = {};
+        GetWindowsDirectoryW(text, MAX_PATH);
+        return lowered(text) + L"\\";
+    }();
+    static const std::wstring own = [] {
+        HMODULE self = nullptr;
+        wchar_t text[MAX_PATH] = {};
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&lowered), &self);
+        GetModuleFileNameW(self, text, MAX_PATH);
+        std::wstring folder = lowered(text);
+        return folder.substr(0, folder.find_last_of(L'\\') + 1);
+    }();
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) {
+        logf("[attached] %s: the list of libraries could not be read (error %lu)\n", when, GetLastError());
+        return;
+    }
+    unsigned all = 0, fresh = 0;
+    MODULEENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL more = Module32FirstW(snapshot, &entry); more; more = Module32NextW(snapshot, &entry)) {
+        ++all;
+        const std::wstring path = lowered(entry.szExePath);
+        const bool of_windows = path.compare(0, windows.size(), windows) == 0 &&
+                                path.find(L"\\driverstore\\") == std::wstring::npos;
+        const bool of_weave = path.compare(0, own.size(), own) == 0;
+        if (of_windows || of_weave || !seen.insert(path).second) {
+            continue;
+        }
+        if (++fresh <= 80) {
+            logf("[attached] %s: in the process, not Windows' own and not the weave's: %ls\n", when, entry.szExePath);
+        }
+    }
+    CloseHandle(snapshot);
+    logf("[attached] %s: %u libraries in the process, %u of them new on this list (%zu on it so far)\n", when, all,
+         fresh, seen.size());
+}
+
+void window_place(const char* when, HWND window) {
+    const HWND front = GetForegroundWindow();
+    char front_class[64] = "none";
+    DWORD front_process = 0;
+    if (front) {
+        GetClassNameA(front, front_class, sizeof(front_class));
+        GetWindowThreadProcessId(front, &front_process);
+    }
+    RECT r{};
+    GetWindowRect(window, &r);
+    MONITORINFO screen{};
+    screen.cbSize = sizeof(screen);
+    GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &screen);
+    const bool whole = EqualRect(&r, &screen.rcMonitor) != 0;
+    logf("[attached] %s: the program's window is %s, %s; in front is %s (class %s, process %lu%s); style 0x%lx, "
+         "extended style 0x%lx\n",
+         when, front == window ? "in front" : "not in front",
+         whole ? "over its whole screen" : "not over its whole screen",
+         front == window ? "itself" : (front ? "another window" : "nothing"), front_class, front_process,
+         front_process == GetCurrentProcessId() ? ", this process" : "",
+         static_cast<unsigned long>(GetWindowLongPtrW(window, GWL_STYLE)),
+         static_cast<unsigned long>(GetWindowLongPtrW(window, GWL_EXSTYLE)));
+}
+
+// From PresentX, after each picture; `any` is an object of the PC device.
+void note(unsigned long long shown, HWND window, ID3D12DeviceChild* any) {
+    std::lock_guard<std::mutex> hold(lock);
+    if (!device && any) {
+        any->GetDevice(IID_PPV_ARGS(&device));  // kept for the run
+    }
+    const HRESULT reason = device ? device->GetDeviceRemovedReason() : 0;
+    if (reason != 0 && !lost_said) {
+        lost_said = true;
+        logf("[attached] THE PC DEVICE IS LOST, found after picture %llu: reason 0x%lx\n", shown,
+             static_cast<unsigned long>(reason));
+        libraries("at the loss");
+        window_place("at the loss", window);
+        return;
+    }
+    if (shown <= 16 && (shown & (shown - 1)) == 0) {
+        char when[32];
+        std::snprintf(when, sizeof(when), "picture %llu", shown);
+        libraries(when);
+        window_place(when, window);
+    }
+}
+
+}  // namespace attached
+
 HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigned char* planes,
                              const void* parameters) {
     rhythm::note_present();
@@ -8116,6 +8232,7 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
              IsWindowVisible(p.window) ? "visible" : "still hidden", GetWindowThreadProcessId(p.window, nullptr),
              GetCurrentThreadId());
     }
+    attached::note(p.shown, p.window, p.fence);
     return hr;
 }
 
