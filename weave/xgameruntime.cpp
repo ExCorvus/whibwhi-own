@@ -70,8 +70,6 @@ const Pair kWindowsAnswers[] = {
      {0x35f07670, 0x706e, 0x4bfb, {0x94, 0x76, 0x09, 0x07, 0x98, 0xc5, 0xeb, 0xf3}}},
     {"{3e241977-...}", {0x3e241977, 0x6237, 0x41e9, {0x85, 0x59, 0x10, 0x2c, 0x2d, 0x99, 0x83, 0xf1}},
      {0xd722b373, 0x8c4d, 0x4692, {0x9e, 0x51, 0xd6, 0xad, 0x9b, 0x37, 0xaa, 0x7d}}},
-    {"{973a344e-...}", {0x973a344e, 0x24bf, 0x4d0f, {0x84, 0x57, 0x56, 0xc5, 0x34, 0x89, 0x2b, 0x29}},
-     {0x2549f142, 0x6419, 0x4a06, {0x97, 0xb5, 0x93, 0x1a, 0xab, 0x7c, 0x2f, 0x34}}},
 };
 
 // Held by ExCorvus's decision (AGENTS.md rule 3): Windows hands this out too, but its methods are about the
@@ -1377,6 +1375,160 @@ void* wrap(void* inner, bool second) {
 
 } // namespace user_on_windows
 
+// ---- The title's own number -----------------------------------------------------------------------------------
+//
+// Read in the image: fn 0x55dd264 asks the pair {973a344e-...} / {2549f142-...}, method +0x18, for one 32-bit
+// number (a place for it is the one argument; an error code comes back) and lets the object go. Four functions call
+// it. The image builds the name of its save configuration from that number. Measured 2026-11-29: Windows' own
+// runtime, to which this pair went, takes the number from the installation's identity file (MicrosoftGame.Config)
+// beside the process's program file. A process without that file beside it is told 1; started from the
+// installation it is told the title's own number - and that is the case in which Windows' Xbox part sees the title
+// on the account (ExCorvus, 2026-11-29: "we need to build it for my profile").
+// So the weave reads the number from the installation's identity file itself and gives it; this question does not
+// reach Windows' runtime. Every other method of the pair goes to Windows' object unchanged, as before. When the
+// identity file cannot be read, the question goes to Windows as before, and that is written down.
+namespace title {
+
+const Pair kPair = {"the title's own interface", {0x973a344e, 0x24bf, 0x4d0f, {0x84, 0x57, 0x56, 0xc5, 0x34, 0x89, 0x2b, 0x29}},
+                    {0x2549f142, 0x6419, 0x4a06, {0x97, 0xb5, 0x93, 0x1a, 0xab, 0x7c, 0x2f, 0x34}}};
+
+std::wstring installation_folder() {
+    wchar_t folder[MAX_PATH * 2] = {};
+    const DWORD n = GetEnvironmentVariableW(L"WHIWHI_GAME_DIR", folder, MAX_PATH * 2);
+    if (n && n < MAX_PATH * 2) {
+        return folder;
+    }
+    if (!GetModuleFileNameW(nullptr, folder, MAX_PATH * 2)) {
+        return L"";
+    }
+    std::wstring path = folder;
+    const std::size_t cut = path.find_last_of(L"\\/");
+    return cut == std::wstring::npos ? L"" : path.substr(0, cut);
+}
+
+// The number between <TitleId> and </TitleId>, written in hexadecimal. Read only, once.
+bool number(unsigned* out) {
+    static unsigned value = 0;
+    static const bool found = [] {
+        const std::wstring folder = installation_folder();
+        if (folder.empty()) {
+            return false;
+        }
+        const std::wstring file = folder + L"\\MicrosoftGame.Config";
+        const HANDLE h = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        bool ok = false;
+        if (h != INVALID_HANDLE_VALUE) {
+            char text[16384] = {};
+            DWORD got = 0;
+            if (ReadFile(h, text, sizeof(text) - 1, &got, nullptr) && got) {
+                // The file may be written with two bytes a character: keep the plain ones.
+                std::string plain;
+                for (DWORD i = 0; i < got; ++i) {
+                    if (text[i] > 0) {
+                        plain.push_back(text[i]);
+                    }
+                }
+                const std::size_t a = plain.find("<TitleId>");
+                const std::size_t b = plain.find("</TitleId>");
+                if (a != std::string::npos && b != std::string::npos && b > a + 9 && b - (a + 9) <= 10) {
+                    char* end = nullptr;
+                    const std::string digits = plain.substr(a + 9, b - (a + 9));
+                    const unsigned long parsed = std::strtoul(digits.c_str(), &end, 16);
+                    if (end && *end == 0 && parsed != 0) {
+                        value = static_cast<unsigned>(parsed);
+                        ok = true;
+                    }
+                }
+            }
+            CloseHandle(h);
+        }
+        std::lock_guard<std::mutex> lock(g_log);
+        if (ok) {
+            std::fprintf(stderr,
+                         "[xgameruntime] the title's own number: read from the installation's identity file "
+                         "(MicrosoftGame.Config); the weave gives it, Windows' runtime is not asked for it\n");
+        } else {
+            std::fprintf(stderr,
+                         "[xgameruntime] the title's own number: no identity file could be read in the installation "
+                         "folder; the question goes to Windows' own runtime as before\n");
+        }
+        std::fflush(stderr);
+        return ok;
+    }();
+    if (found && out) {
+        *out = value;
+    }
+    return found;
+}
+
+struct Front {
+    void** table;
+    void* windows;
+};
+
+using U = unsigned long long;
+constexpr int kMethods = 64;
+
+template <int I>
+U __stdcall pass_on(Front* self, U a, U b, U c, U d, U e, U f, U g) {
+    using F = U(__stdcall*)(void*, U, U, U, U, U, U, U);
+    return reinterpret_cast<F>((*static_cast<void***>(self->windows))[I])(self->windows, a, b, c, d, e, f, g);
+}
+
+template <std::size_t... I>
+void fill(void** table, std::index_sequence<I...>) {
+    ((table[I] = reinterpret_cast<void*>(&pass_on<static_cast<int>(I)>)), ...);
+}
+
+// +0x10: Windows' object is let go; when Windows says it is gone, this one goes too.
+unsigned long __stdcall let_go(Front* self) {
+    using F = unsigned long(__stdcall*)(void*);
+    const unsigned long left = reinterpret_cast<F>((*static_cast<void***>(self->windows))[2])(self->windows);
+    if (left == 0) {
+        delete self;
+    }
+    return left;
+}
+
+// +0x18: the title's number.
+long __stdcall title_number(Front* self, unsigned* out) {
+    unsigned value = 0;
+    if (out && number(&value)) {
+        *out = value;
+        static std::atomic<int> said{0};
+        if (said.fetch_add(1) < 4) {
+            std::lock_guard<std::mutex> lock(g_log);
+            std::fprintf(stderr, "[xgameruntime] the title's own interface, method +0x18: the title's number - given by "
+                                 "the weave from the installation's identity file\n");
+            std::fflush(stderr);
+        }
+        return 0;
+    }
+    using F = long(__stdcall*)(void*, unsigned*);
+    const long answer = reinterpret_cast<F>((*static_cast<void***>(self->windows))[3])(self->windows, out);
+    std::lock_guard<std::mutex> lock(g_log);
+    std::fprintf(stderr, "[xgameruntime] the title's own interface, method +0x18: asked of Windows' own runtime, which "
+                         "answered 0x%08lx\n",
+                 static_cast<unsigned long>(answer));
+    std::fflush(stderr);
+    return answer;
+}
+
+void* front(void* windows) {
+    static void* table[kMethods] = {};
+    static const bool made = [] {
+        fill(table, std::make_index_sequence<kMethods>{});
+        table[2] = reinterpret_cast<void*>(&let_go);
+        table[3] = reinterpret_cast<void*>(&title_number);
+        return true;
+    }();
+    (void)made;
+    return new Front{table, windows};
+}
+
+} // namespace title
+
 } // namespace
 
 extern "C" {
@@ -1407,6 +1559,21 @@ long __stdcall InitializeApiImplEx2(void* a1, void* a2, void* a3, void* a4) {
 // go to it; the held pairs and every pair not measured yet are logged once and answered E_NOINTERFACE with the output
 // left null, so each one is measured before Windows answers it.
 long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
+    const Pair titles[] = {title::kPair};
+    if (find_pair(titles, provider, iid)) {
+        using F = long(__stdcall*)(const GUID*, const GUID*, void**);
+        const auto f = windows_function<F>("QueryApiImpl");
+        void* windows = nullptr;
+        const long result = f ? f(provider, iid, &windows) : kNoInterface;
+        if (out) {
+            *out = (result >= 0 && windows) ? title::front(windows) : nullptr;
+        }
+        log_once_per_pair(provider, iid,
+                          result >= 0 ? "the title's own interface: Windows' own object, with the weave in front of it "
+                                        "for the title's number"
+                                      : "the title's own interface: Windows' own runtime gave no object");
+        return result;
+    }
     if (const Pair* p = find_pair(kWindowsAnswers, provider, iid)) {
         using F = long(__stdcall*)(const GUID*, const GUID*, void**);
         const auto f = windows_function<F>("QueryApiImpl");
