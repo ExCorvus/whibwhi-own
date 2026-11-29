@@ -13,6 +13,10 @@ topic's state. Where this page and a dated entry disagree, the newer entry wins,
   FINDINGS 2026-11-27 "the fault at about 70 s"; 2026-11-28 "second run with the sampler heap" (the correction).
   It comes the same with and without the weave's measuring notes and with and without anything touching the
   window. FINDINGS 2026-11-28 "two runs", "a run without the window script".
+  **Read to its root (2026-11-29):** the user interface's host movie (`generic_movie`) is asked once for its
+  `_root` and answers "nothing", because its main timeline has no script object at that moment; the first piece
+  built under that root reads through the empty answer. Why the timeline has none is not known.
+  FINDINGS 2026-11-29 afternoon "the user-interface fault read to its root".
 - **The second stop** at image+0x344196 is the program's own stop on a "no size" answer for a texture.
   FINDINGS 2026-11-27 "the second stop at image+0x344196". Another breakpoint, image+0x14a6390, follows the fault
   in some runs and not in others (not followed). FINDINGS 2026-11-28 "the program's window made at its source".
@@ -24,6 +28,8 @@ topic's state. Where this page and a dated entry disagree, the newer entry wins,
 - **Two runs every time:** one with the weave only answering, one with its measuring notes on
   (`WHIWHI_MEASURE=1`). The notes run on the program's own threads and clock and slow it; the answers are the same
   in both. Nothing else runs beside the program. FINDINGS 2026-11-28 "two runs"; [BUILD-AND-RUN.md](BUILD-AND-RUN.md).
+- **The whole run on one page:** after every run a page is made from its log (key moments, who spoke in each
+  stretch, pictures a second, long silences) and read before anything else. FINDINGS 2026-11-29 afternoon.
 - **Fix at the source, not with a way back:** a correction made after the fact (the window script, bytes copied
   back) is looked for and replaced by the right answer where the thing is made. FINDINGS 2026-11-28 "a run without
   the window script".
@@ -174,6 +180,11 @@ Not all shaders come the same way. Do not treat them all the same.
   2026-11-28 "the FidelityFX import answered by Windows' own AMD library". The program does not call it before the fault
   (FINDINGS 2026-11-28 "the program does not call FidelityFX before the fault").
 - **GameInput** goes to Windows' current GameInput (4.0). FINDINGS 2026-11-27 "the import GameInput.dll".
+  Windows' in-box library hands on to the installed 4.0 by itself; Windows reports the controller to the program
+  2.4 s after start and no input method is left unanswered (a listener, measuring runs).
+  FINDINGS 2026-11-29 afternoon "the controller border".
+- **The title's own number** is read from the installation's identity file and given by the weave (the save
+  folder is named after it). FINDINGS 2026-11-29 afternoon "the title's own number".
 - **IDXGIDevice** is answered from Windows' adapter and monitor. FINDINGS 2026-11-27 "the device's IDXGIDevice".
 - **Window and screens:** the program handles no window messages and makes its one window itself. That request is
   handed to Windows in the console's shape at that one call: no frame, over the whole main screen. No script
@@ -185,6 +196,10 @@ Not all shaders come the same way. Do not treat them all the same.
 
 - **Sound:** the AcpHal chip answers, the stream channel answers, and the program passes the sound start.
   FINDINGS 2026-11-27 entries from "the program's audio setup" to "the silent answer".
+- **The loading minute is the weave's own decoder:** of about 55 s between start and the window, reading the
+  archive takes a tenth of a second and decoding its pieces (weave/inflate.cpp) all the rest; the program's own
+  time between two requests is nothing. Not vkd3d, not the disk. FINDINGS 2026-11-29 afternoon "where the loading
+  minute goes".
 - **Files:** every archive and the texture database open fine. FINDINGS 2026-11-27 "which files the program asks
   Windows for", and the entry "the fault at about 70 s" (file trace).
 - **The T: drive:** FINDINGS 2026-11-27 "the T: drive". The places the program names on its drives (its cache,
