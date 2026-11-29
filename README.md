@@ -2,11 +2,26 @@
 
 *The web that threads us together.*
 
-Original work by [ExCorvus](https://github.com/ExCorvus). You need your own copy of the game; this
-repository contains no game data, keys or executable, and nothing here decrypts or bypasses any protection.
+Original work by [ExCorvus](https://github.com/ExCorvus).
 
+whibwhi runs a game that was made for the Xbox Series on an ordinary Windows PC. It uses the game's original
+program file, unchanged.
 
-## What the weave is
+You need your own copy of the game. This repository contains no game data, no keys and no executable, and nothing
+here decrypts or bypasses any protection.
+
+## In short
+
+- **The Xbox Series is a Windows machine.** A game made for it is an ordinary Windows program. It only asks its
+  system for a handful of libraries that a PC does not have.
+- **whibwhi is those missing libraries**, written new for a PC. They are placed beside the game's program file.
+  Nothing of the game is changed or replaced.
+- **It is not an emulator.** No console hardware is imitated.
+- **It is not a port.** The game's code is not rewritten or rebuilt.
+- **It is tested with one game so far:** Grand Theft Auto VI (Xbox Series 1.0.2.1), chosen as the hardest case.
+- **It does not show the game yet.** See [Where it stands](#where-it-stands).
+
+## The idea
 
 whibwhi started as a shell: something wrapped around an unmodified program, answering what the program expects
 from the console it was made for. Then came the find (ExCorvus, 2026-11-26):
@@ -14,16 +29,90 @@ from the console it was made for. Then came the find (ExCorvus, 2026-11-26):
 > By its code it still is one. But measuring the program showed that it is not wrapped around the executable. It is
 > woven all through it.
 
-**A weave, not a web.** The program itself is the web: everything in it hangs together. The weave is the active
-process, what happens while the executable runs: call by call, the program and the weave work through each other.
-The name refers to that process, to how the executable behaves when it runs, not to a structure that sits still.
+That is what this project is built on. In small pieces:
 
-**A consideration for other games.** The weave is measured on one program so far. Every game on the Xbox is its
-own web: it hangs its parts together in its own way, asks the console libraries in its own order, and makes its own
-choices about timing, memory, shaders and sound. What holds here (the meeting points, the order of the flow, which
-parts sit inside the weave) is not assumed to hold for another game. Each game's web has to be followed and mapped
-on its own, with its own tests, the errors met along the way and the odd behaviours seen. The method carries over;
-the map does not.
+- **One fabric.** A game and its system are not two things side by side. They sit inside each other, like the
+  loops of a crochet.
+- **Errors point away.** Pull the wrong thread, and the fabric comes apart somewhere else. So an error is never
+  patched where it shows.
+- **Be what the program expects.** Every answer is measured in the program first. A failure is never made to look
+  like a success.
+- **Only the border is ours.** Inside the fabric nothing is changed. Code is written only where the fabric meets
+  Windows, the graphics card and the sound device.
+- **Every game is its own web.** The method carries over. The map does not.
+
+Each of these is explained properly [further down](#in-more-depth).
+
+## Where it stands
+
+*State of 2026-11-29. The exact state is the "Current state" block at the top of [FINDINGS.md](FINDINGS.md).*
+
+**What works**
+
+- The game starts from its original program file and loads within seconds.
+- It opens all its archives, creates its window and runs in its own steady frame rhythm.
+- Its shaders are read and written again for the PC's graphics card. Tens of thousands of its drawing set-ups
+  are made this way.
+- Many of its textures are answered on the PC's graphics card.
+- The player, the save files and the controller are answered on the PC.
+- The network is refused: the game is offline, on purpose.
+
+**What does not work yet**
+
+- **There is no picture of the game.** The frames the game draws at this stage are black, and it stops with a
+  fault while it builds its user interface, before its intro.
+- There is no sound.
+- Some kinds of shaders and textures are not answered yet.
+
+## What it is made of
+
+- **This repository: the weave** ([`weave/`](weave/)). These are the system libraries of the console that a PC
+  does not have: memory, graphics calls, sound, storage, texture layout, the game runtime.
+- **Two forks**, in their own repositories:
+  [vkd3d-xbox](https://github.com/ExCorvus/vkd3d-xbox) (a fork of vkd3d-proton) and
+  [dxil-spirv-xbox](https://github.com/ExCorvus/dxil-spirv-xbox) (a fork of dxil-spirv). They carry the game's
+  graphics calls and shaders down to the graphics card.
+- **A few public libraries** that are built on your own PC and never stored here. They are named in
+  [NOTICE.md](NOTICE.md).
+
+## Find your way
+
+| If you want to ... | read |
+| --- | --- |
+| know where things stand, and every measurement behind it | [FINDINGS.md](FINDINGS.md) |
+| look something up by topic | [docs/INDEX.md](docs/INDEX.md) |
+| build it and run it with your own copy of the game | [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md) |
+| see what each file of the weave is | [weave/README.md](weave/README.md) |
+| see what the game's program does | [docs/exe-map/](docs/exe-map/) |
+| see what the game asks of each console library | [docs/console-libs/](docs/console-libs/) |
+| read the idea as a theory, with everyday comparisons | [docs/CODEWEB-THEORY.md](docs/CODEWEB-THEORY.md) |
+| avoid the traps we fell into | [docs/MAPPING-PITFALLS.md](docs/MAPPING-PITFALLS.md) |
+| repeat our measurements on your own copy | [measure/](measure/) |
+| know the rules of the project | [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) |
+| know who did what, and what credit reuse needs | [ATTRIBUTION.md](ATTRIBUTION.md), [NOTICE.md](NOTICE.md) |
+
+## Build
+
+```
+weave\build.cmd
+```
+
+This builds the weave and its tools and runs the 27 tests. No game files and no graphics card are needed for it.
+To run the weave with your own copy of the game, see [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md).
+
+---
+
+## In more depth
+
+Everything above is the short version. This part is for readers who want the reasoning.
+
+### What the weave is
+
+**A weave, not a web.** The web is the whole software: the program, the console libraries it asks for, the
+libraries the installation ships beside it, its shaders and its memory. Everything in it hangs together. The
+program file is the key that sets it going. The weave is the active process, what happens while the executable
+runs: call by call, the program and the weave work through each other. The name refers to that process, to how
+the software behaves when it runs, not to a structure that sits still.
 
 **One fabric, not layers next to each other.** The program, the console libraries it imports, the libraries the
 installation ships beside it, its shaders, and the memory that the processor and the graphics chip both use do not
@@ -33,10 +122,11 @@ answer one call in a way the rest does not expect, and the whole fabric comes ap
 somewhere else, under a name that points away from the real cause.
 
 **Where the weave reaches out.** Inside the fabric nothing is meant to be translated into something else. The
-program's x64 code runs as is, the libraries shipped with it load unchanged, and their shaders are handed on as
-they are. (The program's own shaders still go through an older translator; that is open work.) Only the
-weave reaches out of the fabric: to Windows, to the graphics card and to the sound device. That border is the only
-place where the console and the PC meet, and it is the only place this project writes code.
+program's x64 code runs as is, and the libraries shipped with it load unchanged. Only the weave reaches out of
+the fabric: to Windows, to the graphics card and to the sound device. That border is the only place where the
+console and the PC meet, and it is the only place this project writes code. The program's shaders are the one
+thing that has to be written again there: they are made for the console's graphics chip, so the weave reads them
+and writes them for the PC's graphics card.
 
 **Be what the program expects.** Every answer the weave gives is measured in the program first: what it calls,
 with which values, and what it does with the answer. When something is missing, the weave provides that thing.
@@ -45,10 +135,17 @@ work that was not done. A failure stays recorded as a failure until its cause is
 
 **Why this matters on a PC.** The console is close to a PC: the same kind of processor, Windows underneath,
 Direct3D 12 for graphics. Most of what the program asks of its console libraries is ordinary Windows and
-Direct3D 12, with a few additions. Where the PC's own libraries refuse something the program gives them (a flag,
-a shader instruction, a memory kind), the fix belongs in the library at the border, so that it takes what the
-program gives. The program is never bent to fit the library. That is why the weave carries its own forks of
-vkd3d-proton and dxil-spirv.
+Direct3D 12, with a few additions. Whatever Windows already has, Windows answers. Where the PC's own libraries
+refuse something the program gives them (a flag, a shader instruction, a memory kind), the fix belongs in the
+library at the border, so that it takes what the program gives. The program is never bent to fit the library.
+That is why the weave carries its own forks of vkd3d-proton and dxil-spirv.
+
+**A consideration for other games.** The weave is measured on one program so far. Every game on the Xbox is its
+own web: it hangs its parts together in its own way, asks the console libraries in its own order, and makes its own
+choices about timing, memory, shaders and sound. What holds here (the meeting points, the order of the flow, which
+parts sit inside the weave) is not assumed to hold for another game. Each game's web has to be followed and mapped
+on its own, with its own tests, the errors met along the way and the odd behaviours seen. The method carries over;
+the map does not.
 
 So the weave is neither an emulator (no console hardware is recreated) nor a port (the program's code is not
 changed or rebuilt). It is the console's side of one fabric, made for a PC, with the unmodified program woven into
@@ -56,7 +153,7 @@ it.
 
 The measurements behind each point are in [FINDINGS.md](FINDINGS.md) and [docs/exe-map/](docs/exe-map/).
 
-## What earlier attempts got wrong
+### What earlier attempts got wrong
 
 Before this weave there was an attempt built on top of another project's runtime (Leonida, by NotRexed). None of
 that code is here. The attempt failed, and the reasons are why this project is shaped the way it is. The mistakes
@@ -89,81 +186,25 @@ change its checks; never answer "done" for work that was not done; treat the gam
 the program file itself, not the length of a run, as the reference. The longer account is in
 [docs/EARLY-HISTORY.md](docs/EARLY-HISTORY.md).
 
-## Where it stands
+### The parts of the weave
 
-The weave is tested first with Grand Theft Auto VI (Xbox Series 1.0.2.1), chosen as the hardest case.
+Every file is described in [weave/README.md](weave/README.md). In groups:
 
-Points 1, 2, 3 and 5 work far enough that the game starts, sets itself up, opens all its packages, creates its
-window and presents frames. **The window is black**: that is the game's cleared surface, because point 4 is
-unfinished. The weave reads 927 of the first 1,024 shaders of a run and can write a PC shader for 496 of 505
-pixel and all 227 vertex shaders, but none has been given to the graphics card yet, so every draw is held.
-The exact state is the "Current state" block at the top of [FINDINGS.md](FINDINGS.md).
-
-## Files
-
-```
-weave/                         the runtime (C++17, MSVC); weave/README.md describes every file
-  image, imports, loader       read the game's executable, place it in memory, connect its imports
-  tls_seat, thread_block.h     thread-local storage for the loaded game
-  host_libraries, console      decide which library answers each import
-  offline                      refuses the game's network imports: no socket, no name lookup, no HTTP request
-  hosting                      address model for showing the game's memory to the GPU
-  shader_container, shader_program, shader_walk, shader_names, shader_isa, shader_shape,
-  shader_flow, shader_emit_flow, shader_meaning, shader_access, shader_dxbc, shader_pc,
-  shader_translate, spirv
-                               shader container reader, unpacking the program a container carries, program
-                               walk (instruction lengths), public instruction names, instruction reader,
-                               what a program expects and uses, its blocks, branches and loops, the same
-                               flow as nested code a shader language can run, what the most used
-                               instructions compute, what memory, image, interpolation and export
-                               instructions touch, a writer for the PC's shader container, the pass that
-                               writes a PC shader for a console program (not yet given to the device), an
-                               older translator to SPIR-V (test shaders only), SPIR-V writer
-  xmem                         xmem.dll - the console's memory library, answered on a PC
-  d3d12_xs                     d3d12_xs.dll - the console's graphics entry points, over a PC D3D12 device
-  xcrdapi, inflate             XCRDAPI.dll - the console's file-read library, with our own zlib decoder
-  xgameruntime                 xgameruntime.dll - the game runtime library the game loads at start
-  acp_hal, xapu, chad          AcpHal.dll, xapu.dll, chad.dll - console audio libraries (no audio device)
-  xg_xs                        xg_xs.dll - the texture layout library, answering with an untiled layout
-  xbox_bvh_builder             XboxBvhBuilder.dll - ray-tracing builder (skeleton)
-  tools/                       list_imports, describe_image, connect_imports, boot_image, vkhost_probe
-  tests/                       27 tests, made-up inputs only
-  CMakeLists.txt, build.cmd    build definition and the build-and-test script
-docs/
-  BUILD-AND-RUN.md             how to build, test and run the weave yourself
-  exe-map/MAP.md               what the executable does: memory model, page mapper, watchdog
-  exe-map/CHANNELS.md          every way the game hands a memory address to the GPU
-  exe-map/GRAPHICS-CALLS.md    what the executable asks of the console graphics libraries
-  exe-map/COMMAND-LIST.md      how the executable uses the console command list
-  exe-map/SHADER-PATH.md       how the executable's shader bytes reach the graphics device
-  console-libs/                what the executable asks of the audio, file-read and game runtime libraries
-  SHADER-TRANSLATOR.md         the shader translation plan
-  SHADER-OPCODES.md            public names of the shader instructions the game uses most
-  SHADER-MEANINGS.md           what each of those instructions computes, with the public source for it
-  SHADER-ACCESS.md             what memory, image, interpolation and export instructions touch, with sources
-  SHADER-CONTAINER-WRITER.md   the PC shader container the translator writes: layout and token forms
-  EARLY-HISTORY.md             the earlier attempt and why the project restarted
-  RENDERING-PIPELINE.md        not written yet
-scripts/
-  check_no_game_data.py        check that refuses game data in files (run before every commit)
-FINDINGS.md                    current state and the dated log of measurements
-AGENTS.md                      rules for agents working on the project
-CONTRIBUTING.md                code and commit conventions
-ATTRIBUTION.md / NOTICE.md     who contributed what; the credit required on reuse
-LICENSE                        GPLv3-or-later
-```
-
-## Build
-
-```
-weave\build.cmd
-```
-
-Builds the weave, the console libraries and the tools, and runs the 27 tests. No game files and no GPU are needed.
-To run the weave against your own copy of the game, see [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md).
+| Part | What it is |
+| --- | --- |
+| `xmem` | the console's memory library |
+| `d3d12_xs` | the console's graphics entry points, over a PC Direct3D 12 device |
+| `shader_*` | reading the game's shaders and writing them for the PC's graphics card |
+| `xg_xs`, `addr_bridge` | texture layout: how a texture's pixels are arranged in memory |
+| `xcrdapi`, `inflate` | the console's file-read library, with its own unpacker |
+| `xgameruntime` | the game runtime library: the player, the saves, the title's identity |
+| `acp_hal`, `xapu`, `chad` | the console's sound libraries |
+| `offline` | refuses every network request of the game |
+| `image`, `imports`, `loader`, `tools/` | a tool that loads the program file itself, used for measuring and tests |
+| `tests/` | 27 tests on made-up inputs (no game files) |
 
 ## License
 
-Copyright (C) 2026 ExCorvus. Licensed under the GNU General Public License, version 3 or later — see
-[LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Game titles and related names are trademarks of their owners;
-this project is not affiliated with or endorsed by them.
+Copyright (C) 2026 ExCorvus. Licensed under the GNU General Public License, version 3 or later. See
+[LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Game titles and related names are trademarks of their owners. This
+project is not affiliated with or endorsed by them.
