@@ -115,6 +115,86 @@ bool measuring() {
     return on;
 }
 
+bool can_read(const void* address, std::size_t bytes);  // defined below, with the command-list checks
+
+// The trail (a measuring run with the first way accepted, WHIWHI_FIRST_WAY=1): what the program asks of a command
+// list, call by call, as the last lines of a ring kept per thread - so that at a draw the calls before it can be
+// said in their order. It answers what the program itself sets around a draw (ExCorvus, 2026-11-29: "measure
+// first"): a stored pipeline drawn with directly carries no cull or fill setting in its notes, and what stands in
+// for it is read from the program's calls, not taken from Windows' defaults. Numbers and words only.
+namespace trail {
+constexpr int kLines = 160;
+constexpr int kWidth = 200;
+struct Ring {
+    char line[kLines][kWidth];
+    unsigned long long next = 0;
+};
+
+bool on() {
+    static const bool value = [] {
+        char text[8] = {};
+        return measuring() && GetEnvironmentVariableA("WHIWHI_FIRST_WAY", text, sizeof(text)) == 1 && text[0] == '1';
+    }();
+    return value;
+}
+
+Ring& ring() {
+    thread_local std::unique_ptr<Ring> mine;
+    if (!mine) {
+        mine = std::make_unique<Ring>();
+    }
+    return *mine;
+}
+
+void note(const char* format, ...) {
+    if (!on()) {
+        return;
+    }
+    Ring& r = ring();
+    char* line = r.line[r.next++ % kLines];
+    va_list ap;
+    va_start(ap, format);
+    std::vsnprintf(line, kWidth, format, ap);
+    va_end(ap);
+}
+
+// A call of a list method the weave does not look into: its slot, its first four arguments, and for an argument
+// that points at readable memory the first six words there (a viewport, a rectangle, four blend numbers).
+void call(const char* how, const void* list, int slot, void* const* a) {
+    if (!on()) {
+        return;
+    }
+    char words[96] = {};
+    int at = 0;
+    for (int i = 0; i < 3 && at == 0; ++i) {
+        if (reinterpret_cast<std::uintptr_t>(a[i]) > 0x10000 && (reinterpret_cast<std::uintptr_t>(a[i]) & 3) == 0 &&
+            can_read(a[i], 24)) {
+            const auto* w = static_cast<const unsigned*>(a[i]);
+            at = std::snprintf(words, sizeof(words), " | at argument %d: %08x %08x %08x %08x %08x %08x", i + 1, w[0],
+                               w[1], w[2], w[3], w[4], w[5]);
+        }
+    }
+    note("list %p slot %d (%s): %p %p %p %p%s", list, slot, how, a[0], a[1], a[2], a[3], words);
+}
+
+// This thread's last lines, oldest first.
+void say(const char* why, int last) {
+    if (!on()) {
+        return;
+    }
+    Ring& r = ring();
+    const unsigned long long have = r.next < static_cast<unsigned long long>(kLines) ? r.next : kLines;
+    const unsigned long long n = have < static_cast<unsigned long long>(last) ? have : last;
+    std::lock_guard<std::mutex> lock(g_log);
+    std::fprintf(stderr, "[d3d12_xs] [trail] %s - the %llu call(s) before it on this thread (%lu), oldest first:\n", why,
+                 n, GetCurrentThreadId());
+    for (unsigned long long i = r.next - n; i < r.next; ++i) {
+        std::fprintf(stderr, "[d3d12_xs] [trail]   %s\n", r.line[i % kLines]);
+    }
+    std::fflush(stderr);
+}
+}  // namespace trail
+
 // Fingerprints of shaders, for comparing the two ways the program hands its shaders over (measuring run): the 16
 // bytes a shader's own description carries about it - a container's 'HASH' part, a finished program's note. Kept
 // in memory and written as text to %LOCALAPPDATA%\whiwhi\fingerprints\<name>.txt. A fingerprint is not the shader
@@ -838,11 +918,38 @@ struct Wrap {
     // For a command list: the pipeline last set on it when that one is finished code the weave keeps (see "the
     // first way" below); nullptr otherwise. Draws and dispatches are held while it is set.
     std::atomic<const Wrap*> kept_pipeline{nullptr};
+    // For a command list with the first way on (the drawing step): the graphics root signature object the program
+    // set last and the PC root signature set on the PC list for graphics right now; the graphics root arguments the
+    // program set since its root signature, as they were handed to the PC list (handed on again when a kept
+    // pipeline's own PC root signature has to be set: setting a root signature empties them); and whether the
+    // program's vertex buffers were answered since the list started.
+    struct RootArgument {
+        int kind = 0;  // 0 a table, 1 one constant, 2 a run of constants
+        unsigned index = 0;
+        unsigned position = 0;
+        unsigned long long handle = 0;
+        std::vector<std::uint32_t> values;
+    };
+    std::atomic<Wrap*> graphics_root_wrap{nullptr};
+    std::atomic<void*> graphics_root_pc{nullptr};
+    std::atomic<bool> vertex_buffers{false};
+    std::vector<RootArgument> graphics_arguments;
+    // The first vertex view the program set last (measuring: the corners of a draw are read from it).
+    unsigned long long vertex_view_address = 0;
+    unsigned vertex_view_bytes = 0;
+    unsigned vertex_view_stride = 0;
+    // For a command list in a measuring run: what the render targets last bound on it show (the first target's and
+    // the depth target's format and size as note_target_view packs them, and how many targets), for the trail.
+    std::atomic<unsigned long long> target_shows{0};
+    std::atomic<unsigned long long> depth_shows{0};
+    std::atomic<unsigned> targets_bound{0};
     // For a root signature the program's own code created (device slot 16): one letter for each parameter
     // (program_layout_signature) and each table's number of places. Empty for any other.
     std::string layout_shape;
     std::vector<UINT> layout_places;
     UINT layout_fixed_samplers = 0;  // the fixed samplers its description carries inside itself
+    std::string layout_fixed_text;   // those fixed samplers as the description gives them (for the measuring notes)
+    std::vector<std::uint8_t> layout_pc_blob;  // the PC description it was made from (program_layout_signature)
     UINT layout_flags = 0;           // its description's flags
     // The parameter the weave added for the sampler heap, indexed directly (program_layout_signature); UINT_MAX none.
     UINT sampler_heap_parameter = UINT_MAX;
@@ -912,6 +1019,10 @@ template <int I>
 HRESULT __stdcall forward_thunk(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, void* a7,
                                 void* a8) {
     using Fn = HRESULT(__stdcall*)(void*, void*, void*, void*, void*, void*, void*, void*, void*);
+    if (self->kind_id == kList && trail::on()) {
+        void* const arguments[4] = {a1, a2, a3, a4};
+        trail::call("passed on by the public order", self, I, arguments);
+    }
     return reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][I])(
         self->pc, to_pc(a1), to_pc(a2), to_pc(a3), to_pc(a4), to_pc(a5), to_pc(a6), to_pc(a7), to_pc(a8));
 }
@@ -919,6 +1030,9 @@ HRESULT __stdcall forward_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
 template <int I>
 HRESULT __stdcall stub_thunk(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, void*, void*) {
     void* const arguments[6] = {a1, a2, a3, a4, a5, a6};
+    if (self->kind_id == kList) {
+        trail::call("not provided", self, I, arguments);
+    }
     log_slot(self->kind, self->kind_id, I, _ReturnAddress(), arguments);
     return 0x80004001L;  // E_NOTIMPL
 }
@@ -1228,6 +1342,7 @@ void give_back_requested_block(Wrap* surface);
 void forget_console_signature(const Wrap* signature);
 void note_pipeline_let_go();
 namespace first_way {
+bool on();
 void forget(const Wrap* pipeline);
 }
 
@@ -1326,6 +1441,15 @@ void __stdcall w_queue_execute(Wrap* self, unsigned int count, void* const* list
 void __stdcall w_list_barrier(Wrap* self, unsigned int count, const D3D12_RESOURCE_BARRIER* barriers) {
     using Fn = void(__stdcall*)(void*, unsigned int, const D3D12_RESOURCE_BARRIER*);
     void** pc_vt = reinterpret_cast<void***>(self->pc)[0];
+    if (trail::on()) {
+        const bool readable = barriers && count && can_read(barriers, sizeof(D3D12_RESOURCE_BARRIER));
+        trail::note("list %p slot 26, %u barrier(s); the first: type %u, states 0x%x -> 0x%x", static_cast<void*>(self),
+                    count, readable ? static_cast<unsigned>(barriers[0].Type) : 0u,
+                    readable && barriers[0].Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION
+                        ? static_cast<unsigned>(barriers[0].Transition.StateBefore) : 0u,
+                    readable && barriers[0].Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION
+                        ? static_cast<unsigned>(barriers[0].Transition.StateAfter) : 0u);
+    }
     if (!barriers || count == 0) {
         reinterpret_cast<Fn>(pc_vt[26])(self->pc, count, barriers);
         return;
@@ -1531,10 +1655,188 @@ unsigned long long handle_to_pc(unsigned long long handle, bool gpu) {
 // writes the same bytes into the program's memory at the same place: the two hold the same descriptor, and the
 // program's raw copy is a real copy. Heaps that are one memory need nothing; nothing else is touched.
 std::atomic<unsigned long long> g_spoken{0};
-void speak_slots(unsigned long long program_handle, unsigned count) {
+
+// Who wrote a heap place last (measuring run with the first way on; nothing the program gets changes). Every call
+// that writes a descriptor (device slots 17, 18, 19, 22, 23, 24, 61, 70) notes, per place, which call it was and a
+// fingerprint of the place's bytes right after it; the fingerprints of all records calls ever wrote are kept too.
+// At a sampled draw the places its tables name are compared with that: still as a call left them, bytes a call
+// wrote somewhere else and the program brought here itself, bytes no call wrote, or empty. Only fingerprints and
+// "all zero or not" - what the bytes say is not read (how the heap acts, not what is in it).
+namespace writers {
+
+bool on() {
+    return measuring() && first_way::on();
+}
+
+struct Last {
+    int by = 0;
+    unsigned long long print = 0;
+};
+SRWLOCK g_lock = SRWLOCK_INIT;
+std::unordered_map<unsigned long long, Last> g_last;       // by the place's address as the program sees it
+std::unordered_map<unsigned long long, int> g_written;     // fingerprint of a record a call wrote -> the call
+std::unordered_map<unsigned long long, int> g_unanswered;  // a place a call named and the weave wrote nothing to
+
+unsigned long long print_of(const unsigned char* at, unsigned step) {
+    unsigned long long hash = 1469598103934665603ull;
+    for (unsigned i = 0; i < step; ++i) {
+        hash = (hash ^ at[i]) * 1099511628211ull;
+    }
+    return hash;
+}
+
+bool empty(const unsigned char* at, unsigned step) {
+    for (unsigned i = 0; i < step; ++i) {
+        if (at[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The heap of types 0 or 1 a place lies in, by the address the program sees; its step in bytes. 0 when in none.
+unsigned step_at(unsigned long long program_handle, unsigned long long& room) {
+    unsigned step = 0;
+    AcquireSRWLockShared(&g_heaps_lock);
+    for (const HeapRange& r : g_heaps) {
+        if (r.type <= 1 && r.title && program_handle >= r.title && program_handle < r.title + r.bytes) {
+            step = r.type == 1 ? 16u : 32u;
+            room = r.title + r.bytes - program_handle;
+            break;
+        }
+    }
+    ReleaseSRWLockShared(&g_heaps_lock);
+    return step;
+}
+
+// After a call wrote `count` places from `program_handle` (and the shell spoke them, where a heap is held twice).
+void note(unsigned long long program_handle, unsigned count, int by) {
+    unsigned long long room = 0;
+    const unsigned step = step_at(program_handle, room);
+    if (!step) {
+        return;
+    }
+    if (static_cast<unsigned long long>(count) * step > room) {
+        count = static_cast<unsigned>(room / step);
+    }
+    if (!can_read(reinterpret_cast<const void*>(program_handle), static_cast<std::size_t>(count) * step)) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    for (unsigned i = 0; i < count; ++i) {
+        const unsigned long long at = program_handle + static_cast<unsigned long long>(i) * step;
+        const auto* bytes = reinterpret_cast<const unsigned char*>(at);
+        const unsigned long long print = print_of(bytes, step);
+        if (g_last.size() < 4000000) {
+            g_last[at] = Last{by, print};
+        }
+        if (!empty(bytes, step) && g_written.size() < 4000000) {
+            g_written.emplace(print, by);
+        }
+        g_unanswered.erase(at);
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+void note_unanswered(unsigned long long program_handle, int by) {
+    AcquireSRWLockExclusive(&g_lock);
+    if (g_unanswered.size() < 1000000) {
+        g_unanswered[program_handle] = by;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// One place, in words. The lock is held.
+std::string of(unsigned long long at, unsigned step) {
+    const auto* bytes = reinterpret_cast<const unsigned char*>(at);
+    char text[200];
+    const auto asked = g_unanswered.find(at);
+    const auto last = g_last.find(at);
+    if (empty(bytes, step)) {
+        if (asked != g_unanswered.end()) {
+            std::snprintf(text, sizeof(text), "empty; device slot %d named it and the weave wrote nothing", asked->second);
+        } else if (last != g_last.end()) {
+            std::snprintf(text, sizeof(text), "empty; device slot %d wrote here last", last->second.by);
+        } else {
+            std::snprintf(text, sizeof(text), "empty; no call ever wrote here");
+        }
+        return text;
+    }
+    const unsigned long long print = print_of(bytes, step);
+    if (last != g_last.end() && last->second.print == print) {
+        std::snprintf(text, sizeof(text), "as device slot %d left it here", last->second.by);
+        return text;
+    }
+    const auto elsewhere = g_written.find(print);
+    const char* before = asked != g_unanswered.end() ? "; a call named this place and the weave wrote nothing"
+                         : last != g_last.end()     ? "; a call wrote here before"
+                                                    : "; no call ever wrote here";
+    if (elsewhere != g_written.end()) {
+        std::snprintf(text, sizeof(text), "bytes device slot %d wrote at another place, brought here without a call%s",
+                      elsewhere->second, before);
+    } else {
+        std::snprintf(text, sizeof(text), "bytes no call wrote, put here without a call%s", before);
+    }
+    return text;
+}
+
+// The places a table names, from the address the program sees: runs of places in the same state, in words.
+std::string table(unsigned long long program_handle, unsigned places) {
+    unsigned long long room = 0;
+    const unsigned step = step_at(program_handle, room);
+    if (!step) {
+        return "not in a heap of this library";
+    }
+    if (places > 48) {
+        places = 48;
+    }
+    if (static_cast<unsigned long long>(places) * step > room) {
+        places = static_cast<unsigned>(room / step);
+    }
+    if (!places || !can_read(reinterpret_cast<const void*>(program_handle), static_cast<std::size_t>(places) * step)) {
+        return "cannot be read";
+    }
+    std::string out;
+    AcquireSRWLockShared(&g_lock);
+    std::string run;
+    unsigned run_from = 0;
+    for (unsigned i = 0; i <= places; ++i) {
+        const std::string now = i < places ? of(program_handle + static_cast<unsigned long long>(i) * step, step)
+                                           : std::string();
+        if (i == 0) {
+            run = now;
+        } else if (now != run) {
+            char head[48];
+            if (i - 1 == run_from) {
+                std::snprintf(head, sizeof(head), "%splace %u: ", out.empty() ? "" : " | ", run_from);
+            } else {
+                std::snprintf(head, sizeof(head), "%splaces %u-%u: ", out.empty() ? "" : " | ", run_from, i - 1);
+            }
+            out += head + run;
+            run = now;
+            run_from = i;
+        }
+    }
+    ReleaseSRWLockShared(&g_lock);
+    return out;
+}
+
+}  // namespace writers
+
+void speak_slots(unsigned long long program_handle, unsigned count, int by) {
     if (!program_handle || !count) {
         return;
     }
+    struct Noted {
+        unsigned long long handle;
+        unsigned count;
+        int by;
+        ~Noted() {
+            if (writers::on()) {
+                writers::note(handle, count, by);
+            }
+        }
+    } noted{program_handle, count, by};
     AcquireSRWLockShared(&g_heaps_lock);
     for (const HeapRange& r : g_heaps) {
         if (r.type > 1 || !r.title || program_handle < r.title || program_handle >= r.title + r.bytes) {
@@ -1688,23 +1990,43 @@ bool target_title_range(unsigned long long address) {
 // a view's record without checking that one was ever written there, so a clear or a render-target binding that
 // names any other position is not passed on (see the command-list methods).
 SRWLOCK g_views_lock = SRWLOCK_INIT;
-std::unordered_set<unsigned long long> g_target_views;  // handles as handed to the PC library
+// handles as handed to the PC library -> what the view shows, for the trail of a measuring run: format in the low
+// 16 bits, width in the next 24, height above (0 when it was not asked)
+std::unordered_map<unsigned long long, unsigned long long> g_target_views;
 
-void note_target_view(unsigned long long pc_handle, bool present) {
+void note_target_view(unsigned long long pc_handle, bool present, unsigned long long shows = 0) {
     AcquireSRWLockExclusive(&g_views_lock);
     if (present) {
-        g_target_views.insert(pc_handle);
+        g_target_views[pc_handle] = shows;
     } else {
         g_target_views.erase(pc_handle);
     }
     ReleaseSRWLockExclusive(&g_views_lock);
 }
 
-bool is_target_view(unsigned long long pc_handle) {
+bool is_target_view(unsigned long long pc_handle, unsigned long long* shows = nullptr) {
     AcquireSRWLockShared(&g_views_lock);
-    const bool found = g_target_views.find(pc_handle) != g_target_views.end();
+    const auto found = g_target_views.find(pc_handle);
+    const bool is = found != g_target_views.end();
+    if (is && shows) {
+        *shows = found->second;
+    }
     ReleaseSRWLockShared(&g_views_lock);
-    return found;
+    return is;
+}
+
+// What a render-target or depth view shows, packed for note_target_view (measuring run only; 0 otherwise): the
+// format its description names, or the resource's own when the description names none, and the resource's size.
+unsigned long long view_shows(void* pc_resource, const void* description) {
+    if (!measuring() || !pc_resource) {
+        return 0;
+    }
+    const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(pc_resource)->GetDesc();
+    unsigned format = static_cast<unsigned>(d.Format);
+    if (description && can_read(description, 4) && *static_cast<const unsigned*>(description) != 0) {
+        format = *static_cast<const unsigned*>(description);
+    }
+    return (format & 0xffffu) | ((d.Width & 0xffffffull) << 16) | (static_cast<unsigned long long>(d.Height & 0xffffffu) << 40);
 }
 
 // A measurement of where a view-creating call leaves the view: counts of render-target and depth views whose
@@ -1786,7 +2108,7 @@ void __stdcall w_device_slot61(Wrap* self, const void* description, void* destin
     const unsigned long long pc = handle_to_pc(reinterpret_cast<unsigned long long>(destination), false);
     using Fn = void(__stdcall*)(void*, const D3D12_SAMPLER_DESC*, unsigned long long);
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][22])(self->pc, &d, pc);
-    speak_slots(reinterpret_cast<unsigned long long>(destination), 1);
+    speak_slots(reinterpret_cast<unsigned long long>(destination), 1, 61);
     static std::atomic<int> said{0};
     if (said.fetch_add(1) < 64) {
         logf("device slot 61: Windows' sampler written at %s: filter 0x%x, address %u %u %u, LOD %g..%g bias %g, "
@@ -1796,6 +2118,62 @@ void __stdcall w_device_slot61(Wrap* self, const void* description, void* destin
              d.MinLOD, d.MaxLOD, d.MipLODBias, d.MaxAnisotropy, static_cast<unsigned>(d.ComparisonFunc));
     }
 }
+
+// What the constant-buffer call leaves behind (measuring run with the first way on; nothing the program gets
+// changes). Device slot 17 is the public CreateConstantBufferView (description {where the constants are, how many
+// bytes}, place). Counted per call, after it: what kind of memory the address the program names lies in, whether
+// the size is a multiple of 256, and whether the place the call wrote is empty afterwards.
+const char* address_kind(unsigned long long address, unsigned long long bytes);  // defined below, after span_heap
+
+namespace constants_measure {
+
+SRWLOCK g_lock = SRWLOCK_INIT;
+std::map<std::string, unsigned long long> g_kinds;
+unsigned long long g_calls = 0;
+
+void note(const void* description, unsigned long long written_at) {
+    struct Description {
+        unsigned long long location;
+        unsigned bytes;
+    } d{};
+    char text[420];
+    if (!can_read(description, 12)) {
+        std::snprintf(text, sizeof(text), "its description cannot be read");
+    } else {
+        std::memcpy(&d, description, 12);
+        unsigned long long room = 0;
+        const unsigned step = writers::step_at(written_at, room);
+        const char* left = !step || !can_read(reinterpret_cast<const void*>(written_at), step)
+                               ? "not in a heap the program sees"
+                               : writers::empty(reinterpret_cast<const unsigned char*>(written_at), step)
+                                     ? "EMPTY after the call"
+                                     : "filled after the call";
+        std::snprintf(text, sizeof(text), "the constants lie %s; their size is %sa multiple of 256; the place (%s) is %s",
+                      d.location ? address_kind(d.location, d.bytes ? d.bytes : 1) : "at no address (0)",
+                      d.bytes % 256 == 0 ? "" : "NOT ", handle_place(written_at).c_str(), left);
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    const unsigned long long n = ++g_calls;
+    if (g_kinds.size() < 60 || g_kinds.find(text) != g_kinds.end()) {
+        ++g_kinds[text];
+    }
+    std::vector<std::pair<std::string, unsigned long long>> all;
+    if ((n & (n - 1)) == 0) {
+        all.assign(g_kinds.begin(), g_kinds.end());
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    if (n <= 4) {
+        logf("[constants] device slot 17, call %llu: %u bytes of constants - %s\n", n, d.bytes, text);
+    }
+    if (!all.empty()) {
+        logf("[constants] device slot 17 after %llu call(s):\n", n);
+        for (const auto& kind : all) {
+            logf("[constants]   %llu x %s\n", kind.second, kind.first.c_str());
+        }
+    }
+}
+
+}  // namespace constants_measure
 
 // Device methods that take descriptor handles by value (one 8-byte value each). First and Second are the
 // positions of the handle arguments after the object (Second 0 = none).
@@ -1826,14 +2204,17 @@ void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
     using Fn = void(__stdcall*)(void*, void*, void*, void*, void*, void*, void*);
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a[1], a[2], a[3], a[4], a[5], a[6]);
     if (Slot == 17 || Slot == 18 || Slot == 19 || Slot == 22) {
-        speak_slots(written_at, 1);
+        speak_slots(written_at, 1, Slot);
+        if (Slot == 17 && writers::on()) {
+            constants_measure::note(a[1], written_at);
+        }
     } else if (Slot == 24) {
-        speak_slots(written_at, static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(a[1])));
+        speak_slots(written_at, static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(a[1])), Slot);
     }
     if (Slot == 20 || Slot == 21) {
         // A render-target or depth view (resource, description, handle): a view of no resource is not one a
         // clear or a binding can use.
-        note_target_view(reinterpret_cast<unsigned long long>(a[First]), a[1] != nullptr);
+        note_target_view(reinterpret_cast<unsigned long long>(a[First]), a[1] != nullptr, view_shows(a[1], a[2]));
         measure_view_in_image_heap(reinterpret_cast<unsigned long long>(a[First]));
     } else if (Slot == 24) {
         // The simple copy (count, to, from, heap type): a copied view is a view where it lands.
@@ -1845,8 +2226,9 @@ void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
             const unsigned long long to = reinterpret_cast<unsigned long long>(a[2]);
             const unsigned long long from = reinterpret_cast<unsigned long long>(a[3]);
             for (unsigned i = 0; i < count && i < 65536u; ++i) {
-                note_target_view(to + static_cast<unsigned long long>(i) * step,
-                                 is_target_view(from + static_cast<unsigned long long>(i) * step));
+                unsigned long long shows = 0;
+                const bool is = is_target_view(from + static_cast<unsigned long long>(i) * step, &shows);
+                note_target_view(to + static_cast<unsigned long long>(i) * step, is, shows);
             }
         }
     }
@@ -1874,7 +2256,7 @@ void __stdcall w_device_copy_descriptors(Wrap* self, unsigned int dest_count, co
                                                           source_count, source_starts ? source.data() : nullptr,
                                                           source_sizes, static_cast<D3D12_DESCRIPTOR_HEAP_TYPE>(type));
     for (std::size_t i = 0; dest_starts && i < dest.size(); ++i) {
-        speak_slots(dest_starts[i], dest_sizes ? dest_sizes[i] : 1u);
+        speak_slots(dest_starts[i], dest_sizes ? dest_sizes[i] : 1u, 23);
     }
     if (is_target_heap_type(type)) {
         // A copied render-target or depth view is a view where it lands: walk both lists of ranges in step.
@@ -1893,7 +2275,9 @@ void __stdcall w_device_copy_descriptors(Wrap* self, unsigned int dest_count, co
         const std::vector<unsigned long long> to = flatten(dest, dest_sizes);
         const std::vector<unsigned long long> from = flatten(source, source_sizes);
         for (std::size_t i = 0; i < to.size() && i < from.size(); ++i) {
-            note_target_view(to[i], is_target_view(from[i]));
+            unsigned long long shows = 0;
+            const bool is = is_target_view(from[i], &shows);
+            note_target_view(to[i], is, shows);
         }
     }
 }
@@ -2152,6 +2536,7 @@ void set_sampler_heap_tables(Wrap* self) {
 // kinds shaders see.
 void __stdcall w_list_set_heaps(Wrap* self, unsigned int count, void* const* heaps) {
     static std::atomic<int> shown{0}, refused{0};
+    trail::note("list %p slot 32, descriptor heaps: %u", static_cast<void*>(self), count);
     ID3D12DescriptorHeap* pc[2] = {};
     bool ok = count >= 1 && count <= 2 && can_read(heaps, count * sizeof(void*));
     for (unsigned int i = 0; ok && i < count; ++i) {
@@ -2186,6 +2571,11 @@ void __stdcall w_list_set_heaps(Wrap* self, unsigned int count, void* const* hea
 template <int Graphics>
 void __stdcall w_list_root_signature(Wrap* self, void* signature) {
     static std::atomic<int> shown{0}, refused{0};
+    if (trail::on()) {
+        trail::note("list %p slot %d, %s root signature %p%s", static_cast<void*>(self), 33 + Graphics,
+                    Graphics ? "graphics" : "compute", signature,
+                    kind_of(signature) == kRootSignature ? "" : " - not one of this library, NOT passed on");
+    }
     want(_ReturnAddress(), "8 recording | list slot %d, %s root signature | %s", 33 + Graphics,
          Graphics ? "graphics" : "compute",
          kind_of(signature) == kRootSignature ? "set on the PC list" : "not one of this library - not passed on");
@@ -2202,6 +2592,11 @@ void __stdcall w_list_root_signature(Wrap* self, void* signature) {
         list->SetGraphicsRootSignature(pc);
         self->graphics_root.store(true);
         self->graphics_heap_parameter.store(static_cast<Wrap*>(signature)->sampler_heap_parameter);
+        if (first_way::on()) {
+            self->graphics_root_wrap.store(static_cast<Wrap*>(signature));
+            self->graphics_root_pc.store(pc);
+            self->graphics_arguments.clear();
+        }
     } else {
         list->SetComputeRootSignature(pc);
         self->compute_root.store(true);
@@ -2211,6 +2606,37 @@ void __stdcall w_list_root_signature(Wrap* self, void* signature) {
     if (few(shown)) {
         logf("command list slot %d: %s root signature set on the PC list\n", 33 + Graphics,
              Graphics ? "graphics" : "compute");
+    }
+}
+
+// The first way's drawing step: a graphics root argument as it was handed to the PC list, remembered on the list
+// (one per table; constants in the order they came, a bounded number).
+void remember_graphics_argument(Wrap* self, Wrap::RootArgument argument) {
+    std::vector<Wrap::RootArgument>& all = self->graphics_arguments;
+    if (argument.kind == 0) {
+        for (Wrap::RootArgument& have : all) {
+            if (have.kind == 0 && have.index == argument.index) {
+                have.handle = argument.handle;
+                return;
+            }
+        }
+    }
+    if (all.size() < 512) {
+        all.push_back(std::move(argument));
+    }
+}
+
+// Hands the remembered graphics root arguments to the PC list again (after a root signature was set on it).
+void hand_on_graphics_arguments(Wrap* self) {
+    auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
+    for (const Wrap::RootArgument& a : self->graphics_arguments) {
+        if (a.kind == 0) {
+            list->SetGraphicsRootDescriptorTable(a.index, D3D12_GPU_DESCRIPTOR_HANDLE{a.handle});
+        } else if (a.kind == 1 && !a.values.empty()) {
+            list->SetGraphicsRoot32BitConstant(a.index, a.values[0], a.position);
+        } else if (a.kind == 2 && !a.values.empty()) {
+            list->SetGraphicsRoot32BitConstants(a.index, static_cast<UINT>(a.values.size()), a.values.data(), a.position);
+        }
     }
 }
 
@@ -2237,6 +2663,11 @@ void __stdcall w_list_root_table(Wrap* self, unsigned int index, unsigned long l
     const bool ready = graphics_or_compute_root(self, Graphics);
     unsigned long long pc = 0;
     const bool in_heap = index < 64 && gpu_handle_in_heap(handle, pc);
+    if (trail::on()) {
+        trail::note("list %p slot %d, %s table: parameter %u, handle %s%s", static_cast<void*>(self), 35 + Graphics,
+                    Graphics ? "graphics" : "compute", index, handle_place(handle).c_str(),
+                    !ready ? " - no root signature set, NOT passed on" : in_heap ? "" : " - NOT passed on");
+    }
     if (!wants_path().empty()) {
         const std::string place = handle_place(handle);
         want(_ReturnAddress(), "8 recording | list slot %d, %s table at parameter %u | handle %s; %s", 35 + Graphics,
@@ -2260,6 +2691,9 @@ void __stdcall w_list_root_table(Wrap* self, unsigned int index, unsigned long l
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     if (Graphics) {
         list->SetGraphicsRootDescriptorTable(index, base);
+        if (first_way::on()) {
+            remember_graphics_argument(self, Wrap::RootArgument{0, index, 0, pc, {}});
+        }
     } else {
         list->SetComputeRootDescriptorTable(index, base);
     }
@@ -2273,6 +2707,8 @@ void __stdcall w_list_root_table(Wrap* self, unsigned int index, unsigned long l
 template <int Graphics>
 void __stdcall w_list_root_constant(Wrap* self, unsigned int index, unsigned int value, unsigned int position) {
     static std::atomic<int> shown{0}, refused{0};
+    trail::note("list %p slot %d, %s root constant: parameter %u, value 0x%x, position %u", static_cast<void*>(self),
+                37 + Graphics, Graphics ? "graphics" : "compute", index, value, position);
     if (!root_ready(self, Graphics, 37 + Graphics, refused)) {
         return;
     }
@@ -2287,6 +2723,9 @@ void __stdcall w_list_root_constant(Wrap* self, unsigned int index, unsigned int
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     if (Graphics) {
         list->SetGraphicsRoot32BitConstant(index, value, position);
+        if (first_way::on()) {
+            remember_graphics_argument(self, Wrap::RootArgument{1, index, position, 0, {value}});
+        }
     } else {
         list->SetComputeRoot32BitConstant(index, value, position);
     }
@@ -2301,6 +2740,8 @@ template <int Graphics>
 void __stdcall w_list_root_constants(Wrap* self, unsigned int index, unsigned int count, const void* values,
                                      unsigned int position) {
     static std::atomic<int> shown{0}, refused{0};
+    trail::note("list %p slot %d, %s root constants: parameter %u, %u value(s) from position %u",
+                static_cast<void*>(self), 39 + Graphics, Graphics ? "graphics" : "compute", index, count, position);
     if (!root_ready(self, Graphics, 39 + Graphics, refused)) {
         return;
     }
@@ -2315,6 +2756,12 @@ void __stdcall w_list_root_constants(Wrap* self, unsigned int index, unsigned in
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     if (Graphics) {
         list->SetGraphicsRoot32BitConstants(index, count, values, position);
+        if (first_way::on()) {
+            Wrap::RootArgument argument{2, index, position, 0, {}};
+            argument.values.resize(count);
+            std::memcpy(argument.values.data(), values, count * 4u);
+            remember_graphics_argument(self, std::move(argument));
+        }
     } else {
         list->SetComputeRoot32BitConstants(index, count, values, position);
     }
@@ -2361,12 +2808,31 @@ void __stdcall w_list_set_render_targets(Wrap* self, unsigned int count, const u
         ok = target_view_to_pc(*depth, pc_depth);
     }
     if (!ok) {
+        trail::note("list %p slot 50, render targets: count %u, one range %d, depth %s - NOT passed on (not views made "
+                    "through this library)", static_cast<void*>(self), count, single_range, depth ? "named" : "none");
         if (few(refused)) {
             logf("command list slot 50: (count %u, handles %p, one range %d, depth %p) does not name render-target "
                  "views made through this library - not passed on\n",
                  count, static_cast<const void*>(targets), single_range, static_cast<const void*>(depth));
         }
         return;
+    }
+    if (trail::on()) {
+        unsigned long long first = 0, deep = 0;
+        if (count) {
+            is_target_view(pc_targets[0].ptr, &first);
+        }
+        if (depth) {
+            is_target_view(pc_depth.ptr, &deep);
+        }
+        self->target_shows.store(first);
+        self->depth_shows.store(deep);
+        self->targets_bound.store(count);
+        trail::note("list %p slot 50, render targets: count %u, one range %d; the first shows format %u, %llu x %llu; "
+                    "depth %s format %u, %llu x %llu", static_cast<void*>(self), count, single_range,
+                    static_cast<unsigned>(first & 0xffff), (first >> 16) & 0xffffff, first >> 40,
+                    depth ? "named:" : "none:", static_cast<unsigned>(deep & 0xffff), (deep >> 16) & 0xffffff,
+                    deep >> 40);
     }
     static_cast<ID3D12GraphicsCommandList*>(self->pc)->OMSetRenderTargets(count, count ? pc_targets : nullptr,
                                                                           single_range, depth ? &pc_depth : nullptr);
@@ -2386,6 +2852,8 @@ void __stdcall w_list_clear_depth(Wrap* self, unsigned long long handle, unsigne
                                   unsigned char stencil, unsigned int rect_count, const D3D12_RECT* rects) {
     static std::atomic<int> shown{0}, refused{0};
     D3D12_CPU_DESCRIPTOR_HANDLE pc{};
+    trail::note("list %p slot 51, depth clear: flags %u, depth %g, stencil %u, %u rectangle(s)", static_cast<void*>(self),
+                flags, static_cast<double>(depth), static_cast<unsigned>(stencil), rect_count);
     if (!target_view_to_pc(handle, pc) || flags == 0 || flags > 3 || !(depth >= 0.0f && depth <= 1.0f) ||
         !rects_ok(rect_count, rects)) {
         if (few(refused)) {
@@ -2408,6 +2876,13 @@ void __stdcall w_list_clear_target(Wrap* self, unsigned long long handle, const 
                                    const D3D12_RECT* rects) {
     static std::atomic<int> shown{0}, refused{0};
     D3D12_CPU_DESCRIPTOR_HANDLE pc{};
+    if (trail::on()) {
+        const bool readable = can_read(colour, 4 * sizeof(float));
+        trail::note("list %p slot 52, target clear to (%g, %g, %g, %g), %u rectangle(s)", static_cast<void*>(self),
+                    readable ? static_cast<double>(colour[0]) : -1.0, readable ? static_cast<double>(colour[1]) : -1.0,
+                    readable ? static_cast<double>(colour[2]) : -1.0, readable ? static_cast<double>(colour[3]) : -1.0,
+                    rect_count);
+    }
     if (!target_view_to_pc(handle, pc) || !can_read(colour, 4 * sizeof(float)) || !rects_ok(rect_count, rects)) {
         if (few(refused)) {
             logf("command list slot 52: (handle 0x%llx, colour %p, %u rectangles) is not a clear of a render-target "
@@ -2467,7 +2942,35 @@ struct Kept {
     unsigned records = 0;            // slot 55: the count handed over
     unsigned long long sets = 0;
     unsigned long long held = 0;
+    unsigned long long ordinal = 0;  // the how-manieth different kept pipeline the program drew with (0: none yet)
+    // Slot 57: the PC pipeline made from the pieces when the program asked (make_pc below), or why there is none.
+    // Draws with a kept pipeline are held either way until the drawing step is built.
+    ID3D12PipelineState* pc = nullptr;
+    std::string pc_reason;
+    std::string pc_sampler_note;            // measuring: the samplers its programs put together themselves
+    // The PC root signature the PC pipeline was made with, when it is not the program's own PC form: that one plus
+    // the samplers the pipeline's programs bring in their code. The drawing step sets it on the PC list.
+    ID3D12RootSignature* pc_root = nullptr;
+    std::vector<std::uint8_t> pc_stream;    // the stream it was made from
+    std::shared_ptr<const void> pc_shaders;  // the written shaders the stream points into
+    // The root signature object the stored pipeline was asked with (a variant: its base's; not held here, the base
+    // is), and whether the PC pipeline takes vertices from vertex buffers.
+    Wrap* stored_root = nullptr;
+    bool pc_vertices = false;
+    unsigned long long drawn = 0;
 };
+
+void make_pc(Kept& kept);
+void make_variant(Kept& kept);
+
+// What a draw with a kept pipeline needs of it.
+struct Drawn {
+    ID3D12PipelineState* pc = nullptr;
+    ID3D12RootSignature* own_root = nullptr;
+    Wrap* stored_root = nullptr;
+    bool vertices = false;
+};
+void pc_picture(const char* why);
 
 SRWLOCK g_lock = SRWLOCK_INIT;
 std::map<const Wrap*, std::unique_ptr<Kept>> g_kept;
@@ -2479,6 +2982,10 @@ unsigned long long g_sets = 0, g_set_different = 0;
 unsigned long long g_held_draws = 0, g_held_dispatches = 0, g_held_different = 0;
 unsigned long long g_held_by_slot[3] = {};
 unsigned long long g_let_go = 0;
+unsigned long long g_drawn = 0;                              // draws passed on to the PC list
+std::map<std::string, unsigned long long> g_hold_reasons;    // why draws with a kept pipeline were held
+unsigned long long g_variants_made = 0;
+std::map<std::string, unsigned long long> g_variant_reasons;
 
 int index_of(int slot) {
     return slot == 57 ? 0 : slot == 67 ? 1 : 2;
@@ -2523,6 +3030,20 @@ void whole_picture(const char* why) {
          why, g_made[0], g_made[1], g_made[2], g_not_kept[0], g_not_kept[1], g_not_kept[2], g_let_go, g_bytes,
          g_bytes_once, g_sets, g_set_different, g_held_draws, g_held_dispatches, g_held_different,
          g_held_by_slot[0], g_held_by_slot[1], g_held_by_slot[2]);
+    // ("held" above counts every draw asked with a kept pipeline; of those, this many went to the PC list.)
+    logf("[first way] %s: of the draws with kept pipelines %llu were PASSED ON to the PC list; variants (slot 55) with "
+         "a PC pipeline: %llu\n",
+         why, g_drawn, g_variants_made);
+    for (const auto& r : g_hold_reasons) {
+        logf("[first way]   held %llu x %s\n", r.second, r.first.c_str());
+    }
+    unsigned shown_reasons = 0;
+    for (const auto& r : g_variant_reasons) {
+        if (shown_reasons++ < 24) {
+            logf("[first way]   variant without a PC pipeline %llu x %s\n", r.second, r.first.c_str());
+        }
+    }
+    pc_picture(why);
 }
 
 Wrap* object_for(std::unique_ptr<Kept> kept) {
@@ -2844,17 +3365,25 @@ HRESULT accept(int slot, const void* description, void** out, const void* caller
     if (slot == 57 && measuring()) {
         census::note(*kept);
     }
+    if (slot == 57) {
+        make_pc(*kept);
+    }
     const std::size_t bytes = kept->bytes;
     const bool has_root = kept->root_signature != nullptr;
+    const bool has_pc = kept->pc != nullptr;
+    const std::string pc_reason = kept->pc_reason;
     Wrap* made = object_for(std::move(kept));
     *out = made;
-    want(caller, "first way | device slot %d | accepted: finished code kept unchanged, nothing translated", slot);
+    want(caller, "first way | device slot %d | accepted: finished code kept unchanged; %s", slot,
+         has_pc ? "a PC pipeline made from it (draws still held)" : "no PC pipeline");
     if (few(shown[index_of(slot)], 4)) {
         logf("[first way] device slot %d (returns to %p): accepted - %d piece(s) with %zu bytes kept unchanged (%d "
-             "pairs read, the first %zu bytes of the description), root signature %s; the object %p has no PC "
-             "pipeline behind it\n",
+             "pairs read, the first %zu bytes of the description), root signature %s; the object %p has %s%s\n",
              slot, caller, with_bytes, bytes, read, described,
-             has_root ? "one of this library's, held" : "not one of this library's", static_cast<void*>(made));
+             has_root ? "one of this library's, held" : "not one of this library's", static_cast<void*>(made),
+             has_pc ? "a PC pipeline made from its pieces (draws with it are still held)"
+                    : slot == 57 ? "no PC pipeline behind it: " : "no PC pipeline behind it",
+             has_pc || slot != 57 ? "" : pc_reason.c_str());
     }
     return 0;
 }
@@ -2899,13 +3428,23 @@ HRESULT __stdcall slot55(Wrap*, void* stored, unsigned long long count, const vo
     kept->description = keep(records, bytes);
     ReleaseSRWLockExclusive(&g_lock);
     kept->bytes = bytes;
+    if (kept->description) {
+        make_variant(*kept);
+    } else {
+        kept->pc_reason = "its records could not be kept";
+    }
+    const bool has_pc = kept->pc != nullptr;
+    const std::string pc_reason = kept->pc_reason;
     Wrap* made = object_for(std::move(kept));
     *out = made;
-    want(_ReturnAddress(), "first way | device slot 55 | accepted: a variant kept with its records unchanged");
+    want(_ReturnAddress(), "first way | device slot 55 | accepted: a variant kept with its records unchanged; %s",
+         has_pc ? "a PC pipeline made for it" : "no PC pipeline");
     if (few(shown, 6)) {
         logf("[first way] device slot 55 (returns to %p): accepted - a variant of the kept pipeline %p (of slot %d) "
-             "with %llu record(s) of 0x14c bytes kept unchanged; the object %p has no PC pipeline behind it\n",
-             _ReturnAddress(), stored, base_slot, count, static_cast<void*>(made));
+             "with %llu record(s) of 0x14c bytes kept unchanged; the object %p has %s%s\n",
+             _ReturnAddress(), stored, base_slot, count, static_cast<void*>(made),
+             has_pc ? "a PC pipeline: the stored one's with the records' settings" : "no PC pipeline behind it: ",
+             has_pc ? "" : pc_reason.c_str());
     }
     return 0;
 }
@@ -2918,6 +3457,24 @@ bool is_kept(const void* pipeline) {
     const bool yes = g_kept.find(static_cast<const Wrap*>(pipeline)) != g_kept.end();
     ReleaseSRWLockShared(&g_lock);
     return yes;
+}
+
+// The PC pipeline behind a kept pipeline and what a draw with it needs; false with the reason when there is none.
+bool pc_of(const Wrap* pipeline, Drawn& d, std::string& reason) {
+    AcquireSRWLockShared(&g_lock);
+    const auto found = g_kept.find(pipeline);
+    if (found == g_kept.end()) {
+        reason = "the kept pipeline is gone";
+    } else if (!found->second->pc) {
+        reason = found->second->pc_reason.empty() ? "no PC pipeline is made for this kind yet" : found->second->pc_reason;
+    } else {
+        d.pc = found->second->pc;
+        d.own_root = found->second->pc_root;
+        d.stored_root = found->second->stored_root;
+        d.vertices = found->second->pc_vertices;
+    }
+    ReleaseSRWLockShared(&g_lock);
+    return d.pc != nullptr;
 }
 
 void note_set(const Wrap* pipeline) {
@@ -3202,7 +3759,8 @@ Look look_of(const Kept& kept) {
 }
 
 // A draw or dispatch asked while a kept pipeline is set: held, counted, the first different ones said.
-void note_held(const Wrap* pipeline, bool dispatch) {
+// A draw or dispatch asked with a kept pipeline set: `why_held` says why it is not passed on, nullptr that it is.
+void note_held(const Wrap* pipeline, bool dispatch, const Wrap* list, const char* why_held) {
     AcquireSRWLockExclusive(&g_lock);
     const auto found = g_kept.find(pipeline);
     if (found == g_kept.end()) {
@@ -3210,11 +3768,57 @@ void note_held(const Wrap* pipeline, bool dispatch) {
         return;
     }
     Kept& kept = *found->second;
+    if (!why_held) {
+        ++g_drawn;
+        ++kept.drawn;
+    } else if (g_hold_reasons.size() < 200 || g_hold_reasons.find(why_held) != g_hold_reasons.end()) {
+        ++g_hold_reasons[why_held];
+    }
     const unsigned long long all = ++(dispatch ? g_held_dispatches : g_held_draws);
     const bool first = kept.held++ == 0;
     if (first) {
-        ++g_held_different;
+        kept.ordinal = ++g_held_different;
         ++g_held_by_slot[index_of(kept.slot)];
+    }
+    // The trail (measuring): for the first eight different kept pipelines, at their first draw and at their 256th,
+    // what the program asked of the list before the draw, and the fixed state's own words about colour, depth and
+    // culling beside what the bound targets show.
+    const bool trailing = trail::on() && kept.ordinal <= 8 && (kept.held == 1 || kept.held == 256);
+    char state_words[320] = {};
+    if (trailing) {
+        const auto stored = kept.slot == 55 && kept.base ? g_kept.find(kept.base) : found;
+        const Bytes fixed = stored != g_kept.end() && !stored->second->pieces.empty() ? stored->second->pieces[0] : nullptr;
+        if (fixed && fixed->size() >= 0x130 && fixed->size() % 4 == 0) {
+            const auto word = [&fixed](std::size_t at) {
+                unsigned value = 0;
+                std::memcpy(&value, fixed->data() + at, 4);
+                return value;
+            };
+            const std::size_t end = fixed->size();
+            std::snprintf(state_words, sizeof(state_words),
+                          "fixed state of %zu bytes: +0x70 colour format 0x%08x, +0x78 target mask 0x%08x, +0x9c "
+                          "0x%08x, +0xb8 depth 0x%08x, +0xbc stencil 0x%08x, +0xd0 blend 0x%08x, +0x128 0x%08x, last "
+                          "three words 0x%08x 0x%08x 0x%08x",
+                          end, word(0x70), word(0x78), word(0x9c), word(0xb8), word(0xbc), word(0xd0), word(0x128),
+                          word(end - 12), word(end - 8), word(end - 4));
+        } else {
+            std::snprintf(state_words, sizeof(state_words), "fixed state: %s",
+                          fixed ? "of a size the places are not known for" : "not kept");
+        }
+    }
+    const unsigned long long ordinal = kept.ordinal, held_now = kept.held;
+    // Whether the stored pipeline (this one, or the one this is a variant of) has a PC pipeline, or why not.
+    std::string pc_state;
+    if (first) {
+        const auto stored = kept.slot == 55 && kept.base ? g_kept.find(kept.base) : found;
+        pc_state = stored == g_kept.end() ? "the stored pipeline is gone"
+                   : kept.pc && kept.slot == 55 ? "a PC pipeline: the stored one's with the records' settings"
+                   : kept.pc                    ? "a PC pipeline was made from the stored pieces"
+                   : kept.pc_reason.empty()     ? "no PC pipeline is made for this kind yet"
+                                                : "no PC pipeline: " + kept.pc_reason;
+        if (stored != g_kept.end() && !stored->second->pc_sampler_note.empty()) {
+            pc_state += " || its own sampler: " + stored->second->pc_sampler_note;
+        }
     }
     const unsigned long long different = g_held_different;
     const int slot = kept.slot;
@@ -3223,7 +3827,7 @@ void note_held(const Wrap* pipeline, bool dispatch) {
     const std::size_t pieces = kept.pieces.size();
     const bool say = (all & (all - 1)) == 0;
     if (say) {
-        whole_picture(dispatch ? "a dispatch held" : "a draw held");
+        whole_picture(dispatch ? "a dispatch with kept finished code" : "a draw with kept finished code");
     }
     const bool looking = first && different <= 4 && measuring();
     Look own, of_base;
@@ -3237,6 +3841,19 @@ void note_held(const Wrap* pipeline, bool dispatch) {
         }
     }
     ReleaseSRWLockExclusive(&g_lock);
+    if (trailing) {
+        const unsigned long long target = list ? list->target_shows.load() : 0;
+        const unsigned long long deep = list ? list->depth_shows.load() : 0;
+        logf("[trail] kept pipeline %p (the %llu. different one drawn with; from slot %d%s), its %llu. %s on list %p: "
+             "%s | bound on the list: %u render target(s), the first shows format %u, %llu x %llu; depth format %u, "
+             "%llu x %llu | topology %s\n",
+             static_cast<const void*>(pipeline), ordinal, slot, slot == 55 ? ", a variant" : ", drawn with directly",
+             held_now, dispatch ? "dispatch" : "draw", static_cast<const void*>(list), state_words,
+             list ? list->targets_bound.load() : 0u, static_cast<unsigned>(target & 0xffff), (target >> 16) & 0xffffff,
+             target >> 40, static_cast<unsigned>(deep & 0xffff), (deep >> 16) & 0xffffff, deep >> 40,
+             list && list->rectangles.load() ? "the rectangle list" : "a public one");
+        trail::say("the draw above", 110);
+    }
     if (looking) {
         logf("[first way] the look at kept pipeline %p, the %llu. different one the program draws with:\n",
              static_cast<const void*>(pipeline), different);
@@ -3246,16 +3863,18 @@ void note_held(const Wrap* pipeline, bool dispatch) {
         }
     }
     if (first && different <= 16) {
+        logf("[first way] kept pipeline %p, the %llu. different one drawn with: %s\n", static_cast<const void*>(pipeline),
+             different, pc_state.c_str());
+        char what[160];
         if (slot == 55) {
-            logf("[first way] %s HELD: its pipeline %p is a variant (%u record(s), %zu bytes) of kept finished code "
-                 "- the border to the driver is not built (different kept pipelines used so far: %llu)\n",
-                 dispatch ? "a dispatch" : "a draw", static_cast<const void*>(pipeline), records, bytes, different);
+            std::snprintf(what, sizeof(what), "a variant (%u record(s), %zu bytes) of kept finished code", records, bytes);
         } else {
-            logf("[first way] %s HELD: its pipeline %p is finished code kept from slot %d (%zu pair(s), %zu bytes) "
-                 "- the border to the driver is not built (different kept pipelines used so far: %llu)\n",
-                 dispatch ? "a dispatch" : "a draw", static_cast<const void*>(pipeline), slot, pieces, bytes,
-                 different);
+            std::snprintf(what, sizeof(what), "finished code kept from slot %d (%zu pair(s), %zu bytes)", slot, pieces,
+                          bytes);
         }
+        logf("[first way] %s %s: its pipeline %p is %s%s%s (different kept pipelines used so far: %llu)\n",
+             dispatch ? "a dispatch" : "a draw", why_held ? "HELD" : "PASSED ON to the PC list",
+             static_cast<const void*>(pipeline), what, why_held ? " - " : "", why_held ? why_held : "", different);
     }
 }
 
@@ -3270,6 +3889,12 @@ void forget(const Wrap* pipeline) {
     }
     ReleaseSRWLockExclusive(&g_lock);
     if (gone) {
+        if (gone->pc) {
+            gone->pc->Release();
+        }
+        if (gone->pc_root) {
+            gone->pc_root->Release();
+        }
         if (gone->root_signature) {
             w_release(gone->root_signature);
         }
@@ -3285,12 +3910,24 @@ void forget(const Wrap* pipeline) {
 // track of because the PC library draws with whatever is set without checking that anything is.
 void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
     static std::atomic<int> shown{0}, refused{0};
+    if (trail::on()) {
+        trail::note("list %p slot 25, pipeline state %p (%s)", static_cast<void*>(self), state,
+                    first_way::is_kept(state) ? "finished code the weave keeps"
+                    : kind_of(state) == kPipeline ? "a PC pipeline" : "not one of this library");
+    }
     if (first_way::is_kept(state)) {
-        // Finished code the weave keeps: there is no PC pipeline to set. Draws with it are held (pipeline_ready).
-        want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | finished code kept by the weave - "
-                               "nothing set on the PC list");
-        self->pipeline_set.store(false);
-        self->pipeline_pc.store(nullptr);
+        // Finished code the weave keeps. With a PC pipeline made from it, that one is set on the PC list; what the
+        // draw still needs is checked at the draw (pipeline_ready). Without one, draws with it are held.
+        first_way::Drawn drawn;
+        std::string why;
+        const bool has_pc = first_way::pc_of(static_cast<const Wrap*>(state), drawn, why);
+        want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | finished code kept by the weave - %s",
+             has_pc ? "its PC pipeline set on the PC list" : "nothing set on the PC list");
+        if (has_pc) {
+            static_cast<ID3D12GraphicsCommandList*>(self->pc)->SetPipelineState(drawn.pc);
+        }
+        self->pipeline_set.store(has_pc);
+        self->pipeline_pc.store(has_pc ? drawn.pc : nullptr);
         self->kept_pipeline.store(static_cast<const Wrap*>(state));
         first_way::note_set(static_cast<const Wrap*>(state));
         return;
@@ -3339,6 +3976,7 @@ constexpr unsigned int kConsoleRectangleType = 19;
 void __stdcall w_list_topology(Wrap* self, unsigned int number) {
     static SRWLOCK lock = SRWLOCK_INIT;
     static std::set<unsigned int> seen;
+    trail::note("list %p slot 20, primitive topology 0x%x", static_cast<void*>(self), number);
     want(_ReturnAddress(), "8 recording | list slot 20, primitive topology 0x%x | %s", number,
          public_topology(number)            ? "passed on"
          : number == kConsoleRectangleList ? "the console's rectangle list: set as a triangle list, each "
@@ -3375,10 +4013,58 @@ std::atomic<unsigned long long> g_draws_without_pipeline{0};
 
 bool pipeline_ready(Wrap* self, const char* what, const void* from = nullptr) {
     if (const Wrap* kept = self->kept_pipeline.load()) {
-        want(from, "8 drawing | %s | held: its pipeline is finished code the weave keeps (the border to the driver "
-                   "is not built)", what);
-        first_way::note_held(kept, std::strcmp(what, "a dispatch") == 0);
-        return false;
+        // A draw with finished code the weave keeps (the first way's drawing step). Passed on only when everything
+        // the PC draw needs is there; otherwise held with the reason, counted, never shown as drawn.
+        const bool dispatch = std::strcmp(what, "a dispatch") == 0;
+        first_way::Drawn drawn;
+        std::string why;
+        if (dispatch) {
+            why = "a dispatch with kept finished code (compute is not carried yet)";
+        } else if (!first_way::pc_of(kept, drawn, why)) {
+            why = "no PC pipeline: " + why;
+        } else if (drawn.vertices && !self->vertex_buffers.load()) {
+            why = "its vertices come from vertex buffers and none were answered on this list";
+        } else {
+            Wrap* const program_root = self->graphics_root_wrap.load();
+            if (!program_root) {
+                why = "no graphics root signature set on the list";
+            } else if (program_root != drawn.stored_root &&
+                       (!drawn.stored_root || program_root->layout_pc_blob.empty() ||
+                        program_root->layout_pc_blob != drawn.stored_root->layout_pc_blob)) {
+                why = "the root signature set on the list is laid out differently from the one the pipeline was "
+                      "stored with";
+            } else {
+                // The PC root signature the PC pipeline was made with: its own (the program's plus the samplers its
+                // code brings), or the program's. Setting one empties the arguments, so they are handed on again.
+                void* const needed = drawn.own_root ? static_cast<void*>(drawn.own_root) : program_root->pc;
+                if (self->graphics_root_pc.load() != needed) {
+                    auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
+                    list->SetGraphicsRootSignature(static_cast<ID3D12RootSignature*>(needed));
+                    self->graphics_root_pc.store(needed);
+                    hand_on_graphics_arguments(self);
+                    set_sampler_heap_tables(self);
+                    static std::atomic<unsigned long long> times{0};
+                    const unsigned long long n = ++times;
+                    if ((n & (n - 1)) == 0) {
+                        logf("[first way] a draw: the pipeline's PC root signature %p set on the PC list in place of "
+                             "%p and %zu remembered argument(s) handed on again (time %llu)\n",
+                             needed, program_root->pc, self->graphics_arguments.size(), n);
+                    }
+                }
+                if (self->pipeline_pc.load() != drawn.pc) {
+                    static_cast<ID3D12GraphicsCommandList*>(self->pc)->SetPipelineState(drawn.pc);
+                    self->pipeline_pc.store(drawn.pc);
+                    self->pipeline_set.store(true);
+                }
+            }
+        }
+        if (why.empty() && !self->topology_known.load()) {
+            why = "a primitive topology the PC list does not have";
+        }
+        want(from, "8 drawing | %s | %s%s", what,
+             why.empty() ? "passed on: a PC pipeline made from the program's finished code" : "held: ", why.c_str());
+        first_way::note_held(kept, dispatch, self, why.empty() ? nullptr : why.c_str());
+        return why.empty();
     }
     want(from, "8 drawing | %s | %s", what,
          !self->pipeline_set.load()      ? "held: no pipeline state set"
@@ -3572,9 +4258,266 @@ std::shared_ptr<Made> pipeline_for(void* pc_state, ID3D12GraphicsCommandList* li
 
 } // namespace rectangles
 
+// How a draw with a kept pipeline acts (measuring run with the first way on; nothing the program gets changes).
+// Two things are noted for a few sampled draws: the corners the program hands over, read from its own vertex memory
+// in the layout its pipeline names (position, colour, texture coordinate - plain vertex data, not descriptors), and
+// the graphics card's own count of what the draw did (the PC's pipeline statistics: vertices in, primitives out of
+// the geometry shader, primitives after clipping, pixel shader runs), read back some draws later.
+namespace draw_measure {
+
+constexpr unsigned kQueries = 40;
+SRWLOCK g_lock = SRWLOCK_INIT;
+ID3D12QueryHeap* g_heap = nullptr;
+ID3D12Resource* g_readback = nullptr;
+bool g_tried = false;
+std::atomic<unsigned long long> g_draws{0};
+std::atomic<unsigned> g_next{0}, g_reported{0};
+struct Sampled {
+    unsigned long long draw = 0;
+    const void* pipeline = nullptr;
+    bool rectangles = false;
+    std::atomic<bool> ended{false};
+};
+Sampled g_sampled[kQueries];
+
+bool on() {
+    return measuring() && first_way::on();
+}
+
+bool sampled(unsigned long long n) {
+    return n <= 8 || (n > 64 && n <= 72) || (n > 256 && n <= 264) || (n > 1024 && n <= 1032) || (n > 3000 && n <= 3008);
+}
+
+// The tables of sampled draws, looked at again when their list is closed and when it is submitted: whether a place
+// that was empty when the draw was recorded is filled before the graphics card gets the list.
+struct Table {
+    unsigned long long draw;
+    const Wrap* list;
+    unsigned long long program;  // the table's first place, as the program sees it
+    unsigned index;
+    int looked;  // bit 0: at the close, bit 1: at the submission
+};
+std::vector<Table> g_tables;
+
+void look_again(const Wrap* list, int stage) {
+    if (!on()) {
+        return;
+    }
+    std::vector<Table> now;
+    AcquireSRWLockExclusive(&g_lock);
+    for (std::size_t i = 0; i < g_tables.size();) {
+        Table& t = g_tables[i];
+        if (t.list == list && !(t.looked & stage)) {
+            t.looked |= stage;
+            now.push_back(t);
+            if (t.looked == 3 || stage == 2) {
+                g_tables.erase(g_tables.begin() + static_cast<std::ptrdiff_t>(i));
+                continue;
+            }
+        }
+        ++i;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    for (const Table& t : now) {
+        logf("[draw measure] draw %llu, the same table (root parameter %u) when its list is %s: %s\n", t.draw, t.index,
+             stage == 1 ? "closed" : "submitted", writers::table(t.program, 6).c_str());
+    }
+}
+
+bool ensure(ID3D12GraphicsCommandList* list) {
+    AcquireSRWLockExclusive(&g_lock);
+    if (!g_tried) {
+        g_tried = true;
+        ID3D12Device* device = nullptr;
+        HRESULT hr = list->GetDevice(__uuidof(ID3D12Device), reinterpret_cast<void**>(&device));
+        if (hr == 0 && device) {
+            D3D12_QUERY_HEAP_DESC heap{};
+            heap.Type = D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS;
+            heap.Count = kQueries;
+            hr = device->CreateQueryHeap(&heap, __uuidof(ID3D12QueryHeap), reinterpret_cast<void**>(&g_heap));
+            if (hr == 0 && g_heap) {
+                D3D12_HEAP_PROPERTIES properties{};
+                properties.Type = D3D12_HEAP_TYPE_READBACK;
+                D3D12_RESOURCE_DESC desc{};
+                desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+                desc.Width = kQueries * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS);
+                desc.Height = 1;
+                desc.DepthOrArraySize = 1;
+                desc.MipLevels = 1;
+                desc.SampleDesc.Count = 1;
+                desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+                hr = device->CreateCommittedResource(&properties, D3D12_HEAP_FLAG_NONE, &desc,
+                                                     D3D12_RESOURCE_STATE_COPY_DEST, nullptr, __uuidof(ID3D12Resource),
+                                                     reinterpret_cast<void**>(&g_readback));
+            }
+            device->Release();
+        }
+        if (hr != 0 || !g_heap || !g_readback) {
+            logf("[draw measure] the PC device gave no pipeline statistics (0x%08lx): the draws are not counted\n",
+                 static_cast<unsigned long>(hr));
+            if (g_heap) {
+                g_heap->Release();
+                g_heap = nullptr;
+            }
+        }
+    }
+    const bool ok = g_heap && g_readback;
+    ReleaseSRWLockExclusive(&g_lock);
+    return ok;
+}
+
+// The corners of the draw, from the first vertex view the program set on the list.
+void corners(Wrap* self, unsigned long long n, unsigned count, unsigned start) {
+    const unsigned stride = self->vertex_view_stride;
+    const unsigned long long address = self->vertex_view_address + static_cast<unsigned long long>(start) * stride;
+    if (!self->vertex_view_address || stride < 12 || count == 0 || count > 6 ||
+        static_cast<unsigned long long>(start + count) * stride > self->vertex_view_bytes ||
+        !can_read(reinterpret_cast<const void*>(address), static_cast<std::size_t>(count) * stride)) {
+        logf("[draw measure] draw %llu: its corners cannot be read (view %u bytes at 0x%llx, stride %u; %u vertices from "
+             "%u)\n",
+             n, self->vertex_view_bytes, self->vertex_view_address, stride, count, start);
+        return;
+    }
+    std::string text;
+    for (unsigned i = 0; i < count; ++i) {
+        const std::uint8_t* at = reinterpret_cast<const std::uint8_t*>(address) + i * stride;
+        float position[3];
+        std::memcpy(position, at, 12);
+        char piece[200];
+        int used = std::snprintf(piece, sizeof(piece), "%s(%g, %g, %g)", i ? "; " : "", position[0], position[1],
+                                 position[2]);
+        if (stride >= 16) {
+            used += std::snprintf(piece + used, sizeof(piece) - used, " colour bytes %u %u %u %u", at[12], at[13], at[14],
+                                  at[15]);
+        }
+        if (stride >= 24) {
+            float uv[2];
+            std::memcpy(uv, at + 16, 8);
+            std::snprintf(piece + used, sizeof(piece) - used, " texture coordinate (%g, %g)", uv[0], uv[1]);
+        }
+        text += piece;
+    }
+    logf("[draw measure] draw %llu, the %u corner(s) the program hands over (stride %u; position, then what the "
+         "pipeline's layout names after it): %s\n",
+         n, count, stride, text.c_str());
+}
+
+void report(unsigned long long now) {
+    // What the graphics card counted, for sampled draws at least 40 draws old (their lists were submitted long ago).
+    AcquireSRWLockExclusive(&g_lock);
+    const unsigned have = (std::min)(g_next.load(), kQueries);
+    unsigned from = g_reported.load();
+    unsigned to = from;
+    while (to < have && g_sampled[to].ended.load() && g_sampled[to].draw + 40 <= now) {
+        ++to;
+    }
+    if (to > from && g_readback) {
+        const D3D12_RANGE range{from * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS),
+                                to * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS)};
+        void* mapped = nullptr;
+        if (g_readback->Map(0, &range, &mapped) == 0 && mapped) {
+            for (unsigned i = from; i < to; ++i) {
+                D3D12_QUERY_DATA_PIPELINE_STATISTICS s;
+                std::memcpy(&s, static_cast<const std::uint8_t*>(mapped) + i * sizeof(s), sizeof(s));
+                logf("[draw measure] draw %llu (pipeline %p%s), counted by the graphics card: vertices in %llu, "
+                     "primitives in %llu, vertex shader runs %llu, geometry shader runs %llu, primitives out of it "
+                     "%llu, primitives into clipping %llu, primitives after clipping %llu, pixel shader runs %llu\n",
+                     g_sampled[i].draw, g_sampled[i].pipeline, g_sampled[i].rectangles ? ", as a rectangle" : "",
+                     s.IAVertices, s.IAPrimitives, s.VSInvocations, s.GSInvocations, s.GSPrimitives, s.CInvocations,
+                     s.CPrimitives, s.PSInvocations);
+            }
+            const D3D12_RANGE nothing{0, 0};
+            g_readback->Unmap(0, &nothing);
+        }
+        g_reported.store(to);
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// Before a draw with a kept pipeline: counts it; for a sampled one notes its corners and starts the card's count.
+// Returns the query's number, or -1.
+int before(Wrap* self, unsigned count, unsigned start) {
+    const unsigned long long n = ++g_draws;
+    if (g_reported.load() < (std::min)(g_next.load(), kQueries) && (n & 7) == 0) {
+        report(n);
+    }
+    if (!sampled(n)) {
+        return -1;
+    }
+    corners(self, n, count, start);
+    // Who wrote the heap places this draw's tables name (writers, above).
+    const Wrap* const root = self->graphics_root_wrap.load();
+    for (const Wrap::RootArgument& a : self->graphics_arguments) {
+        if (a.kind != 0) {
+            continue;
+        }
+        unsigned long long program = 0;
+        unsigned type = 0;
+        AcquireSRWLockShared(&g_heaps_lock);
+        for (const HeapRange& r : g_heaps) {
+            if (r.pc_gpu && r.title && a.handle >= r.pc_gpu && a.handle < r.pc_gpu + r.bytes) {
+                program = r.title + (a.handle - r.pc_gpu);
+                type = r.type;
+                break;
+            }
+        }
+        ReleaseSRWLockShared(&g_heaps_lock);
+        const unsigned places = root && a.index < root->layout_places.size() ? root->layout_places[a.index] : 0;
+        logf("[draw measure] draw %llu, the table at root parameter %u (%u place(s) by the program's root signature, in "
+             "a heap of type %u): %s\n",
+             n, a.index, places, type,
+             program ? writers::table(program, 6).c_str() : "its handle is in no heap shaders see");
+        if (program) {
+            AcquireSRWLockExclusive(&g_lock);
+            if (g_tables.size() < 256) {
+                g_tables.push_back(Table{n, self, program, a.index, 0});
+            }
+            ReleaseSRWLockExclusive(&g_lock);
+        }
+    }
+    auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
+    if (!ensure(list)) {
+        return -1;
+    }
+    const unsigned index = g_next.fetch_add(1);
+    if (index >= kQueries) {
+        return -1;
+    }
+    g_sampled[index].draw = n;
+    g_sampled[index].pipeline = self->kept_pipeline.load();
+    g_sampled[index].rectangles = self->rectangles.load();
+    list->BeginQuery(g_heap, D3D12_QUERY_TYPE_PIPELINE_STATISTICS, index);
+    return static_cast<int>(index);
+}
+
+void after(Wrap* self, int index) {
+    auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
+    list->EndQuery(g_heap, D3D12_QUERY_TYPE_PIPELINE_STATISTICS, static_cast<UINT>(index));
+    list->ResolveQueryData(g_heap, D3D12_QUERY_TYPE_PIPELINE_STATISTICS, static_cast<UINT>(index), 1, g_readback,
+                           index * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS));
+    g_sampled[index].ended.store(true);
+}
+
+struct Scope {
+    Wrap* self;
+    int index;
+    ~Scope() {
+        if (index >= 0) {
+            after(self, index);
+        }
+    }
+};
+
+}  // namespace draw_measure
+
 // List slots 12, 13 and 14 (DrawInstanced, DrawIndexedInstanced, Dispatch; all arguments are plain numbers).
 template <int Slot>
 void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5) {
+    trail::note("list %p slot %d, %s: %llu %llu %llu %llu %llu", static_cast<void*>(self), Slot,
+                Slot == 14 ? "a dispatch" : Slot == 13 ? "an indexed draw" : "a draw",
+                reinterpret_cast<unsigned long long>(a1), reinterpret_cast<unsigned long long>(a2),
+                reinterpret_cast<unsigned long long>(a3), reinterpret_cast<unsigned long long>(a4),
+                reinterpret_cast<unsigned long long>(a5));
     if (!pipeline_ready(self, Slot == 14 ? "a dispatch" : Slot == 13 ? "an indexed draw" : "a draw",
                         _ReturnAddress())) {
         if (measuring()) {
@@ -3586,6 +4529,11 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
         ++(Slot == 14 ? rhythm::dispatches_done : rhythm::draws_done);
     }
     using Fn = void(__stdcall*)(void*, void*, void*, void*, void*, void*);
+    draw_measure::Scope counted{self, -1};
+    if (Slot == 12 && self->kept_pipeline.load() && draw_measure::on()) {
+        counted.index = draw_measure::before(self, static_cast<unsigned>(reinterpret_cast<unsigned long long>(a1)),
+                                             static_cast<unsigned>(reinterpret_cast<unsigned long long>(a3)));
+    }
     if (Slot != 14 && self->rectangles.load()) {
         auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
         void* const program_pipeline = self->pipeline_pc.load();
@@ -3609,6 +4557,81 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
         return;
     }
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a1, a2, a3, a4, a5);
+}
+
+// Console list slot 48 (answered with the first way on; COMMAND-LIST-ORDER.md: the public IASetVertexBuffers, four
+// slots lower in the public order): (first slot, count, views). Measured at the program's calls (run 2026-11-29
+// 05:43): a view is the public 16-byte one - the address of the vertices in the program's memory, their size in
+// bytes, the stride. The PC answer is the one buffer views already get (device slot 70): the memory at that address
+// is opened on the PC device as it is, nothing copied, and the PC list is told the PC's address of the same bytes.
+ID3D12Resource* view_buffer(Wrap* device, unsigned long long address, unsigned long long bytes,
+                            unsigned long long& delta, HRESULT& hr);
+
+void __stdcall w_list_vertex_buffers(Wrap* self, unsigned int first, unsigned int count, const void* views) {
+    static std::atomic<int> refused{0};
+    static std::atomic<unsigned long long> answered{0};
+    struct View {
+        unsigned long long address;
+        unsigned bytes;
+        unsigned stride;
+    };
+    D3D12_VERTEX_BUFFER_VIEW pc[32] = {};
+    std::string why;
+    View shown{};
+    if (first >= 32 || count == 0 || count > 32 - first || !can_read(views, count * sizeof(View))) {
+        why = "not a first slot, a count and views that can be read";
+    }
+    for (unsigned i = 0; why.empty() && i < count; ++i) {
+        View v;
+        std::memcpy(&v, static_cast<const std::uint8_t*>(views) + i * sizeof(View), sizeof(v));
+        if (i == 0) {
+            shown = v;
+        }
+        if (!v.address || !v.bytes) {
+            continue;  // an empty view: nothing at this slot
+        }
+        unsigned long long delta = 0;
+        HRESULT hr = 0;
+        ID3D12Resource* buffer = g_device ? view_buffer(g_device, v.address, v.bytes, delta, hr) : nullptr;
+        if (!buffer) {
+            char text[160];
+            std::snprintf(text, sizeof(text), "the memory of view %u (%u bytes at 0x%llx) could not be opened on the PC "
+                                              "device (0x%08lx)",
+                          i, v.bytes, v.address, static_cast<unsigned long>(hr));
+            why = text;
+            break;
+        }
+        pc[i].BufferLocation = buffer->GetGPUVirtualAddress() + delta;
+        pc[i].SizeInBytes = v.bytes;
+        pc[i].StrideInBytes = v.stride;
+    }
+    trail::note("list %p slot 48, vertex buffers: first %u, count %u, the first view %u bytes at 0x%llx, stride %u%s%s",
+                static_cast<void*>(self), first, count, shown.bytes, shown.address, shown.stride,
+                why.empty() ? "" : " - NOT passed on: ", why.c_str());
+    want(_ReturnAddress(), "8 recording | list slot 48, vertex buffers | %s%s",
+         why.empty() ? "the program's memory opened as it is, set on the PC list" : "not passed on: ", why.c_str());
+    if (!why.empty()) {
+        self->vertex_buffers.store(false);
+        if (few(refused, 8)) {
+            logf("command list slot 48: (first %u, count %u, views %p) - %s; not passed on, draws that need vertex "
+                 "buffers are held\n",
+                 first, count, views, why.c_str());
+        }
+        return;
+    }
+    static_cast<ID3D12GraphicsCommandList*>(self->pc)->IASetVertexBuffers(first, count, pc);
+    self->vertex_buffers.store(true);
+    if (first == 0) {
+        self->vertex_view_address = shown.address;
+        self->vertex_view_bytes = shown.bytes;
+        self->vertex_view_stride = shown.stride;
+    }
+    const unsigned long long n = ++answered;
+    if (n <= 3 || (n & (n - 1)) == 0) {
+        logf("command list slot 48: vertex buffers set on the PC list (time %llu): first %u, count %u; the first view "
+             "is %u bytes at 0x%llx of the program's memory, stride %u, opened as it is\n",
+             n, first, count, shown.bytes, shown.address, shown.stride);
+    }
 }
 
 // ---- command signatures and indirect execution ----------------------------------------------------------------
@@ -3706,6 +4729,7 @@ unsigned long long placed_delta_of(void* resource) {
 // the image's calls have (measured). Offsets are moved for buffers that start before the image's address.
 void __stdcall w_list_copy_buffer(Wrap* self, void* destination, unsigned long long destination_offset,
                                   void* source, unsigned long long source_offset, unsigned long long bytes) {
+    trail::note("list %p slot 15, buffer copy of %llu bytes", static_cast<void*>(self), bytes);
     if (!is_wrap(destination) || !is_wrap(source)) {
         logf("command list: buffer copy between %p and %p - not both objects of this library; nothing done\n",
              destination, source);
@@ -3721,6 +4745,8 @@ void __stdcall w_list_copy_buffer(Wrap* self, void* destination, unsigned long l
 void __stdcall w_list_execute_indirect(Wrap* self, void* signature, unsigned int max_count, void* arguments,
                                        unsigned long long arguments_offset, void* count_buffer,
                                        unsigned long long count_offset) {
+    trail::note("list %p slot 61, indirect execution: signature %p, at most %u", static_cast<void*>(self), signature,
+                max_count);
     AcquireSRWLockShared(&g_signatures_lock);
     const auto found = g_console_signatures.find(static_cast<const Wrap*>(signature));
     ConsoleSignature* console = found == g_console_signatures.end() ? nullptr : found->second.get();
@@ -3804,6 +4830,7 @@ HRESULT __stdcall w_allocator_memory_function(Wrap* self, void* function, void* 
 // device's command memory grows for as long as the image runs.
 HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* fourth) {
     static std::atomic<int> shown{0}, restarted{0};
+    trail::note("list %p slot 139, starts recording", static_cast<void*>(self));
     if (third || fourth || kind_of(allocator) != kAllocator) {
         logf("command list slot 139: (allocator %p, %p, %p) - not the call that was measured; answered not "
              "implemented\n",
@@ -3833,6 +4860,10 @@ HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* f
         self->pipeline_pc.store(nullptr);
         self->kept_pipeline.store(nullptr);
         self->rectangles.store(false);
+        self->graphics_root_wrap.store(nullptr);
+        self->graphics_root_pc.store(nullptr);
+        self->vertex_buffers.store(false);
+        self->graphics_arguments.clear();
     }
     const int n = shown.fetch_add(1);
     if (hr != 0 || n < 3) {
@@ -3845,6 +4876,8 @@ HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* f
 
 // List slot 9, Close (no arguments, result checked; in the part of the order shared with the public list).
 HRESULT __stdcall w_list_close(Wrap* self) {
+    trail::note("list %p slot 9, closed", static_cast<void*>(self));
+    draw_measure::look_again(self, 1);
     const HRESULT hr = static_cast<ID3D12GraphicsCommandList*>(self->pc)->Close();
     if (hr == 0) {
         self->recording.store(false);
@@ -3992,6 +5025,7 @@ HRESULT __stdcall w_queue_submit(Wrap* self, unsigned int count, void* const* li
     for (unsigned int i = 0; i < count; ++i) {
         Wrap* list = static_cast<Wrap*>(lists[i]);
         pc[i] = static_cast<ID3D12CommandList*>(list->pc);
+        draw_measure::look_again(list, 2);
         if (list->recording.exchange(false)) {
             const HRESULT hr = static_cast<ID3D12GraphicsCommandList*>(list->pc)->Close();
             if (hr != 0) {
@@ -4073,6 +5107,9 @@ Wrap* wrap_kind(void* pc, int kind) {
                  {61, reinterpret_cast<void*>(&w_list_execute_indirect)},
                  {139, reinterpret_cast<void*>(&w_list_begin)}});
             list->recording.store(true);  // a PC list is recording when it is created
+            if (first_way::on()) {
+                list->vt[48] = reinterpret_cast<void*>(&w_list_vertex_buffers);
+            }
             return list;
         }
     case kHeap:
@@ -5710,6 +6747,8 @@ HMODULE pc_d3d12();
 // description cannot be read or written.
 // shape gets one letter for each parameter (c root constants, b t u a root buffer, T a table of resources, S a
 // table of samplers) and places each table's N.
+thread_local std::string t_fixed_text;  // the fixed samplers of the description program_layout_signature read last
+
 std::vector<std::uint8_t> program_layout_signature(const void* blob, std::size_t size, std::string& reason,
                                                    std::string& shape, std::vector<UINT>& places,
                                                    UINT& fixed_samplers, UINT& flags,
@@ -5740,6 +6779,19 @@ std::vector<std::uint8_t> program_layout_signature(const void* blob, std::size_t
     }
     const D3D12_ROOT_SIGNATURE_DESC1& r = given->Desc_1_1;
     fixed_samplers = r.NumStaticSamplers;
+    t_fixed_text.clear();
+    for (UINT s = 0; s < r.NumStaticSamplers && s < 16; ++s) {
+        const D3D12_STATIC_SAMPLER_DESC& f = r.pStaticSamplers[s];
+        char one[160];
+        std::snprintf(one, sizeof(one),
+                      "%s#%u: s%u space %u, filter 0x%x, address %u/%u/%u, bias %g, anisotropy %u, compare %u, border "
+                      "%u, levels %g..%g",
+                      s ? "; " : "", s, f.ShaderRegister, f.RegisterSpace, static_cast<unsigned>(f.Filter),
+                      static_cast<unsigned>(f.AddressU), static_cast<unsigned>(f.AddressV),
+                      static_cast<unsigned>(f.AddressW), f.MipLODBias, f.MaxAnisotropy,
+                      static_cast<unsigned>(f.ComparisonFunc), static_cast<unsigned>(f.BorderColor), f.MinLOD, f.MaxLOD);
+        t_fixed_text += one;
+    }
     flags = static_cast<UINT>(r.Flags);
     std::vector<D3D12_ROOT_PARAMETER1> parameters(r.pParameters, r.pParameters + r.NumParameters);
     std::vector<std::vector<D3D12_DESCRIPTOR_RANGE1>> ranges(r.NumParameters);
@@ -5900,6 +6952,8 @@ HRESULT __stdcall w_device_slot16(Wrap* self, void* a1, void* a2, void* a3, void
             static_cast<Wrap*>(*made)->layout_shape = shape;
             static_cast<Wrap*>(*made)->layout_places = places;
             static_cast<Wrap*>(*made)->layout_fixed_samplers = fixed_samplers;
+            static_cast<Wrap*>(*made)->layout_fixed_text = t_fixed_text;
+            static_cast<Wrap*>(*made)->layout_pc_blob = renamed;
             static_cast<Wrap*>(*made)->layout_flags = flags;
             static_cast<Wrap*>(*made)->sampler_heap_parameter = heap_parameter;
         }
@@ -6388,6 +7442,10 @@ std::string bindings_against_signature(const void* signature, const whiwhi::weav
         if (b.kind == PcBindingKind::kSampler && p == 0 && w->sampler_heap_parameter != UINT_MAX) {
             continue;  // the sampler heap, indexed directly: the table the weave added (program_layout_signature)
         }
+        if (b.kind == PcBindingKind::kSampler && b.root_parameter == whiwhi::weave::kPcNoRootParameter &&
+            p > w->layout_shape.size()) {
+            continue;  // a sampler the program's code brings itself: in the pipeline's own PC root signature (first_way)
+        }
         if (p >= w->layout_shape.size()) {
             std::snprintf(text, sizeof(text), "a %s named as root parameter %u, which the root signature does not have",
                           whiwhi::weave::pc_binding_kind_name(b.kind), p);
@@ -6419,6 +7477,1095 @@ std::string bindings_against_signature(const void* signature, const whiwhi::weav
     }
     return std::string();
 }
+
+// ---- the first way: a PC pipeline from the pieces handed at device slot 57 ----------------------------------------
+//
+// What the program hands over there (FINDINGS 2026-11-29, measured on its own requests): the root signature, a piece
+// of fixed state (values of the graphics chip's registers, read with AMD's public register definitions), the input
+// layout in public form, and for the pixel and the vertex stage the finished program with a note beside it (which
+// resource reaches the program through which register: the same entries a shader container's module carries).
+// The same work in the PC's language (ExCorvus, 2026-11-29: made when the program asks; the vertex fetch handed to
+// the PC's input stage): each program is read by the weave's instruction reader and written as a PC shader by the
+// same pass that writes the container shaders, the fixed state becomes the public blend, rasteriser and depth
+// descriptions, and the PC device makes the pipeline with the root signature the weave made for the program's.
+// Whatever cannot be read is said with its reason and counted, and the pipeline stays kept; nothing is guessed.
+// Draws with a kept pipeline are held in every case until the drawing step is built.
+//
+// Read so far, and refused with a reason otherwise: pipelines of exactly a pixel and a vertex program; fixed-state
+// pieces of the sizes whose places are known; no depth test and no stencil (where the depth format stands is not
+// read yet); the one colour format measured against the target bound at the draw (code 10, plain numbers: public
+// format 28); attributes that take the vertex parameter of their own number, not flat.
+// Taken to be so: the primitive type is triangles (where finished code names it is not read; the program draws
+// its rectangle lists with such pipelines), one sample per pixel, alpha-to-coverage off.
+namespace first_way {
+namespace {
+
+SRWLOCK g_pc_lock = SRWLOCK_INIT;
+unsigned long long g_pc_asked = 0, g_pc_made = 0, g_pc_shaders_written = 0, g_pc_shaders_reused = 0;
+std::map<std::string, unsigned long long> g_pc_reasons;
+using WrittenKey = std::tuple<const void*, const void*, const void*, unsigned, unsigned, unsigned>;
+std::map<WrittenKey, std::shared_ptr<const whiwhi::weave::PcShader>> g_pc_written;
+
+unsigned word_at(const std::vector<std::uint8_t>& bytes, std::size_t at) {
+    unsigned value = 0;
+    if (at + 4 <= bytes.size()) {
+        std::memcpy(&value, bytes.data() + at, 4);
+    }
+    return value;
+}
+
+// What an input element's public format gives a shader: how many components, what kind of number (3 float, 1
+// unsigned, 2 signed, as a signature names them), whether each component is a 32-bit word, and the graphics chip's
+// own number for the same format (AMD's public BUF_FMT list for this chip generation), which a typed read names.
+struct ElementFormat {
+    unsigned format, components, type;
+    bool words;
+    unsigned chip;
+};
+constexpr ElementFormat kElementFormats[] = {
+    {2, 4, 3, true, 0x4d},  {3, 4, 1, true, 0x4b},  {6, 3, 3, true, 0x4a},  {16, 2, 3, true, 0x40},
+    {41, 1, 3, true, 0x16}, {42, 1, 1, true, 0x14}, {10, 4, 3, false, 0x47}, {11, 4, 3, false, 0x41},
+    {12, 4, 1, false, 0x45}, {13, 4, 3, false, 0x42}, {14, 4, 2, false, 0x46}, {28, 4, 3, false, 0x38},
+    {30, 4, 1, false, 0x3c}, {31, 4, 3, false, 0x39}, {32, 4, 2, false, 0x3d}, {34, 2, 3, false, 0x1d},
+    {35, 2, 3, false, 0x17}, {37, 2, 3, false, 0x18}, {38, 2, 2, false, 0x1c}, {49, 2, 3, false, 0x0e},
+};
+
+const ElementFormat* element_format(unsigned format) {
+    for (const ElementFormat& f : kElementFormats) {
+        if (f.format == format) {
+            return &f;
+        }
+    }
+    return nullptr;
+}
+
+std::string text(const char* format, ...) {
+    char buffer[240];
+    va_list ap;
+    va_start(ap, format);
+    std::vsnprintf(buffer, sizeof(buffer), format, ap);
+    va_end(ap);
+    return buffer;
+}
+
+// The input layout piece: a header of 0x4c bytes (not read), the element count, then for each element its name's
+// length, the name, and six numbers in the public order (semantic index, format, slot, byte offset, per-vertex or
+// per-instance, step). Packed, no alignment. It has to end exactly where the piece ends.
+struct Layout {
+    std::vector<D3D12_INPUT_ELEMENT_DESC> elements;
+    std::vector<std::string> names;
+};
+
+std::string read_layout(const std::vector<std::uint8_t>& piece, Layout& layout) {
+    if (piece.size() < 0x50) {
+        return "shorter than its header";
+    }
+    const unsigned count = word_at(piece, 0x4c);
+    if (count > 32) {
+        return "an element count past 32";
+    }
+    layout.names.reserve(count);
+    std::size_t at = 0x50;
+    for (unsigned i = 0; i < count; ++i) {
+        const unsigned length = word_at(piece, at);
+        if (at + 4 > piece.size() || length == 0 || length > 64 || at + 4 + length + 24 > piece.size() ||
+            piece[at + 4 + length - 1] != 0) {
+            return "an element that does not fit the form read";
+        }
+        layout.names.emplace_back(reinterpret_cast<const char*>(piece.data() + at + 4));
+        at += 4 + length;
+        D3D12_INPUT_ELEMENT_DESC e{};
+        e.SemanticIndex = word_at(piece, at);
+        e.Format = static_cast<DXGI_FORMAT>(word_at(piece, at + 4));
+        e.InputSlot = word_at(piece, at + 8);
+        e.AlignedByteOffset = word_at(piece, at + 12);
+        e.InputSlotClass = static_cast<D3D12_INPUT_CLASSIFICATION>(word_at(piece, at + 16));
+        e.InstanceDataStepRate = word_at(piece, at + 20);
+        at += 24;
+        if (e.InputSlot >= 16 || static_cast<unsigned>(e.InputSlotClass) > 1) {
+            return "an element with a slot or a class past the public ones";
+        }
+        layout.elements.push_back(e);
+    }
+    if (at != piece.size()) {
+        return "it does not end where its elements end";
+    }
+    for (std::size_t i = 0; i < layout.elements.size(); ++i) {
+        layout.elements[i].SemanticName = layout.names[i].c_str();
+    }
+    return std::string();
+}
+
+// The note beside a program: a header {2, its size less 12, two words}, then records of eight words. Tag 0x41 is
+// one resource (the words of a container module's second-table entry: class and how it arrives, its word offset
+// inside the table, its shader register, a word not read, and descriptor size / scalar register / root parameter
+// or fixed sampler number); 0x42 one declared resource; 0x43 the shader's fingerprint. The pass's two tables are
+// filled from the 0x41 records. A sampler that arrives in a table is given the first table's kind 6, as the
+// container's two tables pair such an entry (taken from that pairing; not compared shader by shader yet).
+std::string read_note(const std::vector<std::uint8_t>& note, whiwhi::weave::ModuleTables& tables) {
+    using namespace whiwhi::weave;
+    if (note.size() < 16 || note.size() % 4 != 0 || (note.size() - 16) % 32 != 0 || word_at(note, 0) != 2 ||
+        word_at(note, 4) != note.size() - 12) {
+        return "not of the form read";
+    }
+    for (std::size_t at = 16; at < note.size(); at += 32) {
+        const unsigned tag = word_at(note, at);
+        if (tag == 0x42 || tag == 0x43) {
+            continue;
+        }
+        if (tag != 0x41) {
+            return text("a record of a kind not read (tag 0x%x)", tag);
+        }
+        ModuleResourceEntry r;
+        r.first = word_at(note, at + 4);
+        r.resource_class = static_cast<std::uint8_t>(r.first & 0xff);
+        r.arrival = static_cast<std::uint8_t>((r.first >> 8) & 0xff);
+        r.offset_words = word_at(note, at + 8);
+        r.shader_register = word_at(note, at + 12);
+        r.word3 = word_at(note, at + 16);
+        r.last = word_at(note, at + 20);
+        r.descriptor_words = static_cast<std::uint8_t>(r.last & 0xff);
+        r.scalar_register = static_cast<std::uint8_t>((r.last >> 8) & 0xff);
+        r.fixed_index = static_cast<std::uint8_t>((r.last >> 16) & 0xff);
+        if (r.resource_class > 3 || (r.arrival != 0 && r.arrival != 1 && r.arrival != 3 && r.arrival != 4)) {
+            return text("a resource of class %u arriving in way %u, which is not read", r.resource_class, r.arrival);
+        }
+        if (r.arrival == 0) {
+            return "root constants (how many the note means is not read yet)";
+        }
+        ModuleLayoutEntry l;
+        l.kind = r.arrival == 3 && r.resource_class == 1 ? 6u : r.arrival;
+        l.offset_words = r.offset_words;
+        l.shader_register = r.shader_register;
+        l.last = r.last;
+        l.scalar_register = r.scalar_register;
+        l.fixed_index = r.fixed_index;
+        tables.resources.push_back(r);
+        tables.layout.push_back(l);
+    }
+    tables.found = true;
+    tables.understood = true;
+    return std::string();
+}
+
+std::string decode_piece(const std::vector<std::uint8_t>& code, whiwhi::weave::DecodedShader& decoded) {
+    using namespace whiwhi::weave;
+    std::vector<std::uint32_t> words(code.size() / 4);
+    std::memcpy(words.data(), code.data(), words.size() * 4);
+    const WalkResult walk = walk_program(words.data(), words.size(), nullptr);
+    if (!walk.reached_end) {
+        return "the walk does not reach the end of the program";
+    }
+    decoded = decode_shader(code.data(), (walk.end_word_index + 1) * 4, ShaderStage::kUnknown);
+    return decoded.ok ? std::string() : "the instruction reader: " + decoded.bad_reason;
+}
+
+// The fixed-state piece (sizes 380 to 420 bytes: 368 bytes, one word for each interpolated attribute rounded up
+// to a pair, three closing words). Places and fields by AMD's public register definitions.
+struct Fixed {
+    D3D12_BLEND_DESC blend{};
+    D3D12_RASTERIZER_DESC raster{};
+    D3D12_DEPTH_STENCIL_DESC depth{};
+    unsigned targets = 0;
+    DXGI_FORMAT formats[8] = {};
+    unsigned attributes = 0;
+    unsigned flat = 0;  // bit n: attribute n is flat-shaded
+};
+
+bool blend_factor(unsigned chip, bool alpha, D3D12_BLEND& out) {
+    // AMD's BlendOp numbers for this chip generation -> the public D3D12_BLEND. An alpha factor that names a
+    // colour means that colour's alpha.
+    static const D3D12_BLEND colour[] = {
+        D3D12_BLEND_ZERO, D3D12_BLEND_ONE, D3D12_BLEND_SRC_COLOR, D3D12_BLEND_INV_SRC_COLOR, D3D12_BLEND_SRC_ALPHA,
+        D3D12_BLEND_INV_SRC_ALPHA, D3D12_BLEND_DEST_ALPHA, D3D12_BLEND_INV_DEST_ALPHA, D3D12_BLEND_DEST_COLOR,
+        D3D12_BLEND_INV_DEST_COLOR, D3D12_BLEND_SRC_ALPHA_SAT};
+    if (chip <= 10) {
+        out = colour[chip];
+    } else if (chip == 13) {
+        out = D3D12_BLEND_BLEND_FACTOR;
+    } else if (chip == 14) {
+        out = D3D12_BLEND_INV_BLEND_FACTOR;
+    } else if (chip >= 15 && chip <= 18) {
+        out = static_cast<D3D12_BLEND>(D3D12_BLEND_SRC1_COLOR + (chip - 15));
+    } else {
+        return false;
+    }
+    if (alpha) {
+        switch (out) {
+        case D3D12_BLEND_SRC_COLOR: out = D3D12_BLEND_SRC_ALPHA; break;
+        case D3D12_BLEND_INV_SRC_COLOR: out = D3D12_BLEND_INV_SRC_ALPHA; break;
+        case D3D12_BLEND_DEST_COLOR: out = D3D12_BLEND_DEST_ALPHA; break;
+        case D3D12_BLEND_INV_DEST_COLOR: out = D3D12_BLEND_INV_DEST_ALPHA; break;
+        case D3D12_BLEND_SRC1_COLOR: out = D3D12_BLEND_SRC1_ALPHA; break;
+        case D3D12_BLEND_INV_SRC1_COLOR: out = D3D12_BLEND_INV_SRC1_ALPHA; break;
+        default: break;
+        }
+    }
+    return true;
+}
+
+bool blend_function(unsigned chip, D3D12_BLEND_OP& out) {
+    // AMD's CombFunc: destination plus source, source minus destination, minimum, maximum, destination minus source.
+    static const D3D12_BLEND_OP ops[] = {D3D12_BLEND_OP_ADD, D3D12_BLEND_OP_SUBTRACT, D3D12_BLEND_OP_MIN,
+                                         D3D12_BLEND_OP_MAX, D3D12_BLEND_OP_REV_SUBTRACT};
+    if (chip > 4) {
+        return false;
+    }
+    out = ops[chip];
+    return true;
+}
+
+std::string read_fixed(const std::vector<std::uint8_t>& s, Fixed& f) {
+    if (s.size() % 4 != 0 || s.size() < 380 || s.size() > 420) {
+        return "of a size whose places are not known";
+    }
+    f.attributes = word_at(s, 0x5c) & 0x3f;  // SPI_PS_IN_CONTROL.NUM_INTERP
+    if (s.size() != 380 + 8 * ((f.attributes + 1) / 2) || f.attributes > 10) {
+        return "its size does not follow its attribute count";
+    }
+    for (unsigned n = 0; n < f.attributes; ++n) {
+        const unsigned control = word_at(s, 0x170 + 4 * n);  // SPI_PS_INPUT_CNTL_n
+        if ((control & 0x3f) != n) {
+            return "an attribute that takes another vertex parameter than its own number";
+        }
+        if (control & 0x400) {
+            f.flat |= 1u << n;  // FLAT_SHADE: taken from one vertex, not interpolated
+        }
+        if (control & ~0x43fu) {
+            return "an attribute with settings not read";
+        }
+    }
+    // Colour: CB_TARGET_MASK, CB_COLOR_CONTROL (plain writing: mode 1, copy), CB_BLENDn_CONTROL.
+    if (word_at(s, 0x7c) != 0x00cc0010) {
+        return text("a colour control other than plain writing (0x%08x)", word_at(s, 0x7c));
+    }
+    const unsigned mask = word_at(s, 0x78);
+    f.blend.AlphaToCoverageEnable = FALSE;
+    f.blend.IndependentBlendEnable = TRUE;
+    for (unsigned t = 0; t < 8; ++t) {
+        const unsigned c = word_at(s, 0xd0 + 4 * t);
+        D3D12_RENDER_TARGET_BLEND_DESC& b = f.blend.RenderTarget[t];
+        b.SrcBlend = b.SrcBlendAlpha = D3D12_BLEND_ONE;
+        b.DestBlend = b.DestBlendAlpha = D3D12_BLEND_ZERO;
+        b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+        b.LogicOp = D3D12_LOGIC_OP_NOOP;
+        b.RenderTargetWriteMask = static_cast<UINT8>((mask >> (4 * t)) & 0xf);
+        if ((c >> 30 & 1) == 0) {
+            continue;  // ENABLE off
+        }
+        b.BlendEnable = TRUE;
+        const bool separate = (c >> 29 & 1) != 0;
+        if (!blend_factor(c & 0x1f, false, b.SrcBlend) || !blend_factor((c >> 8) & 0x1f, false, b.DestBlend) ||
+            !blend_function((c >> 5) & 7, b.BlendOp) ||
+            !blend_factor(separate ? (c >> 16) & 0x1f : c & 0x1f, true, b.SrcBlendAlpha) ||
+            !blend_factor(separate ? (c >> 24) & 0x1f : (c >> 8) & 0x1f, true, b.DestBlendAlpha) ||
+            !blend_function(separate ? (c >> 21) & 7 : (c >> 5) & 7, b.BlendOpAlpha)) {
+            return text("a blend setting with a factor or function not carried (0x%08x)", c);
+        }
+    }
+    // Rasteriser: PA_SU_SC_MODE_CNTL at +0xa0 (cull front / back in bits 0 and 1, FACE in bit 2: set when
+    // clockwise is the front, which agrees with the variants' own public records), PA_CL_CLIP_CNTL at +0x9c.
+    const unsigned mode = word_at(s, 0xa0);
+    if ((mode & ~0x7u) != 0x00201a40 || (mode & 3) == 3) {
+        return text("a rasteriser setting other than the ones read (0x%08x)", mode);
+    }
+    f.raster.FillMode = D3D12_FILL_MODE_SOLID;
+    f.raster.CullMode = (mode & 1) ? D3D12_CULL_MODE_FRONT : (mode & 2) ? D3D12_CULL_MODE_BACK : D3D12_CULL_MODE_NONE;
+    f.raster.FrontCounterClockwise = (mode & 4) ? FALSE : TRUE;
+    if (word_at(s, 0xac) != 0 || word_at(s, 0xb0) != 0 || word_at(s, 0xb4) != 0) {
+        return "a depth bias (its three numbers are not read yet)";
+    }
+    const unsigned clip = word_at(s, 0x9c);
+    if (clip != 0x00080000 && clip != 0x0c080000) {
+        return text("a clip setting other than the ones read (0x%08x)", clip);
+    }
+    f.raster.DepthClipEnable = clip == 0x00080000 ? TRUE : FALSE;  // ZCLIP_NEAR_DISABLE | ZCLIP_FAR_DISABLE
+    // Depth: DB_DEPTH_CONTROL.
+    const unsigned depth = word_at(s, 0xb8);
+    if (depth & 1) {
+        return "stencil on (not carried yet)";
+    }
+    if (depth & 2) {
+        return "depth test on (where the depth format stands is not read yet)";
+    }
+    if (depth & 8) {
+        return "depth bounds on (not carried)";
+    }
+    f.depth.DepthEnable = FALSE;
+    f.depth.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    f.depth.DepthFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    f.depth.StencilEnable = FALSE;
+    f.depth.FrontFace.StencilFailOp = f.depth.FrontFace.StencilDepthFailOp = f.depth.FrontFace.StencilPassOp =
+        D3D12_STENCIL_OP_KEEP;
+    f.depth.FrontFace.StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    f.depth.BackFace = f.depth.FrontFace;
+    // Colour targets: the closing words. The second holds the count in its top four bits and one five-bit format
+    // code for each target from bit 8; the first is taken to hold the kind of number. Measured against the target
+    // bound at the draw (2026-11-29): code 10 with a first word of 0 is public format 28. Nothing else is carried.
+    const unsigned kinds = word_at(s, s.size() - 12), codes = word_at(s, s.size() - 8);
+    f.targets = codes >> 28;
+    if (f.targets > 4) {
+        return "more than four colour targets (how the words go on is not read)";
+    }
+    for (unsigned t = 0; t < f.targets; ++t) {
+        const unsigned code = (codes >> (8 + 5 * t)) & 0x1f;
+        if (code != 10 || kinds != 0) {
+            return text("a colour format not measured yet (code %u, first word 0x%x)", code, kinds);
+        }
+        f.formats[t] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    }
+    return std::string();
+}
+
+template <typename T, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE Type>
+struct alignas(void*) Part {
+    D3D12_PIPELINE_STATE_SUBOBJECT_TYPE type = Type;
+    T value{};
+};
+
+struct Stream {
+    Part<ID3D12RootSignature*, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE> root;
+    Part<D3D12_SHADER_BYTECODE, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS> vertex;
+    Part<D3D12_SHADER_BYTECODE, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS> pixel;
+    Part<D3D12_BLEND_DESC, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_BLEND> blend;
+    Part<UINT, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_MASK> sample_mask;
+    Part<D3D12_RASTERIZER_DESC, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER> raster;
+    Part<D3D12_DEPTH_STENCIL_DESC, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL> depth;
+    Part<D3D12_INPUT_LAYOUT_DESC, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_INPUT_LAYOUT> layout;
+    Part<D3D12_PRIMITIVE_TOPOLOGY_TYPE, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PRIMITIVE_TOPOLOGY> topology;
+    Part<D3D12_RT_FORMAT_ARRAY, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RENDER_TARGET_FORMATS> targets;
+    Part<DXGI_SAMPLE_DESC, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_DESC> samples;
+};
+
+struct Written {
+    std::shared_ptr<const whiwhi::weave::PcShader> vertex, pixel;
+    Layout layout;
+};
+
+whiwhi::weave::SignatureElement element_of(const char* name, unsigned index, unsigned system_value, unsigned type,
+                                           unsigned shader_register, unsigned mask) {
+    whiwhi::weave::SignatureElement e;
+    e.name = name;
+    e.index = index;
+    e.system_value = system_value;
+    e.component_type = type;
+    e.shader_register = shader_register;
+    e.mask = static_cast<std::uint8_t>(mask);
+    return e;
+}
+
+// The samplers finished programs put together themselves (measuring; Temp sampler_flow.md): how many different ones
+// there are over all programs written, what wrote their four words, and for each pipeline with one, what its note
+// says about fixed samplers against what its root signature object carries.
+std::map<std::string, unsigned long long> g_code_sampler_programs, g_code_sampler_pipelines, g_fixed_against_root;
+
+std::string code_sampler_text(const whiwhi::weave::PcCodeSampler& s) {
+    std::string out;
+    for (int i = 0; i < 4; ++i) {
+        if (s.how[i] == 'w' || s.how[i] == 'l' || s.how[i] == 'h') {
+            out += text("%s%c:%08x", i ? " " : "", s.how[i], s.words[i]);
+        } else if (s.how[i] == 'o') {
+            out += text("%so:%s %u", i ? " " : "",
+                        whiwhi::weave::walk_format_name(static_cast<whiwhi::weave::WalkFormat>(s.other_format[i])),
+                        static_cast<unsigned>(s.other_opcode[i]));
+        } else {
+            out += text("%s%c", i ? " " : "", s.how[i]);
+        }
+    }
+    return out;
+}
+
+// The fixed-sampler records of a note: "number N at register R".
+std::string fixed_records_text(const std::vector<std::uint8_t>& note) {
+    std::string out;
+    for (std::size_t at = 16; at + 32 <= note.size(); at += 32) {
+        const unsigned first = word_at(note, at + 4);
+        if (word_at(note, at) == 0x41 && (first & 0xff) == 1 && ((first >> 8) & 0xff) == 4) {
+            out += text("%snumber %u at register %u", out.empty() ? "" : ", ", (word_at(note, at + 20) >> 16) & 0xff,
+                        word_at(note, at + 12));
+        }
+    }
+    return out.empty() ? "none" : out;
+}
+
+std::string note_code_samplers(const Kept& kept, const Written& written, const Wrap& root, bool fresh_vertex,
+                               bool fresh_pixel) {
+    static std::atomic<int> shown{0};
+    std::string all;
+    const struct {
+        const whiwhi::weave::PcShader* shader;
+        bool fresh;
+        int note_pair;
+        const char* stage;
+    } sides[] = {{written.vertex.get(), fresh_vertex, 5, "vertex"}, {written.pixel.get(), fresh_pixel, 3, "pixel"}};
+    for (const auto& side : sides) {
+        if (!side.shader || side.shader->code_samplers.empty()) {
+            continue;
+        }
+        const std::string records = fixed_records_text(*kept.pieces[side.note_pair]);
+        std::string samplers;
+        AcquireSRWLockExclusive(&g_pc_lock);
+        for (const whiwhi::weave::PcCodeSampler& s : side.shader->code_samplers) {
+            const std::string one = code_sampler_text(s);
+            samplers += (samplers.empty() ? "[" : "; [") + one + "]";
+            if (side.fresh && (g_code_sampler_programs.size() < 300 || g_code_sampler_programs.count(one))) {
+                ++g_code_sampler_programs[one];
+            }
+            if (g_code_sampler_pipelines.size() < 300 || g_code_sampler_pipelines.count(one)) {
+                ++g_code_sampler_pipelines[one];
+            }
+        }
+        const std::string against = text("the %s program's note: fixed sampler record(s) %s; its root signature object: "
+                                         "%u fixed sampler(s)",
+                                         side.stage, records.c_str(), root.layout_fixed_samplers);
+        if (g_fixed_against_root.size() < 200 || g_fixed_against_root.count(against)) {
+            ++g_fixed_against_root[against];
+        }
+        ReleaseSRWLockExclusive(&g_pc_lock);
+        const std::string one_side = text("%s program: %zu sample(s) with a sampler from no table, words ", side.stage,
+                                          side.shader->code_samplers.size()) +
+                                     samplers + "; note: " + records;
+        all += (all.empty() ? "" : " | ") + one_side;
+    }
+    if (!all.empty()) {
+        all += text(" | root signature object: %u fixed sampler(s)", root.layout_fixed_samplers) +
+               (root.layout_fixed_text.empty() ? std::string() : " {" + root.layout_fixed_text + "}");
+        if (shown.fetch_add(1) < 6) {
+            logf("[first way] a pipeline whose program brings its own sampler: %s\n", all.c_str());
+        }
+    }
+    return all;
+}
+
+// A sampler a program brings in its code: the graphics chip's four sampler words, read with AMD's public field
+// definitions (gfx10_sq_ko_reg.h, SqImgSamp...; names in gfx9_plus_merged_enum.h) into the public description of a
+// fixed sampler. Checked on the program's own data (FINDINGS 2026-11-29): the words one shader carries are, field
+// for field, fixed sampler 2 of the one root signature object that has it.
+// Carried: the three address modes, the filters, the largest anisotropy, the compare function, the level-of-detail
+// range and bias, the three fixed border colours. Refused: min / max filtering, unnormalised coordinates, forced
+// degamma, a second bias, a border colour from a register, and mixes the public filter cannot say.
+// Left out, because the public description they are made from has nothing of the kind (they are the console
+// driver's own tuning: the anisotropy threshold and bias, the performance numbers, the truncation and preclamp
+// bits, the z filter): measured on that one sampler, whose public form has no such fields.
+// Stated choice, as at device slot 61: compare function "never" means a sampler that does not compare.
+std::string read_code_sampler(const std::uint32_t w[4], D3D12_STATIC_SAMPLER_DESC& out) {
+    const auto address = [](unsigned chip, D3D12_TEXTURE_ADDRESS_MODE& mode) {
+        switch (chip) {
+        case 0: mode = D3D12_TEXTURE_ADDRESS_MODE_WRAP; return true;
+        case 1: mode = D3D12_TEXTURE_ADDRESS_MODE_MIRROR; return true;
+        case 2: mode = D3D12_TEXTURE_ADDRESS_MODE_CLAMP; return true;         // clamp to the last texel
+        case 3: mode = D3D12_TEXTURE_ADDRESS_MODE_MIRROR_ONCE; return true;   // mirror once, then the last texel
+        case 6: mode = D3D12_TEXTURE_ADDRESS_MODE_BORDER; return true;        // clamp to the border colour
+        default: return false;
+        }
+    };
+    if (!address(w[0] & 7, out.AddressU) || !address((w[0] >> 3) & 7, out.AddressV) ||
+        !address((w[0] >> 6) & 7, out.AddressW)) {
+        return text("an address mode with no public twin (word 0x%08x)", w[0]);
+    }
+    if ((w[0] >> 15 & 1) || (w[0] >> 20 & 1) || ((w[0] >> 29) & 3) != 0) {
+        return text("unnormalised coordinates, forced degamma or min / max filtering (word 0x%08x)", w[0]);
+    }
+    const unsigned ratio = (w[0] >> 9) & 7;
+    if (ratio > 4) {
+        return "an anisotropy past 16";
+    }
+    const unsigned compare = (w[0] >> 12) & 7;
+    const unsigned magnify = (w[2] >> 20) & 3, minify = (w[2] >> 22) & 3, mip = (w[2] >> 26) & 3;
+    if (((w[2] >> 14) & 0x3f) != 0 || (w[2] >> 30 & 1)) {
+        return text("a second bias or a blend setting (word 0x%08x)", w[2]);
+    }
+    unsigned filter = 0;
+    if (magnify >= 2 && minify >= 2 && (mip == 1 || mip == 2)) {
+        filter = mip == 2 ? 0x55 : 0x54;  // anisotropic; with point mips
+    } else if (magnify < 2 && minify < 2 && (mip == 1 || mip == 2)) {
+        filter = (minify ? 0x10u : 0u) | (magnify ? 0x4u : 0u) | (mip == 2 ? 0x1u : 0u);
+    } else {
+        return text("a mix of filters the public filter cannot say (magnify %u, minify %u, mip %u)", magnify, minify, mip);
+    }
+    if (compare != 0) {
+        filter |= 0x80;  // a comparison sampler
+    }
+    out.Filter = static_cast<D3D12_FILTER>(filter);
+    out.ComparisonFunc = static_cast<D3D12_COMPARISON_FUNC>(compare + 1);  // never, less, equal ... always
+    out.MaxAnisotropy = 1u << ratio;
+    out.MinLOD = static_cast<float>(w[1] & 0xfff) / 256.0f;
+    out.MaxLOD = static_cast<float>((w[1] >> 12) & 0xfff) / 256.0f;
+    const int bias = static_cast<int>((w[2] & 0x3fff) ^ 0x2000) - 0x2000;  // 14 bits, signed, 8 of them fraction
+    out.MipLODBias = static_cast<float>(bias) / 256.0f;
+    switch (w[3] >> 30) {
+    case 0: out.BorderColor = D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK; break;
+    case 1: out.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK; break;
+    case 2: out.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_WHITE; break;
+    default: return "a border colour taken from a register";
+    }
+    return std::string();
+}
+
+// The PC root signature of a pipeline whose programs bring samplers in their code: the program's own PC form
+// (program_layout_signature) with those samplers added as fixed samplers. Made once for each (program root
+// signature, set of samplers); the PC object of the program's root signature is held as long as its entry.
+struct RootWithSamplers {
+    ID3D12RootSignature* base = nullptr;
+    ID3D12RootSignature* made = nullptr;
+};
+std::map<std::pair<const void*, std::string>, RootWithSamplers> g_roots_with_samplers;
+
+ID3D12RootSignature* root_with_samplers(const Wrap& root, const std::vector<D3D12_STATIC_SAMPLER_DESC>& samplers,
+                                        ID3D12Device* device, std::string& why) {
+    const std::string key_bytes(reinterpret_cast<const char*>(samplers.data()),
+                                samplers.size() * sizeof(D3D12_STATIC_SAMPLER_DESC));
+    const std::pair<const void*, std::string> key{root.pc, key_bytes};
+    AcquireSRWLockShared(&g_pc_lock);
+    const auto found = g_roots_with_samplers.find(key);
+    ID3D12RootSignature* have = found == g_roots_with_samplers.end() ? nullptr : found->second.made;
+    if (have) {
+        have->AddRef();
+    }
+    ReleaseSRWLockShared(&g_pc_lock);
+    if (have) {
+        return have;
+    }
+    using Read = HRESULT(WINAPI*)(const void*, SIZE_T, REFIID, void**);
+    using Write = HRESULT(WINAPI*)(const D3D12_VERSIONED_ROOT_SIGNATURE_DESC*, ID3DBlob**, ID3DBlob**);
+    static const auto read =
+        reinterpret_cast<Read>(GetProcAddress(pc_d3d12(), "D3D12CreateVersionedRootSignatureDeserializer"));
+    static const auto write =
+        reinterpret_cast<Write>(GetProcAddress(pc_d3d12(), "D3D12SerializeVersionedRootSignature"));
+    ID3D12VersionedRootSignatureDeserializer* reader = nullptr;
+    const D3D12_VERSIONED_ROOT_SIGNATURE_DESC* given = nullptr;
+    if (!read || !write || root.layout_pc_blob.empty() ||
+        read(root.layout_pc_blob.data(), root.layout_pc_blob.size(), __uuidof(ID3D12VersionedRootSignatureDeserializer),
+             reinterpret_cast<void**>(&reader)) != 0 ||
+        !reader) {
+        why = "the PC form of its root signature cannot be read again";
+        return nullptr;
+    }
+    if (reader->GetRootSignatureDescAtVersion(D3D_ROOT_SIGNATURE_VERSION_1_1, &given) != 0 || !given) {
+        reader->Release();
+        why = "the PC form of its root signature cannot be read again";
+        return nullptr;
+    }
+    D3D12_VERSIONED_ROOT_SIGNATURE_DESC with = *given;
+    std::vector<D3D12_STATIC_SAMPLER_DESC> all(given->Desc_1_1.pStaticSamplers,
+                                               given->Desc_1_1.pStaticSamplers + given->Desc_1_1.NumStaticSamplers);
+    all.insert(all.end(), samplers.begin(), samplers.end());
+    with.Desc_1_1.NumStaticSamplers = static_cast<UINT>(all.size());
+    with.Desc_1_1.pStaticSamplers = all.data();
+    ID3DBlob* blob = nullptr;
+    ID3DBlob* error = nullptr;
+    HRESULT hr = write(&with, &blob, &error);
+    ID3D12RootSignature* made = nullptr;
+    if (hr == 0 && blob) {
+        hr = device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(),
+                                         __uuidof(ID3D12RootSignature), reinterpret_cast<void**>(&made));
+        windows_check::root_signature(made, blob->GetBufferPointer(), blob->GetBufferSize(), hr, true);
+    }
+    if (blob) {
+        blob->Release();
+    }
+    if (error) {
+        error->Release();
+    }
+    reader->Release();
+    if (hr != 0 || !made) {
+        why = text("the PC device refused its root signature with the samplers (0x%08lx)", static_cast<unsigned long>(hr));
+        return nullptr;
+    }
+    AcquireSRWLockExclusive(&g_pc_lock);
+    RootWithSamplers& entry = g_roots_with_samplers[key];
+    if (entry.made) {
+        made->Release();  // another thread made the same one meanwhile
+        made = entry.made;
+    } else {
+        entry.base = static_cast<ID3D12RootSignature*>(root.pc);
+        entry.base->AddRef();
+        entry.made = made;
+    }
+    made->AddRef();
+    ReleaseSRWLockExclusive(&g_pc_lock);
+    return made;
+}
+
+// The reason there is no PC pipeline, or empty with kept.pc set.
+std::string try_make(Kept& kept) {
+    using namespace whiwhi::weave;
+    // Which pieces there are: only a pipeline of exactly a pixel and a vertex program is read.
+    std::string shape;
+    for (std::size_t i = 0; i < kept.pieces.size(); ++i) {
+        shape += !kept.pieces[i] ? '-' : kept.code_aligned[i] ? 'C' : 'n';
+    }
+    while (!shape.empty() && shape.back() == '-') {
+        shape.pop_back();
+    }
+    if (shape != "nnCnCn") {
+        return "pieces: " + shape + " (read so far: nnCnCn, a pixel and a vertex program)";
+    }
+    Wrap* const root = kept.root_signature;
+    if (!root || root->layout_shape.empty() || !root->pc) {
+        return "its root signature is not one the program's own code created here";
+    }
+    Fixed fixed;
+    std::string why = read_fixed(*kept.pieces[0], fixed);
+    if (!why.empty()) {
+        return "fixed state: " + why;
+    }
+    auto written = std::make_shared<Written>();
+    why = read_layout(*kept.pieces[1], written->layout);
+    if (!why.empty()) {
+        // The first few pieces of another form are written as words (a description of the program's, not its
+        // code), so that the form can be read.
+        static std::atomic<int> shown{0};
+        if (measuring() && shown.fetch_add(1) < 3) {
+            const std::vector<std::uint8_t>& piece = *kept.pieces[1];
+            std::string words;
+            for (std::size_t at = 0; at + 4 <= piece.size() && at < 0x140; at += 4) {
+                words += text("%s%08x", at % 32 == 0 ? "\n[d3d12_xs] [first way]     " : " ", word_at(piece, at));
+            }
+            logf("[first way] an input layout piece of another form (%zu bytes; %s), as words:%s\n", piece.size(),
+                 why.c_str(), words.c_str());
+        }
+        return "input layout: " + why;
+    }
+    // Where the samplers a program brings in its code are named: a sampler space of its own for each stage, past the
+    // program's parameters and its fixed samplers (program_layout_signature gives those the space after the last
+    // parameter).
+    const unsigned vertex_space = static_cast<unsigned>(root->layout_shape.size()) + 1, pixel_space = vertex_space + 1;
+
+    // The vertex program: its inputs are the layout's elements (fetched by the PC's input stage) and the vertex
+    // number; its outputs the position and one register for each parameter it exports.
+    PcVertexFetch fetch;
+    fetch.table_register = 0;
+    fetch.first_vertex_register = 2;
+    Signature vertex_in, vertex_out, pixel_in, pixel_out;
+    vertex_in.found = vertex_out.found = pixel_in.found = pixel_out.found = true;
+    for (std::size_t i = 0; i < written->layout.elements.size(); ++i) {
+        const D3D12_INPUT_ELEMENT_DESC& e = written->layout.elements[i];
+        const ElementFormat* format = element_format(static_cast<unsigned>(e.Format));
+        if (!format) {
+            return text("input layout: an element of public format %u, which is not carried yet",
+                        static_cast<unsigned>(e.Format));
+        }
+        vertex_in.elements.push_back(element_of(written->layout.names[i].c_str(), e.SemanticIndex, 0, format->type,
+                                                static_cast<unsigned>(i), (1u << format->components) - 1u));
+        PcVertexFetchElement f;
+        f.buffer = e.InputSlot;
+        f.byte_offset = e.AlignedByteOffset;
+        f.components = format->components;
+        f.words = format->words;
+        f.input_register = static_cast<unsigned>(i);
+        fetch.elements.push_back(f);
+    }
+    const unsigned vertex_id_register = static_cast<unsigned>(written->layout.elements.size());
+    vertex_in.elements.push_back(element_of("SV_VertexID", 0, 6, 1, vertex_id_register, 1));
+
+    const WrittenKey vertex_key{kept.pieces[4].get(), kept.pieces[5].get(), kept.pieces[1].get(), vertex_space, 0, 1};
+    const WrittenKey pixel_key{kept.pieces[2].get(), kept.pieces[3].get(), nullptr, pixel_space,
+                               fixed.attributes | fixed.flat << 8, fixed.targets};
+    AcquireSRWLockShared(&g_pc_lock);
+    const auto have_vertex = g_pc_written.find(vertex_key);
+    const auto have_pixel = g_pc_written.find(pixel_key);
+    if (have_vertex != g_pc_written.end()) {
+        written->vertex = have_vertex->second;
+    }
+    if (have_pixel != g_pc_written.end()) {
+        written->pixel = have_pixel->second;
+    }
+    ReleaseSRWLockShared(&g_pc_lock);
+    unsigned fresh = 0;
+    const bool fresh_vertex = !written->vertex, fresh_pixel = !written->pixel;
+
+    if (!written->vertex) {
+        PcShader refused;
+        DecodedShader decoded;
+        ModuleTables tables;
+        why = decode_piece(*kept.pieces[4], decoded);
+        if (why.empty()) {
+            why = read_note(*kept.pieces[5], tables);
+            if (!why.empty()) {
+                why = "its note: " + why;
+            }
+        }
+        if (why.empty()) {
+            // One output register for each parameter the program exports (targets 32 and up), after the position.
+            const ProgramShape program = shape_of(decoded);
+            unsigned parameters = 0;
+            for (unsigned k = 0; k < 32; ++k) {
+                if (program.export_targets >> (32 + k) & 1) {
+                    parameters = k + 1;
+                }
+            }
+            vertex_out.elements.push_back(element_of("SV_Position", 0, 1, 3, 0, 0xf));
+            for (unsigned k = 0; k < parameters; ++k) {
+                vertex_out.elements.push_back(element_of("TEXCOORD", k, 0, 3, 1 + k, 0xf));
+            }
+            PcShaderInput input;
+            input.stage = PcStage::kVertex;
+            input.program = &decoded;
+            input.tables = &tables;
+            input.inputs = &vertex_in;
+            input.outputs = &vertex_out;
+            input.fetch = &fetch;
+            input.code_sampler_space = vertex_space;
+            written->vertex = std::make_shared<const PcShader>(write_pc_shader(input));
+        } else {
+            refused.reason = why;
+            written->vertex = std::make_shared<const PcShader>(std::move(refused));
+        }
+        ++fresh;
+    }
+    if (!written->pixel) {
+        PcShader refused;
+        DecodedShader decoded;
+        ModuleTables tables;
+        why = decode_piece(*kept.pieces[2], decoded);
+        if (why.empty()) {
+            why = read_note(*kept.pieces[3], tables);
+            if (!why.empty()) {
+                why = "its note: " + why;
+            }
+        }
+        if (why.empty()) {
+            // Attribute n is the vertex program's parameter n (the fixed state says so for every attribute).
+            pixel_in.elements.push_back(element_of("SV_Position", 0, 1, 3, 0, 0xf));
+            for (unsigned k = 0; k < fixed.attributes; ++k) {
+                pixel_in.elements.push_back(element_of("TEXCOORD", k, 0, 3, 1 + k, 0xf));
+            }
+            for (unsigned t = 0; t < fixed.targets; ++t) {
+                pixel_out.elements.push_back(element_of("SV_Target", t, 64, 3, t, 0xf));
+            }
+            PcShaderInput input;
+            input.stage = PcStage::kPixel;
+            input.program = &decoded;
+            input.tables = &tables;
+            input.inputs = &pixel_in;
+            input.outputs = &pixel_out;
+            input.code_sampler_space = pixel_space;
+            input.flat_attributes = fixed.flat;
+            written->pixel = std::make_shared<const PcShader>(write_pc_shader(input));
+        } else {
+            refused.reason = why;
+            written->pixel = std::make_shared<const PcShader>(std::move(refused));
+        }
+        ++fresh;
+    }
+    AcquireSRWLockExclusive(&g_pc_lock);
+    g_pc_written.emplace(vertex_key, written->vertex);
+    g_pc_written.emplace(pixel_key, written->pixel);
+    g_pc_shaders_written += fresh;
+    g_pc_shaders_reused += 2 - fresh;
+    ReleaseSRWLockExclusive(&g_pc_lock);
+    if (measuring()) {
+        kept.pc_sampler_note = note_code_samplers(kept, *written, *root, fresh_vertex, fresh_pixel);
+    }
+    if (!written->vertex->ok) {
+        return "vertex program: " + written->vertex->reason;
+    }
+    if (!written->pixel->ok) {
+        return "pixel program: " + written->pixel->reason;
+    }
+    // A typed read is converted by the chip's format the instruction names: it has to be the layout's.
+    for (const PcFetched& read : written->vertex->fetched) {
+        if (!read.typed || read.input_register >= written->layout.elements.size()) {
+            continue;
+        }
+        const unsigned format = static_cast<unsigned>(written->layout.elements[read.input_register].Format);
+        const ElementFormat* known = element_format(format);
+        if (!known || known->chip != read.data_format) {
+            return text("vertex program: a typed read with the chip's format %u of an element whose public format is %u",
+                        read.data_format, format);
+        }
+    }
+    why = bindings_against_signature(root, *written->vertex);
+    if (why.empty()) {
+        why = bindings_against_signature(root, *written->pixel);
+    }
+    if (!why.empty()) {
+        return "against the root signature: " + why;
+    }
+
+    if (!g_device) {
+        return "no PC device";
+    }
+    ID3D12Device2* device = nullptr;
+    HRESULT hr = static_cast<IUnknown*>(g_device->pc)->QueryInterface(__uuidof(ID3D12Device2),
+                                                                       reinterpret_cast<void**>(&device));
+    if (hr != 0 || !device) {
+        return "no PC device";
+    }
+    // The samplers the two programs bring in their code, as fixed samplers of the pipeline's own PC root signature.
+    std::vector<D3D12_STATIC_SAMPLER_DESC> samplers;
+    const struct {
+        const PcShader* shader;
+        unsigned space;
+        D3D12_SHADER_VISIBILITY sees;
+    } sides[] = {{written->vertex.get(), vertex_space, D3D12_SHADER_VISIBILITY_VERTEX},
+                 {written->pixel.get(), pixel_space, D3D12_SHADER_VISIBILITY_PIXEL}};
+    for (const auto& side : sides) {
+        std::set<std::int32_t> placed;
+        for (const PcCodeSampler& s : side.shader->code_samplers) {
+            if (s.pc_register < 0 || !placed.insert(s.pc_register).second) {
+                continue;
+            }
+            D3D12_STATIC_SAMPLER_DESC desc{};
+            why = read_code_sampler(s.words, desc);
+            if (!why.empty()) {
+                device->Release();
+                return "a sampler its program brings in its code: " + why;
+            }
+            desc.ShaderRegister = static_cast<UINT>(s.pc_register);
+            desc.RegisterSpace = side.space;
+            desc.ShaderVisibility = side.sees;
+            samplers.push_back(desc);
+        }
+    }
+    ID3D12RootSignature* own_root = nullptr;
+    if (!samplers.empty()) {
+        own_root = root_with_samplers(*root, samplers, device, why);
+        if (!own_root) {
+            device->Release();
+            return why;
+        }
+    }
+
+    Stream stream;
+    stream.root.value = own_root ? own_root : static_cast<ID3D12RootSignature*>(root->pc);
+    stream.vertex.value = {written->vertex->container.data(), written->vertex->container.size()};
+    stream.pixel.value = {written->pixel->container.data(), written->pixel->container.size()};
+    stream.blend.value = fixed.blend;
+    stream.sample_mask.value = 0xffffffffu;
+    stream.raster.value = fixed.raster;
+    stream.depth.value = fixed.depth;
+    stream.layout.value = {written->layout.elements.empty() ? nullptr : written->layout.elements.data(),
+                           static_cast<UINT>(written->layout.elements.size())};
+    stream.topology.value = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    stream.targets.value.NumRenderTargets = fixed.targets;
+    for (unsigned t = 0; t < fixed.targets; ++t) {
+        stream.targets.value.RTFormats[t] = fixed.formats[t];
+    }
+    stream.samples.value = {1, 0};
+    std::vector<std::uint8_t> copy(sizeof(stream));
+    std::memcpy(copy.data(), &stream, sizeof(stream));
+
+    const D3D12_PIPELINE_STATE_STREAM_DESC description = {copy.size(), copy.data()};
+    ID3D12PipelineState* state = nullptr;
+    LARGE_INTEGER inside;
+    QueryPerformanceCounter(&inside);
+    hr = device->CreatePipelineState(&description, __uuidof(ID3D12PipelineState), reinterpret_cast<void**>(&state));
+    flow::device_us += static_cast<unsigned long long>(flow::microseconds_since(inside));
+    windows_check::stream(copy, hr);
+    device->Release();
+    if (hr != 0 || !state) {
+        if (own_root) {
+            own_root->Release();
+        }
+        return text("the PC device refused the pipeline (0x%08lx)", static_cast<unsigned long>(hr));
+    }
+    kept.pc = state;
+    kept.pc_root = own_root;
+    kept.pc_stream = std::move(copy);
+    kept.pc_shaders = written;
+    kept.stored_root = root;
+    kept.pc_vertices = !written->layout.elements.empty();
+    // For the rectangle draws: the stream kept so that the rectangle form of this pipeline can be made.
+    rectangles::remember(state, kept.pc_stream, written, written->vertex->container.data(),
+                         written->vertex->container.size());
+    return std::string();
+}
+
+// The settings a slot 55 record carries, checked to be the public structure's before they are handed to the PC
+// device (GRAPHICS-CALLS.md row 55: a kind word, then the public D3D12 structure).
+bool public_rasteriser(const D3D12_RASTERIZER_DESC& r) {
+    return (r.FillMode == 2 || r.FillMode == 3) && r.CullMode >= 1 && r.CullMode <= 3 &&
+           static_cast<unsigned>(r.FrontCounterClockwise) <= 1 && static_cast<unsigned>(r.DepthClipEnable) <= 1 &&
+           static_cast<unsigned>(r.MultisampleEnable) <= 1 && static_cast<unsigned>(r.AntialiasedLineEnable) <= 1 &&
+           r.ForcedSampleCount <= 16 && static_cast<unsigned>(r.ConservativeRaster) <= 1;
+}
+
+bool public_blend(const D3D12_BLEND_DESC& b) {
+    if (static_cast<unsigned>(b.AlphaToCoverageEnable) > 1 || static_cast<unsigned>(b.IndependentBlendEnable) > 1) {
+        return false;
+    }
+    for (const D3D12_RENDER_TARGET_BLEND_DESC& t : b.RenderTarget) {
+        const auto factor = [](unsigned f) { return f >= 1 && f <= 19; };
+        const auto operation = [](unsigned o) { return o >= 1 && o <= 5; };
+        if (static_cast<unsigned>(t.BlendEnable) > 1 || static_cast<unsigned>(t.LogicOpEnable) > 1 ||
+            !factor(t.SrcBlend) || !factor(t.DestBlend) || !operation(t.BlendOp) || !factor(t.SrcBlendAlpha) ||
+            !factor(t.DestBlendAlpha) || !operation(t.BlendOpAlpha) || static_cast<unsigned>(t.LogicOp) > 15 ||
+            t.RenderTargetWriteMask > 0xf) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string try_variant(Kept& kept) {
+    constexpr std::size_t kRecord = 0x14c;
+    // The stored pipeline's own PC pieces.
+    std::vector<std::uint8_t> copy;
+    std::shared_ptr<const void> shaders;
+    ID3D12RootSignature* own_root = nullptr;
+    Wrap* stored_root = nullptr;
+    bool vertices = false;
+    AcquireSRWLockShared(&g_lock);
+    const auto base = g_kept.find(kept.base);
+    if (base != g_kept.end() && base->second->pc) {
+        copy = base->second->pc_stream;
+        shaders = base->second->pc_shaders;
+        own_root = base->second->pc_root;
+        stored_root = base->second->stored_root;
+        vertices = base->second->pc_vertices;
+        if (own_root) {
+            own_root->AddRef();
+        }
+    }
+    ReleaseSRWLockShared(&g_lock);
+    if (copy.size() != sizeof(Stream)) {
+        return "its stored pipeline has no PC pipeline";
+    }
+    const auto fail = [&own_root](std::string why) {
+        if (own_root) {
+            own_root->Release();
+        }
+        return why;
+    };
+    Stream stream;
+    std::memcpy(static_cast<void*>(&stream), copy.data(), sizeof(stream));
+    const std::vector<std::uint8_t>& records = *kept.description;
+    for (unsigned r = 0; r < kept.records; ++r) {
+        const std::uint8_t* record = records.data() + r * kRecord;
+        unsigned kind = 0;
+        std::memcpy(&kind, record, 4);
+        if (kind == 1) {
+            D3D12_RASTERIZER_DESC raster;
+            std::memcpy(&raster, record + 4, sizeof(raster));
+            if (!public_rasteriser(raster)) {
+                return fail("a rasteriser record whose values are not the public structure's");
+            }
+            stream.raster.value = raster;
+        } else if (kind == 2) {
+            D3D12_BLEND_DESC blend;
+            std::memcpy(&blend, record + 4, sizeof(blend));
+            if (!public_blend(blend)) {
+                return fail("a blend record whose values are not the public structure's");
+            }
+            stream.blend.value = blend;
+        } else {
+            return fail(text("a record of kind %u, which is not read", kind));
+        }
+    }
+    std::memcpy(copy.data(), &stream, sizeof(stream));
+    ID3D12Device2* device = nullptr;
+    HRESULT hr = static_cast<IUnknown*>(g_device->pc)->QueryInterface(__uuidof(ID3D12Device2),
+                                                                       reinterpret_cast<void**>(&device));
+    if (hr != 0 || !device) {
+        return fail("no PC device");
+    }
+    const D3D12_PIPELINE_STATE_STREAM_DESC description = {copy.size(), copy.data()};
+    ID3D12PipelineState* state = nullptr;
+    LARGE_INTEGER inside;
+    QueryPerformanceCounter(&inside);
+    hr = device->CreatePipelineState(&description, __uuidof(ID3D12PipelineState), reinterpret_cast<void**>(&state));
+    flow::device_us += static_cast<unsigned long long>(flow::microseconds_since(inside));
+    windows_check::stream(copy, hr);
+    device->Release();
+    if (hr != 0 || !state) {
+        return fail(text("the PC device refused the variant (0x%08lx)", static_cast<unsigned long>(hr)));
+    }
+    kept.pc = state;
+    kept.pc_root = own_root;
+    kept.pc_stream = std::move(copy);
+    kept.pc_shaders = shaders;
+    kept.stored_root = stored_root;
+    kept.pc_vertices = vertices;
+    rectangles::remember(state, kept.pc_stream, shaders, static_cast<const std::uint8_t*>(stream.vertex.value.pShaderBytecode),
+                         stream.vertex.value.BytecodeLength);
+    return std::string();
+}
+
+}  // namespace
+
+// Device slot 55 with the first way on: the PC pipeline of a variant - the stored pipeline's own stream with the
+// records' settings in place of its own, made when the program asks.
+void make_variant(Kept& kept) {
+    std::string reason = try_variant(kept);
+    kept.pc_reason = reason;
+    AcquireSRWLockExclusive(&g_lock);
+    if (reason.empty()) {
+        ++g_variants_made;
+    } else if (g_variant_reasons.size() < 100 || g_variant_reasons.find(reason) != g_variant_reasons.end()) {
+        ++g_variant_reasons[reason];
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+void pc_picture(const char* why) {
+    AcquireSRWLockShared(&g_pc_lock);
+    std::vector<std::pair<unsigned long long, std::string>> reasons;
+    for (const auto& r : g_pc_reasons) {
+        reasons.emplace_back(r.second, r.first);
+    }
+    const unsigned long long asked = g_pc_asked, made = g_pc_made, written = g_pc_shaders_written,
+                             reused = g_pc_shaders_reused;
+    ReleaseSRWLockShared(&g_pc_lock);
+    std::sort(reasons.begin(), reasons.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    logf("[first way] %s: PC pipelines from finished code - asked %llu, made %llu, kept without one %llu (%zu "
+         "different reasons); programs written or refused %llu, taken again %llu\n",
+         why, asked, made, asked - made, reasons.size(), written, reused);
+    for (std::size_t i = 0; i < reasons.size() && i < 40; ++i) {
+        logf("[first way]   %llu x %s\n", reasons[i].first, reasons[i].second.c_str());
+    }
+    if (!measuring()) {
+        return;
+    }
+    // The samplers programs put together themselves (Temp sampler_flow.md).
+    const auto sorted = [](const std::map<std::string, unsigned long long>& from) {
+        std::vector<std::pair<unsigned long long, std::string>> out;
+        for (const auto& item : from) {
+            out.emplace_back(item.second, item.first);
+        }
+        std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        return out;
+    };
+    AcquireSRWLockShared(&g_pc_lock);
+    const auto by_program = sorted(g_code_sampler_programs);
+    const auto by_pipeline_map = g_code_sampler_pipelines;
+    const auto against = sorted(g_fixed_against_root);
+    ReleaseSRWLockShared(&g_pc_lock);
+    logf("[first way] %s: samplers that programs put together themselves - %zu different (by what wrote each of the "
+         "four words: w a one-word constant, l / h the halves of a two-word constant, o another instruction, s "
+         "several, i the starting value)\n",
+         why, by_program.size());
+    for (std::size_t i = 0; i < by_program.size() && i < 40; ++i) {
+        const auto pipelines = by_pipeline_map.find(by_program[i].second);
+        logf("[first way]   %llu program(s), %llu pipeline(s): %s\n", by_program[i].first,
+             pipelines == by_pipeline_map.end() ? 0ull : pipelines->second, by_program[i].second.c_str());
+    }
+    for (std::size_t i = 0; i < against.size() && i < 30; ++i) {
+        logf("[first way]   %llu pipeline side(s): %s\n", against[i].first, against[i].second.c_str());
+    }
+}
+
+void make_pc(Kept& kept) {
+    std::string reason = try_make(kept);
+    kept.pc_reason = reason;
+    AcquireSRWLockExclusive(&g_pc_lock);
+    const unsigned long long asked = ++g_pc_asked;
+    if (reason.empty()) {
+        ++g_pc_made;
+    } else {
+        if (g_pc_reasons.size() >= 400 && g_pc_reasons.find(reason) == g_pc_reasons.end()) {
+            reason = "more kinds of reason than are kept";
+        }
+        ++g_pc_reasons[reason];
+    }
+    ReleaseSRWLockExclusive(&g_pc_lock);
+    if ((asked & (asked - 1)) == 0 && asked >= 256) {
+        pc_picture("so far");
+    }
+}
+
+}  // namespace first_way
 
 HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const GUID* riid, void** out, void*, void*,
                                            void*, void*, void*) {
@@ -7260,6 +9407,10 @@ struct OpenedSpan {
     unsigned long long base;
     unsigned long long bytes;
     ID3D12Heap* heap;
+    // One PC buffer over the whole span, made the first time the PC's address of bytes in it is needed
+    // (pc_address_of), and that buffer's address on the PC.
+    ID3D12Resource* whole = nullptr;
+    unsigned long long whole_address = 0;
 };
 SRWLOCK g_spans_lock = SRWLOCK_INIT;
 std::vector<OpenedSpan> g_spans;
@@ -7311,6 +9462,168 @@ ID3D12Heap* span_heap(Wrap* device, unsigned long long address, unsigned long lo
     ReleaseSRWLockExclusive(&g_spans_lock);
     offset = address - base;
     return heap;
+}
+
+// For the measuring notes: what kind of memory an address the program names lies in, as the weave knows it.
+const char* address_kind(unsigned long long address, unsigned long long bytes) {
+    bool opened = false;
+    AcquireSRWLockShared(&g_spans_lock);
+    for (const OpenedSpan& span : g_spans) {
+        if (address >= span.base && address + bytes <= span.base + span.bytes) {
+            opened = true;
+            break;
+        }
+    }
+    ReleaseSRWLockShared(&g_spans_lock);
+    if (opened) {
+        return "in the program's memory, a part already open on the PC device";
+    }
+    if (g_pool_heap && address >= reinterpret_cast<std::uintptr_t>(g_pool_address) &&
+        address + bytes <= reinterpret_cast<std::uintptr_t>(g_pool_address) + g_pool_bytes) {
+        return "in the program's page pool, open on the PC device";
+    }
+    unsigned int pool_page = 0;
+    if (whiwhi_d3d12_view_page(address, &pool_page)) {
+        return "in the view for the graphics side only, at a page the page record names";
+    }
+    MEMORY_BASIC_INFORMATION info{};
+    if (VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof(info)) == sizeof(info)) {
+        if (info.State == MEM_COMMIT && !(info.Protect & (PAGE_NOACCESS | PAGE_GUARD))) {
+            return "in the program's own readable memory, a part NOT open on the PC device";
+        }
+        if (info.State == MEM_RESERVE) {
+            return "in a reserved range with no memory behind it (no page record for it)";
+        }
+    }
+    return "at an address that is no memory of this process";
+}
+
+// The PC's address of bytes that lie in the program's memory. On the Windows console a buffer placed at an address
+// of the program's memory has that address for the graphics side too, and that is what the program is told
+// (resource slot 11) and what it names in the calls it makes later. A PC device has addresses of its own, so the
+// same bytes are named to it by its address for them: the memory is opened on the PC device as it is (nothing
+// copied), one PC buffer lies over each opened span, and the address is that buffer's plus the distance. 0 when
+// the memory cannot be opened.
+unsigned long long pc_address_of(Wrap* device, unsigned long long address, unsigned long long bytes, HRESULT& hr) {
+    unsigned long long offset = 0;
+    ID3D12Heap* heap = span_heap(device, address, bytes, offset, hr);
+    if (!heap) {
+        return 0;
+    }
+    if (heap == g_pool_heap) {
+        unsigned long long delta = 0;
+        ID3D12Resource* buffer = view_buffer(device, address, bytes, delta, hr);
+        return buffer ? buffer->GetGPUVirtualAddress() + delta : 0;
+    }
+    unsigned long long result = 0;
+    AcquireSRWLockExclusive(&g_spans_lock);
+    for (OpenedSpan& span : g_spans) {
+        if (span.heap != heap) {
+            continue;
+        }
+        if (!span.whole) {
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            desc.Width = span.bytes;
+            desc.Height = 1;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = 1;
+            desc.SampleDesc.Count = 1;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER;  // the PC library asks for it in an opened heap
+            hr = static_cast<ID3D12Device*>(device->pc)->CreatePlacedResource(heap, 0, &desc, D3D12_RESOURCE_STATE_COMMON,
+                                                                              nullptr, __uuidof(ID3D12Resource),
+                                                                              reinterpret_cast<void**>(&span.whole));
+            if (hr != 0 || !span.whole) {
+                span.whole = nullptr;
+                hr = hr ? hr : 0x80004005L;
+                break;
+            }
+            span.whole_address = span.whole->GetGPUVirtualAddress();
+        }
+        result = span.whole_address + (address - span.base);
+        break;
+    }
+    ReleaseSRWLockExclusive(&g_spans_lock);
+    return result;
+}
+
+// Device slot 17, the public CreateConstantBufferView (description {where the constants are, how many bytes},
+// place). Measured 2026-11-29 (FINDINGS): the program makes about three a frame; the address it names is its own
+// for the bytes (see pc_address_of), and the size is not a multiple of 256, which the Windows console's library
+// takes and the public rule does not. Handed on unchanged, the call left its place empty, and every shader read
+// constants of nothing. So the PC is named its own address for the same bytes, and the size is asked of it as the
+// next multiple of 256, the form Windows' D3D12 takes (ExCorvus, 2026-11-29, after the run with the size taken as
+// given inside vkd3d-xbox hung: the other way). Stated choice: the PC's view covers up to 255 bytes more than the
+// program named; a shader reads what it reads. An address that is no memory of the
+// program's goes on unchanged (the PC's own address, as resource slot 11 answers for a resource not placed on the
+// program's memory); one in the view for the graphics side only is refused and said: resolving it through the page
+// record is not built.
+void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC* description,
+                               unsigned long long destination) {
+    static std::atomic<unsigned long long> made{0}, unchanged{0}, refused{0};
+    D3D12_CONSTANT_BUFFER_VIEW_DESC pc{};
+    const D3D12_CONSTANT_BUFFER_VIEW_DESC* given = nullptr;
+    char why[200] = {};
+    bool translated = false;
+    if (description) {
+        if (!can_read(description, sizeof(pc))) {
+            std::snprintf(why, sizeof(why), "its description cannot be read");
+        } else {
+            pc = *description;
+            given = &pc;
+            const unsigned long long bytes = pc.SizeInBytes ? pc.SizeInBytes : 1;
+            unsigned int pool_page = 0;
+            MEMORY_BASIC_INFORMATION info{};
+            if (!pc.BufferLocation) {
+                // no constants: the public "null" view
+            } else if (whiwhi_d3d12_view_page(pc.BufferLocation, &pool_page)) {
+                std::snprintf(why, sizeof(why), "its constants lie in the view for the graphics side only (resolving "
+                                                "that through the page record is not built)");
+            } else if (VirtualQuery(reinterpret_cast<const void*>(pc.BufferLocation), &info, sizeof(info)) == sizeof(info) &&
+                       info.State == MEM_COMMIT) {
+                // The size as Windows' D3D12 takes it: the next multiple of 256. The whole rounded range has to lie in
+                // memory that is open on the PC device, or the view is not made.
+                const unsigned long long rounded = (bytes + 255ull) & ~255ull;
+                HRESULT hr = 0;
+                const unsigned long long at = rounded <= 0xffffff00ull ? pc_address_of(self, pc.BufferLocation, rounded, hr) : 0;
+                if (!at) {
+                    std::snprintf(why, sizeof(why), "the memory of its constants (%u bytes, asked of the PC as %llu, at "
+                                                    "0x%llx) could not be opened on the PC device (0x%08lx)",
+                                  pc.SizeInBytes, rounded, pc.BufferLocation, static_cast<unsigned long>(hr));
+                } else {
+                    pc.BufferLocation = at;
+                    pc.SizeInBytes = static_cast<UINT>(rounded);
+                    translated = true;
+                }
+            }
+        }
+    }
+    want(_ReturnAddress(), "4 device | slot 17, a constant-buffer view | handle %s; %s%s",
+         handle_place(destination).c_str(),
+         why[0] ? "not made: " : translated ? "made on the PC's address of the same bytes" : "handed on as given", why);
+    if (why[0]) {
+        const unsigned long long n = ++refused;
+        if (n <= 4 || (n & (n - 1)) == 0) {
+            logf("device slot 17: a constant-buffer view NOT made (time %llu): %s; its place is left as it is\n", n, why);
+        }
+        if (writers::on()) {
+            writers::note_unanswered(destination, 17);
+        }
+        return;
+    }
+    const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
+    static_cast<ID3D12Device*>(self->pc)->CreateConstantBufferView(given, at);
+    speak_slots(destination, 1, 17);
+    if (writers::on()) {
+        constants_measure::note(description, destination);
+    }
+    const unsigned long long n = translated ? ++made : ++unchanged;
+    if (n <= 2 || (n & (n - 1)) == 0) {
+        logf("device slot 17: a constant-buffer view %s (time %llu): %u bytes, written at %s\n",
+             translated ? "made on the PC's address of the same bytes of the program's memory" : "handed on as given",
+             n, pc.SizeInBytes, handle_place(destination).c_str());
+    }
 }
 
 Wrap* wrap_kind(void* pc, int kind);
@@ -7955,6 +10268,9 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
             logf("device slot 70: a texture view (block A type %u) - not answered yet (console texture layout)\n",
                  type);
         }
+        if (writers::on()) {
+            writers::note_unanswered(destination, 70);
+        }
         // Measuring run: which texture views are asked for - the texture's description (block A, the same
         // structure the texture layout library is handed, docs/exe-map/DESCRIPTORS.md B.2), the view's dimension,
         // and whether the texture's address lies on a 4 KiB boundary. Each different one once, with a count at the
@@ -8030,7 +10346,7 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
     }
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     static_cast<ID3D12Device*>(self->pc)->CreateShaderResourceView(resource, &view, at);
-    speak_slots(destination, 1);
+    speak_slots(destination, 1, 70);
     if (few(shown, 8)) {
         logf("device slot 70: a buffer view of the image's memory at 0x%llx (%llu bytes, format %u, first element "
              "%llu, %u elements) made on the PC device (no copy)\n",
@@ -9292,7 +11608,7 @@ long __stdcall D3D12XboxCreateDevice(IUnknown* adapter, const void* parameters, 
          {12, reinterpret_cast<void*>(&create_thunk<12, 5, 6, kList>)},
          {14, reinterpret_cast<void*>(&w_device_slot14)},
          {16, reinterpret_cast<void*>(&w_device_slot16)},
-         {17, reinterpret_cast<void*>(&cpu_handle_thunk<17, 2, 0>)},  // constant buffer view (description, handle)
+         {17, reinterpret_cast<void*>(&w_device_slot17)},  // constant buffer view (description, handle)
          {18, reinterpret_cast<void*>(&cpu_handle_thunk<18, 3, 0>)},  // shader resource view (resource, description, handle)
          {19, reinterpret_cast<void*>(&cpu_handle_thunk<19, 4, 0>)},  // unordered access view (resource, counter, description, handle)
          {20, reinterpret_cast<void*>(&cpu_handle_thunk<20, 3, 0>)},  // render target view
