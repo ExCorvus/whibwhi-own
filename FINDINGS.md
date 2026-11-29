@@ -4236,3 +4236,55 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   program (inferred from its start flags in docs/console-libs/xgameruntime.md); the small test program that is
   handed the refused interfaces did not start the runtime that way. Whether that is why Windows refuses them
   inside the program's process is not measured.
+## 2026-11-29 night - the port's first stop: the shadow textures, and a log file of the weave's own (game test 21:20 / 21:21)
+
+- **The goal, in ExCorvus's words (2026-11-29):** "the currect goal is to create a local port of the game. with the
+  weave applied. that is the only test that counts now. the game exe is the correct one." The port is the
+  installation's second copy with the weave's libraries beside its program file, started by that file itself.
+- **Her start of the port at 21:02.** The program wrote its own crash note and a dump on T: (game state 'Game
+  Init', frame 0). Read from the dump's exception record: a breakpoint at image+0x14a6390 - the program's own
+  stop after the refused shadow texture (2026-11-29 03:09: device slot 133, 768 x 768 with six faces, format 53,
+  marked both 'depth target' and 'writable by compute'). Started by itself the program reaches this stop first; in
+  the game test's runs the user-interface fault usually comes first. The weave's own words of that start are lost:
+  a process started that way has no standard error to write to.
+- **Who refuses the texture** (ExCorvus: "we have done a lot of things to vkd3d" - so the fork was asked first). A
+  second, read-only reader went through the fork: vkd3d refuses the pair of marks in one check of its own
+  (libs/vkd3d/resource.c, the flag check of a resource description) and would otherwise ask the driver for one
+  image that is a depth attachment and a storage image. The driver was then asked directly, a query only (local
+  probe, nothing made): on the AMD Radeon RX 9070 XT the depth formats can be a depth target and can be sampled,
+  and cannot be a storage image; for a six-face picture with both uses it answers no for every depth format; a
+  16-bit number format can be a storage image and cannot be a depth target. Lifting the fork's check would not
+  have helped: a PC's card has no such texture.
+- **The answer, and what it leaves undone** (weave/d3d12_xs.cpp). A texture marked both ways is made as a depth
+  target, the other mark is remembered, and the first state the program names is passed on unchanged (vkd3d keeps
+  such a texture in its general layout at every state). A writable view asked of it is made of no resource, said
+  in the log and counted: writes through it are NOT done.
+- **ExCorvus: "have to keep in mind that they might lie"** - nothing is taken at its word, not the marks' names
+  and not a yes; what counts is what the program does next. The measuring run shows it. The breakpoint is gone, no
+  texture is refused, no device is lost, and the program goes on - and it USES the mark: it asks writable views of
+  these textures at device slot 19, more than 256 in the last seconds, all from one place (returns to
+  image+0x1647616), in view format 56 (a 16-bit one-channel number format, not a depth format), as flat views and
+  as stacks. So in the program the same memory is a depth target and a 16-bit number picture that compute shaders
+  write into. The hole the weave leaves is a real one.
+- **One slot, three shapes.** The textures lie 8 MiB apart, and the same address is described three ways in a row:
+  six faces of 768 x 768, one face of 2048 x 2048, three layers of 1024 x 1024, all format 53. The weave makes one
+  PC texture per description; whether those of one slot have to share what is in them is not known.
+- **After it** a new wave of pipeline requests comes (about 1,500 in three tenths of a second, 3 made) with
+  reasons not seen before in that number ('the program ends at word N but M words after it', an output of a kind
+  the pass does not carry, a root signature not made by the program's own code): the next group of shaders. Not read.
+- **The plain run** falls at the user-interface fault (image+0x161b994, about 13 s) before the shadow textures are
+  asked; the measuring run has the fault at 38.4 s and the textures after it. The fault is unchanged.
+- **A log file of the weave's own** (weave/xmem_start.cpp, weave/own_log.hpp). When the process has no standard
+  error, the memory library - the first of the weave's libraries the program file names - opens a file under
+  %LOCALAPPDATA%\whiwhi\port-logs\ and makes it the process's standard error before the other libraries start.
+  A library's C runtime takes its standard error once, at its own start, so the lines of the memory library's own
+  code (the fault report among them) would still go nowhere: those places now write each line with one write to
+  the handle asked for at that moment. vkd3d's own log file setting stays unset.
+- **Read on the way, conclusion withdrawn.** The runtime interface this log called 'accessibility' is, by what the
+  program does with it, a speaker: one object, made on first use, that lists voices, makes and closes a
+  synthesizer, picks a voice, turns a text (or a marked-up text beginning with '<') into a sound stream, reads its
+  size and data, closes it - ten functions, by shape the runtime's public speech synthesizer (names from memory of
+  the public documentation: inference). The colours question ('try to enable HDR') has two callers; a refusal
+  takes the same branch as 'no HDR'. I had sorted both as harmless. ExCorvus: "we cannot test it with a no" - a
+  refused question is a missing thread, and a run with a missing thread proves nothing about it. Both stay
+  unanswered, to be answered under their right names through what Windows has.
