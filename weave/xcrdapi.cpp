@@ -36,12 +36,17 @@ namespace {
 std::mutex g_log;
 
 void logf(const char* format, ...) {
-    std::lock_guard<std::mutex> lock(g_log);
-    std::fprintf(stderr, "[xcrdapi] ");
+    // One line, one write: every weave library has its own error stream, and a line written in two pieces could
+    // be cut by another library's line.
+    char text[2048];
+    int used = std::snprintf(text, sizeof(text), "[xcrdapi] ");
     va_list ap;
     va_start(ap, format);
-    std::vfprintf(stderr, format, ap);
+    const int n = std::vsnprintf(text + used, sizeof(text) - used, format, ap);
     va_end(ap);
+    used = n < 0 ? used : (n < static_cast<int>(sizeof(text)) - used ? used + n : static_cast<int>(sizeof(text)) - 1);
+    std::lock_guard<std::mutex> lock(g_log);
+    std::fwrite(text, 1, static_cast<std::size_t>(used), stderr);
     std::fflush(stderr);
 }
 
