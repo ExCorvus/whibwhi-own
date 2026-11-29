@@ -3920,3 +3920,74 @@ stretch, pictures a second, long silences) and read before anything else (ExCorv
 page showed the 55 s stretch with one speaker at a glance.
 
 Game test 14:55 / 14:56: both runs PASS; the fault at image+0x161b994 at 70 s (plain run) and 91 s (measuring run).
+## 2026-11-29 - the loading minute is gone at its source; the user-interface movies and what they depend on (measuring runs 15:05, 15:23, game test 15:27 / 15:28)
+
+**Why decoding was slow: the place, not the pieces (run 15:05, measured).** In a measuring run every 64th
+decoded piece was decoded a second time into ordinary memory, and both were timed (all 64 pairs gave the same
+bytes). The first 523 pieces go into memory Windows names read-write (protection 0x4): about a tenth of a
+millisecond either way. The 3,676 pieces after them go into memory the program asked for write-combined
+(protection 0x404; the memory library passes the program's wish on to Windows): 15 to 25 ms each there, against
+half a millisecond in ordinary memory - about thirty times. A zlib decoder copies its matches by reading back
+what it has just written, and write-combined memory is made for writing in order, not for reading back.
+
+**The answer (weave/xcrdapi.cpp).** A piece is decoded into the storage library's own memory and the decoded
+bytes are handed to the program's destination in one copy. The decoder itself (weave/inflate.cpp) is unchanged.
+Game test 15:28 (measuring run): the same 4,199 pieces take 2.3 s in all (reading 0.5 s, decoding 1.7 s, handing
+over 0.03 s); it was 55 s. The window is made after about 3 s, the first loading stretch ends at about 7 s (was
+61 s), the first pictures come at 11 s (was about 64 s). In the plain run of the same test the program reaches
+its usual stop 10.5 s after it started.
+
+**What it does not change.** The fault at image+0x161b994 is the same, only sooner (10.5 s in the plain run, 33 s
+in the measuring run, where the measuring notes slow the program's worker threads). It was never a consequence
+of the slow loading. This also settles the order of things as ExCorvus suspected ("i am still wondering if you
+are stacking fixes or applying them in the correct order"): the shader store, vkd3d's cache and the measurement
+cache were each built around a start that was slow for another reason.
+
+**The other side, read by a helper (read only, in the executable; its own marks kept).** A second agent with a
+fresh context read the program's side of loading and of the user-interface movies; ExCorvus: "it's like
+encountering a wall from 2 sides - we should get a subagent to check the other side of the picture while you
+check this one". What it read about storage is now in docs/console-libs/xcrdapi-dstorage.md section 9 (the
+request's options word has a decode bit; the program does call Submit; three request shapes; five batches). The
+weave's logs agree where they can (five batches of 42, 6, 1, 474 and 3,676; every piece with the decode bit;
+method +0x30 after each status entry). About the user interface it read:
+- A user-interface movie is an entry of a streaming module of its own (the program's name for it is
+  "ScaleformStore"; the object at image+0xab42f70). Its place method fn 0x4033bd0 is handed the movie's bytes
+  already in memory, names them "memory:$<address>,<size>,0:str:<number>(<streaming number>)", asks the
+  user-interface loader for a movie definition under that name on the calling thread, and keeps it in the
+  movie's record. So a movie's own content is whole before it is called loaded.
+- A movie's one declared dependency is an entry of the texture module ("TxdStore", object at image+0xab42e88):
+  its texture set. The streaming code tests that the dependency is loaded before it places the movie.
+- Parts a movie takes from other movies are found by name through the program's own name translator
+  (fn 0x1a30040; it adds a fixed platform suffix, the text "_xboxseriesx", set by fn 0x5b3a660 - a text fixed in
+  the program, not asked from the system) in the loader's list of entries: another movie is found only when it
+  has an entry and was placed before. Nothing orders the movies among themselves.
+- The start of a movie (fn 0x590d60) tests only its own entry; there is no timer and no frame count on the way.
+  What the texture module's place method does with what it gets back: not read.
+
+**Which movies there are at the fault (weave/fault_report.cpp, measuring runs, read only).** At the fault the
+report now walks the movies' store the way the program finds a record (fn 0x1722fb0 -> fn 0x3b530: records at
+[store+0x38], each of the size at [store+0x40], one in-use bit per number at [store+0x60]). Run 15:28: among
+numbers 0 to 86, 85 are in use; five have a definition and a name, the other 80 have neither and no dependency
+(0x3fffff). The five: number 0 (183,623 bytes; depends on 0x1000000), number 4 (926,563 bytes; no dependency),
+number 46 (28,148 bytes; none), number 47 (777,092 bytes; depends on 0x1000028) and number 49 (314,641 bytes;
+depends on 0x1000029). By the names the deeper look of earlier runs showed, 49 is the host movie
+("generic_movie") and 47 the input icons. So the host movie and the input icons are both placed, with a
+definition, and each depends on a texture set of its own (the low part of the number, 0x29 and 0x28; what the
+bit above it stands for is not read). Two things noted and not followed: numbers 4 and 47 carry the same memory
+address in their names (taken to be a buffer given on after the first was placed: not measured); from number
+132 on the walk reads past the store (small numbers where pointers would be) - those lines mean nothing.
+- A mistake of mine, kept here because it cost a run: the first build of this walk (run 15:23) listed only
+  numbers 0 to 7 and missed the host movie. The cause was in the look, not in the program: its helper for "may I
+  read here" answers no for any address that is not a multiple of 8, and the walk asked it about the second byte
+  of the in-use map. It ended there without a line. The walk now says where it ends.
+- The texture sets could not be looked at: the guess that their store is laid out like the movies' store was
+  wrong (the report says "not readable that way").
+
+**Where this points (ExCorvus's idea, not yet measured).** ExCorvus, before the helper's page came in: "i think
+i know what it expects ... it expects the textures we decoded, somewhere in the video". The two meet at one
+place: the host movie's one dependency is a texture set; the program asks views of its file textures (device
+slot 70) less than two seconds before the fault in every run, and the weave does not answer them yet (the
+arrangement of their pixels was proven on 2026-11-29 with AMD's address library, but only from the side).
+Whether those views are the user-interface movies' texture sets, and what the program does when a texture set
+comes back without them, is not measured. About the intro itself ExCorvus: "the entire intro video is a huge
+puzzle of normal things that are rendered in a weird way".
