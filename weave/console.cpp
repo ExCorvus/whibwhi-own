@@ -1,6 +1,7 @@
 // Console imports implementation. See console.hpp.
 #include "console.hpp"
 
+#include "decoder_border.hpp"
 #include "offline.hpp"
 
 #include <cctype>
@@ -112,6 +113,9 @@ HANDLE WINAPI shim_CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURI
                                  security, disposition, flags, templ);
     const DWORD error = GetLastError();
     trace("CreateFileW", path, reinterpret_cast<unsigned long long>(h), h == INVALID_HANDLE_VALUE ? error : 0);
+    if (decoder_border_on()) {
+        decoder_border_note_opened(h, path);
+    }
     SetLastError(error);
     return h;
 }
@@ -467,6 +471,23 @@ void* own_answer(HostLibraries* host, const std::string& library, const Imported
     if ((name.rfind("ext-ms-win-rtcore-ntuser-window-", 0) == 0 || name == "user32.dll") &&
         fn.name == "CreateWindowExA") {
         return reinterpret_cast<void*>(&shim_CreateWindowExA);
+    }
+    // Measuring runs only (decoder_border.hpp): listeners that pass every call on unchanged and count it.
+    if (decoder_border_on()) {
+        if (name == "bink2scarlett.dll") {
+            void* real = nullptr;
+            if (host) {
+                real = host->resolve(library, fn);
+            } else if (const HMODULE decoder = GetModuleHandleA(library.c_str())) {
+                real = reinterpret_cast<void*>(GetProcAddress(decoder, fn.name.c_str()));
+            }
+            if (void* listener = decoder_border_answer(fn.name, real)) {
+                return listener;
+            }
+        }
+        if (fn.name == "ReadFile" && (name.rfind("api-ms-win-core-file-", 0) == 0 || is_kernel(name))) {
+            return decoder_border_read_file();
+        }
     }
     if (name.rfind("api-ms-win-core-file-", 0) == 0 || is_kernel(name)) {
         for (const FileShim& shim : kFileShims) {
