@@ -2,6 +2,7 @@
 #include "console.hpp"
 
 #include "decoder_border.hpp"
+#include "input_border.hpp"
 #include "offline.hpp"
 
 #include <cctype>
@@ -458,6 +459,13 @@ void* own_answer(HostLibraries* host, const std::string& library, const Imported
     if (!is_socket_library_start(name, fn)) {
         if (void* refusal = offline_replacement(library, fn)) {
             return refusal;
+        }
+    }
+    // Measuring runs only (input_border.hpp), when a tool hosts the image: a listener in front of Windows' input
+    // object. Every call goes on to Windows unchanged.
+    if (host && input_border_on() && name == "gameinput.dll" && fn.by_ordinal && fn.ordinal == 1) {
+        if (void* real = host->resolve(library, fn)) {
+            return input_border_answer(real);
         }
     }
     if (fn.by_ordinal) {
