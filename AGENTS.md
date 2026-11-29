@@ -65,6 +65,14 @@ What works today, and where a run currently stops, is in the **Current state** b
 12. **No leaked development kits or other confidential material, not even as a reference** (ExCorvus,
     2026-11-28). Everything comes from the program itself, from Windows on the user's PC and from public
     documentation. Do not download, open or read such material, and do not take anything from texts that quote it.
+13. **`docs/exe-map/` is the map of the original executable and nothing else, and it is locked** (ExCorvus,
+    2026-11-29: "it is meant to be a map of the original executable"; "we need to redo the exe map. completely. and
+    write protect the folder"). A page there holds only what the executable itself does, read from the file, and
+    each statement has a script in `measure/` that repeats it. What the weave answers, what a run showed and what
+    anyone plans do not belong there: they go to FINDINGS.md and the other pages of `docs/`. Nobody changes a file
+    in that folder without ExCorvus's word for that change. The pages that are there now are being replaced: the
+    main map came in with the repository's first commits, carried over from the time of the earlier attempt (rule
+    9), and was patched afterwards. Until a page has been redone, read it as a list of questions, not as answers.
 
 ## How work is done
 
@@ -91,7 +99,8 @@ What works today, and where a run currently stops, is in the **Current state** b
 
 - [`weave/`](weave/) — the runtime, its tools and tests; [weave/README.md](weave/README.md) lists every file.
 - [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md) — how to build, test and run.
-- [docs/exe-map/](docs/exe-map/) — what the executable does: memory model, watchdog, graphics calls.
+- [docs/exe-map/](docs/exe-map/) — what the executable does: memory model, watchdog, graphics calls. Locked and
+  being redone (rule 13).
 - [docs/console-libs/](docs/console-libs/) — what the executable asks of each console-only library.
 - [docs/SHADER-TRANSLATOR.md](docs/SHADER-TRANSLATOR.md) — the shader translation plan.
 - [FINDINGS.md](FINDINGS.md) — current state and the dated log of measurements.
