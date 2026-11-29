@@ -1,5 +1,10 @@
 # The console command list: every method slot the image calls, and what each one is (measured)
 
+> **This page is being redone from the program file (ExCorvus, 2026-11-29).** Parts of this map were carried over
+> from before this project or patched afterwards, and it also says things about the weave and about runs that do
+> not belong in a map of the executable. Until a page is replaced, read it as a list of questions, not as answers.
+> The folder is locked: [AGENTS.md](../../AGENTS.md) rule 13.
+
 This file follows [COMMAND-LIST.md](COMMAND-LIST.md) (where the lists are created and handed out) and
 GRAPHICS-CALLS.md §2.2c (which slots were known). It answers one question: **for every command-list vtable
 offset the image calls, what is the argument shape, and which PC method — if any — is it?**
