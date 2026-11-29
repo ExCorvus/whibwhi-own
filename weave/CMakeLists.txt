@@ -110,10 +110,16 @@ add_dependencies(connect_imports xmem d3d12_xs AcpHal xapu chad xcrdapi xg_xs Xb
 
 add_executable(boot_image tools/boot_image.cpp tools/boot_image.manifest)
 target_link_libraries(boot_image PRIVATE whiwhi_weave)
-add_dependencies(boot_image xmem d3d12_xs AcpHal xapu chad xcrdapi xg_xs XboxBvhBuilder xgameruntime windows_check)
+add_dependencies(boot_image xmem d3d12_xs AcpHal xapu chad xcrdapi xg_xs XboxBvhBuilder xgameruntime windows_check
+                 texture_proof)
 
 # The helper of the "Windows accepts" game test: Windows' own Direct3D 12, loaded from System32 at run time.
 add_executable(windows_check tools/windows_check.cpp)
+
+# The helper of the texture arrangement proof: asks AMD's address library (whiwhi_addr.dll, built separately by
+# scripts/setup_addrlib.ps1 and loaded at run time) and shows the textures in a window.
+add_executable(texture_proof tools/texture_proof.cpp)
+target_link_libraries(texture_proof PRIVATE user32 gdi32)
 
 # Proves the GPU reads a plain host buffer zero-copy (VK_EXT_external_memory_host). Needs the Vulkan SDK.
 if(EXISTS "C:/VulkanSDK")
