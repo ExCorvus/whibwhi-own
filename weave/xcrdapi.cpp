@@ -578,6 +578,81 @@ void log_read_failure(unsigned long long number, const File* file, unsigned long
          options, destination_bytes, GetCurrentThreadId(), open_at_start);
 }
 
+// Where the time of the requests goes (measuring runs only; ExCorvus, 2026-11-29: "the loading times are odd").
+// Counted per process: the time inside this library's EnqueueRequest, split into reading the file and decoding,
+// and the time that passes between one call's end and the next call's start on the same thread, which is the
+// image's own. Nothing is changed by it; the numbers are said when a status entry is written and at each power of
+// two of the requests.
+namespace spent {
+
+std::atomic<unsigned long long> g_requests{0}, g_plain{0}, g_packed{0};
+std::atomic<unsigned long long> g_read_ticks{0}, g_decode_ticks{0}, g_inside_ticks{0}, g_between_ticks{0};
+std::atomic<unsigned long long> g_bytes_read{0}, g_bytes_written{0};
+std::atomic<unsigned long long> g_first_tick{0}, g_last_tick{0}, g_longest_between{0};
+std::mutex g_threads_lock;
+std::set<unsigned long> g_threads;
+thread_local unsigned long long t_left_at = 0;
+
+unsigned long long now() {
+    LARGE_INTEGER t{};
+    QueryPerformanceCounter(&t);
+    return static_cast<unsigned long long>(t.QuadPart);
+}
+
+double seconds(unsigned long long ticks) {
+    static const double per_second = [] {
+        LARGE_INTEGER f{};
+        QueryPerformanceFrequency(&f);
+        return static_cast<double>(f.QuadPart);
+    }();
+    return static_cast<double>(ticks) / per_second;
+}
+
+void entered(unsigned long long at) {
+    unsigned long long none = 0;
+    g_first_tick.compare_exchange_strong(none, at);
+    if (t_left_at) {
+        const unsigned long long between = at - t_left_at;
+        g_between_ticks += between;
+        unsigned long long longest = g_longest_between.load();
+        while (between > longest && !g_longest_between.compare_exchange_weak(longest, between)) {
+        }
+    } else {
+        std::lock_guard<std::mutex> lock(g_threads_lock);
+        g_threads.insert(GetCurrentThreadId());
+    }
+}
+
+void say(const char* why) {
+    const unsigned long long first = g_first_tick.load(), last = g_last_tick.load();
+    std::size_t threads = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_threads_lock);
+        threads = g_threads.size();
+    }
+    logf("measure, where the requests' time goes (%s): %llu requests (%llu plain, %llu to decode) from %zu thread(s); "
+         "from the first to the last %.2f s; inside this library %.2f s (reading %.2f s, decoding %.2f s); between "
+         "one request's end and the same thread's next request %.2f s together, the longest %.3f s; %llu bytes read, "
+         "%llu bytes written to the image's memory\n",
+         why, g_requests.load(), g_plain.load(), g_packed.load(), threads, last > first ? seconds(last - first) : 0.0,
+         seconds(g_inside_ticks.load()), seconds(g_read_ticks.load()), seconds(g_decode_ticks.load()),
+         seconds(g_between_ticks.load()), seconds(g_longest_between.load()), g_bytes_read.load(),
+         g_bytes_written.load());
+}
+
+void left(unsigned long long entered_at) {
+    const unsigned long long at = now();
+    g_inside_ticks += at - entered_at;
+    g_last_tick.store(at);
+    t_left_at = at;
+    const unsigned long long n = ++g_requests;
+    if (n >= 256 && (n & (n - 1)) == 0) {
+        say("so far");
+    }
+}
+
+} // namespace spent
+
 // A request is eight 64-bit words. Layout as the image fills it, read off a run (every request the image made
 // for its shader package had this shape) - see docs/console-libs/xcrdapi-dstorage.md:
 //   +0x00 options      0 = copy the file bytes; 1 = the file bytes are one zlib stream to be decoded
@@ -647,11 +722,19 @@ long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
         }
     }
     unsigned long error = 0;
+    const bool timed = measuring();
+    const unsigned long long read_from = timed ? spent::now() : 0;
     if (options == 0) {
         if (!read_exactly(file->handle, offset, reinterpret_cast<void*>(destination), source_bytes, error)) {
             log_read_failure(number, file, options, offset, source_bytes, destination_bytes, error,
                              open_read.open_at_start);
             return kFail;
+        }
+        if (timed) {
+            spent::g_read_ticks += spent::now() - read_from;
+            ++spent::g_plain;
+            spent::g_bytes_read += source_bytes;
+            spent::g_bytes_written += source_bytes;
         }
         if (number <= 3) {
             logf("request #%llu: %lu bytes at offset 0x%llx read into 0x%llx\n", number, source_bytes, offset,
@@ -666,8 +749,17 @@ long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
                          open_read.open_at_start);
         return kFail;
     }
+    const unsigned long long decode_from = timed ? spent::now() : 0;
     const whiwhi::weave::InflateOutcome o = whiwhi::weave::inflate_zlib(
         packed.data(), packed.size(), reinterpret_cast<std::uint8_t*>(destination), destination_bytes);
+    if (timed) {
+        const unsigned long long decode_to = spent::now();
+        spent::g_read_ticks += decode_from - read_from;
+        spent::g_decode_ticks += decode_to - decode_from;
+        ++spent::g_packed;
+        spent::g_bytes_read += source_bytes;
+        spent::g_bytes_written += o.produced;
+    }
     if (o.result != whiwhi::weave::InflateResult::ok) {
         logf("request #%llu: the %lu bytes at offset 0x%llx did not decode (%s; %zu bytes used, %zu written of "
              "%lu); the destination holds what was written before the failure\n",
@@ -689,8 +781,15 @@ long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
 long __stdcall q_enqueuerequest(Queue* self, const void* request) {
     const unsigned long long number = self->enqueued.fetch_add(1) + 1;
     long result = kInvalidArgument;
+    const unsigned long long entered_at = measuring() ? spent::now() : 0;
+    if (entered_at) {
+        spent::entered(entered_at);
+    }
     if (request) {
         result = carry_out(self, static_cast<const unsigned char*>(request), number);
+    }
+    if (entered_at) {
+        spent::left(entered_at);
     }
     if (result == 0) {
         const unsigned long long done = self->carried_out.fetch_add(1) + 1;
@@ -746,6 +845,9 @@ long __stdcall q_method(Queue* self, void* a1, void* a2, void* a3) {
                  "this queue)\n",
                  Offset, index, static_cast<unsigned long>(outcome), self->carried_out.load(),
                  self->not_carried_out.load());
+        }
+        if (measuring()) {
+            spent::say("a status entry written");
         }
         return 0;
     }
