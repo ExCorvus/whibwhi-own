@@ -6701,6 +6701,291 @@ ID3D12Resource* view_buffer(Wrap* device, unsigned long long address, unsigned l
     return resource;
 }
 
+// The texture arrangement proof (measuring run with WHIWHI_TEXTURE_PROOF=<file>; docs/BUILD-AND-RUN.md). Nearly all
+// archive textures carry layout number 0x105 (FINDINGS.md 2026-11-28), and AMD's public address library numbers its
+// arrangements so that 0x105 would be 0x100 plus its mode 5. To prove or refute that, a few such textures (two-
+// dimensional, one slice, block-compressed, 256 to 2048 pixels) are noted when their view is asked for; a thread of
+// its own waits until the program has filled them and sends their bytes, as they lie, through a pipe to the helper
+// texture_proof.exe, which asks AMD's library and shows the result. Memory to memory: nothing is written to disk
+// here, and the program is answered exactly as without the proof.
+namespace texture_proof {
+
+const std::string& path() {
+    static const std::string value = [] {
+        char text[MAX_PATH] = {};
+        const DWORD n = GetEnvironmentVariableA("WHIWHI_TEXTURE_PROOF", text, MAX_PATH);
+        return n > 0 && n < MAX_PATH ? std::string(text) : std::string();
+    }();
+    return value;
+}
+
+struct Candidate {
+    unsigned long long address = 0;
+    unsigned width = 0, height = 0, levels = 0, format = 0, mode = 0;
+    int tries = 0;
+    bool done = false;
+};
+
+std::mutex lock;
+std::vector<Candidate> candidates;
+HANDLE pipe = nullptr;
+bool watching = false;
+
+bool block_compressed(unsigned format, unsigned& block_bytes, bool& decoded) {
+    decoded = format >= 70 && format <= 84;
+    block_bytes = ((format >= 70 && format <= 72) || (format >= 79 && format <= 81)) ? 8 : 16;
+    return decoded || (format >= 94 && format <= 99);
+}
+
+bool start_helper() {
+    HMODULE self = nullptr;
+    wchar_t helper[MAX_PATH] = {};
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(&start_helper), &self) ||
+        !GetModuleFileNameW(self, helper, MAX_PATH)) {
+        return false;
+    }
+    std::wstring file = helper;
+    file = file.substr(0, file.find_last_of(L"\\/") + 1) + L"texture_proof.exe";
+    const std::wstring target(path().begin(), path().end());
+    std::wstring command = L"\"" + file + L"\" \"" + target + L"\"";
+    SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
+    HANDLE read_end = nullptr;
+    if (!CreatePipe(&read_end, &pipe, &inherit, 1 << 20)) {
+        return false;
+    }
+    SetHandleInformation(pipe, HANDLE_FLAG_INHERIT, 0);
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    std::vector<std::uint8_t> list(size);
+    auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list.data());
+    InitializeProcThreadAttributeList(attributes, 1, 0, &size);
+    UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &read_end, sizeof(read_end), nullptr,
+                              nullptr);
+    STARTUPINFOEXW info{};
+    info.StartupInfo.cb = sizeof(info);
+    info.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    info.StartupInfo.hStdInput = read_end;
+    info.lpAttributeList = attributes;
+    PROCESS_INFORMATION process{};
+    const BOOL made = CreateProcessW(file.c_str(), &command[0], nullptr, nullptr, TRUE,
+                                     CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                                     &info.StartupInfo, &process);
+    DeleteProcThreadAttributeList(attributes);
+    CloseHandle(read_end);
+    if (!made) {
+        logf("[texture proof] the helper %ls could not be started (error %lu)\n", file.c_str(), GetLastError());
+        return false;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    logf("[texture proof] helper started (process %lu), numbers in %s\n", process.dwProcessId, path().c_str());
+    return true;
+}
+
+bool guarded_copy(void* to, const void* from, std::size_t bytes) {
+    __try {
+        std::memcpy(to, from, bytes);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    return true;
+}
+
+// How many bytes from `address` on are committed and readable, up to `want`.
+std::size_t readable(unsigned long long address, std::size_t want) {
+    std::size_t have = 0;
+    while (have < want) {
+        MEMORY_BASIC_INFORMATION info{};
+        if (!VirtualQuery(reinterpret_cast<const void*>(address + have), &info, sizeof(info)) ||
+            info.State != MEM_COMMIT || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || !info.Protect) {
+            break;
+        }
+        const auto end = reinterpret_cast<unsigned long long>(info.BaseAddress) + info.RegionSize;
+        have = static_cast<std::size_t>(end - address);
+    }
+    return have < want ? have : want;
+}
+
+// The bytes behind `address` by the program's own page record (queue slot 31, docs/exe-map/MAP.md 1.3-1.4): the
+// address lies in the view the CPU never has memory in, each of its 64 KiB pages shows the pool page the program
+// named, and the pool is one committed range (device slot 74). Reads page after page until a page the record does
+// not name; `named` counts the pages it names, `in_a_row` says whether their pool pages follow each other.
+std::size_t through_page_record(unsigned long long address, std::size_t want, std::vector<std::uint8_t>& bytes,
+                                unsigned& named, bool& in_a_row) {
+    named = 0;
+    in_a_row = true;
+    bytes.clear();
+    const auto pool = reinterpret_cast<std::uintptr_t>(g_pool_address);
+    if (!pool) {
+        return 0;
+    }
+    bytes.resize(want);
+    std::size_t have = 0;
+    unsigned before = 0;
+    while (have < want) {
+        const unsigned long long at = address + have;
+        unsigned pool_page = 0;
+        if (!whiwhi_d3d12_view_page(at, &pool_page)) {
+            break;
+        }
+        const std::size_t in_page = static_cast<std::size_t>(at & 0xFFFF);
+        const std::size_t take = (std::min)(want - have, static_cast<std::size_t>(0x10000) - in_page);
+        const unsigned long long offset = (static_cast<unsigned long long>(pool_page) << 16) + in_page;
+        if (offset + take > g_pool_bytes ||
+            !guarded_copy(bytes.data() + have, reinterpret_cast<const void*>(pool + offset), take)) {
+            break;
+        }
+        in_a_row = in_a_row && (!named || pool_page == before + 1);
+        before = pool_page;
+        ++named;
+        have += take;
+    }
+    bytes.resize(have);
+    return have;
+}
+
+void watcher() {
+    if (!start_helper()) {
+        return;
+    }
+    unsigned sent = 0;
+    // The first looks come at once and close together: in run 2026-11-29 00:16 the views of these textures were
+    // asked for less than a second before the run ended, and a first look after half a second came too late.
+    for (int round = 0; round < 600; ++round) {  // about two minutes at most
+        if (round) {
+            Sleep(round < 150 ? 20 : 250);
+        }
+        std::vector<Candidate> now;
+        {
+            std::lock_guard<std::mutex> hold(lock);
+            now = candidates;
+        }
+        for (std::size_t i = 0; i < now.size(); ++i) {
+            Candidate& c = now[i];
+            if (c.done) {
+                continue;
+            }
+            unsigned block_bytes = 0;
+            bool decoded = false;
+            block_compressed(c.format, block_bytes, decoded);
+            const std::size_t level0 = static_cast<std::size_t>((c.width + 3) / 4) * ((c.height + 3) / 4) * block_bytes;
+            // The whole texture with its smaller levels is somewhat larger than its largest level; twice that and a
+            // margin is asked for, the helper says when it was not enough.
+            const std::size_t want = level0 * 2 + (256u << 10);
+            // First by the program's page record; only when the record names nothing for the address, at the address
+            // itself (run 2026-11-29 00:22: reserved there, no memory).
+            std::vector<std::uint8_t> bytes;
+            unsigned named = 0;
+            bool in_a_row = true;
+            std::size_t have = through_page_record(c.address, want, bytes, named, in_a_row);
+            const bool by_record = named > 0;
+            bool read = by_record && have >= level0;
+            if (!by_record) {
+                have = readable(c.address, want);
+                bytes.assign(have, 0);
+                read = have >= level0 && guarded_copy(bytes.data(), reinterpret_cast<const void*>(c.address), have);
+            }
+            std::size_t not_zero = 0;
+            if (read) {
+                for (std::uint8_t b : bytes) {
+                    not_zero += b != 0;
+                }
+            }
+            if (!read || not_zero < level0 / 8) {
+                if (++c.tries == 1) {
+                    // What Windows says about the address, as given (state 0x1000 committed, 0x2000 reserved,
+                    // 0x10000 free).
+                    MEMORY_BASIC_INFORMATION info{};
+                    const SIZE_T asked = VirtualQuery(reinterpret_cast<const void*>(c.address), &info, sizeof(info));
+                    logf("[texture proof] candidate %zu (%u x %u, format %u) at the first look: %s (%zu of %zu bytes "
+                         "not zero); Windows about its address: %s, state 0x%lx, protection 0x%lx, type 0x%lx, region "
+                         "of 0x%llx bytes, %s a 64 KiB boundary\n",
+                         i + 1, c.width, c.height, c.format, read ? "nearly all zero" : "its memory cannot be read",
+                         not_zero, have, asked ? "known" : "not known", info.State, info.Protect, info.Type,
+                         static_cast<unsigned long long>(info.RegionSize), (c.address & 0xFFFF) ? "not on" : "on");
+                    logf("[texture proof] candidate %zu: the program's page record names %u page(s) from its address "
+                         "on (%zu bytes of the %zu looked for%s)\n",
+                         i + 1, named, by_record ? have : static_cast<std::size_t>(0), want,
+                         named > 1 ? (in_a_row ? ", their pool pages follow each other" : ", their pool pages do not "
+                                                                                          "follow each other")
+                                   : "");
+                }
+                if (c.tries >= 230) {
+                    c.done = true;
+                    logf("[texture proof] candidate %zu (%u x %u, format %u): %s after 20 s - not sent\n", i + 1,
+                         c.width, c.height, c.format, read ? "still nearly all zero" : "its memory cannot be read");
+                }
+            } else {
+                struct {
+                    std::uint32_t magic, width, height, levels, format, layout_number, slices, bytes;
+                    std::uint64_t address;
+                } header = {0x31505457u, c.width, c.height, c.levels, c.format, c.mode, 1,
+                            static_cast<std::uint32_t>(bytes.size()), c.address};
+                DWORD written = 0;
+                if (!WriteFile(pipe, &header, sizeof(header), &written, nullptr) ||
+                    !WriteFile(pipe, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr)) {
+                    logf("[texture proof] the pipe to the helper closed (error %lu)\n", GetLastError());
+                    return;
+                }
+                c.done = true;
+                ++sent;
+                logf("[texture proof] texture %u sent: %u x %u, %u level(s), format %u, layout number 0x%x; %zu bytes "
+                     "as they lie, %zu not zero; read %s\n",
+                     sent, c.width, c.height, c.levels, c.format, c.mode, bytes.size(), not_zero,
+                     by_record ? (in_a_row ? "by the program's page record (pool pages follow each other)"
+                                           : "by the program's page record (pool pages do not follow each other)")
+                               : "at the address itself");
+            }
+            std::lock_guard<std::mutex> hold(lock);
+            candidates[i].tries = c.tries;
+            candidates[i].done = c.done;
+        }
+    }
+}
+
+// From device slot 70, measuring run.
+void note(unsigned type, unsigned long long width, unsigned height, unsigned depth, unsigned levels, unsigned format,
+          unsigned mode, unsigned long long address) {
+    if (path().empty() || type != 3 || depth != 1 || mode != 0x105 || !address || (address & 0xFFF) || width < 256 ||
+        width > 2048 || height < 256 || height > 2048 || !levels || levels > 16) {
+        return;
+    }
+    unsigned block_bytes = 0;
+    bool decoded = false;
+    if (!block_compressed(format, block_bytes, decoded)) {
+        return;
+    }
+    std::lock_guard<std::mutex> hold(lock);
+    unsigned not_decoded = 0;
+    for (const Candidate& c : candidates) {
+        if (c.width == width && c.height == height && c.format == format) {
+            return;  // one of each kind
+        }
+        bool d = false;
+        unsigned b = 0;
+        block_compressed(c.format, b, d);
+        not_decoded += !d;
+    }
+    if (candidates.size() >= 4 || (!decoded && not_decoded >= 1)) {
+        return;
+    }
+    Candidate c;
+    c.address = address;
+    c.width = static_cast<unsigned>(width);
+    c.height = height;
+    c.levels = levels;
+    c.format = format;
+    c.mode = mode;
+    candidates.push_back(c);
+    if (!watching) {
+        watching = true;
+        std::thread(watcher).detach();
+    }
+}
+
+}  // namespace texture_proof
+
 void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const unsigned char* block_b,
                                unsigned long long destination) {
     static std::atomic<int> shown{0};
@@ -6733,6 +7018,7 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
             std::memcpy(&view_format, block_b, 4);
             std::memcpy(&view_dimension, block_b + 4, 4);
             std::memcpy(&at, block_b + 0x28, 8);
+            texture_proof::note(type, width, height, depth, mips, format, mode, at);
             char key[240];
             std::snprintf(key, sizeof(key),
                           "type %u, %llu x %u x %u, %u mips, format %u, layout number 0x%x, flags 0x%x; view dimension "
