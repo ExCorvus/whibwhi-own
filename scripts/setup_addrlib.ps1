@@ -1,6 +1,6 @@
 # Builds AMD's address library together with the weave's bridge to it (weave\addr_bridge.cpp) into whiwhi_addr.dll.
 #
-# The program's archive textures lie in memory in the console GPU's block arrangement (FINDINGS.md 2026-11-28).
+# The program's archive textures lie in memory in the block arrangement of the Windows console's GPU (FINDINGS.md 2026-11-28).
 # AMD publishes the rule for these arrangements as its address library (MIT licence), part of its open-source
 # driver sources: https://github.com/GPUOpen-Drivers/pal, folder src/core/imported/addrlib. The library is not part
 # of this repository (AGENTS.md rule 8): you get its source yourself, this script builds it and copies
@@ -67,8 +67,8 @@ if ($text.Contains($stop)) {
 $bridge = Join-Path $repo 'weave\addr_bridge.cpp'
 $out = Join-Path $Work 'whiwhi_addr.dll'
 $configure = "cmake -S `"$copy`" -B `"$build`" -G Ninja -DCMAKE_BUILD_TYPE=Release " +
-             "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL `"-DCMAKE_CXX_FLAGS=/FIintrin.h /EHsc`""
-$link = "cl /nologo /std:c++17 /O2 /EHsc /MD /LD /DLITTLEENDIAN_CPU /I`"$copy\inc`" /I`"$repo\weave`" " +
+             "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `"-DCMAKE_CXX_FLAGS=/FIintrin.h /EHsc`""
+$link = "cl /nologo /std:c++17 /O2 /EHsc /MT /LD /DLITTLEENDIAN_CPU /I`"$copy\inc`" /I`"$repo\weave`" " +
         "/Fo`"$Work\\`" `"$bridge`" `"$build\addrlib.lib`" /Fe:`"$out`""
 $ErrorActionPreference = 'Continue'
 cmd /c "`"$vcvars`" >nul && $configure && cmake --build `"$build`" && $link"
