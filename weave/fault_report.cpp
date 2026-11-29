@@ -1,5 +1,6 @@
 // Fault report implementation. See fault_report.hpp.
 #include "fault_report.hpp"
+#include "own_log.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -21,8 +22,7 @@ struct Line {
 
 void write_out(Line& line, std::size_t count) {
     if (count) {
-        std::fwrite(line.text, 1, count, stderr);
-        std::fflush(stderr);
+        log_write(line.text, count);
         std::memmove(line.text, line.text + count, line.used - count);
         line.used -= count;
     }
