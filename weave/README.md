@@ -87,7 +87,12 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   reads them as exactly the samples asked for.
 - `chad.h` / `chad.cpp` → `chad.dll`. A console audio library: a skeleton that logs and answers failure.
 - `xg_xs.h` / `xg_xs.cpp` → `xg_xs.dll`. The texture layout library: answers with the weave's own untiled layout
-  for formats in the public format list, copies rows in and out, refuses everything else.
+  for formats in the public format list, copies rows in and out, refuses everything else. When the program leaves
+  the choice of a texture's arrangement to the library, it answers "rows" (the program's own number 0x100).
+- Texture views in `d3d12_xs.cpp` (`file_textures`): a view of a texture from the archives is answered with the
+  bytes found by the program's page record, put into rows by AMD's rule (`whiwhi_addr.dll`, which therefore has to
+  stand beside the weave); a view of a texture the program made itself is answered with its rows as they lie,
+  nothing rearranged. Both become a PC texture filled over a queue of the weave's own.
 
 ## Tools
 
