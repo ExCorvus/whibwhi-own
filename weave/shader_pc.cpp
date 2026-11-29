@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <set>
 
 namespace whiwhi::weave {
 
@@ -101,6 +102,9 @@ const PcCovered kCovered[] = {
     {kSM, 11, "s_buffer_load_dwordx8"}, {kSM, 12, "s_buffer_load_dwordx16"},
     {kMU, 12, "buffer_load_dword"}, {kMU, 13, "buffer_load_dwordx2"}, {kMU, 14, "buffer_load_dwordx4"},
     {kMU, 15, "buffer_load_dwordx3"},
+    // Typed buffer loads: carried only as a vertex program's own fetch of an input element (PcVertexFetch).
+    {WalkFormat::kMtbuf, 0, "tbuffer_load_format_x"}, {WalkFormat::kMtbuf, 1, "tbuffer_load_format_xy"},
+    {WalkFormat::kMtbuf, 2, "tbuffer_load_format_xyz"}, {WalkFormat::kMtbuf, 3, "tbuffer_load_format_xyzw"},
     {kMI, 0, "image_load"}, {kMI, 1, "image_load_mip"},
     {kMI, 32, "image_sample"}, {kMI, 36, "image_sample_l"}, {kMI, 37, "image_sample_b"},
     {kMI, 39, "image_sample_lz"},
@@ -374,7 +378,9 @@ struct Origin : Fact {
     unsigned root = 0;  // the register the module's first table names
 };
 
-enum class DescKind { kTable, kSampler };
+// kVertexBuffer: one record of the vertex-buffer table of a program that fetches its inputs itself
+// (PcVertexFetch); pc_register is the buffer's number.
+enum class DescKind { kTable, kSampler, kVertexBuffer };
 
 struct Desc : Fact {
     DescKind kind = DescKind::kTable;
@@ -400,6 +406,7 @@ public:
             result_ = PcShader{};
             result_.reason = refusal.reason;
         }
+        result_.code_samplers = std::move(code_samplers_);
         return std::move(result_);
     }
 
@@ -416,6 +423,8 @@ private:
     // Holds a root argument the PC gives as a binding, not as a number (a table's or a buffer's address):
     // readable only by a move, which carries where it came from.
     std::bitset<128> address_s_;
+    std::bitset<128> unsure_s_;  // the upper half of a 64-bit constant move: written, but its value is not known
+    std::vector<PcCodeSampler> code_samplers_;
     std::bitset<256> written_v_;
     unsigned interp_reg_ = 8;    // the register right after the last one the first table names (pixel)
     // For each scalar-load instruction: the registers it fills with descriptor words (not numbers).
@@ -436,6 +445,7 @@ private:
     std::map<std::uint32_t, std::uint32_t> cond_temp_;
     std::map<std::uint32_t, std::uint8_t> input_decl_;   // register -> mask
     std::map<std::uint32_t, bool> input_float_;          // pixel inputs: register -> its elements are float
+    std::set<std::uint32_t> input_flat_;                 // pixel inputs the pipeline takes without interpolating
     bool position_input_ = false;                        // a pixel program is given the position's x and y
     std::uint32_t position_register_ = 0;
     std::map<std::uint32_t, std::uint8_t> output_decl_;  // register -> mask
@@ -500,7 +510,23 @@ private:
         if (token_s_[reg]) {
             refuse_register("the interpolation value in s%u is read as a number", reg);
         }
+        if (unsure_s_[reg]) {
+            refuse_register("s%u holds the upper half of a 64-bit constant, whose filling is not established, and is "
+                            "read as a number",
+                            reg);
+        }
         if (address_s_[reg]) {
+            // Said with the instruction that reads it, so that a count of reasons names what to carry next.
+            char line[200];
+            if (cur_ins_ >= 0 && static_cast<std::size_t>(cur_ins_) < prog_.instructions.size()) {
+                const Instruction& by = prog_.instructions[static_cast<std::size_t>(cur_ins_)];
+                const char* name = instruction_name(by.format, by.opcode);
+                std::snprintf(line, sizeof line,
+                              "s%u holds an address the PC gives as a binding and is read as a number (by %s %u%s%s)",
+                              reg, walk_format_name(by.format), static_cast<unsigned>(by.opcode), name ? " " : "",
+                              name ? name : "");
+                refuse(line);
+            }
             refuse_register("s%u holds an address the PC gives as a binding and is read as a number", reg);
         }
         if (holds_descriptor(reg)) {
@@ -560,6 +586,7 @@ private:
             written_s_.set(reg);
             token_s_.reset(reg);
             address_s_.reset(reg);
+            unsure_s_.reset(reg);
         }
         // The facts about a register follow its last write (compute_writers). That bookkeeping reads the
         // instruction's words on its own; a write it did not foresee would leave a fact standing wrongly.
@@ -907,6 +934,28 @@ private:
                 }
             }
         }
+        if (in_.stage == PcStage::kVertex && in_.fetch != nullptr) {
+            // The table of vertex buffers: an address the PC gives through its input stage, not as a number. The
+            // first-vertex register reads as 0 (PcVertexFetch in shader_pc.hpp).
+            const unsigned table = in_.fetch->table_register;
+            const unsigned first = in_.fetch->first_vertex_register;
+            if (table + 1 >= kTracked || first >= kTracked || first == table || first == table + 1) {
+                refuse("a vertex fetch through registers the pass does not carry");
+            }
+            if (written_s_[table] || written_s_[table + 1] || written_s_[first]) {
+                refuse("a vertex fetch through a register the module's tables also name");
+            }
+            for (unsigned i = 0; i < 2; ++i) {
+                written_s_.set(table + i);
+                address_s_.set(table + i);
+            }
+            Origin origin;
+            origin.writer = kWriterInitial;
+            origin.root = table;
+            origin_[{table, kWriterInitial}] = origin;
+            op(Opcode::kMov, {D(ts(first)), U(0)});
+            written_s_.set(first);
+        }
         if (in_.stage == PcStage::kVertex) {
             start_vertex_inputs();
         } else {
@@ -988,6 +1037,10 @@ private:
                 continue;
             }
             if (element.system_value != 0) {
+                continue;
+            }
+            if (in_.fetch != nullptr) {
+                // The program fetches its elements itself: each read declares the input it takes (vertex_fetch).
                 continue;
             }
             if (input_decl_.count(element.shader_register) != 0) {
@@ -1497,6 +1550,42 @@ private:
         if (low == kVccHi || low == kExecHi || low == kM0) {
             refuse(not_written(ins, "a 64-bit result into half of a mask"));
         }
+        if (opcode == 4) {
+            // A 64-bit move of an address the PC gives as a binding (a table's or a buffer's address in a pair of
+            // registers): the copy holds the same, as with the 32-bit move.
+            const Operand& from = ins.src[0];
+            if (from.kind == OperandKind::kSgpr && from.index + 1 < 128 && low + 1 < 128 && address_s_[from.index] &&
+                address_s_[from.index + 1]) {
+                const Origin* origin = origin_of(from.index);
+                Origin copy;
+                if (origin != nullptr) {
+                    copy = *origin;
+                }
+                wrote_s(low);
+                wrote_s(low + 1);
+                address_s_.set(low);
+                address_s_.set(low + 1);
+                if (origin != nullptr && low < kTracked) {
+                    copy.writer = cur_ins_;
+                    origin_[{low, cur_ins_}] = copy;
+                }
+                return;
+            }
+            // A 64-bit move of the constant word that follows the instruction: the lower half is that word. How
+            // the hardware fills the upper half (zeros or the sign) is not established here, so the upper half
+            // is carried as "not known": the program may hand it on (the words of a sampler it puts together in
+            // registers are never read as numbers), and a read of it as a number is refused.
+            if (from.kind == OperandKind::kLiteral && from.value_known && low + 1 < 102) {
+                set_s(low, U(from.value));
+                if ((from.value & 0x80000000u) == 0) {
+                    set_s(low + 1, U(0));  // the top bit is clear: zeros and the sign fill the upper half alike
+                } else {
+                    wrote_s(low + 1);
+                    unsure_s_.set(low + 1);
+                }
+                return;
+            }
+        }
         const Pair source = r64(ins, 0);
         op(Opcode::kMov, {D(a_), source.lo});
         op(Opcode::kMov, {D(b_), source.hi});
@@ -1575,6 +1664,24 @@ private:
             set_s(low + 1, T(b_));
             op(Opcode::kOr, {D(scc_), T(a_), T(b_)});
             return;
+        }
+        if ((opcode == 14 || opcode == 39) && low >= 1 && low < 128) {
+            // The upper half of an address the PC gives as a binding, cut down by a constant back into itself: an
+            // AND with a constant, or a bit-field extract that starts at bit 0 (measured on the program's finished
+            // vertex code: the pair is copied, the low bits of its upper half kept, and the load goes through the
+            // pair). The PC's binding carries no bits beside the address, so the pair still stands for the same
+            // address and nothing is written. Taken to be so: the condition the instruction leaves is not read
+            // before it is set again (what it would be on the PC is not known).
+            for (int side = 0; side < (opcode == 14 ? 2 : 1); ++side) {
+                const Operand& half = ins.src[side];
+                const Operand& other = ins.src[1 - side];
+                const bool constant = other.kind == OperandKind::kLiteral || other.kind == OperandKind::kInline;
+                const bool from_bit_0 = opcode == 14 || (other.value_known && (other.value & 0x1f) == 0);
+                if (half.kind == OperandKind::kSgpr && half.index == low && address_s_[low] && address_s_[low - 1] &&
+                    origin_of(low - 1) != nullptr && constant && from_bit_0) {
+                    return;
+                }
+            }
         }
         const DOp a = r32(ins, 0), b = r32(ins, 1);
         switch (opcode) {
@@ -1777,7 +1884,94 @@ private:
 
     // ---- memory, images, inputs, outputs -------------------------------------------------------------------
 
+    // A load of one record of the vertex-buffer table (PcVertexFetch): not carried out; the four registers it
+    // fills stand for vertex buffer number (offset / 16).
+    bool vertex_buffer_load(const Instruction& ins, const AccessInfo& access) {
+        if (in_.fetch == nullptr || in_.stage != PcStage::kVertex) {
+            return false;
+        }
+        const Origin* origin = origin_of(access.address_register);
+        if (origin == nullptr || origin->root != in_.fetch->table_register) {
+            return false;
+        }
+        if (access.words != 4 || !access.offset_register_is_null || access.immediate_offset % 16 != 0) {
+            refuse(not_written(ins, "a load from the vertex-buffer table that is not one 16-byte record"));
+        }
+        if (access.first_destination + access.words > 102) {
+            refuse(not_written(ins, "a load into registers the pass does not carry"));
+        }
+        for (unsigned i = 0; i < access.words; ++i) {
+            wrote_s(access.first_destination + i);
+        }
+        Desc fact;
+        fact.writer = cur_ins_;
+        fact.kind = DescKind::kVertexBuffer;
+        fact.words = 4;
+        fact.pc_register = access.immediate_offset / 16;
+        desc_[{access.first_destination, cur_ins_}] = fact;
+        return true;
+    }
+
+    // A read of one input element through a vertex-buffer record: the element number is the vertex's own (the
+    // PC's input stage counts the same way), the byte offset names the layout's element. An untyped read sees
+    // the element's 32-bit words, so the layout's format has to be made of such words and the read may not run
+    // past it; a typed read is converted by a format of the graphics chip's, which the caller checks against the
+    // layout's (PcShader::fetched). A component the format does not have reads 0, or 1 for the fourth, on both
+    // sides.
+    void vertex_fetch(const Instruction& ins, const AccessInfo& access, const Desc& buffer, bool typed) {
+        if (access.components == 0 || access.components > 4) {
+            refuse(not_written(ins, "a number of words the pass does not carry"));
+        }
+        if (!access.idxen || access.offen || !access.soffset_is_zero) {
+            refuse(not_written(ins, "a vertex read that is not by element number alone"));
+        }
+        if (access.index_register >= 256 || !written_v_[access.index_register]) {
+            refuse_register("reads v%u before any write, and nothing is known to provide it", access.index_register);
+        }
+        const PcVertexFetchElement* element = nullptr;
+        for (const PcVertexFetchElement& candidate : in_.fetch->elements) {
+            if (candidate.buffer == buffer.pc_register && candidate.byte_offset == access.immediate_offset_buffer) {
+                element = &candidate;
+            }
+        }
+        if (element == nullptr) {
+            refuse(not_written(ins, "a vertex read at a place the input layout does not name"));
+        }
+        if (!typed && (!element->words || access.components > element->components)) {
+            refuse(not_written(ins, "an untyped vertex read of an element that is not that many 32-bit words"));
+        }
+        std::uint8_t& declared = input_decl_[element->input_register];
+        declared = static_cast<std::uint8_t>(declared | ((1u << element->components) - 1u));
+        PcFetched fetched;
+        fetched.input_register = element->input_register;
+        fetched.components = access.components;
+        fetched.typed = typed;
+        fetched.data_format = typed ? access.data_format : 0;
+        result_.fetched.push_back(fetched);
+        // All components are read before any register is written.
+        for (unsigned i = 0; i < access.components; ++i) {
+            const DOp value = i < element->components
+                                  ? dxbc::input_scalar(element->input_register, static_cast<std::uint8_t>(i))
+                                  : (i == 3 ? F(1.0f) : U(0));
+            op(Opcode::kMov, {dxbc::temp_dest(texel_, static_cast<std::uint8_t>(1u << i)), value});
+        }
+        for (unsigned i = 0; i < access.components; ++i) {
+            set_v(access.first_data_register + i, dxbc::temp_scalar(texel_, static_cast<std::uint8_t>(i)));
+        }
+    }
+
+    void typed_buffer_load(const Instruction& ins, const AccessInfo& access) {
+        const Desc* fact = desc_at(access.descriptor_register_buffer);
+        if (fact == nullptr || fact->kind != DescKind::kVertexBuffer) {
+            refuse(not_written(ins));
+        }
+        vertex_fetch(ins, access, *fact, true);
+    }
+
     void scalar_load(const Instruction& ins, const AccessInfo& access) {
+        if (vertex_buffer_load(ins, access)) {
+            return;
+        }
         if (!have_tables()) {
             refuse("a load, and the module's tables were not read");
         }
@@ -2029,6 +2223,11 @@ private:
         if (access.components == 0 || access.components > 4) {
             refuse(not_written(ins, "a number of words the pass does not carry"));
         }
+        if (const Desc* fact = desc_at(access.descriptor_register_buffer);
+            fact != nullptr && fact->kind == DescKind::kVertexBuffer) {
+            vertex_fetch(ins, access, *fact, false);
+            return;
+        }
         const BufferSource source = buffer_source(ins, access.descriptor_register_buffer);
         if (access.idxen) {
             if (!source.constant_buffer) {
@@ -2201,6 +2400,54 @@ private:
         }
     }
 
+    // A sampler that comes from no table: what last wrote each of its four registers on the way taken here.
+    void note_code_sampler(unsigned first) {
+        PcCodeSampler noted;
+        for (unsigned i = 0; i < 4; ++i) {
+            const unsigned reg = first + i;
+            if (reg >= kTracked) {
+                continue;
+            }
+            const int writer = cur_writer_[reg];
+            if (writer == kWriterSeveral) {
+                noted.how[i] = 's';
+                continue;
+            }
+            if (writer < 0 || static_cast<std::size_t>(writer) >= prog_.instructions.size()) {
+                noted.how[i] = 'i';
+                continue;
+            }
+            const Instruction& by = prog_.instructions[static_cast<std::size_t>(writer)];
+            noted.how[i] = 'o';
+            noted.other_format[i] = static_cast<std::uint16_t>(by.format);
+            noted.other_opcode[i] = by.opcode;
+            const bool constant = (by.src[0].kind == OperandKind::kLiteral || by.src[0].kind == OperandKind::kInline) &&
+                                  by.src[0].value_known;
+            if (by.format == WalkFormat::kSop1 && by.opcode == 3 && constant) {
+                noted.how[i] = 'w';
+                noted.words[i] = by.src[0].value;
+            } else if (by.format == WalkFormat::kSop1 && by.opcode == 4 && constant) {
+                unsigned low = 0, count = 0;
+                scalar_writes(by, low, count);
+                noted.how[i] = reg == low ? 'l' : 'h';
+                noted.words[i] = by.src[0].value;
+            } else if (by.format == WalkFormat::kSopk && by.opcode == 0) {
+                const std::uint32_t raw = static_cast<std::uint32_t>(by.immediate) & 0xFFFFu;
+                noted.how[i] = 'w';
+                noted.words[i] = (raw & 0x8000u) ? (raw | 0xFFFF0000u) : raw;
+            }
+        }
+        noted.constant = true;
+        for (unsigned i = 0; i < 4; ++i) {
+            if (noted.how[i] == 'h' && (noted.words[i] & 0x80000000u) == 0) {
+                noted.words[i] = 0;  // zeros and the sign fill it alike
+            } else if (noted.how[i] != 'w' && noted.how[i] != 'l') {
+                noted.constant = false;
+            }
+        }
+        code_samplers_.push_back(noted);
+    }
+
     void image_sample(const Instruction& ins, const AccessInfo& access) {
         if (!have_tables()) {
             refuse("a texture read, and the module's tables were not read");
@@ -2229,12 +2476,43 @@ private:
             for (const ModuleResourceEntry& resource : in_.tables->resources) {
                 fixed = fixed || (resource.resource_class == 1 && resource.arrival == 4);
             }
-            if (sampler != nullptr || !fixed) {
-                refuse(not_written(ins, "a sampler the pass cannot tell"));
+            // A sampler from no table: the program put its four words together in registers. When all four are
+            // constants of the code and the caller gave a place for such samplers, the shader names the sampler
+            // there (PcShaderInput::code_sampler_space).
+            std::int32_t code_register = -1;
+            if (sampler == nullptr) {
+                note_code_sampler(access.sampler_register);
+                PcCodeSampler& noted = code_samplers_.back();
+                if (noted.constant && in_.code_sampler_space != kPcNoRootParameter) {
+                    std::int32_t next = 0;
+                    for (std::size_t i = 0; i + 1 < code_samplers_.size(); ++i) {
+                        const PcCodeSampler& earlier = code_samplers_[i];
+                        if (earlier.pc_register < 0) {
+                            continue;
+                        }
+                        next = std::max(next, earlier.pc_register + 1);
+                        if (std::memcmp(earlier.words, noted.words, sizeof(noted.words)) == 0) {
+                            code_register = earlier.pc_register;
+                        }
+                    }
+                    if (code_register < 0) {
+                        code_register = next;
+                    }
+                    noted.pc_register = code_register;
+                }
             }
-            // A fixed sampler is part of the program's root signature object; how the console program receives
-            // one (in registers it builds itself) is not read yet.
-            refuse(not_written(ins, "a fixed sampler (how the program receives one is not read yet)"));
+            if (code_register >= 0) {
+                PcBinding& binding = bind(PcBindingKind::kSampler, static_cast<std::uint32_t>(code_register),
+                                          in_.code_sampler_space, false);
+                binding.root_parameter = kPcNoRootParameter;
+                sampler_operand = dxbc::sampler_source(binding.id, binding.shader_register);
+            } else {
+                if (sampler != nullptr || !fixed) {
+                    refuse(not_written(ins, "a sampler the pass cannot tell"));
+                }
+                // A fixed sampler whose words the program does not give as constants, or no place to name it.
+                refuse(not_written(ins, "a fixed sampler (how the program receives one is not read yet)"));
+            }
         }
         // The address: coordinates, then the array slice, as the PC wants them; bias or level beside them.
         unsigned placed = 0;
@@ -2374,6 +2652,9 @@ private:
         }
         input_decl_[slot.shader_register] = slot.mask;
         input_float_[slot.shader_register] = slot.any_float;
+        if (access.attr < 32 && (in_.flat_attributes >> access.attr & 1) != 0) {
+            input_flat_.insert(slot.shader_register);
+        }
         const unsigned destination = access.vdst;
         waiting_.erase(first);
         set_v(destination, dxbc::input_scalar(slot.shader_register, static_cast<std::uint8_t>(access.chan)));
@@ -2506,6 +2787,7 @@ private:
             case AccessKind::kScalarLoad: scalar_load(ins, access); return;
             case AccessKind::kScalarBufferLoad: scalar_buffer_load(ins, access); return;
             case AccessKind::kBufferLoad: buffer_load(ins, access); return;
+            case AccessKind::kTypedBufferLoad: typed_buffer_load(ins, access); return;
             case AccessKind::kImageSample: image_sample(ins, access); return;
             case AccessKind::kImageLoad:
                 if (ins.opcode > 1) {
@@ -2758,7 +3040,7 @@ private:
                 // Float inputs with perspective at the pixel centre (taken to be so); others are not
                 // interpolated.
                 const auto kind = input_float_.find(input.first);
-                const bool is_float = kind == input_float_.end() || kind->second;
+                const bool is_float = (kind == input_float_.end() || kind->second) && input_flat_.count(input.first) == 0;
                 builder.declare_input_ps(input.first, input.second,
                                          is_float ? dxbc::InterpolationMode::kLinear
                                                   : dxbc::InterpolationMode::kConstant);
