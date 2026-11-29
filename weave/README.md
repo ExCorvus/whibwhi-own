@@ -76,7 +76,10 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 - `inflate.hpp` / `inflate.cpp` — our own zlib decoder (written from the public format description), built into
   `XCRDAPI.dll`.
 - `xgameruntime.h` / `xgameruntime.cpp` → `xgameruntime.dll`. The runtime library the game loads at start:
-  its start, end and the interfaces measured with Windows' own runtime are passed to that runtime unchanged;
+  its end and the interfaces measured with Windows' own runtime are passed to that runtime unchanged; at its
+  start the program's word "this process is a packaged app" is kept by the weave, and Windows' own runtime is
+  woken as an ordinary PC program, which is what the process is for Windows (woken as a package it refuses every
+  part that hangs on one; `WHIWHI_START_AS_PACKAGED=1` hands the word on as given);
   the program's network part is the weave's own object in front of Windows' (what the connection is and the local
   port are Windows' answers; questions about a server stay with the weave and end as a request that could not
   connect; sending stays closed); the user is the local Windows user and the saves are kept on the PC, both answered
