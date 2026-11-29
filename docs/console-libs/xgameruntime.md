@@ -17,8 +17,9 @@ runtime uses: the user (the local Windows user: signed in, not a guest, its name
 privileges; adding a user completes through Windows' own task queue), the saves (kept on the PC under
 `T:\users\<user>\saves\<configuration>\`), and the title's own number of pair 7 (read from the installation's
 identity file `MicrosoftGame.Config` and given by the weave, with Windows' object behind it for every other
-method, so that the question does not reach Windows' Xbox part on the user's signed-in account). Networking is
-held (rule 3). A pair not measured yet is refused and logged. See FINDINGS 2026-11-28 (user, saves, the
+method, so that the question does not reach Windows' Xbox part on the user's signed-in account). The network
+part (pair 17) is asked of Windows' runtime since 2026-11-29, with the weave's own object in front of it (section
+3.17). A pair not measured yet is refused and logged. See FINDINGS 2026-11-28 (user, saves, the
 interfaces by name) and 2026-11-29 (the title's number).
 
 - Every pair is answered "no such interface", except pair 6 below, the system interface
@@ -340,8 +341,23 @@ method **+0x20**, one argument) and `XNetworkingQuerySecurityInformationForUrlAs
 - Example: `0x1ddac24` in fn `0x1ddac00` calls **+0x18** with one out pointer; on success it copies the returned
   16-bit value into two caller outputs and returns true; on failure it logs (line `0xfc`, code `0xe338cec3`) and
   returns false. (V)
-- Failure: carries on with "no answer". This matters for a PC: there is no Xbox network, so the honest answer is
-  and stays "not available". (V/I)
+- Failure: carries on with "no answer". (V)
+- Corrected 2026-11-29 (the sentence that stood here said the honest PC answer is "not available"; ExCorvus:
+  "saying it's offline is a no"). Windows' own runtime has this part. Named by Windows' own texts inside its
+  methods: `+0x20` the preferred local port asked for later, `+0x28` its result, `+0x40` the security information
+  for a server address asked for later, `+0x50` its result, `+0x58` / `+0x68` the same with wide text, `+0x70` a
+  certificate check; by the public order between those (inferred): `+0x18` the port at once, `+0x48` / `+0x60` a
+  result's size, `+0x78` what the connection is, `+0x80` / `+0x88` the notice when it changes, on and off.
+- What the program does with "what the connection is" (16 bytes): "is there internet" (fn `0xf9d80`) = the call
+  worked and the first number is 3 or 4; "is the network ready" (fn `0x18e7260`) = the call worked and the byte at
+  +0xc is set; and a wait (fn `0x1cf8f00`): when the call fails it returns at once; when the answer says "not
+  ready" it registers the change notice and waits without a time limit. One caller of that wait is the program's
+  own function around `WSAStartup`, the first time only.
+- The weave (weave/xgameruntime.cpp, `network`): one object at these places with Windows' object behind it; the
+  connection, the notice and the port are handed to Windows unchanged; the server questions are kept by the weave
+  and finished as a request that could not connect (the weave's own choice of code). Measured in the program's
+  process: Windows' runtime refuses to hand out its object there (`0x8924010d`), although a small test program
+  gets it and a full answer. FINDINGS 2026-11-29 night.
 
 ### 3.18 `{bbfbdcc7-…}` / `{bbfbdcc7-…}` — 1 entry point
 
@@ -377,8 +393,8 @@ appear there:
    most likely the poke helper's own query, which every one of those 58 wrappers triggers — I). Its
    methods cannot be answered one at a time — the object either exists or it does not — so the first decision is
    what the object is.
-2. `{37e56907-…}`/`{bf2346b2-…}` (10) — XNetworking: asked early, and the honest PC answer is "no network". Keeping
-   it refused is likely correct, but it is on this list because the game asks for it before the device.
+2. `{37e56907-…}`/`{bf2346b2-…}` (10) — XNetworking: asked early, before the device. (The sentence that stood
+   here, "the honest PC answer is no network, keeping it refused is likely correct", was withdrawn 2026-11-29: see 3.17.)
 3. `{01acd177-…}` (20) — XUser: asked twice that early (identity/privilege). The game must keep working with "no
    signed-in user" on a PC; refusing keeps exactly that state.
 4. `{af406016-…}`/`{0b9d556e-…}` (18) — state/progress reporting.
