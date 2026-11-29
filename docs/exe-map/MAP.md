@@ -21,7 +21,10 @@ repository and never will be. They are named only to say where each statement wa
 - **V** Asks fn 0x55deb88 for a value 0..8 and accepts only 1, 6, 7, 8 (mask 0x1c2); anything else hits `int3`.
   **U** what the value is (a console/device type is the likely reading).
 - **V** View size = `((fn 0x75140() ^ 1) | 2) << 33`: 24 GiB when fn 0x75140 returns 0, 16 GiB when it returns 1.
-  Our boots log 24,576 MiB, so it returned 0 here. **U** what fn 0x75140 tests.
+  Our boots log 24,576 MiB, so it returned 0 here. fn 0x75140 is a remembered "device type == 6" (read
+  2026-11-29): it asks the device-type check fn 0x55deb88 once and keeps whether the answer was 6 (by the public
+  device-type list the smaller Series machine). On a PC that check answers 1, so fn 0x75140 gives 0. It is used at
+  72 places in 62 functions.
 - **V** Calls `D3D12ConfigureVirtualMemoryX` (d3d12_xs.dll import) with a zeroed 32-byte block whose dword at +4 is
   `fn 0x4da2350(ceil(size / 16 GiB)) + 2`; a failure hits `int3`. **U** the meaning of that field.
 - **V** `XMemVirtualAlloc(0, size, 0x20402000, attributes 0x21, protect 0x4)` -> global 0x71bf970. **I** the CPU view.
@@ -248,7 +251,10 @@ gap, and OUR layer's long blocks are what it sees. Everything below is from `fun
   stamp, and at count 0 release the slot (fn 0x55aa2d0). One thread can nest up to 8.
 - Callers (11), each bracketing a body: 0xb59e40, 0xcc44b0, 0x1d83480, 0x1ee1200, 0x22185a0, 0x248e070, 0x32b5e50,
   0x374f2d0, 0x50070f0, 0x5a9b5b0, and the fatal stop fn 0x2474500 (a crash handler is itself watched). **I** these
-  are long I/O, load, save and streaming operations; the frame loop is **not** among them. **U** each one's exact
+  are long I/O, load, save and streaming operations; the frame loop is **not** among them. Read 2026-11-29:
+  fn 0x374f2d0 is the load of the shader database (it calls fn 0x2499630, which reads the whole database file
+  with one read and makes its lists from memory), with fn 0x248e070 nested inside it; this is the scope that is
+  open during the first loading stretch of every run. **U** each one's exact
   operation — not needed for the relay.
 
 ### 4.5 The crash path and its callback (V)
