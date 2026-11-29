@@ -37,3 +37,10 @@ if (Test-Path -LiteralPath $result) {
 } else {
     Write-Output "texture proof - no numbers were written ($result): the helper did not start"
 }
+# The proof is over when its window is closed: the helper holds its files in the work folder as long as it is open
+# (measured 2026-11-29 00:48: with the window still open, the next runs could not be put in place).
+$helper = @(Get-Process texture_proof -ErrorAction SilentlyContinue)
+if ($helper.Count) {
+    Write-Output 'the proof window is open: close it when you have seen it (it closes by itself after 15 minutes)'
+    $helper | Wait-Process
+}
