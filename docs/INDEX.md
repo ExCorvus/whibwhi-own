@@ -123,6 +123,12 @@ Not all shaders come the same way. Do not treat them all the same.
   opened from an address holds buffers only), so vkd3d-xbox offers its own call, a linear image on the program's
   memory with no copy. Used for the video's layers. FINDINGS 2026-11-28 "the video's layers in the program's
   memory: the public way is refused", "the video's layers lie in the program's memory, through the fork".
+- **Where a texture's bytes are, and how they are arranged:** the address the program names for a texture lies in
+  the view only the graphics side sees; the bytes are in the page pool, at the pages the program's own page record
+  (queue slot 31) names. They lie in the arrangement the program's layout number names: 0x105 is mode 5 of AMD's
+  public address library, levels included (proven by the picture). Nothing reads the record for the program's
+  screen yet. FINDINGS 2026-11-29 "the first textures: found by the page record, whole by AMD's rule";
+  [exe-map/MAP.md](exe-map/MAP.md) 1.3-1.4.
 - **The GPU on this PC** writes its own instruction words; the driver takes memory someone else chose as a heap.
   FINDINGS 2026-11-28 "the GPU on this PC answers", "the driver takes memory someone else chose".
 
