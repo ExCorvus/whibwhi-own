@@ -9819,6 +9819,18 @@ unsigned row_texture_pixel_bytes(DXGI_FORMAT f) {
 // (as for buffers) and the PC texture is placed in it in the public row-major layout. Only for a two-dimensional
 // texture of one level and one slice, not drawn into, whose rows the PC lays out the same way (a row a multiple of
 // 256 bytes) and that starts on a 64 KiB boundary of the opened memory; any other texture is answered as before.
+// The lens (defined after the texture proof, further down): in a measuring run with the texture proof on, every
+// picture the weave has in rows is also shown to the helper's window. It only looks.
+namespace lens {
+bool on();
+void in_memory(unsigned long long address, unsigned width, unsigned height, unsigned format, unsigned element_bytes,
+               unsigned row_bytes);
+void placed(unsigned long long address, unsigned long long width, unsigned height, unsigned slices, unsigned format,
+            bool both_marks);
+void rows(const char* who, unsigned width, unsigned height, unsigned format, unsigned element_bytes, unsigned row_bytes,
+          const void* bytes, std::size_t count, unsigned long long address);
+}  // namespace lens
+
 // The textures that lie in the program's memory (address, bytes), for the measuring run's picture count.
 std::mutex g_in_memory_lock;
 std::vector<std::pair<unsigned long long, unsigned long long>> g_in_memory;
@@ -9887,6 +9899,10 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
         std::lock_guard<std::mutex> hold(g_in_memory_lock);
         g_in_memory.emplace_back(address, bytes);
     }
+    if (lens::on()) {
+        lens::in_memory(address, static_cast<unsigned>(rows.Width), rows.Height, static_cast<unsigned>(rows.Format), pixel,
+                        static_cast<unsigned>(rows.Width * pixel));
+    }
     static std::atomic<int> told{0};
     if (show || told.fetch_add(1) < 8) {
         logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d) lies in the program's memory, in rows of "
@@ -9951,6 +9967,10 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     wrapped->title_address = address;
     wrapped->wanted_writable = wanted_writable;
     *out = wrapped;
+    if (lens::on()) {
+        lens::placed(address, desc->Width, desc->Height, static_cast<unsigned>(desc->DepthOrArraySize),
+                     static_cast<unsigned>(desc->Format), wanted_writable);
+    }
     if (wanted_writable) {
         static std::atomic<int> told{0};
         if (told.fetch_add(1) < 8) {
@@ -10157,6 +10177,19 @@ std::mutex lock;
 std::vector<Candidate> candidates;
 HANDLE pipe = nullptr;
 bool watching = false;
+// Two threads send to the helper (the proof's watcher and the lens), never a thread of the program: one lock around
+// each whole message, and one place that starts the helper.
+std::mutex pipe_lock;
+bool helper_asked = false, helper_there = false;
+bool start_helper();
+bool ensure_helper() {
+    std::lock_guard<std::mutex> hold(pipe_lock);
+    if (!helper_asked) {
+        helper_asked = true;
+        helper_there = start_helper();
+    }
+    return helper_there;
+}
 
 bool block_compressed(unsigned format, unsigned& block_bytes, bool& decoded) {
     decoded = format >= 70 && format <= 84;
@@ -10273,7 +10306,7 @@ std::size_t through_page_record(unsigned long long address, std::size_t want, st
 }
 
 void watcher() {
-    if (!start_helper()) {
+    if (!ensure_helper()) {
         return;
     }
     unsigned sent = 0;
@@ -10350,8 +10383,13 @@ void watcher() {
                 } header = {0x31505457u, c.width, c.height, c.levels, c.format, c.mode, 1,
                             static_cast<std::uint32_t>(bytes.size()), c.address};
                 DWORD written = 0;
-                if (!WriteFile(pipe, &header, sizeof(header), &written, nullptr) ||
-                    !WriteFile(pipe, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr)) {
+                bool gone = false;
+                {
+                    std::lock_guard<std::mutex> one_message(pipe_lock);
+                    gone = !WriteFile(pipe, &header, sizeof(header), &written, nullptr) ||
+                           !WriteFile(pipe, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
+                }
+                if (gone) {
                     logf("[texture proof] the pipe to the helper closed (error %lu)\n", GetLastError());
                     return;
                 }
@@ -10412,6 +10450,254 @@ void note(unsigned type, unsigned long long width, unsigned height, unsigned dep
 }
 
 }  // namespace texture_proof
+
+// The lens (ExCorvus, 2026-11-29: "what this texture proof is only a decoder - i think it reveals what these idiots
+// lie about"). In a measuring run with the texture proof on (WHIWHI_MEASURE=1 and WHIWHI_TEXTURE_PROOF=<file>), every
+// picture the weave has in rows is also sent to the proof's helper window and shown as a tile with a line saying what
+// it is: an archive texture after AMD's rule, a texture the program made itself, the bytes the program writes into a
+// texture that lies in its own memory. What a thing looks like tells what it is, whatever its description says; what
+// is on the screen only the person in front of it can say.
+// It only looks. A copy of rows the weave already has, taken after the PC texture was made from them (never the
+// rows themselves), limited in number and size before it is taken; program memory is read only after Windows said
+// it can be read (a failed read would be written into the log as a fault). One thread of its own sends; no thread
+// of the program waits for the helper. Nothing reaches the graphics card, no answer of the weave changes, nothing
+// of the program is written to disk.
+namespace lens {
+
+bool on() {
+    static const bool value = measuring() && !texture_proof::path().empty();
+    return value;
+}
+
+struct Item {
+    std::string who;
+    unsigned width = 0, height = 0, format = 0, element_bytes = 0, row_bytes = 0;
+    unsigned long long address = 0;
+    std::vector<std::uint8_t> bytes;
+};
+
+struct Watched {
+    unsigned long long address = 0, width = 0;
+    unsigned height = 0, slices = 1, format = 0, element_bytes = 0, row_bytes = 0;
+    bool in_memory = false;  // the texture itself lies there (rows); else: the card holds it, the address is only named
+    bool both_marks = false;
+    std::uint64_t print = 0;
+    int looks = 0, sent = 0;
+};
+
+std::mutex g_lock;
+std::deque<Item> g_items;
+std::size_t g_waiting = 0;
+std::vector<Watched> g_watched;
+bool g_running = false;
+std::atomic<bool> g_gone{false};
+std::atomic<unsigned long long> g_taken{0}, g_sent{0}, g_left_out{0};
+
+const std::size_t kMostWaiting = 96u << 20, kMostOne = 24u << 20;
+const unsigned long long kMostPictures = 400;
+
+bool send(const Item& item) {
+    if (!texture_proof::ensure_helper()) {
+        return false;
+    }
+    struct {
+        std::uint32_t magic, width, height, format, row_bytes, caption_bytes, element_bytes, bytes;
+        std::uint64_t address;
+    } header = {0x314C5457u,  // 'WTL1'
+                item.width,
+                item.height,
+                item.format,
+                item.row_bytes,
+                static_cast<std::uint32_t>(item.who.size()),
+                item.element_bytes,
+                static_cast<std::uint32_t>(item.who.size() + item.bytes.size()),
+                item.address};
+    DWORD written = 0;
+    std::lock_guard<std::mutex> one_message(texture_proof::pipe_lock);
+    return WriteFile(texture_proof::pipe, &header, sizeof(header), &written, nullptr) &&
+           WriteFile(texture_proof::pipe, item.who.data(), static_cast<DWORD>(item.who.size()), &written, nullptr) &&
+           WriteFile(texture_proof::pipe, item.bytes.data(), static_cast<DWORD>(item.bytes.size()), &written, nullptr);
+}
+
+// Once a second: the textures the lens was told about. One that lies in the program's memory is read (after Windows
+// said it can be) and sent when its bytes are not what was sent before, three times at most. For one the card holds,
+// what is at the address the program chose is said once in the log, and shown when there are bytes.
+void look(std::vector<Item>& out) {
+    std::vector<Watched> now;
+    {
+        std::lock_guard<std::mutex> hold(g_lock);
+        now = g_watched;
+    }
+    for (std::size_t i = 0; i < now.size(); ++i) {
+        Watched& w = now[i];
+        if (w.sent >= 3 || (!w.in_memory && w.looks >= 1) || !w.height) {
+            continue;
+        }
+        // The first slice in rows; nothing to read when the weave does not know the format's element size.
+        const std::size_t want = !w.element_bytes || !w.row_bytes
+                                     ? 0
+                                     : static_cast<std::size_t>(w.height - 1) * w.row_bytes +
+                                           static_cast<std::size_t>(w.width) * w.element_bytes;
+        ++w.looks;
+        unsigned pool_page = 0;
+        const bool by_record = whiwhi_d3d12_view_page(w.address, &pool_page);
+        const std::size_t have = !want || by_record || want > kMostOne ? 0 : texture_proof::readable(w.address, want);
+        if (!w.in_memory) {
+            MEMORY_BASIC_INFORMATION info{};
+            const SIZE_T asked = VirtualQuery(reinterpret_cast<const void*>(w.address), &info, sizeof(info));
+            logf("[lens] %.1f s: the address 0x%llx the image chose for a texture the card holds (%llu x %u x %u, format "
+                 "%u%s): Windows about it: %s, state 0x%lx, protection 0x%lx; the image's page record %s; %s\n",
+                 flow::run_seconds(), w.address, w.width, w.height, w.slices, w.format,
+                 w.both_marks ? ", marked depth target and writable" : "", asked ? "known" : "not known", info.State,
+                 info.Protect, by_record ? "names a pool page there" : "names nothing there",
+                 want && have == want ? "its first slice can be read there as bytes" : "no bytes to read there");
+        }
+        if (want && have == want) {
+            Item item;
+            item.bytes.resize(want);
+            if (texture_proof::guarded_copy(item.bytes.data(), reinterpret_cast<const void*>(w.address), want)) {
+                std::uint64_t print = 1469598103934665603ull;
+                for (std::uint8_t b : item.bytes) {
+                    print = (print ^ b) * 1099511628211ull;
+                }
+                if (!w.sent || print != w.print) {
+                    char who[200];
+                    if (w.in_memory) {
+                        std::snprintf(who, sizeof(who), "the image writes here, in its own memory (look %d, %.1f s)", w.looks,
+                                      flow::run_seconds());
+                    } else {
+                        std::snprintf(who, sizeof(who), "bytes at the address of a texture the card holds%s, as they lie",
+                                      w.both_marks ? " (depth + writable)" : "");
+                    }
+                    item.who = who;
+                    item.width = static_cast<unsigned>(w.width);
+                    item.height = w.height;
+                    item.format = w.format;
+                    item.element_bytes = w.element_bytes;
+                    item.row_bytes = w.row_bytes;
+                    item.address = w.address;
+                    out.push_back(std::move(item));
+                    w.print = print;
+                    ++w.sent;
+                }
+            }
+        }
+        std::lock_guard<std::mutex> hold(g_lock);
+        g_watched[i].looks = w.looks;
+        g_watched[i].sent = w.sent;
+        g_watched[i].print = w.print;
+    }
+}
+
+void sender() {
+    for (unsigned round = 0;; ++round) {
+        Sleep(100);
+        std::vector<Item> items;
+        if (round % 10 == 5) {
+            look(items);
+        }
+        {
+            std::lock_guard<std::mutex> hold(g_lock);
+            while (!g_items.empty()) {
+                items.push_back(std::move(g_items.front()));
+                g_items.pop_front();
+            }
+            g_waiting = 0;
+        }
+        for (const Item& item : items) {
+            if (!send(item)) {
+                g_gone = true;
+                logf("[lens] the helper's window is gone; %llu picture(s) were sent, the lens stops looking\n", g_sent.load());
+                return;
+            }
+            const unsigned long long sent = ++g_sent;
+            if (sent >= 16 && (sent & (sent - 1)) == 0) {
+                logf("[lens] %.1f s: %llu picture(s) sent to the helper's window so far, %llu left out (too many or too "
+                     "large)\n",
+                     flow::run_seconds(), sent, g_left_out.load());
+            }
+        }
+    }
+}
+
+void start_locked() {
+    if (!g_running) {
+        g_running = true;
+        std::thread(sender).detach();
+    }
+}
+
+void rows(const char* who, unsigned width, unsigned height, unsigned format, unsigned element_bytes, unsigned row_bytes,
+          const void* bytes, std::size_t count, unsigned long long address) {
+    if (!on() || g_gone || !bytes || !count) {
+        return;
+    }
+    std::lock_guard<std::mutex> hold(g_lock);
+    if (count > kMostOne || g_waiting + count > kMostWaiting || g_taken >= kMostPictures) {
+        ++g_left_out;
+        return;
+    }
+    ++g_taken;
+    Item item;
+    item.who = who;
+    item.width = width;
+    item.height = height;
+    item.format = format;
+    item.element_bytes = element_bytes;
+    item.row_bytes = row_bytes;
+    item.address = address;
+    item.bytes.assign(static_cast<const std::uint8_t*>(bytes), static_cast<const std::uint8_t*>(bytes) + count);
+    g_waiting += count;
+    g_items.push_back(std::move(item));
+    start_locked();
+}
+
+void watch(const Watched& w) {
+    if (!on() || g_gone) {
+        return;
+    }
+    std::lock_guard<std::mutex> hold(g_lock);
+    if (g_watched.size() >= 96) {
+        return;
+    }
+    for (const Watched& known : g_watched) {
+        if (known.address == w.address && known.width == w.width && known.height == w.height &&
+            known.slices == w.slices && known.format == w.format) {
+            return;
+        }
+    }
+    g_watched.push_back(w);
+    start_locked();
+}
+
+void in_memory(unsigned long long address, unsigned width, unsigned height, unsigned format, unsigned element_bytes,
+               unsigned row_bytes) {
+    Watched w;
+    w.address = address;
+    w.width = width;
+    w.height = height;
+    w.format = format;
+    w.element_bytes = element_bytes;
+    w.row_bytes = row_bytes;
+    w.in_memory = true;
+    watch(w);
+}
+
+void placed(unsigned long long address, unsigned long long width, unsigned height, unsigned slices, unsigned format,
+            bool both_marks) {
+    Watched w;
+    w.address = address;
+    w.width = width;
+    w.height = height;
+    w.slices = slices;
+    w.format = format;
+    w.element_bytes = row_texture_pixel_bytes(static_cast<DXGI_FORMAT>(format));
+    w.row_bytes = static_cast<unsigned>(width) * w.element_bytes;
+    w.both_marks = both_marks;
+    watch(w);
+}
+
+}  // namespace lens
 
 void* xg_function(const char* name);  // a function of the weave's texture layout library, defined further down
 
@@ -10822,6 +11108,17 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
         made.pc = pc;
         made.bytes = rows_bytes;
         g_row_bytes += rows_bytes;
+        if (lens::on() && row_counts[0] && d.width) {  // its first slice's largest level, as it was handed to the card
+            char who[140];
+            std::snprintf(who, sizeof(who), "made by the image itself, handed on as it lies (type %u, %u slice%s, %u level%s)",
+                          d.type, slices, slices == 1 ? "" : "s", mips, mips == 1 ? "" : "s");
+            lens::rows(who, static_cast<unsigned>(d.width), height, d.format,
+                       static_cast<unsigned>(row_sizes[0] / d.width), places[0].Footprint.RowPitch,
+                       rows.data() + places[0].Offset,
+                       static_cast<std::size_t>(row_counts[0] - 1) * places[0].Footprint.RowPitch +
+                           static_cast<std::size_t>(row_sizes[0]),
+                       address);
+        }
         ++g_own_made;
         g_own_zero += all_zero;
     } else {
@@ -11028,6 +11325,16 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         made.pc = pc;
         made.bytes = rows_bytes;
         g_row_bytes += rows_bytes;
+        if (lens::on() && row_counts[0]) {  // the largest level, as it was handed to the card
+            char who[120];
+            std::snprintf(who, sizeof(who), "archive texture, rearranged by AMD's rule (%u level%s)",
+                          static_cast<unsigned>(mips), mips == 1 ? "" : "s");
+            lens::rows(who, static_cast<unsigned>(width), height, format, element_size, places[0].Footprint.RowPitch,
+                       rows.data() + places[0].Offset,
+                       static_cast<std::size_t>(row_counts[0] - 1) * places[0].Footprint.RowPitch +
+                           static_cast<std::size_t>(row_sizes[0]),
+                       address);
+        }
         std::lock_guard<std::mutex> pages(g_pages_lock);
         g_pages_under.insert(view_pages.begin(), view_pages.end());
     } else {
