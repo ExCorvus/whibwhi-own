@@ -3432,3 +3432,78 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
 - If so: a PC driver chooses its own arrangement of a texture and cannot be told to read this one, so the same
   pixels have to be put into the PC's arrangement. That is the "console texture layout" the weave's comments have
   named as not answered since 2026-11-26.
+## 2026-11-29 - the first textures: found by the page record, whole by AMD's rule (measuring runs 00:16 to 00:35, measured; the picture seen by ExCorvus)
+
+- The question: the program asks views of its archive textures at device slot 70 (unanswered so far) and names for
+  nearly all of them the layout number 0x105 (run 2026-11-28 23:18). Where are their bytes, and how do they lie?
+- AMD's public address library (addrlib, MIT, from AMD's Platform Abstraction Library; NOTICE.md) is built on the
+  PC by scripts/setup_addrlib.ps1, with the weave's own small interface to it (weave/addr_bridge.cpp ->
+  whiwhi_addr.dll). Not in the repository. Its public source builds as it is only with GNU-style compilers; the
+  script makes the Windows compiler's choice in a copy. Asked as chip family 0x8F: two revisions and three address
+  configurations give the same place for every element (mode 5, 8- and 16-byte elements, eight levels). In that
+  arrangement the elements do not lie in rows, and the largest level lies last, after the small ones.
+- weave/tools/texture_proof.cpp, and `texture_proof` in weave/d3d12_xs.cpp (measuring run with
+  WHIWHI_TEXTURE_PROOF set): up to four textures of slot 70 (two-dimensional, layout number 0x105, block
+  compressed) are handed, as their bytes lie, to a helper process that asks the library for each arrangement and
+  shows the texture in a window, as the bytes lie and rearranged. In memory only; numbers to a file.
+- Runs 00:16, 00:19, 00:22 - the failure, left standing: at the address the program names nothing can be read.
+  Windows calls it reserved, without memory, inside a range of several GiB. These views are asked for less than a
+  second before the fault at image+0x161b994.
+- Looked up, not measured again (docs/exe-map/MAP.md 1.1-1.4): the program keeps its streamed memory as one pool of
+  pages and looks at it through two views of the same size, one of them for the graphics side only, in which the
+  CPU never has memory. Its page mapper says through queue slot 31 which pool page shows at which page of that
+  view. The weave has recorded this exactly since 2026-11-26, and nothing read the record.
+- Run 00:35: read by that record, all four textures are there - the record names every page from each texture's
+  address on, the pool pages follow each other, and most bytes are not zero. So the address named at slot 70 lies
+  in the view filled through slot 31, and the bytes are in the pool where the program's own record says.
+- The picture (the proof window of run 00:35, seen and sent by ExCorvus; described here, not stored - rule 2).
+  Upper row, as the bytes lie: all four are horizontal stripes and broken bands, nothing recognisable. Lower row,
+  rearranged by the library's rule for mode 5 (layout number minus 0x100): four whole textures without a seam -
+  1: large connected shapes on a dark ground (256 x 256, format 98; its blocks shown as one colour each);
+  2: a soft cloud pattern in greys (512 x 512, eight levels, format 71);
+  3: a round bright glow with a dark, fibrous centre (256 x 256, seven levels, format 71);
+  4: scattered light patches and small dots on an even ground (512 x 512, eight levels, format 83).
+  ExCorvus: "they are very obviously textures"; water or an effect, normals and masks.
+- Why there is no screenshot here, although one exists: the textures are the game's, and so its publisher's. A
+  picture that shows them whole is a copy of them, in whatever size or file type, and one blurred until they are
+  no longer recognisable would prove nothing. This repository holds nothing of the game (AGENTS.md rule 2) - only
+  our own code, measurements and words about what the program does - and that line is kept here too. Anyone can
+  have the picture on their own screen: the steps in docs/BUILD-AND-RUN.md, "The texture proof", show it from
+  their own copy, in memory only.
+- So: the layout number 0x105 is the library's mode 5, and the levels lie where the library puts them (2 and 3
+  have several levels and are whole). A rough statistic of the helper (how much neighbouring blocks' raw bytes
+  differ) had preferred another mode for 2 and 3: it is no judge for smooth textures, the picture is.
+- Not done by this: nothing reaches the program's screen. The proof looks from the side; slot 70 texture views are
+  still unanswered and the program's question for an arrangement (XGSuggestSwizzleMode) is still refused. The
+  fault at image+0x161b994 is unchanged.- A failure of the test itself, 00:48, left as it was: the game test started nothing. The proof window of run 00:35
+  was still open (it stays 15 minutes), its helper holds its files in the work folder, and the build could not be
+  put there; both runs ended before the program was started, and the test only said that a run folder had no
+  record. scripts/run_program.ps1 and scripts/game_test.ps1 now say it by name before anything is touched: "a
+  helper of an earlier run is still open ... close its window first - nothing was run".
+## 2026-11-29 00:52 - the graphics device was lost again, in the first frames (game test, plain run; rule 7: written down first)
+
+- Run 2026-11-29 00:51 (run-20261129-005140, the plain run of a game test; the measuring run was not started).
+  After the fourth picture was presented, vkd3d reports "Failed to submit queue(s), vr -4" (the driver's "device
+  lost"), then the same for its waits and its swap chain; the program stops itself at image+0x2474606, its own
+  stop for a lost device. The process then stays: one thread, about 10 GiB, not ending. ExCorvus at the PC: "it
+  walled against the driver again".
+- The same picture as run 2026-11-28 20:44 (device lost after the 8th present, same stop, process stuck until the
+  PC was restarted). Twice now, both in the first frames, both in a plain run; every other run on these builds
+  passed this point.
+- The last lines before the failed submission, as logged (not a cause, only what stood there): the swap chain had
+  just been made again ("Got 3 swapchain images"), a render target cleared, a pipeline set, and "rectangles: draw
+  4 through the rectangle pipeline"; then the submission of two command lists failed.
+- What was different before this run, as facts: the texture-proof helper of run 00:35 had ended about seven seconds
+  earlier (a window of its own, no graphics device); the game test had been started once at 00:48 and had started
+  nothing. The build is the one of run 00:35 (which ran through to the usual fault) plus two script lines.
+- Not known: the cause. Not done: nothing changed to make it pass.- The same test again on a clean PC, 01:08 (after a full restart with the power cut for a while, ExCorvus: "we
+  need to test it again first, because that might have tainted the last result"): both runs pass, no failed
+  submission, each ends at the usual fault image+0x161b994, nothing left running. Same build, nothing changed.
+  So the loss does not come with every run of this build. Compared in the logs: the two runs that lost the device
+  and four good plain runs (2026-11-28 23:04, 23:17, 2026-11-29 00:15, 00:18) do the same steps in the same order
+  in their first frames - the weave's log does not tell them apart. Two of 94 runs since 2026-11-28. (Correction:
+  the run of 2026-11-28 20:44 was before runs were split into a plain and a measuring one; it ran at plain speed.)
+- ExCorvus's reading, noted as an open lead, not measured: the shape is that of the copysign fault of 2026-11-27 (a
+  value never written, the driver reads whatever lies there) - the same work mostly goes through and sometimes
+  does not; and afterwards the program "sits in the GPU without leaving". Way to check it, as then: one run with
+  Vulkan's validation layer between vkd3d and the driver. Not done yet.
