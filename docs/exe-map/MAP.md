@@ -1,5 +1,10 @@
 # MAP of game_scarlett_master.exe (retail 1.0.2.1) — our own reading
 
+> **This page is being redone from the program file (ExCorvus, 2026-11-29).** Parts of this map were carried over
+> from before this project or patched afterwards, and it also says things about the weave and about runs that do
+> not belong in a map of the executable. Until a page is replaced, read it as a list of questions, not as answers.
+> The folder is locked: [AGENTS.md](../../AGENTS.md) rule 13.
+
 Every statement is marked: **V** = verified (read in the listing named), **I** = inferred from it,
 **U** = unknown. RVAs are image-relative (image base 0x140000000).
 
