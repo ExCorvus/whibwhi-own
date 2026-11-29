@@ -39,7 +39,7 @@ Windows and the weave meet. It was checked against the record by a second reader
 | T | time | the program's own pacer, run loop and watchdog; the weave's frame clock |
 | A | sound | the weave's sound parts; Windows' sound output, which the program opens itself |
 | P | the player | Windows' GameInput; the weave's user and saves |
-| N | network | refused by the weave (rule 3), and by a firewall rule on the installation that is started directly |
+| N | network | sending is refused by the weave (rule 3), and by a firewall rule on the installation that is started directly; the question "what is my connection" is Windows' to answer |
 | U | the user interface | the program's own |
 | V | the video decoder | the installation's own library |
 | O | what comes from outside | the system, the player's hands |
@@ -94,6 +94,12 @@ counts, and inside a beat it can change from run to run.
   while the archives open. Windows' runtime refuses to hand it out in this process (0x8924010d), so none of its
   methods is called. NO. Read once: its first questions are "am I a packaged program" and "which package", and on
   a refusal the program leaves out a part-by-part check of what is installed.
+- **R, N** The network part (the program's name: XNetworking) is asked for before the device, and then again for
+  every single question, thousands of times in a run. Until 2026-11-29 the weave said "no such thing" itself. Now
+  it asks Windows' runtime, to put one object of its own in front of Windows' (the connection and the local port
+  from Windows, questions about a server kept by the weave). Windows' runtime refuses to hand its object out in
+  this process (0x8924010d), as with the package interface, and the program is told the same. NO. A small test
+  program gets the object and a full answer ("internet, ready") from the same runtime.
 - **S, G** Memory start-up: the two large views and the fixed pools, through the weave's memory library; the
   page pool is opened as a heap on the PC device, nothing copied. The program's own stops in this part are not
   reached. FINDINGS 2026-11-26 entries on the memory start-up and device slot 74.
@@ -231,8 +237,9 @@ Several strands arrive here in the same second, on different threads.
   controller report and the player's button presses. Three call-backs the program registered for never come:
   "held / woken" and "made small / made full" (registered with Windows' runtime), and "a user changed" (registered
   with the weave's own user object, which never calls back: OWN). NEVER.
-- **R, the four interfaces Windows' runtime refuses in this process.** Package, display mode, accessibility, and
-  permanent local storage. The fourth is answered by the weave since 2026-11-29. The other three stand. A small
+- **R, the five interfaces Windows' runtime refuses in this process.** Package, display mode, accessibility,
+  permanent local storage, and the network part (measured 2026-11-29 night, when the weave first asked Windows
+  for it). Permanent local storage is answered by the weave since 2026-11-29. The other four stand. A small
   test program asking Windows' runtime for the same interfaces gets them. Why the program's process does not is
   not measured ("What 0x8924010d means was not found", FINDINGS 2026-11-27). ExCorvus's reading: these are
   earlier layers of the same sequence that were never laid in front of Windows, so it has nothing to say yes
