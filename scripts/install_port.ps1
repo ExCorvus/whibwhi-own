@@ -12,7 +12,7 @@
 #       -FFmpeg <ffmpeg source> -Opus <opus source> [-Target <port folder>] [-ToolPath <folders>] [-Shortcut]
 #
 # -ToolPath: folders put in front of PATH while vkd3d-proton builds (widl, ninja, glslangValidator).
-# Your game folder is only read. The console's temporary drive T: must exist (docs/BUILD-AND-RUN.md).
+# Your game folder is only read. The temporary drive T: the program writes to must exist (docs/BUILD-AND-RUN.md).
 # The installed port is yours, for playing and research on your own PC: do not share it. The script refuses a port
 # folder inside the repository or inside the game folder.
 
@@ -48,7 +48,7 @@ function Step([string]$what) { Write-Host ''; Write-Host "== $what" }
 $Game = (Resolve-Path -LiteralPath $Game).Path
 $exe = Join-Path $Game 'game_scarlett_master.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "no game_scarlett_master.exe in $Game" }
-if (-not (Test-Path 'T:\')) { throw 'the console temporary drive T: does not exist (docs/BUILD-AND-RUN.md)' }
+if (-not (Test-Path 'T:\')) { throw 'the temporary drive T: does not exist (docs/BUILD-AND-RUN.md)' }
 # The folder the program itself names on that drive (its cache, 'T:\' + 'studiocache'). Its crash log and crash
 # dumps go to the drive's top level; its saves are kept by the weave under T:\users. The developer folders it looks
 # for on D: (character decoration presets, local dumps) are not made: a Windows console sold to players has none.
@@ -69,8 +69,10 @@ if ($LASTEXITCODE -ne 0) { throw 'the weave did not build or a sample test faile
 Step '2. the vkd3d-proton fork'
 $vkBuild = Join-Path $Vkd3d 'build'
 $path = (@($ToolPath) + @($env:PATH)) -join ';'
-$setup = if (Test-Path -LiteralPath (Join-Path $vkBuild 'build.ninja')) { '' } else {
-    "python -m mesonbuild.mesonmain setup `"$vkBuild`" -Dbuildtype=release -Denable_tests=false && " }
+# -Db_vscrt=mt: these libraries carry their own C++ runtime inside, like the weave's (weave\CMakeLists.txt).
+$setup = if (Test-Path -LiteralPath (Join-Path $vkBuild 'build.ninja')) {
+    "python -m mesonbuild.mesonmain configure `"$vkBuild`" -Db_vscrt=mt && " } else {
+    "python -m mesonbuild.mesonmain setup `"$vkBuild`" -Dbuildtype=release -Db_vscrt=mt -Denable_tests=false && " }
 $old = @{ PATH = $env:PATH; PYTHONUTF8 = $env:PYTHONUTF8; LC_ALL = $env:LC_ALL }
 $env:PATH = $path; $env:PYTHONUTF8 = '0'; $env:LC_ALL = 'C'
 Push-Location -LiteralPath $Vkd3d
@@ -104,12 +106,7 @@ $start = @"
 `$ErrorActionPreference = 'Stop'
 `$here = Split-Path -Parent `$MyInvocation.MyCommand.Path
 `$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-`$env:DISABLE_RTSS_LAYER = '1'
-`$env:DISABLE_VULKAN_OBS_CAPTURE = '1'
 `$log = Join-Path `$here "logs\`$stamp.err"
-# Nothing else open when the program starts: every window is minimised first, through Windows' shell (as Win+D).
-(New-Object -ComObject Shell.Application).MinimizeAll()
-Start-Sleep -Milliseconds 500
 `$p = Start-Process -FilePath (Join-Path `$here 'boot_image.exe') -WorkingDirectory `$here -PassThru ``
     -ArgumentList '"$exe"', '"$Game"', '--seconds', '86400' ``
     -RedirectStandardError `$log -RedirectStandardOutput (Join-Path `$here "logs\`$stamp.out")
