@@ -160,9 +160,16 @@ Not all shaders come the same way. Do not treat them all the same.
 - **Where a texture's bytes are, and how they are arranged:** the address the program names for a texture lies in
   the view only the graphics side sees; the bytes are in the page pool, at the pages the program's own page record
   (queue slot 31) names. They lie in the arrangement the program's layout number names: 0x105 is mode 5 of AMD's
-  public address library, levels included (proven by the picture). Nothing reads the record for the program's
-  screen yet. FINDINGS 2026-11-29 "the first textures: found by the page record, whole by AMD's rule";
-  [exe-map/MAP.md](exe-map/MAP.md) 1.3-1.4.
+  public address library, levels included (proven by the picture). FINDINGS 2026-11-29 "the first textures: found
+  by the page record, whole by AMD's rule"; [exe-map/MAP.md](exe-map/MAP.md) 1.3-1.4.
+- **File textures are answered (device slot 70):** two-dimensional, one slice, layout number 0x105: bytes by the
+  page record, rows by AMD's rule, a PC texture filled over the weave's own queue, the view written where the
+  program named. Other kinds are refused by name and counted. `WHIWHI_FILE_TEXTURES=0` switches it off for
+  comparing. FINDINGS 2026-11-29 "file textures answered on the PC's card".
+- **What the "kinds" of textures really are:** a description names a shape, not a use. The thirteen kinds the
+  program makes itself are one-pixel stand-ins in every shape, small tables and two canvases; all views are asked
+  from one place in the image; their layout number is 0 because XGSuggestSwizzleMode is not answered. Same entry,
+  second half.
 - **The GPU on this PC** writes its own instruction words; the driver takes memory someone else chose as a heap.
   FINDINGS 2026-11-28 "the GPU on this PC answers", "the driver takes memory someone else chose".
 
