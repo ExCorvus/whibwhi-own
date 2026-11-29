@@ -3707,3 +3707,28 @@ shape when it gets handed back".
   built.
 - Fingerprints for comparing the two roads are written on the PC only (%LOCALAPPDATA%\whiwhi\fingerprints): the
   notes' 16 bytes and, in a measuring run, the 16 bytes of each container's 'HASH' part. Compared after the game test: of the first 1,024 different container fingerprints of the measuring run, 939 are among the first 8,192 of the notes - the note's 16 bytes are the container's own fingerprint of the same shader, so the two roads carry the same shaders in two forms (the lists are cut at a power of two; the rest was not compared).
+
+## 2026-11-29 12:44 - a run hung before its first frame, right after the constants call was answered (written down first; cause not known)
+
+Single measuring run 12:43 (boot tool, first way on), on a build that is NOT committed: the weave answers device slot 17
+(CreateConstantBufferView) by naming the PC its own address for the constants, and vkd3d-xbox takes the view's size as
+the program gives it. What the record shows:
+- The two start-up calls of slot 17 came back (one with no constants, handed on as given; one of 128 bytes "made on the
+  PC's address of the same bytes", written into the heap shaders see).
+- The program went on loading as in every run (archive reads; the log's last line was written 35 s after the start).
+  Nothing after that: no pipeline request, no present, no fault report, no "device lost" line, no line from vkd3d.
+- Windows closed the process as not responding 63 s after the start (Application Hang, event 1002). No display-driver
+  event in the system log. No process was left behind; the PC was not restarted. ExCorvus, at the PC: "bad crash".
+- Not known: where the process stood. A hang leaves no fault report, and the boot tool does not write down where the
+  threads are when a run ends without one.
+What is new in this build against the run of 12:36, which went through: the slot 17 answer (with one PC buffer laid over
+each opened span of the program's memory), the size rule in vkd3d-xbox (the graphics library was built again), and with
+them the first constants that really reach the heap. Which of these it is, is not measured. Nothing was changed back.
+
+## 2026-11-29 - correction: where the cull setting is in a stored pipeline's fixed state
+
+The entry "the first way: the program's finished shaders, accepted and read" names +0x9c as PA_SU_SC_MODE_CNTL and says
+the block holds no cull or fill setting. Measured since (run 04:44, every value decoded with AMD's public register
+tables, no bit left over): +0x9c is PA_CL_CLIP_CNTL (0x00080000), and +0xa0 is PA_SU_SC_MODE_CNTL: 0x00201a40 no
+culling, 0x00201a41 cull front, 0x00201a42 cull back. The cull setting is in the block. No list call between the
+pipeline and the draw carries one.
