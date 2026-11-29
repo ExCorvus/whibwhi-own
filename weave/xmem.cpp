@@ -7,6 +7,7 @@
 //     it with its free neighbours. Each page is its own view, so changing one page never disturbs another.
 //   - Committed regions and XMemAlloc allocations are ordinary committed memory.
 #include "xmem.h"
+#include "own_log.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -81,9 +82,9 @@ void note(const char* format, ...) {
     va_start(args, format);
     std::vsnprintf(text, sizeof(text), format, args);
     va_end(args);
-    std::fprintf(stderr, "[xmem] %s\n", text);
+    whiwhi::weave::log_line("[xmem] %s\n", text);
     if (++s.notes == kMaxNotes) {
-        std::fprintf(stderr, "[xmem] further notes are not printed\n");
+        whiwhi::weave::log_line("[xmem] further notes are not printed\n");
     }
 }
 
@@ -106,8 +107,7 @@ void tracef(const char* format, ...) {
     va_start(args, format);
     std::vsnprintf(text, sizeof(text), format, args);
     va_end(args);
-    std::fprintf(stderr, "[xmem] %s", text);
-    std::fflush(stderr);
+    whiwhi::weave::log_line("[xmem] %s", text);
 }
 
 std::uint64_t round_up(std::uint64_t value, std::uint64_t to) {
