@@ -3650,3 +3650,60 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
 - The fault report writes each line with one write, and so does the storage library's log line: with a C++ runtime
   in each library, a line written in pieces was cut by other libraries' lines (entry of 02:56).
 - Game test 03:22 / 03:23 (the boot tool's way) on this build: both runs PASS, the game folder unchanged.
+## 2026-11-29 - the first way: the program's finished shaders, accepted and read (single measuring runs 03:52, 04:00, 04:24; game test 04:33 / 04:34 with the switch off: both runs pass, the weave answers as before)
+
+ExCorvus, 2026-11-29: "some of the things that are compute shaders really are just little files with 'go ahead'
+written onto them and we are translating them in and out of spirv"; "maybe we don't need to do anything with them,
+but literally just hand them on unchanged from the install files right into the gamecode"; "if it is a shader
+something that our driver refuses, we need to make the weave accept it, but also not make it have a different
+shape when it gets handed back".
+
+- The program's own road (docs/exe-map/GRAPHICS-CALLS.md, device slots 55 / 57 / 67): while loading, a job asks
+  device slot 57 (graphics) or 67 (compute) with a root signature and pieces of finished code with small notes; a
+  result goes into the program's own table; at draw time it takes a stored one as it is or asks device slot 55 for
+  a variant; only when nothing is stored does it put whole shader containers together for device slots 86 / 62.
+  Until today the weave answered 55, 57 and 67 'not implemented', so every run went the second road.
+- weave/d3d12_xs.cpp `first_way`, behind a switch (WHIWHI_FIRST_WAY=1; without it the weave answers exactly as
+  before): slots 57 and 67 keep every piece byte for byte in memory and hand back an object of the weave's own;
+  slot 55 keeps the stored pipeline and the records. No PC pipeline stands behind such an object yet: every draw
+  with one is held, counted and said in the log. Nothing is shown as drawn.
+- Run 03:52 with the switch on: slot 57 kept 21,302, slot 67 2,689, slot 55 asked for the first time in any run
+  (41,545 variants). The second road nearly vanished: slot 86 asked 11 times (containers that lie inside the
+  image), the program's compute at slot 62 not at all. Frames ran from about 62 s to 106 s (before: about 14 s of
+  frames). All 4,459 draws use only TWO pipelines. The run ends at the same two stops as every run, later.
+- The two pipelines (run 04:00, the look at the first different pipelines drawn with; of code only what the
+  weave's readers make of it is written): each is a pixel program and a vertex program of 18 to 60 instructions
+  without branches; the weave's walk and instruction reader read all four whole. The writer stops on each at its
+  first step - the registers the program starts from - because it is given no tables.
+- What the pieces are (run 04:24, a census over 16,384 pipelines; values of the descriptions and counts):
+  * pairs 2 / 3 the pixel program and its note, pairs 4 / 5 the vertex program and its note, pairs 6 / 7 a third
+    program in about a quarter of the pipelines (not read).
+  * a note = four header words and records of eight words with a tag: 0x41 one resource the program reaches, laid
+    out like an entry of the module's second table in a container (weave/shader_program.hpp: class, how it
+    arrives, offset in the table, shader register, descriptor size, scalar register, root parameter) - checked
+    against what the code of the two pipelines does, six of six; 0x42 one declared resource with class and kind in
+    the public DXIL numbering; 0x43 a 16-byte fingerprint. All of about 32,000 notes have only these, in this
+    order.
+  * pair 1 = a word that differs in nearly every pipeline, then the input layout in the public form (names,
+    public format numbers, offsets).
+  * the vertex program fetches its own input, which a container's vertex program does not: s0 holds the address
+    of a table whose first four words describe vertex buffer 0, the element number is v0 plus s2, and each load
+    reads exactly one element of the layout note (three floats at 0, four bytes at 12, two floats at 16).
+  * pair 0 = the pipeline's fixed state as values of the graphics chip's registers: 380 bytes, then one word for
+    each interpolated attribute, then three words. Read with AMD's public register definitions (GPUOpen-Drivers/pal,
+    MIT, the same repository as the address library; not in this repository): the blend control of each of the
+    eight targets (said a second time in the blend-optimisation registers, agreeing), colour control, target and
+    shader masks, depth and stencil control, the pixel-input and vertex-output counts, and the mapping of pixel
+    inputs to vertex outputs - attribute n takes parameter n in every pipeline. Every value seen at these places
+    decodes without a bit left over. The last three words hold the number of render targets and a 5-bit colour
+    format code for each (the counts equal those of the down-convert register one for one). Cull and fill mode
+    are not in it; a variant's records bring raster and blend state as the public D3D12 structures.
+    Not read: the head of the block, a few single words, the depth format, and the larger block of pipelines with
+    a third program.
+- Inference, not measured: the number type of each target (three bits each in the first of the last three words).
+- The driver's side (FINDINGS 2026-11-28, the GPU probe) stands: the PC's driver writes its own code, so the
+  finished code is not handed to it as it is; the weave writes PC shaders from it with the reader and writer it
+  has, when the program asks (decided by ExCorvus, with the PC's own input stage doing the vertex fetch). Not
+  built.
+- Fingerprints for comparing the two roads are written on the PC only (%LOCALAPPDATA%\whiwhi\fingerprints): the
+  notes' 16 bytes and, in a measuring run, the 16 bytes of each container's 'HASH' part. Compared after the game test: of the first 1,024 different container fingerprints of the measuring run, 939 are among the first 8,192 of the notes - the note's 16 bytes are the container's own fingerprint of the same shader, so the two roads carry the same shaders in two forms (the lists are cut at a power of two; the rest was not compared).
