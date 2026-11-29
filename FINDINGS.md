@@ -3562,3 +3562,47 @@ ExCorvus decided not to follow this further now; it is written down as a hint.
   game folder unchanged. The runtime change and the bare script change nothing that is measured.
 - On this PC: a Windows firewall rule blocks every connection, in and out, of the executable in the second copy
   (ExCorvus: "add the firewall rule"), as a net under the weave's own refusals.
+## 2026-11-29 02:40 - the first start of the executable itself (measured, on a local account with no Xbox account)
+
+- Before the start (read in the files): every library the executable names was checked against the file Windows
+  would find for it. The seven system libraries of the Windows console (the weave's), the installation's own five
+  (among them its own copies of the C++ runtime) and Windows' own: each exports everything the executable asks of
+  it. The weave's 14 libraries were put beside the executable in the second copy of the installation; no file of
+  the installation was changed (109 files, same names and sizes as the original; the executable's hash the same).
+- Why on another account: the weave's runtime library hands some questions on to Windows' own runtime. In every
+  run so far the process sat in a test folder without the installation's identity file. Started from the
+  installation, that file lies beside the executable, so Windows' runtime would see the title for the first time
+  on an account that is signed in to Xbox. That is measured only on a local account without one, so the start was
+  made there (ExCorvus's decision).
+- Result: Windows started the executable and connected every library, without an error box. The program ran for
+  about a second through the weave's libraries in its usual order (memory set-up, the runtime, the user, the
+  storage factory) and then ended by itself with exit code 0x80000003, a breakpoint.
+- Different from every run under the boot tool: it did not open its archives after the storage set-up, and it
+  asked the runtime for provider {b884675d-b738-4a9c-815d-9a9a1e0c6c9b}, which no run under the boot tool has asked
+  for (the weave answered "no such interface"). docs/console-libs/xgameruntime.md 3.11: one entry point, a
+  method that fills a buffer of the caller; in fn 0x2478440 it is called only when the byte at 0xa9438f4 is 1.
+- Not measured: where the breakpoint is. The boot tool wrote the fault report; started by Windows, nothing did.
+  Known answers the boot tool gave while it connected the executable, and which a start by Windows does not have
+  yet: the package drive G: for the program's own file calls, the breakpoint stubs (rule 4), the window without a
+  frame, VirtualFree, the newer GameInput, the network refusals.
+- weave/xcrdapi.cpp: the installation's folder is the folder of the process's own program file (the boot tool
+  still names it); a fixed path was the default before.
+
+## 2026-11-29 02:56 - the weave's early placeholder of the builder removed; the fault report moved into the weave (game test 02:56 / 02:57)
+
+- ExCorvus: "nothing of that day must stay that we wrote. all needs to be current." The weave still built a
+  library named like the installation's ray-tracing builder: a placeholder of 2026-11-26 whose functions all
+  answer failure, written when the installation's builder was believed not to load on a PC. That was disproven the
+  same week (the program runs with the installation's builder in every run), and run scripts had been leaving the
+  placeholder out ever since. Removed: weave/xbox_bvh_builder.cpp and .h, its build target, its part of
+  tests/test_gfx_stubs.cpp. The weave now builds 14 libraries, none with a name the installation ships.
+- weave/fault_report.cpp (new): the fault report (place, registers and what they point at, stack words pointing
+  into code, the unwound calls, what a C++ throw carried), moved out of the boot tool so that there is one. The
+  boot tool uses it as before. weave/xmem_start.cpp (new): the memory library's start-up moment, which Windows runs
+  before the program's first instruction when the program is the process's own program; it attaches the report
+  there, and attaches nothing when the boot tool says it writes the report itself. Only writing.
+- Game test 02:56 / 02:57: both runs PASS, the same fault (the unwound calls are those of 2026-11-27), the game
+  folder unchanged.
+- Seen in these logs, and already in the logs of 02:29: lines of different libraries run into each other. Each
+  weave library now has its own C++ runtime and so its own error stream; a line written in several pieces can be
+  cut by another library's line. The verdict is not affected; the record is harder to read. Open.
