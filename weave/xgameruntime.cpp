@@ -70,12 +70,9 @@ const Pair kWindowsAnswers[] = {
      {0xd722b373, 0x8c4d, 0x4692, {0x9e, 0x51, 0xd6, 0xad, 0x9b, 0x37, 0xaa, 0x7d}}},
 };
 
-// Held by ExCorvus's decision (AGENTS.md rule 3): Windows hands this out too, but its methods are about the
-// network. It stays refused until decided.
-const Pair kHeld[] = {
-    {"XNetworking", {0x37e56907, 0x2f10, 0x41e8, {0xb7, 0x2f, 0x36, 0xed, 0xb1, 0x85, 0x33, 0x1a}},
-     {0xbf2346b2, 0x39af, 0x4658, {0xb5, 0xea, 0x44, 0x71, 0x3c, 0x7e, 0x83, 0xb3}}},
-};
+// The program's network part (its own name: XNetworking). Answered further down, in `network`.
+const Pair kNetworkPair = {"XNetworking", {0x37e56907, 0x2f10, 0x41e8, {0xb7, 0x2f, 0x36, 0xed, 0xb1, 0x85, 0x33, 0x1a}},
+                           {0xbf2346b2, 0x39af, 0x4658, {0xb5, 0xea, 0x44, 0x71, 0x3c, 0x7e, 0x83, 0xb3}}};
 
 // ---- The user, as Windows answers on an account with no Xbox user ----------------------------------------------
 //
@@ -1732,6 +1729,236 @@ void* object() {
 
 } // namespace permanent
 
+// The program's network part (ExCorvus, 2026-11-29: "the weave needs to answer 'yes i am logged in' at every step.
+// saying it's offline is a no"; and: "it only a singular thing here ... only add some stuff to it"). Until now the
+// weave answered the request for this part with "no such thing", the one "no" left on the player's strand. Windows'
+// own runtime has the part (measured with a test of its own: the object is given; "what is my connection" is answered
+// at once with the PC's real state, the local port likewise, and nothing was sent while it answered).
+//
+// So the program gets one object of the weave's at Windows' method places, with Windows' own object behind it:
+//   - what the connection is (+0x78) and the notice when it changes (+0x80, +0x88): Windows, unchanged both ways;
+//   - the local port (+0x18, and asked "tell me later" +0x20 with its result +0x28): Windows, unchanged;
+//   - the questions about a server (+0x40, +0x48, +0x50, their wide-text forms +0x58, +0x60, +0x68, and the
+//     certificate check +0x70) stay with the weave: nothing of them reaches Windows' runtime. An asked-later one is
+//     begun and finished on the program's own block through Windows' base object, as a failed request arrives, with a
+//     result that says the connection could not be made. That result code is the weave's own choice.
+// Sending stays closed as before (the network functions the program imports are refused by the weave).
+// Windows' answers are written down as they come: inside the program's process Windows has refused things a small
+// test program gets, and "not ready" would make the program wait for the network before its window. That would be
+// Windows' true answer and is left standing.
+namespace network {
+
+constexpr long kCannotConnect = static_cast<long>(0x80072EFDL);  // the weave's own choice for a server question
+
+struct Front {
+    void** table;
+    void* windows;
+};
+Front g_front{nullptr, nullptr};
+std::atomic<unsigned long long> g_asked{0};
+
+void say(const char* format, ...) {
+    char text[900];
+    va_list arguments;
+    va_start(arguments, format);
+    std::vsnprintf(text, sizeof(text), format, arguments);
+    va_end(arguments);
+    std::lock_guard<std::mutex> lock(g_log);
+    std::fprintf(stderr, "[xgameruntime] the network part: %s\n", text);
+    std::fflush(stderr);
+}
+
+void* windows_method(Front* self, int offset) {
+    return (*static_cast<void***>(self->windows))[offset / 8];
+}
+
+// +0x18: the local port, answered at once.
+long __stdcall port_now(Front* self, unsigned short* port) {
+    using F = long(__stdcall*)(void*, unsigned short*);
+    const long hr = reinterpret_cast<F>(windows_method(self, 0x18))(self->windows, port);
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 4) {
+        say("method +0x18, the local port: Windows answered 0x%08lx, port %u", static_cast<unsigned long>(hr),
+            (hr >= 0 && port) ? static_cast<unsigned>(*port) : 0u);
+    }
+    return hr;
+}
+// +0x20: the local port, asked "tell me later"; +0x28: its result.
+long __stdcall port_later(Front* self, void* async) {
+    using F = long(__stdcall*)(void*, void*);
+    const long hr = reinterpret_cast<F>(windows_method(self, 0x20))(self->windows, async);
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 4) {
+        say("method +0x20, the local port asked for later: Windows answered 0x%08lx", static_cast<unsigned long>(hr));
+    }
+    return hr;
+}
+long __stdcall port_result(Front* self, void* async, unsigned short* port) {
+    using F = long(__stdcall*)(void*, void*, unsigned short*);
+    const long hr = reinterpret_cast<F>(windows_method(self, 0x28))(self->windows, async, port);
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 4) {
+        say("method +0x28, the result of the local port asked for later: Windows answered 0x%08lx, port %u",
+            static_cast<unsigned long>(hr), (hr >= 0 && port) ? static_cast<unsigned>(*port) : 0u);
+    }
+    return hr;
+}
+
+// +0x78: what the connection is. Sixteen bytes: three numbers and a byte the program reads as "ready".
+long __stdcall connection(Front* self, unsigned* answer) {
+    using F = long(__stdcall*)(void*, unsigned*);
+    unsigned before[4] = {};
+    if (answer) {
+        std::memcpy(before, answer, sizeof(before));
+    }
+    const long hr = reinterpret_cast<F>(windows_method(self, 0x78))(self->windows, answer);
+    unsigned now[4] = {};
+    if (answer) {
+        std::memcpy(now, answer, sizeof(now));
+    }
+    static std::mutex lock;
+    static long last_hr = 1;
+    static unsigned last[4] = {};
+    static unsigned long long asks = 0;
+    static int said = 0;
+    std::lock_guard<std::mutex> guard(lock);
+    ++asks;
+    const bool changed = hr != last_hr || std::memcmp(now, last, sizeof(now)) != 0;
+    if ((changed && said < 48) || (asks & (asks - 1)) == 0) {
+        ++said;
+        last_hr = hr;
+        std::memcpy(last, now, sizeof(now));
+        say("method +0x78, what the connection is (ask %llu)%s: Windows answered 0x%08lx; its numbers %u, %u, %u; the "
+            "byte read as 'ready' %u (the other three bytes %u %u %u)",
+            asks, changed ? ", a new answer" : "", static_cast<unsigned long>(hr), now[0], now[1], now[2], now[3] & 0xff,
+            (now[3] >> 8) & 0xff, (now[3] >> 16) & 0xff, (now[3] >> 24) & 0xff);
+    }
+    return hr;
+}
+// +0x80: tell me when the connection changes; +0x88: stop telling me. Windows calls the program's own function.
+long __stdcall notice_on(Front* self, void* queue, void* context, void* callback, void* token) {
+    using F = long(__stdcall*)(void*, void*, void*, void*, void*);
+    const long hr = reinterpret_cast<F>(windows_method(self, 0x80))(self->windows, queue, context, callback, token);
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 8) {
+        say("method +0x80, tell me when the connection changes: Windows answered 0x%08lx",
+            static_cast<unsigned long>(hr));
+    }
+    return hr;
+}
+unsigned long long __stdcall notice_off(Front* self, unsigned long long token, unsigned long long wait) {
+    using F = unsigned long long(__stdcall*)(void*, unsigned long long, unsigned long long);
+    const unsigned long long answer = reinterpret_cast<F>(windows_method(self, 0x88))(self->windows, token, wait);
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 8) {
+        say("method +0x88, stop telling me: handed to Windows (answer 0x%llx)", answer);
+    }
+    return answer;
+}
+
+// The questions about a server. Nothing of them reaches Windows' runtime.
+long server_later(user::AsyncBlock* async, const char* which, int offset) {
+    static std::atomic<int> said{0};
+    const long hr = save::begin_job(async, save::plain_job(kCannotConnect, nullptr, 0),
+                                    "XNetworkingQuerySecurityInformationForUrlAsync");
+    if (said.fetch_add(1) < 8) {
+        say("method +0x%x, a question about a server (%s): kept by the weave - begun on the program's own block (0x%08lx) "
+            "and finished as a request that could not connect (0x%08lx)",
+            offset, which, static_cast<unsigned long>(hr), static_cast<unsigned long>(kCannotConnect));
+    }
+    return hr;
+}
+long __stdcall server_ask(Front*, const char*, user::AsyncBlock* async) { return server_later(async, "plain text", 0x40); }
+long __stdcall server_ask_wide(Front*, const wchar_t*, user::AsyncBlock* async) {
+    return server_later(async, "wide text", 0x58);
+}
+template <int Offset>
+long __stdcall server_size(Front*, user::AsyncBlock* async, std::size_t* size) {
+    const long hr = async ? save::read_job(async, 0, nullptr, nullptr) : save::kInvalidArg;
+    if (size) {
+        *size = 0;
+    }
+    user::log_method("the network part", Offset,
+                     "the size of a server answer: kept by the weave, the request's own failure handed back");
+    return hr >= 0 ? kCannotConnect : hr;
+}
+template <int Offset>
+long __stdcall server_result(Front*, user::AsyncBlock* async) {
+    const long hr = async ? save::read_job(async, 0, nullptr, nullptr) : save::kInvalidArg;
+    user::log_method("the network part", Offset,
+                     "a server answer: kept by the weave, the request's own failure handed back");
+    return hr >= 0 ? kCannotConnect : hr;
+}
+long __stdcall certificate_check(Front*) {
+    user::log_method("the network part", 0x70,
+                     "a server's certificate checked: kept by the weave, answered 'could not connect'");
+    return kCannotConnect;
+}
+
+template <int Offset>
+long __stdcall not_answered() {
+    user::log_method("the network part", Offset, "not answered by the weave yet, answered 'not implemented'");
+    return kNotImplemented;
+}
+constexpr int kMethods = 64;
+template <std::size_t... I>
+void fill(void** table, std::index_sequence<I...>) {
+    ((table[I] = reinterpret_cast<void*>(&not_answered<static_cast<int>(I) * 8>)), ...);
+}
+
+// One object for the whole run: the program asks for this part again for every single question, and lets go of it
+// after each. Windows' own object behind it is asked for once and kept.
+long object(void** out) {
+    static void* table[kMethods] = {};
+    static long windows_answer = kNoInterface;
+    static const bool made = [] {
+        using F = long(__stdcall*)(const GUID*, const GUID*, void**);
+        const auto f = windows_function<F>("QueryApiImpl");
+        void* windows = nullptr;
+        windows_answer = f ? f(&kNetworkPair.provider, &kNetworkPair.iid, &windows) : kNoInterface;
+        if (windows_answer < 0 || !windows) {
+            if (windows_answer >= 0) {
+                windows_answer = kNoInterface;
+            }
+            say("Windows' own runtime gave no object for it (0x%08lx); the program is told the same",
+                static_cast<unsigned long>(windows_answer));
+            return false;
+        }
+        fill(table, std::make_index_sequence<kMethods>{});
+        table[0] = reinterpret_cast<void*>(&user::query_interface);
+        table[1] = reinterpret_cast<void*>(&user::add_ref);
+        table[2] = reinterpret_cast<void*>(&user::release);
+        table[0x18 / 8] = reinterpret_cast<void*>(&port_now);
+        table[0x20 / 8] = reinterpret_cast<void*>(&port_later);
+        table[0x28 / 8] = reinterpret_cast<void*>(&port_result);
+        table[0x40 / 8] = reinterpret_cast<void*>(&server_ask);
+        table[0x48 / 8] = reinterpret_cast<void*>(&server_size<0x48>);
+        table[0x50 / 8] = reinterpret_cast<void*>(&server_result<0x50>);
+        table[0x58 / 8] = reinterpret_cast<void*>(&server_ask_wide);
+        table[0x60 / 8] = reinterpret_cast<void*>(&server_size<0x60>);
+        table[0x68 / 8] = reinterpret_cast<void*>(&server_result<0x68>);
+        table[0x70 / 8] = reinterpret_cast<void*>(&certificate_check);
+        table[0x78 / 8] = reinterpret_cast<void*>(&connection);
+        table[0x80 / 8] = reinterpret_cast<void*>(&notice_on);
+        table[0x88 / 8] = reinterpret_cast<void*>(&notice_off);
+        g_front.table = table;
+        g_front.windows = windows;
+        say("Windows' own runtime gave its object; the weave's object stands in front of it (the connection and the "
+            "local port are Windows' answers, the questions about a server stay with the weave)");
+        return true;
+    }();
+    const unsigned long long asked = g_asked.fetch_add(1) + 1;
+    if (asked >= 16 && (asked & (asked - 1)) == 0) {
+        say("asked for %llu times so far (one object for all of them)", asked);
+    }
+    if (out) {
+        *out = made ? &g_front : nullptr;
+    }
+    return made ? 0 : windows_answer;
+}
+
+} // namespace network
+
 } // namespace
 
 extern "C" {
@@ -1759,7 +1986,7 @@ long __stdcall InitializeApiImplEx2(void* a1, void* a2, void* a3, void* a4) {
 }
 // The image passes two identifiers and the output slot (measured at its 161 call sites: rcx and rdx point at
 // identifiers in its read-only data, r8 at the caller's output variable). The pairs measured with Windows' runtime
-// go to it; the held pairs and every pair not measured yet are logged once and answered E_NOINTERFACE with the output
+// go to it; the pairs the weave answers itself get its own objects; every pair not measured yet is logged once and answered E_NOINTERFACE with the output
 // left null, so each one is measured before Windows answers it.
 long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
     const Pair titles[] = {title::kPair};
@@ -1843,10 +2070,14 @@ long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
                               .c_str());
         return 0;
     }
-    if (const Pair* p = find_pair(kHeld, provider, iid)) {
-        std::string how = std::string(p->name) + ": held (rule 3, ExCorvus decides), answered E_NOINTERFACE";
-        log_once_per_pair(provider, iid, how.c_str());
-        return kNoInterface;
+    const Pair networks[] = {kNetworkPair};
+    if (find_pair(networks, provider, iid)) {
+        const long result = network::object(out);
+        log_once_per_pair(provider, iid,
+                          result >= 0 ? "XNetworking: the weave's own object in front of Windows' own (the connection "
+                                        "and the local port from Windows; questions about a server kept by the weave)"
+                                      : "XNetworking: Windows' own runtime gave no object");
+        return result;
     }
     log_once_per_pair(provider, iid, "not measured with Windows' runtime yet, answered E_NOINTERFACE");
     return kNoInterface;
