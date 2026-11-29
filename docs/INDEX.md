@@ -89,9 +89,10 @@ Not all shaders come the same way. Do not treat them all the same.
 
 - **XboxBvhBuilder.dll:** the installation's own library. Its compute shaders are PC DXIL carrying the console
   compiler's own functions (copysign and others), handed over as they should be. Its root signature has flags
-  0x3000000, which Windows refuses and vkd3d takes. Source: the weave's comments in `weave/d3d12_xs.cpp`
-  (D3D12SerializeVersionedRootSignature) and `weave/xbox_bvh_builder.cpp`; FINDINGS 2026-11-26 "the builder's
-  shaders", 2026-11-27 "the builder's 52 shaders".
+  0x3000000, which Windows refuses and vkd3d takes. The weave builds no library of that name (its early
+  placeholder was removed 2026-11-29). Source: the weave's comments in `weave/d3d12_xs.cpp`
+  (D3D12SerializeVersionedRootSignature); FINDINGS 2026-11-26 "the builder's shaders", 2026-11-27 "the builder's
+  52 shaders".
 - **Ray tests:** none in the graphics pipelines. They are in the program's own compute shaders (14 at first
   count, then 55 once more of them could be read). FINDINGS 2026-11-27 "the refused pipelines hold no ray test";
   2026-11-28 "the ray test is in the program's own compute shaders", "the code reader knows the extension word".
