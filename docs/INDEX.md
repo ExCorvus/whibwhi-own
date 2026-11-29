@@ -38,6 +38,14 @@ answers (AGENTS.md rule 13).
 - **Fix at the source, not with a way back:** a correction made after the fact (the window script, bytes copied
   back) is looked for and replaced by the right answer where the thing is made. FINDINGS 2026-11-28 "a run without
   the window script".
+- **The port: the program file started by itself.** The installation's second copy with the weave's libraries
+  beside its program file; that start is the test that counts (ExCorvus, 2026-11-29). A process started that way
+  has no place for the weave's words, so the weave opens a log file of its own
+  (`%LOCALAPPDATA%\whiwhi\port-logs\`) before anything else speaks; the program leaves its own crash note and
+  dump on T:. FINDINGS 2026-11-29 "the port's first stop".
+- **The shadow textures (depth target and writable by compute at once):** made as depth targets, the program goes
+  on and asks writable views of them in a 16-bit number format; those writes are not done yet. One 8 MiB slot is
+  described three ways. FINDINGS 2026-11-29 "the port's first stop"; [SEQUENCE.md](SEQUENCE.md) beat 5.
 
 ## What is on screen
 
