@@ -114,6 +114,277 @@ void place(Line& line, const FaultImage& image, std::uintptr_t address) {
 // Only recording; the exception goes on to whoever handles it. The layout read here is the x64 one the Microsoft
 // C++ runtime passes: parameter 1 the thrown object, 2 its throw description, 3 the base the description's offsets
 // count from.
+// Measurement (measuring runs only, WHIWHI_MEASURE=1): what the functions on the way to an access fault inside
+// the image were working on. Seeds are the registers at the fault, the registers each calling function kept
+// (from the unwind), and an address a register's text spells out (the image names some of its own things by
+// the text of their address). From a seed, what looks like an object (its first word points into the image: a
+// method table) is shown with its first words, and the objects its words point at are followed, three steps
+// deep. Read only, into the run's log only; nothing is kept and nothing of it goes anywhere else.
+std::size_t readable_bytes(std::uintptr_t address) {
+    if (address < 0x10000 || (address & 7) != 0) {
+        return 0;
+    }
+    MEMORY_BASIC_INFORMATION m{};
+    if (VirtualQuery(reinterpret_cast<const void*>(address), &m, sizeof(m)) != sizeof(m) || m.State != MEM_COMMIT ||
+        (m.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE)) == 0 ||
+        (m.Protect & PAGE_GUARD) != 0) {
+        return 0;
+    }
+    return reinterpret_cast<std::uintptr_t>(m.BaseAddress) + m.RegionSize - address;
+}
+
+void objects_on_the_way(Line& line, const FaultImage& image, const CONTEXT& at_fault) {
+    struct Entry {
+        std::uintptr_t address;
+        int depth;
+        int from;         // index of the entry it was found in, -1 for a seed
+        unsigned offset;  // where in that entry
+        char seed[56];
+    };
+    static Entry entries[400];
+    int count = 0;
+    ULONG_PTR stack_low = 0, stack_high = 0;
+    GetCurrentThreadStackLimits(&stack_low, &stack_high);
+    const auto known = [&](std::uintptr_t address) {
+        for (int i = 0; i < count; ++i) {
+            if (entries[i].address == address) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto add = [&](std::uintptr_t address, int depth, int from, unsigned offset, const char* seed) {
+        if (count >= 400 || known(address) || in_image(image, address) ||
+            (address >= stack_low && address < stack_high) || readable_bytes(address) < 64) {
+            return;
+        }
+        Entry& e = entries[count++];
+        e.address = address;
+        e.depth = depth;
+        e.from = from;
+        e.offset = offset;
+        std::snprintf(e.seed, sizeof(e.seed), "%s", seed ? seed : "");
+    };
+    {
+        const struct { const char* name; DWORD64 value; } regs[] = {
+            {"rax", at_fault.Rax}, {"rbx", at_fault.Rbx}, {"rcx", at_fault.Rcx}, {"rdx", at_fault.Rdx},
+            {"rsi", at_fault.Rsi}, {"rdi", at_fault.Rdi}, {"rbp", at_fault.Rbp}, {"r8", at_fault.R8},
+            {"r9", at_fault.R9},   {"r10", at_fault.R10}, {"r11", at_fault.R11}, {"r12", at_fault.R12},
+            {"r13", at_fault.R13}, {"r14", at_fault.R14}, {"r15", at_fault.R15}};
+        for (const auto& reg : regs) {
+            char seed[56];
+            std::snprintf(seed, sizeof(seed), "%s at the fault", reg.name);
+            add(reg.value, 0, -1, 0, seed);
+            // A text of sixteen hexadecimal digits: the address it spells out.
+            const auto* p = reinterpret_cast<const unsigned char*>(reg.value);
+            if (reg.value >= 0x10000 && (reg.value >= stack_low && reg.value < stack_high ? stack_high - reg.value
+                                                                                         : readable_bytes(reg.value & ~7ull)) >= 24) {
+                std::uintptr_t spelled = 0;
+                int digits = 0;
+                for (; digits < 16; ++digits) {
+                    const unsigned char ch = p[digits];
+                    const int v = ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10
+                                : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : -1;
+                    if (v < 0) {
+                        break;
+                    }
+                    spelled = spelled << 4 | static_cast<unsigned>(v);
+                }
+                if (digits == 16 && p[16] == 0) {
+                    std::snprintf(seed, sizeof(seed), "the address the text at %s spells", reg.name);
+                    add(spelled, 0, -1, 0, seed);
+                }
+            }
+        }
+        CONTEXT c = at_fault;
+        for (int i = 0; i < 12; ++i) {
+            DWORD64 imgbase = 0;
+            auto* fn = RtlLookupFunctionEntry(c.Rip, &imgbase, nullptr);
+            if (!fn) {
+                break;
+            }
+            void* handler = nullptr;
+            DWORD64 est = 0;
+            RtlVirtualUnwind(0, imgbase, c.Rip, fn, &c, &handler, &est, nullptr);
+            if (!c.Rip) {
+                break;
+            }
+            put(line, "%s   the function returned to at ", image.prefix);
+            if (in_image(image, c.Rip)) {
+                put(line, "image+0x%llx", static_cast<unsigned long long>(c.Rip - image.base));
+            } else {
+                put(line, "0x%llx", static_cast<unsigned long long>(c.Rip));
+            }
+            put(line, " kept: rbx 0x%llx rsi 0x%llx rdi 0x%llx rbp 0x%llx r12 0x%llx r13 0x%llx r14 0x%llx r15 0x%llx\n",
+                c.Rbx, c.Rsi, c.Rdi, c.Rbp, c.R12, c.R13, c.R14, c.R15);
+            const struct { const char* name; DWORD64 value; } kept[] = {
+                {"rbx", c.Rbx}, {"rsi", c.Rsi}, {"rdi", c.Rdi}, {"rbp", c.Rbp},
+                {"r12", c.R12}, {"r13", c.R13}, {"r14", c.R14}, {"r15", c.R15}};
+            for (const auto& reg : kept) {
+                char seed[56];
+                if (in_image(image, c.Rip)) {
+                    std::snprintf(seed, sizeof(seed), "%s kept by image+0x%llx", reg.name,
+                                  static_cast<unsigned long long>(c.Rip - image.base));
+                } else {
+                    std::snprintf(seed, sizeof(seed), "%s kept by a caller", reg.name);
+                }
+                add(reg.value, 0, -1, 0, seed);
+            }
+        }
+    }
+    int plain = 0;
+    for (int i = 0; i < count; ++i) {
+        const Entry e = entries[i];
+        const std::size_t room = readable_bytes(e.address);
+        const auto* words = reinterpret_cast<const std::uintptr_t*>(e.address);
+        const bool object = in_image(image, words[0]);
+        if (!object && (e.depth > 1 || ++plain > 90)) {
+            continue;
+        }
+        const int shown = static_cast<int>((room / 8 < (object ? 48u : 10u)) ? room / 8 : (object ? 48u : 10u));
+        put(line, "%s   %s %d at 0x%llx (", image.prefix, object ? "object" : "memory", i,
+            static_cast<unsigned long long>(e.address));
+        if (e.from < 0) {
+            put(line, "%s", e.seed);
+        } else {
+            put(line, "word +0x%x of %d", e.offset, e.from);
+        }
+        put(line, "):");
+        for (int w = 0; w < shown; ++w) {
+            if (in_image(image, words[w])) {
+                put(line, " image+0x%llx", static_cast<unsigned long long>(words[w] - image.base));
+            } else {
+                put(line, " 0x%llx", static_cast<unsigned long long>(words[w]));
+            }
+        }
+        put(line, "\n");
+        if (object && e.depth < 3) {
+            for (int w = 1; w < shown; ++w) {
+                add(words[w], e.depth + 1, i, static_cast<unsigned>(w * 8), nullptr);
+            }
+        }
+    }
+    put(line, "%s   (%d places looked at on the way to the fault; read only)\n", image.prefix, count);
+}
+
+// One place followed deeper (measuring runs): the user interface's host movie at the fault image+0x161b994. Read
+// in the image: the step that faults reads through the parent's value holder (r13); that holder belongs to the
+// root node of a movie's owner (fn 0x124a200 keeps the root node at owner+0x88, the node names its holder at
+// +0x30, and fn 0x124a340 takes the movie from owner+0xc0). The holder's +0x30 was seen to name the owner (a
+// leftover, not a designed link), so the owner is taken only when its root node names this very holder. From the
+// movie, what its words point at is followed three steps, each place shown with its words and the texts in them.
+// Read only, into the run's log only.
+void host_movie_look(Line& line, const FaultImage& image, const CONTEXT& at_fault) {
+    struct Entry {
+        std::uintptr_t address;
+        int depth;
+        int from;
+        unsigned offset;
+        const char* name;
+    };
+    static Entry entries[240];
+    int count = 0;
+    ULONG_PTR stack_low = 0, stack_high = 0;
+    GetCurrentThreadStackLimits(&stack_low, &stack_high);
+    const auto word_at = [&](std::uintptr_t address, std::uintptr_t* value) {
+        if (readable_bytes(address) < 8) {
+            return false;
+        }
+        *value = *reinterpret_cast<const std::uintptr_t*>(address);
+        return true;
+    };
+    const auto add = [&](std::uintptr_t address, int depth, int from, unsigned offset, const char* name) {
+        if (count >= 240 || in_image(image, address) || (address >= stack_low && address < stack_high) ||
+            readable_bytes(address) < 64) {
+            return;
+        }
+        for (int i = 0; i < count; ++i) {
+            if (entries[i].address == address) {
+                return;
+            }
+        }
+        entries[count++] = Entry{address, depth, from, offset, name};
+    };
+    const std::uintptr_t holder = at_fault.R13;
+    std::uintptr_t owner = 0, node = 0, node_holder = 0, movie = 0;
+    const bool linked = word_at(holder + 0x30, &owner) && word_at(owner + 0x88, &node) &&
+                        word_at(node + 0x30, &node_holder) && node_holder == holder;
+    put(line, "%s   deeper: the holder read through 0x%llx, its owner 0x%llx (%s)\n", image.prefix,
+        static_cast<unsigned long long>(holder), static_cast<unsigned long long>(owner),
+        linked ? "the owner's root node names this holder" : "NOT confirmed by the owner's root node: not followed");
+    if (!linked || !word_at(owner + 0xc0, &movie)) {
+        return;
+    }
+    put(line, "%s   deeper: the owner's movie 0x%llx\n", image.prefix, static_cast<unsigned long long>(movie));
+    add(movie, 0, -1, 0, "the owner's movie");
+    std::uintptr_t other = 0;
+    if (word_at(owner + 0xb0, &other)) {
+        add(other, 1, -1, 0, "owner +0xb0");
+    }
+    if (word_at(owner + 0xb8, &other)) {
+        add(other, 1, -1, 0, "owner +0xb8");
+    }
+    if (word_at(owner + 0xf0, &other)) {
+        add(other, 1, -1, 0, "owner +0xf0");
+    }
+    int plain = 0;
+    for (int i = 0; i < count; ++i) {
+        const Entry e = entries[i];
+        const std::size_t room = readable_bytes(e.address);
+        const auto* words = reinterpret_cast<const std::uintptr_t*>(e.address);
+        const bool object = in_image(image, words[0]);
+        if (!object && (e.depth > 2 || ++plain > 70)) {
+            continue;
+        }
+        const unsigned want = !object ? 16u : e.depth == 0 ? 128u : 64u;
+        const int shown = static_cast<int>(room / 8 < want ? room / 8 : want);
+        put(line, "%s   deeper %d at 0x%llx (", image.prefix, i, static_cast<unsigned long long>(e.address));
+        if (e.from < 0) {
+            put(line, "%s", e.name);
+        } else {
+            put(line, "word +0x%x of deeper %d", e.offset, e.from);
+        }
+        put(line, "), %s:\n", object ? "an object" : "memory");
+        for (int w = 0; w < shown; w += 8) {
+            put(line, "%s     d%d +0x%03x:", image.prefix, i, static_cast<unsigned>(w * 8));
+            for (int k = w; k < shown && k < w + 8; ++k) {
+                if (in_image(image, words[k])) {
+                    put(line, " image+0x%llx", static_cast<unsigned long long>(words[k] - image.base));
+                } else {
+                    put(line, " 0x%llx", static_cast<unsigned long long>(words[k]));
+                }
+            }
+            put(line, "\n");
+        }
+        const auto* bytes = reinterpret_cast<const unsigned char*>(e.address);
+        const int byte_count = shown * 8;
+        int texts = 0;
+        for (int b = 0; b < byte_count && texts < 8;) {
+            int end = b, letters = 0;
+            while (end < byte_count && bytes[end] >= 0x20 && bytes[end] < 0x7f) {
+                const unsigned char ch = bytes[end];
+                letters += (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ? 1 : 0;
+                ++end;
+            }
+            if (end - b >= 5 && letters >= 3) {
+                char text[100];
+                const int n = end - b < 96 ? end - b : 96;
+                std::memcpy(text, bytes + b, static_cast<std::size_t>(n));
+                text[n] = 0;
+                put(line, "%s     d%d text +0x%x: \"%s\"\n", image.prefix, i, static_cast<unsigned>(b), text);
+                ++texts;
+            }
+            b = end > b ? end : b + 1;
+        }
+        if (e.depth < 3) {
+            for (int w = object ? 1 : 0; w < shown; ++w) {
+                add(words[w], e.depth + 1, i, static_cast<unsigned>(w * 8), nullptr);
+            }
+        }
+    }
+    put(line, "%s   (deeper: %d places from the movie; read only)\n", image.prefix, count);
+}
+
 void record_cpp_exception(const FaultImage& image, const _EXCEPTION_RECORD* record) {
     Line line;
     static volatile LONG seen = 0;
@@ -280,6 +551,17 @@ void report_exception(const FaultImage& image, _EXCEPTION_POINTERS* info) {
             }
         }
         put(line, "\n");
+    }
+    if (code == 0xC0000005 && image.base && in_image(image, rip)) {
+        static LONG looked = 0;
+        char measure[8] = {};
+        if (GetEnvironmentVariableA("WHIWHI_MEASURE", measure, sizeof(measure)) == 1 && measure[0] == '1' &&
+            InterlockedIncrement(&looked) <= 2) {
+            objects_on_the_way(line, image, *info->ContextRecord);
+            if (rip - image.base == 0x161b994) {
+                host_movie_look(line, image, *info->ContextRecord);
+            }
+        }
     }
     finish(line);
 }
