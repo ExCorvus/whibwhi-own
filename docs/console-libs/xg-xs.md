@@ -341,3 +341,32 @@ its own layout) and without a proven reading of +0x48's fourth argument, which i
   (type, width, height, depth, mips, format, element size, flags) and the four call sites' return addresses, so the
   format codes the game actually uses at start-up become known — that is what turns §8.1 from a table question
   into one usable example.
+## Corrections of 2026-11-29 (read again in the executable; sections 1 and 2 above keep their text as the record of 2026-11-25)
+
+- **Why the program asks (sections 1 and 2.1).** Not because a format is missing from its table. The byte tested
+  against 0xff in fn 0x4ecc940 (at 0x4eccb28) is the texture record's **layout byte** (record +0x40), loaded at
+  0x4eccad7: 0xff there means "let the library choose". Of the 540 places that fill a texture record
+  (fn 0x501f4a0), 338 pass a fixed 0xff: nearly every texture the program makes itself.
+- **What the program writes itself (section 2.2).** Layout byte 0: `0x100`. Layout byte 0xff with two special
+  cases: `0x102`, `0x10a`. Any other layout byte: `0x100 | layout byte` (not "format | 0x100") - this is where the
+  archive textures' `0x105` comes from. The numbers are `0x100` + a swizzle mode of AMD's public address library
+  (FINDINGS 2026-11-29, "the first textures"): `0x100` is plain rows, `0x105` the arrangement the archive textures
+  are stored in.
+- **When no answer comes (sections 2.1 and 2.3).** The program does not stop (its result check fn 0x4e9b660 stops
+  only for the four device-lost codes), and it writes no number of its own: the description lies on the caller's
+  stack and is not cleared, so the field keeps whatever lay there. The "0" seen in runs was such a left-over. Only
+  for a volume still at 0 the program writes `0x105`, right before it asks for the size (fn 0x343e80 at 0x3440f1
+  and its twin fn 0xabfae0 at 0xabfd51 - the two readers of the field found).
+- **What the weave answers now (section 2.3).** `0x100`. The question is "you choose"; the library that lays the
+  pixels is this one, and it lays rows; a PC's graphics card takes rows; and `0x100` is the program's own number
+  for rows. The choice, the laying and the reading now say the same thing.
+- **What these textures are.** One start-up function, fn 0x5bfe430, makes about two dozen one-pixel textures with
+  a pixel the code writes itself (white, black, see-through, grey, the colour of a flat surface, 0.0, 1.0), in
+  every shape a shader can declare (flat, volume, cube, stack), plus a line of white. They are what a shader reads
+  when nothing real is bound: six of them are turned into positions in the table of views and kept in globals,
+  and e.g. fn 0x39c50 writes the flat-surface position when a material has no texture in a slot. A cube is not a
+  kind of description (type 3 with 6 or 12 slices); it exists only in the view, and the same memory is viewed as a
+  cube and as a stack. The 128 x 1 lines are 26 curves the program computes (fn 0x1dda8b0) and bakes into
+  textures; thirteen 33 x 33 x 33 volumes are created empty (fn 0x1ca1d60) and filled later on the graphics side.
+  Each of them is made through the program's texture maker fn 0x34beb0, which stops at a breakpoint of its own
+  (0x34c0bd) when its view-making step fn 0x501f530 gives back nothing.
