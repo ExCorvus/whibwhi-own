@@ -5,6 +5,11 @@ with its state in a sentence or two and where it is written down. [FINDINGS.md](
 their date and the start of their heading. Keep this page current with every FINDINGS entry that changes a
 topic's state. Where this page and a dated entry disagree, the newer entry wins, and this page is corrected.
 
+**Read [SEQUENCE.md](SEQUENCE.md) first.** It holds the same knowledge in the shape it has: one start-up sequence
+with its strands side by side, and for each thing who answers it and how. This page is the list by topic.
+The pages in [exe-map/](exe-map/) are locked and being made again; until then they count as questions, not as
+answers (AGENTS.md rule 13).
+
 ## Where a run ends
 
 - **The fault in the user interface** at image+0x161b994, while the program creates a `flash.display.Sprite`
