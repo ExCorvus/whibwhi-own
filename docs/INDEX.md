@@ -53,16 +53,24 @@ topic's state. Where this page and a dated entry disagree, the newer entry wins,
 ## Shaders and pipelines: the ways the program hands them over
 
 Not all shaders come the same way. Do not treat them all the same.
-- **Slot 57** (graphics base pipelines, asked first): bare code pieces plus descriptions, no container. Never
-  answered so far. FINDINGS 2026-11-28 "what device slots 57, 61 and 67 are handed", "the code handed to device
+- **Slot 57** (graphics base pipelines, asked first): bare code pieces plus descriptions, no container. Answered
+  'not implemented' unless WHIWHI_FIRST_WAY=1 (then kept in memory, every draw with one held: no PC pipeline
+  behind it yet). FINDINGS 2026-11-28 "what device slots 57, 61 and 67 are handed", "the code handed to device
   slots 57 and 67 is not the code inside the containers", "slot 57 makes base pipelines".
+- **What the slot 57 pieces are** (read 2026-11-29, FINDINGS "the first way"): pair 0 the fixed state as the
+  chip's register values (read with AMD's public register definitions: blend, depth, masks, attribute mapping,
+  target count and colour format codes), pair 1 the input layout in public form, pairs 2/3 the pixel program and
+  its note, 4/5 the vertex program and its note, 6/7 a third program (not read). A note's 0x41 records are laid
+  out like the second table of a container's module. The vertex program fetches its own input through s0.
+  With the first way accepted the program draws its frames with two pipelines and hardly asks slots 86 / 62.
 - **Where the 57/67 pieces lie:** the code is in one region of the program's own memory, and the pieces around it
   are in another. The program names the place; it hands over no container. FINDINGS 2026-11-28 "where the pieces
   handed to slots 57 and 67 lie". The parcels of 62 and 86 lie elsewhere: on the stack of the thread that asks. For
   compute, the parcel is made in a scratch area on that stack before the first way is asked, and it is handed
   over only when the first way gives nothing ("correction: the compute parcel"). The builder library's lie in its own file. FINDINGS 2026-11-28
   "where the parcels lie", "the parcels are put together on the stack".
-- **Slot 55:** a pipeline derived from a base that slot 57 made. Never reached, because slot 57 is never answered.
+- **Slot 55:** a pipeline derived from a base that slot 57 made: the base plus records of a kind word and a
+  public D3D12 structure (1 raster state, 2 blend state). Reached only when slot 57 is answered (first way).
   [exe-map/GRAPHICS-CALLS.md](exe-map/GRAPHICS-CALLS.md).
 - **Slot 86** (graphics, the fallback when no base pipeline exists): a stream with one container per stage. The
   weave translates these into its own PC form today. FINDINGS 2026-11-28 "the sampler heap reached".
