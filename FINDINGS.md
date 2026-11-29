@@ -3794,3 +3794,49 @@ weave behaves as before (game test 13:02 / 13:03: both runs pass, the usual faul
   measured only for reads through the storage library. Open idea (ExCorvus): the program does not go and read the
   video files, it expects them to be given from somewhere. To be measured by listening at the decoder's border.
 - Still unanswered on the frame's list: slots 44, 47, 70, 71, 72, 74, 75, 126, 142, 146.
+## 2026-11-29 - the black frame is the program's own, and nobody has asked for the video (measuring run 13:14, game test 13:18 / 13:20)
+
+ExCorvus's idea, 2026-11-29: "maybe it asks for the video from the other direction ... it doesn't want to read this
+video files, it expects them to be given from somewhere". Open as an idea until measured; this entry is the first
+measurement of it.
+
+- Built (measuring runs only): `weave/decoder_border.cpp` listens at the border between the program and the
+  installation's video decoder. It counts each call of the decoder into the file and memory functions the program
+  hands it at set-up (through pass-throughs that touch no argument), each file the decoder opens or reads through
+  Windows by itself, and each time the program asks the decoder to open a video. It also counts the program's plain
+  Windows reads per file, which nothing counted before (only the storage library's reads were). In
+  `weave/d3d12_xs.cpp` the table looks at a sampled draw now say what the call that wrote each place was told: for
+  constants their size and the numbers lying there in the program's memory, for a shown resource its description.
+- Run 13:14 (the first way on, 110 s, ended by its time limit, no fault, no device lost):
+  - The decoder. At about 65 s the program hands the decoder four file functions and two memory functions, once.
+    Until the end of the run the decoder called the file functions 0 times, the memory functions 4 times, opened no
+    file through Windows and read nothing; the program asked it to open a video 0 times. The door exists and
+    nothing has gone through it from either side. The idea is neither shown nor refuted.
+  - Plain reads. Every archive and every texture database file gets a few plain Windows reads (their beginning),
+    among them the three archives the storage library never reads from: movies.rpf 5 reads, 36,864 bytes;
+    appdata0.rpf 5; navmeshes.rpf 3. So the video archive's beginning is read, no video's bytes.
+  - Draw 1. Its constants are 96 bytes at one fixed place of the program's memory; the first 80 bytes are zero at
+    all 60 looks (record, list close, submission; draws 1 to 3,008). The colour its pixel program exports is the
+    four words at byte 0x20: (0, 0, 0, 0). The program itself gives this draw that colour.
+  - Draw 2. Its constants are 480 bytes: an identity matrix and a matrix that turns pixel coordinates into the
+    screen's own (2/3840, -2/2160, moved by -1 and 1), which fits its corners given in pixels. The picture it
+    samples is a resource of 3840 x 2160, one level, format 28, flags 0x1 (a render target), in the PC library's
+    memory: one of the program's own full-screen targets, not a file texture and not a layer of the video.
+  - Draw 1 is drawn with a colour target and a depth target bound, draw 2 with a colour target only (both format
+    28, 3840 x 2160). Whether the target draw 1 fills is the one draw 2 samples is not identified (inference: yes).
+  - Every picture read back is still 0x00000000 in every pixel. With the above this is what the program asks for at
+    this stage: an empty layer laid onto the picture. What would put content into it has not started.
+  - Pace. From about 78 s on the program presents about 75 times a second and waits 0 to 27 ms a second for its
+    frame event. In the game test's measuring run of the same build (13:20, the first way off, draws held) it
+    presents 90 times and waits about 940 ms a second. With the two draws really done the program is slower than
+    its own frame clock. The cause is not measured.
+- Read in the exe (read only; stopped where no texts are left): the video has its own thread. The set-up function
+  fn 0x15e3c10 makes it through the thread factory with start function fn 0x442fa80; that function takes commands
+  off a queue and switches on six kinds, one of which calls the opener fn 0x442ea70. A video is opened only when a
+  command is queued. The first file function handed to the decoder (fn 0x1946220) builds '%s.bk2' / '%s.bik'
+  names. A second opener, fn 0x442efe0, is called from fn 0x199ef20 (text 'TXT_'): a video shown as a texture by
+  name. Its callers lead through fn 0x3a18620 to fn 0x2257700 and fn 0x2611090. Inference, not measured: the video
+  is asked for by a later part of the start-up (the user interface or a script), which no run has reached; the
+  user-interface fault at image+0x161b994 lies before it.
+- Game test 13:18 / 13:20 (the first way off): both runs pass, the usual fault at image+0x161b994, the decoder's
+  counts the same (nothing asked).
