@@ -64,8 +64,6 @@ const Pair kWindowsAnswers[] = {
      {0x1861cf2e, 0xe18b, 0x4834, {0xa9, 0xf5, 0xb4, 0xa4, 0xe6, 0xef, 0xb4, 0xcf}}},
     {"state reporting", {0xaf406016, 0xe850, 0x4aa8, {0xa8, 0x8d, 0x2f, 0x3d, 0xcb, 0x9d, 0xac, 0x7e}},
      {0x0b9d556e, 0xab70, 0x43f4, {0xba, 0xa0, 0x99, 0x99, 0xac, 0x4c, 0xb0, 0x40}}},
-    {"one-time initialisation", {0xf4faf4d4, 0x2d04, 0x4fce, {0xb3, 0xe0, 0x47, 0x4a, 0x71, 0x3a, 0x3e, 0x84}},
-     {0x41a4e10c, 0x5a7e, 0x41d9, {0x8c, 0x37, 0x37, 0xbd, 0xe6, 0x2a, 0x07, 0xd6}}},
     {"{03f0fe74-...}", {0x03f0fe74, 0xfdd9, 0x4e5c, {0xb6, 0x30, 0xf9, 0x33, 0x9c, 0x47, 0xac, 0xc5}},
      {0x35f07670, 0x706e, 0x4bfb, {0x94, 0x76, 0x09, 0x07, 0x98, 0xc5, 0xeb, 0xf3}}},
     {"{3e241977-...}", {0x3e241977, 0x6237, 0x41e9, {0x85, 0x59, 0x10, 0x2c, 0x2d, 0x99, 0x83, 0xf1}},
@@ -389,35 +387,58 @@ long __stdcall user_id(void*, void* h, unsigned long long* id) {
     log_method("XUser", 0x58, "a user's id - the local user's own number (from the Windows account, this PC only)");
     return 0;
 }
-// +0x98 age group (user, group out). The program keeps 1 to 3 and makes anything else 0 (fn 0x3db13a0). Not known
-// for a local user: answered 0, unknown (the weave's choice; ExCorvus decides if it should be another).
+// The player (ExCorvus, 2026-11-29: "it is about the player"). On the Windows console a title is started by a
+// person who holds a controller and presses A: an ordinary player who may play. Until this day the weave's local
+// user was a player who may NOT - age unknown, every privilege refused as restricted - which was the weave's own
+// choice, never decided, and the program's last questions before its user-interface fault were exactly these. Now
+// the local user is an ordinary adult who may. Nothing online follows from it: the network stays refused (rule 3)
+// at its own border. WHIWHI_PLAYER_MAY_NOT=1 gives the earlier answers again, to compare the two on one build.
+bool player_may() {
+    static const bool may = [] {
+        char v[8] = {};
+        const DWORD n = GetEnvironmentVariableA("WHIWHI_PLAYER_MAY_NOT", v, sizeof(v));
+        const bool not_ = n > 0 && n < sizeof(v) && v[0] == '1';
+        std::lock_guard<std::mutex> l(g_log);
+        std::fprintf(stderr, "[xgameruntime] the local player: %s\n",
+                     not_ ? "one who may not (age unknown, every privilege refused; WHIWHI_PLAYER_MAY_NOT=1)"
+                          : "an ordinary adult who may (age group adult, privileges had)");
+        std::fflush(stderr);
+        return !not_;
+    }();
+    return may;
+}
+// +0x98 age group (user, group out). The program keeps 1 to 3 and makes anything else 0 (fn 0x3db13a0); by the
+// public list 3 is an adult.
 long __stdcall age_group(void*, void* h, unsigned int* group) {
     if (!is_local_user(h) || !group) {
         return static_cast<long>(0x80070057L);
     }
-    *group = 0;
-    log_method("XUser", 0x98, "a user's age group - unknown (a local user)");
+    const bool may = player_may();
+    *group = may ? 3 : 0;
+    log_method("XUser", 0x98, may ? "a user's age group - adult (the local player)"
+                                  : "a user's age group - unknown (a local user)");
     return 0;
 }
-// +0xa0 privilege (user, options, privilege, has out, reasons out). Privileges are the online service's; a local
-// user without an Xbox account does not have them and nothing online is allowed (rule 3): has = no, reason 2
-// (restricted). Each privilege number asked is written down.
+// +0xa0 privilege (user, options, privilege, has out, reasons out): has = yes, reason 0 (none by the public list).
+// Each privilege number asked is written down.
 long __stdcall check_privilege(void*, void* h, unsigned int options, unsigned int privilege, bool* has,
                                unsigned int* reason) {
     if (!is_local_user(h) || !has) {
         return static_cast<long>(0x80070057L);
     }
-    *has = false;
+    const bool may = player_may();
+    *has = may;
     if (reason) {
-        *reason = 2;
+        *reason = may ? 0 : 2;
     }
     static std::set<unsigned int> seen;
     static std::mutex m;
     std::lock_guard<std::mutex> lock(m);
     if (seen.insert(privilege).second) {
         std::lock_guard<std::mutex> l(g_log);
-        std::fprintf(stderr, "[xgameruntime] XUser, method +0xa0: privilege %u (options 0x%x) - not had (a local user, "
-                     "nothing online), reason restricted\n", privilege, options);
+        std::fprintf(stderr, "[xgameruntime] XUser, method +0xa0: privilege %u (options 0x%x) - %s\n", privilege,
+                     options, may ? "had (the local player, an ordinary adult)"
+                                  : "not had (a local user, nothing online), reason restricted");
         std::fflush(stderr);
     }
     return 0;
@@ -714,7 +735,33 @@ Update* as_update(void* h) {
     return u && u->magic == kUpdateMagic ? u : nullptr;
 }
 
+// The save drive's own name (ExCorvus, 2026-11-29: "the T: drive is called \"Player\""). The box that carries the
+// drive's name is the drive itself: its pieces lie at the drive's root, not in a folder inside it. The name is the
+// one Windows gives for the drive, so nothing about it is written into the weave; a drive without a name has no
+// such box. Every other box is a folder in the provider's folder, as before.
+const std::string& drive_name() {
+    static const std::string name = [] {
+        wchar_t volume[MAX_PATH] = {};
+        wchar_t label[MAX_PATH] = {};
+        std::string n;
+        if (GetVolumePathNameW(root().c_str(), volume, MAX_PATH) &&
+            GetVolumeInformationW(volume, label, MAX_PATH, nullptr, nullptr, nullptr, nullptr, 0)) {
+            n = narrow(label);
+        }
+        log_each("the save drive %s is called '%s'%s", narrow(root()).c_str(), n.c_str(),
+                 n.empty() ? " - no box is the drive itself" : " - the box of that name is the drive itself");
+        return n;
+    }();
+    return name;
+}
+bool is_the_drive(const std::string& name) {
+    return !drive_name().empty() && _stricmp(drive_name().c_str(), name.c_str()) == 0;
+}
+
 std::wstring container_folder(const Provider* p, const std::string& name) {
+    if (is_the_drive(name)) {
+        return root();
+    }
     return p->folder + L"c_" + file_name(name) + L"\\";
 }
 
@@ -819,6 +866,27 @@ long list_containers(Provider* p, const char* name_exact, const char* prefix, vo
     std::vector<Found> found;
     {
         std::lock_guard<std::mutex> lock(g_files);
+        // The box that is the drive itself: there as long as the drive is.
+        const std::string& drive = drive_name();
+        WIN32_FILE_ATTRIBUTE_DATA at{};
+        if (!drive.empty() && (!name_exact || is_the_drive(name_exact)) &&
+            (!prefix || _strnicmp(drive.c_str(), prefix, std::strlen(prefix)) == 0) &&
+            GetFileAttributesExW(root().c_str(), GetFileExInfoStandard, &at)) {
+            Found x{name_exact ? std::string(name_exact) : drive, std::string(), 0, 0, 0};
+            for (const Piece& piece : pieces_of(root())) {
+                ++x.count;
+                x.total += piece.size;
+            }
+            std::vector<unsigned char> display;
+            if (read_file(root() + L"display", display)) {
+                x.display.assign(display.begin(), display.end());
+            }
+            const unsigned long long t =
+                (static_cast<unsigned long long>(at.ftLastWriteTime.dwHighDateTime) << 32) |
+                at.ftLastWriteTime.dwLowDateTime;
+            x.modified = static_cast<long long>(t / 10000000ull) - 11644473600ll;
+            found.push_back(x);
+        }
         WIN32_FIND_DATAW f;
         HANDLE h = FindFirstFileW((p->folder + L"c_*").c_str(), &f);
         if (h != INVALID_HANDLE_VALUE) {
@@ -827,6 +895,9 @@ long list_containers(Provider* p, const char* name_exact, const char* prefix, vo
                     continue;
                 }
                 const std::string name = name_of_file(std::wstring(f.cFileName).substr(2));
+                if (is_the_drive(name)) {
+                    continue;
+                }
                 if (name_exact && name != name_exact) {
                     continue;
                 }
@@ -974,9 +1045,11 @@ long delete_container(Provider* p, const char* name) {
         return kInvalidContainerName;
     }
     std::lock_guard<std::mutex> lock(g_files);
+    // Only the box's own pieces and its display name go: the box that is the drive itself shares the drive's root
+    // with the program's other files.
     const std::wstring folder = container_folder(p, name);
     WIN32_FIND_DATAW f;
-    HANDLE h = FindFirstFileW((folder + L"*").c_str(), &f);
+    HANDLE h = FindFirstFileW((folder + L"b_*").c_str(), &f);
     if (h != INVALID_HANDLE_VALUE) {
         do {
             if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
@@ -985,7 +1058,10 @@ long delete_container(Provider* p, const char* name) {
         } while (FindNextFileW(h, &f));
         FindClose(h);
     }
-    RemoveDirectoryW(folder.substr(0, folder.size() - 1).c_str());
+    DeleteFileW((folder + L"display").c_str());
+    if (!is_the_drive(name)) {
+        RemoveDirectoryW(folder.substr(0, folder.size() - 1).c_str());
+    }
     log_each("container '%s' deleted", name);
     return 0;
 }
@@ -1529,6 +1605,133 @@ void* front(void* windows) {
 
 } // namespace title
 
+// The program's permanent local storage (ExCorvus, 2026-11-29: "the game asks for the savefolder but it doesn't say
+// where it is, because the weave is telling it where"; and: put it where Windows keeps a program's own data). The
+// program asks through this pair, method +0x20 (room, a place for a text, a place for the length - the image passes
+// 0x100, a buffer of its own and null: fn 0x28cb050) and builds "<answer>settings/" from the text it gets
+// (fn 0x22367a0); with no answer it names a settings folder inside the installation instead. By its shape this is
+// the public XPersistentLocalStorageGetPath, and Microsoft's page for it says what the answer is on each machine:
+// on the console a folder at the root of a drive of its own, on a PC "a local storage folder's location on the PC".
+// Windows' own runtime refuses the question in this process (0x8924010d), so the weave gives the PC's answer: a
+// folder in the user's local application data, one per title, made before it is named, ending with its separator
+// as the image's format needs. Stated choices: the folder's name under the local application data
+// (whiwhi\permanent\<the title's number>), WHIWHI_PERMANENT_ROOT to put it elsewhere, and the failure value when
+// the room is too small (Windows' 'buffer too small').
+namespace permanent {
+
+const Pair kPair = {"permanent local storage", {0xf4faf4d4, 0x2d04, 0x4fce, {0xb3, 0xe0, 0x47, 0x4a, 0x71, 0x3a, 0x3e, 0x84}},
+                    {0x41a4e10c, 0x5a7e, 0x41d9, {0x8c, 0x37, 0x37, 0xbd, 0xe6, 0x2a, 0x07, 0xd6}}};
+
+constexpr long kBufferTooSmall = static_cast<long>(0x8007007a);
+
+void say(const char* format, ...) {
+    char text[640];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    std::lock_guard<std::mutex> lock(g_log);
+    std::fprintf(stderr, "[xgameruntime] permanent local storage: %s\n", text);
+    std::fflush(stderr);
+}
+
+// The folder, as the text handed to the image; empty when Windows names no local application data folder.
+const std::string& folder() {
+    static const std::string text = [] {
+        wchar_t v[MAX_PATH] = {};
+        std::wstring w;
+        if (GetEnvironmentVariableW(L"WHIWHI_PERMANENT_ROOT", v, MAX_PATH) && v[0]) {
+            w = v;
+        } else if (GetEnvironmentVariableW(L"LOCALAPPDATA", v, MAX_PATH) && v[0]) {
+            unsigned number = 0;
+            char name[16] = "untitled";
+            if (title::number(&number)) {
+                std::snprintf(name, sizeof(name), "%08x", number);
+            }
+            w = std::wstring(v) + L"\\whiwhi\\permanent\\" + save::widen(name);
+        }
+        if (w.empty()) {
+            say("Windows names no local application data folder - no place to give");
+            return std::string();
+        }
+        if (w.back() != L'\\') {
+            w.push_back(L'\\');
+        }
+        save::make_folders(w.substr(0, w.size() - 1));
+        const DWORD attributes = GetFileAttributesW(w.c_str());
+        const bool there = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
+        say("the place is %s (%s)", save::narrow(w).c_str(), there ? "there" : "could NOT be made");
+        return there ? save::narrow(w) : std::string();
+    }();
+    return text;
+}
+
+long __stdcall path(void*, std::size_t room, char* text, std::size_t* used) {
+    static std::atomic<int> said{0};
+    const std::string& f = folder();
+    long result = 0;
+    if (f.empty()) {
+        result = kNotImplemented;
+    } else if (!text || room < f.size() + 1) {
+        result = kBufferTooSmall;
+    } else {
+        std::memcpy(text, f.c_str(), f.size() + 1);
+    }
+    if (used) {
+        *used = f.empty() ? 0 : f.size() + 1;
+    }
+    if (said.fetch_add(1) < 4) {
+        say("method +0x20: where it is (room %llu) - %s", static_cast<unsigned long long>(room),
+            result == 0 ? "the place given" : result == kBufferTooSmall ? "the room is too small" : "no place");
+    }
+    return result;
+}
+long __stdcall path_size(void*, std::size_t* size) {
+    static std::atomic<int> said{0};
+    const std::string& f = folder();
+    if (size) {
+        *size = f.empty() ? 0 : f.size() + 1;
+    }
+    if (said.fetch_add(1) < 4) {
+        say("method +0x28: how long its text is - %llu", static_cast<unsigned long long>(f.empty() ? 0 : f.size() + 1));
+    }
+    return f.empty() ? kNotImplemented : 0;
+}
+
+template <int Offset>
+long __stdcall not_answered() {
+    user::log_method("permanent local storage", Offset, "not answered by the weave yet, answered 'not implemented'");
+    return kNotImplemented;
+}
+constexpr int kMethods = 64;
+template <std::size_t... I>
+void fill(void** table, std::index_sequence<I...>) {
+    ((table[I] = reinterpret_cast<void*>(&not_answered<static_cast<int>(I) * 8>)), ...);
+}
+
+struct Object {
+    void** table;
+};
+
+void* object() {
+    static void* table[kMethods] = {};
+    static Object o{nullptr};
+    static const bool made = [] {
+        fill(table, std::make_index_sequence<kMethods>{});
+        table[0] = reinterpret_cast<void*>(&user::query_interface);
+        table[1] = reinterpret_cast<void*>(&user::add_ref);
+        table[2] = reinterpret_cast<void*>(&user::release);
+        table[4] = reinterpret_cast<void*>(&path);
+        table[5] = reinterpret_cast<void*>(&path_size);
+        o.table = table;
+        return true;
+    }();
+    (void)made;
+    return &o;
+}
+
+} // namespace permanent
+
 } // namespace
 
 extern "C" {
@@ -1615,6 +1818,17 @@ long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
                           (std::string(p->name) +
                            ": the weave's own object, answering as Windows does on an account with no Xbox user")
                               .c_str());
+        return 0;
+    }
+    const Pair permanents[] = {permanent::kPair};
+    if (find_pair(permanents, provider, iid)) {
+        if (!out) {
+            return kNoInterface;
+        }
+        *out = permanent::object();
+        log_once_per_pair(provider, iid,
+                          "permanent local storage: the weave's own object, the PC's answer (a folder in the user's "
+                          "local application data)");
         return 0;
     }
     const Pair saves[] = {save::kSavePair};
