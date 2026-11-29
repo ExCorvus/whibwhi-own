@@ -22,10 +22,6 @@ struct FaultImage {
     const char* prefix = "[fault]";
 };
 
-// Where an address lies: in the program's image (image+offset), in a library Windows loaded (name+offset), or
-// neither.
-void print_place(const FaultImage& image, std::uintptr_t address);
-
 // A C++ exception (code 0xE06D7363): what was thrown and the calls that led to the throw. The first 32 only.
 void record_cpp_exception(const FaultImage& image, const _EXCEPTION_RECORD* record);
 
