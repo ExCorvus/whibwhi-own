@@ -45,7 +45,18 @@ answers (AGENTS.md rule 13).
   dump on T:. FINDINGS 2026-11-29 "the port's first stop".
 - **The shadow textures (depth target and writable by compute at once):** made as depth targets, the program goes
   on and asks writable views of them in a 16-bit number format; those writes are not done yet. One 8 MiB slot is
-  described three ways. FINDINGS 2026-11-29 "the port's first stop"; [SEQUENCE.md](SEQUENCE.md) beat 5.
+  described three ways. FINDINGS 2026-11-29 "the port's first stop"; [SEQUENCE.md](SEQUENCE.md) beat 5. What they
+  are, read from the program file: one memory per slot used three ways; "depth target" is honest; "writable" is
+  the program's own compute copy from one block of a light into its other block. FINDINGS 2026-11-29 "the port
+  runs twelve seconds".
+- **The lens (the texture proof as a decoder):** in a measuring run with `WHIWHI_TEXTURE_PROOF` set, every
+  texture the weave answers is also shown as a picture in the proof's window, with its numbers in a file: archive
+  textures after rearranging, textures the program made itself, textures it writes in its own memory, and the
+  bytes at the address of a texture the card holds. Whether a tile shows what it should is a question for eyes.
+  docs/BUILD-AND-RUN.md "The texture proof"; FINDINGS 2026-11-29 "the port runs twelve seconds".
+- **Format 118 (16-bit depth with 8-bit stencil, a number only the Windows console has):** the port's stop of
+  2026-11-29 21:25 (the program's breakpoint image+0x131a2ad after the refusal). The PC's card makes that format;
+  the Direct3D layer has no name for it. Not answered yet. FINDINGS 2026-11-29 "the port runs twelve seconds".
 
 ## What is on screen
 
