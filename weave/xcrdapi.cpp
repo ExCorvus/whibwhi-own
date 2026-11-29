@@ -586,7 +586,7 @@ void log_read_failure(unsigned long long number, const File* file, unsigned long
 namespace spent {
 
 std::atomic<unsigned long long> g_requests{0}, g_plain{0}, g_packed{0};
-std::atomic<unsigned long long> g_read_ticks{0}, g_decode_ticks{0}, g_inside_ticks{0}, g_between_ticks{0};
+std::atomic<unsigned long long> g_read_ticks{0}, g_decode_ticks{0}, g_copy_ticks{0}, g_inside_ticks{0}, g_between_ticks{0};
 std::atomic<unsigned long long> g_bytes_read{0}, g_bytes_written{0};
 std::atomic<unsigned long long> g_first_tick{0}, g_last_tick{0}, g_longest_between{0};
 std::mutex g_threads_lock;
@@ -631,11 +631,11 @@ void say(const char* why) {
         threads = g_threads.size();
     }
     logf("measure, where the requests' time goes (%s): %llu requests (%llu plain, %llu to decode) from %zu thread(s); "
-         "from the first to the last %.2f s; inside this library %.2f s (reading %.2f s, decoding %.2f s); between "
+         "from the first to the last %.2f s; inside this library %.2f s (reading %.2f s, decoding %.2f s, handing the decoded bytes over %.2f s); between "
          "one request's end and the same thread's next request %.2f s together, the longest %.3f s; %llu bytes read, "
          "%llu bytes written to the image's memory\n",
          why, g_requests.load(), g_plain.load(), g_packed.load(), threads, last > first ? seconds(last - first) : 0.0,
-         seconds(g_inside_ticks.load()), seconds(g_read_ticks.load()), seconds(g_decode_ticks.load()),
+         seconds(g_inside_ticks.load()), seconds(g_read_ticks.load()), seconds(g_decode_ticks.load()), seconds(g_copy_ticks.load()),
          seconds(g_between_ticks.load()), seconds(g_longest_between.load()), g_bytes_read.load(),
          g_bytes_written.load());
 }
@@ -749,13 +749,26 @@ long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
                          open_read.open_at_start);
         return kFail;
     }
+    // The piece is decoded in this library's own memory and then handed to the image's destination in one copy,
+    // written in order (measured 2026-11-29: the image has such pieces decoded into memory it asked for as
+    // write-combined, and a decoder that reads back from what it has written is about thirty times slower there;
+    // the same bytes arrive at the same place before this request returns).
+    static thread_local std::vector<std::uint8_t> plain;
+    if (plain.size() < destination_bytes) {
+        plain.resize(destination_bytes);
+    }
     const unsigned long long decode_from = timed ? spent::now() : 0;
-    const whiwhi::weave::InflateOutcome o = whiwhi::weave::inflate_zlib(
-        packed.data(), packed.size(), reinterpret_cast<std::uint8_t*>(destination), destination_bytes);
+    const whiwhi::weave::InflateOutcome o =
+        whiwhi::weave::inflate_zlib(packed.data(), packed.size(), plain.data(), destination_bytes);
+    const unsigned long long copy_from = timed ? spent::now() : 0;
+    if (o.produced) {
+        std::memcpy(reinterpret_cast<void*>(destination), plain.data(), o.produced);
+    }
     if (timed) {
-        const unsigned long long decode_to = spent::now();
+        const unsigned long long copy_to = spent::now();
         spent::g_read_ticks += decode_from - read_from;
-        spent::g_decode_ticks += decode_to - decode_from;
+        spent::g_decode_ticks += copy_from - decode_from;
+        spent::g_copy_ticks += copy_to - copy_from;
         ++spent::g_packed;
         spent::g_bytes_read += source_bytes;
         spent::g_bytes_written += o.produced;
