@@ -4186,3 +4186,30 @@ description and nothing more of the save service.
 asked about 'Player' at all: the player questions and the user-interface fault run on two threads side by side,
 and 'the last thing before the wall' was only the order they happened to have. Neither the controller tie, nor
 the player's rights, nor the save box, nor the permanent place moves the fault. No device was lost in these runs.
+## 2026-11-29 - the exe map is locked and will be made again from the program file (no run; read in the repository's own history)
+
+- ExCorvus: "i think people overwrite the exe map. it is meant to be a map of the original executable", then: "we
+  need to redo the exe map. completely. and write protect the folder".
+- What the repository's history shows: docs/exe-map/MAP.md and CHANNELS.md came in with the first commits
+  (2026-11-25 23:59), MAP.md as a finished text of about 280 lines. It was not read from the executable for this
+  project: it was carried over from the time of the earlier attempt (it says "our layer" and "our runtime", names
+  that attempt's own switch, and points at listing files that are not in this repository). Since then it was
+  patched seven times (the word for the weave renamed, two numbers corrected by measure/watchdog.py, a section
+  about what the weave does added). The other five pages were written on 2026-11-26 and changed 2 to 14 times
+  each; every page also holds lines about the weave or about runs. Rule 9 says the earlier attempt is not a
+  reference, and the page used as the reference for the program file came from it.
+- What this does and does not say: parts of the map were measured again in this project (measure/ holds the
+  scripts) and may all be true. What cannot be told from a page is which of its sentences were checked and which
+  were only inherited. That is the reason to make it again, not to trust it line by line.
+- Done today: every page of the folder got one notice at its top (being redone; read as questions, not answers);
+  AGENTS.md has rule 13 (the folder holds only what the executable does; nothing in it changes without
+  ExCorvus's word); the folder is write-protected on the PC where the work is done, and the tool that makes the
+  commits refuses files from it without her word.
+- How it will be made again: from the program file only, outside the repository first, chapter by chapter, each
+  statement with a script in measure/ that repeats it on anyone's own copy; nothing about the weave and nothing
+  about runs. A finished chapter replaces the old page when ExCorvus says so.
+- Found on the way, by reading our own record on the watchdog, the frame pacer and the runtime again in full:
+  the record is a diary, and read again it rebuilds a tower (ExCorvus: "you were weaving a tower instead of a
+  web"; "the entire process is one single startup sequence, it just doesn't happen with 1 double click"). A page
+  that lays the start-up out as one sequence with its strands side by side is being written and checked against
+  the record before it comes into the repository.
