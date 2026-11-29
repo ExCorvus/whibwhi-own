@@ -242,15 +242,16 @@ CHECK(bits(0x76) == 16 && bits(0x77) == 16 && bits(0x78) == 16 && bits(0x75) == 
         CHECK(create(&good, nullptr) != 0);
     }
 
-    // The mode question is refused and the caller's value left as it was.
+    // The mode question is answered with the image's own number for plain rows, whatever lay in the field.
     {
         Description d = describe(3, 64, 32, 1, 1, 28);
         d.layout = 0x1234;
-        CHECK(suggest(&d, 0, &d.layout) == static_cast<long>(0x80004001L));
-        CHECK(d.layout == 0x1234);
+        CHECK(suggest(&d, 0, &d.layout) == 0);
+        CHECK(d.layout == 0x100);
+        CHECK(suggest(&d, 0, nullptr) != 0);
         unsigned long long creates = 0, suggestions = 0;
         counts(&creates, &suggestions);
-        CHECK(creates == 9 && suggestions == 1);
+        CHECK(creates == 9 && suggestions == 2);
     }
 
     if (failures == 0) {
