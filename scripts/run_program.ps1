@@ -34,6 +34,10 @@ $exe = $g.exe
 $outFull = Get-TestOut $Out
 if ($outFull.StartsWith($Game, [StringComparison]::OrdinalIgnoreCase)) { throw 'the records must not go inside the game folder' }
 if (Get-Process boot_image -ErrorAction SilentlyContinue) { throw 'a run is already going (one at a time)' }
+# A helper of an earlier run still open holds its files in the work folder, and the build cannot be put there
+# (measured 2026-11-29 00:48: the texture proof's window was still open, and two runs started nothing).
+$left = @(Get-Process texture_proof, windows_check -ErrorAction SilentlyContinue)
+if ($left.Count) { throw "a helper of an earlier run is still open ($(($left | ForEach-Object Name | Sort-Object -Unique) -join ', ')): close its window first - nothing was run" }
 
 if ($Build) {
     $buildLog = & (Join-Path $repo 'weave\build.cmd') 2>&1
