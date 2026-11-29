@@ -431,7 +431,20 @@ bool is_socket_library_start(const std::string& lower_library, const ImportedFun
     return fn.by_ordinal ? fn.ordinal == 115 : fn.name == "WSAStartup";
 }
 
-void* resolve_console_import(HostLibraries& host, const std::string& library, const ImportedFunction& fn) {
+// The memory library's answer to VirtualFree: through `host` when a tool connects the image, else from the memory
+// library that is already in the process.
+void* memory_library_virtual_free(HostLibraries* host) {
+    if (host) {
+        ImportedFunction ours;
+        ours.name = "whiwhi_xmem_virtual_free";
+        return host->resolve("xmem.dll", ours);
+    }
+    const HMODULE xmem = GetModuleHandleA("xmem.dll");
+    return xmem ? reinterpret_cast<void*>(GetProcAddress(xmem, "whiwhi_xmem_virtual_free")) : nullptr;
+}
+
+// The one list of what the weave answers itself although Windows has a function of that name.
+void* own_answer(HostLibraries* host, const std::string& library, const ImportedFunction& fn) {
     const std::string name = lower(library);
     // The network boundary (offline.hpp): every import that could open a socket, resolve a name or make an HTTP
     // request is connected to a refusal instead of the real library. One exception, decided here: WSAStartup
@@ -444,21 +457,11 @@ void* resolve_console_import(HostLibraries& host, const std::string& library, co
         }
     }
     if (fn.by_ordinal) {
-        return host.resolve(library, fn);
+        return nullptr;
     }
     if (fn.name == "VirtualFree" && (name.rfind("api-ms-win-core-memory-", 0) == 0 || is_kernel(name))) {
-        ImportedFunction ours;
-        ours.name = "whiwhi_xmem_virtual_free";
-        if (void* answer = host.resolve("xmem.dll", ours)) {
+        if (void* answer = memory_library_virtual_free(host)) {
             return answer;
-        }
-    }
-    if (name.rfind("api-ms-win-core-libraryloader-", 0) == 0 || is_kernel(name)) {
-        if (fn.name == "GetModuleHandleA") {
-            return reinterpret_cast<void*>(&shim_GetModuleHandleA);
-        }
-        if (fn.name == "GetModuleHandleW") {
-            return reinterpret_cast<void*>(&shim_GetModuleHandleW);
         }
     }
     if ((name.rfind("ext-ms-win-rtcore-ntuser-window-", 0) == 0 || name == "user32.dll") &&
@@ -470,6 +473,27 @@ void* resolve_console_import(HostLibraries& host, const std::string& library, co
             if (fn.name == shim.name) {
                 return shim.function;
             }
+        }
+    }
+    return nullptr;
+}
+
+void* weave_answer_in_own_process(const std::string& library, const ImportedFunction& fn) {
+    return own_answer(nullptr, library, fn);
+}
+
+void* resolve_console_import(HostLibraries& host, const std::string& library, const ImportedFunction& fn) {
+    if (void* answer = own_answer(&host, library, fn)) {
+        return answer;
+    }
+    // Only when a tool hosts the image: the process's main module is the tool, and the image asks for its own.
+    const std::string name = lower(library);
+    if (!fn.by_ordinal && (name.rfind("api-ms-win-core-libraryloader-", 0) == 0 || is_kernel(name))) {
+        if (fn.name == "GetModuleHandleA") {
+            return reinterpret_cast<void*>(&shim_GetModuleHandleA);
+        }
+        if (fn.name == "GetModuleHandleW") {
+            return reinterpret_cast<void*>(&shim_GetModuleHandleW);
         }
     }
     return host.resolve(library, fn);
