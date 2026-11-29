@@ -63,6 +63,17 @@ Not all shaders come the same way. Do not treat them all the same.
   its note, 4/5 the vertex program and its note, 6/7 a third program (not read). A note's 0x41 records are laid
   out like the second table of a container's module. The vertex program fetches its own input through s0.
   With the first way accepted the program draws its frames with two pipelines and hardly asks slots 86 / 62.
+- **PC pipelines from the stored pieces, and their draws** (behind WHIWHI_FIRST_WAY=1; FINDINGS 2026-11-29 "the
+  first way, step by step"): what the weave reads of a stored pipeline and what it refuses with a reason; the
+  cull setting is in the fixed state (+0xa0, "correction: where the cull setting is"); a sampler a shader's code
+  writes itself is read from the code and put on the pipeline's own PC root signature; slot 55 variants; list
+  slot 48 (vertex buffers); what the graphics card does with the two frame draws (pipeline statistics).
+- **Constants (device slot 17):** the program names its own memory and a size of 128 bytes; the weave answers
+  with the PC's address of the same bytes and the next multiple of 256. Before that the place stayed empty and a
+  draw reached no pixel. The same size rule put into the vkd3d fork hung a run ("a run hung before its first
+  frame"). FINDINGS 2026-11-29 "the first way, step by step".
+- **The video decoder's border:** the program hands the decoder its own file and memory functions at set-up; the
+  open call has not been made in any run; calls from the decoder into the program are not counted yet. Same entry.
 - **Where the 57/67 pieces lie:** the code is in one region of the program's own memory, and the pieces around it
   are in another. The program names the place; it hands over no container. FINDINGS 2026-11-28 "where the pieces
   handed to slots 57 and 67 lie". The parcels of 62 and 86 lie elsewhere: on the stack of the thread that asks. For
