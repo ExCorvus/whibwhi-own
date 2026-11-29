@@ -52,7 +52,14 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   pixels. No instruction of the program is changed.
 - `fault_report.hpp` / `fault_report.cpp` (in `xmem.dll` and in the boot tool) — what is written down when the
   program stops at an exception: where, the registers and what they point at, the calls that led there. Only
-  writing.
+  writing. In a measuring run it also writes down the objects on the way to an access fault (what each calling
+  function kept, and what those places hold), read only.
+- `decoder_border.hpp` / `decoder_border.cpp` (measuring runs) — a listener at the border to the installation's
+  video decoder: which file and memory functions the program hands it, how often the decoder calls them, what it
+  opens through Windows itself, and the program's plain Windows file reads. Everything is passed on unchanged.
+- `input_border.hpp` / `input_border.cpp` (measuring runs) — a listener in front of Windows' input object
+  (GameInput): which methods the program calls, which devices Windows reports to it. Everything is passed on
+  unchanged.
 - `d3d12_xs.h` / `d3d12_xs.cpp` → `d3d12_xs.dll`. The console's graphics entry points. Creates a PC D3D12
   device and hands the game its own objects around the PC ones: functions the two share are forwarded, the
   console-only ones the game uses are written out as they are measured (queues and submission, command lists,
@@ -61,12 +68,16 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   implemented". Draws are held while no pipeline state exists.
 - `xcrdapi.h` / `xcrdapi.cpp` → `XCRDAPI.dll`. The console's file-read library: our own factory, file, status
   array and queue; a read goes straight from the file into the address the game names, and a piece the game
-  marks as compressed is decoded on the way.
+  marks as compressed is decoded on the way. Each request is carried out when it is asked, on the asking thread;
+  a measuring run counts where that time goes (reading, decoding, the program's own time between two requests).
 - `inflate.hpp` / `inflate.cpp` — our own zlib decoder (written from the public format description), built into
   `XCRDAPI.dll`.
 - `xgameruntime.h` / `xgameruntime.cpp` → `xgameruntime.dll`. The runtime library the game loads at start:
   its start, end and the interfaces measured with Windows' own runtime are passed to that runtime unchanged;
-  networking and the signed-in user are held (rule 3); a pair not measured yet is refused and logged.
+  networking is held (rule 3); the user is the local Windows user and the saves are kept on the PC, both answered
+  by the weave's own objects; the title's own number is read from the installation's identity file and given by
+  the weave, so that this question does not reach Windows' Xbox part; a pair not measured yet is refused and
+  logged.
 - `acp_hal.h` / `acp_hal.cpp` → `AcpHal.dll`. Console audio hardware library: the memory functions are real;
   `AcpHalCreate` hands out the sound chip of `acp_chip.hpp` / `acp_chip.cpp`, which decodes the program's XMA2
   voices into their rings through FFmpeg's XMA2 decoder (built by `scripts/setup_ffmpeg.ps1`, loaded at run time).
