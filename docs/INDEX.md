@@ -170,6 +170,16 @@ Not all shaders come the same way. Do not treat them all the same.
   program makes itself are one-pixel stand-ins in every shape, small tables and two canvases; all views are asked
   from one place in the image; their layout number is 0 because XGSuggestSwizzleMode is not answered. Same entry,
   second half.
+- **The layout question is answered "rows" (XGSuggestSwizzleMode -> 0x100):** the program asks it when a record's
+  layout byte says "let the library choose"; the weave's layout library lays rows, so it says so.
+  [console-libs/xg-xs.md](console-libs/xg-xs.md) "Corrections of 2026-11-29"; FINDINGS 2026-11-29 "a shader is a
+  rule and what completes it".
+- **Views of textures the program made itself are answered as they lie:** the dividing line is who laid the bytes.
+  An address the page record shows is an archive texture (AMD's rule); an address in ordinary memory was laid by
+  the program through the weave's layout library, in rows, and is handed on without rearranging. Same entry.
+- **A shader is a rule and what completes it when it is loaded** (stand-ins, baked curves, volumes other shaders
+  fill, found by number at run time); the late wave of refused pipelines before the user-interface fault, looked
+  up again and held. Same entry.
 - **The GPU on this PC** writes its own instruction words; the driver takes memory someone else chose as a heap.
   FINDINGS 2026-11-28 "the GPU on this PC answers", "the driver takes memory someone else chose".
 
