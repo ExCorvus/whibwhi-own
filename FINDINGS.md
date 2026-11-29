@@ -4213,3 +4213,26 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   web"; "the entire process is one single startup sequence, it just doesn't happen with 1 double click"). A page
   that lays the start-up out as one sequence with its strands side by side is being written and checked against
   the record before it comes into the repository.
+## 2026-11-29 - docs/SEQUENCE.md: the start-up as one sequence, strands side by side (no run; checked against the record by a second reader)
+
+- The page is in the repository. It lists, beat by beat and strand by strand (runtime, storage, graphics, time,
+  sound, player, network, user interface, video, what comes from outside), who answers each thing and how: whole,
+  the weave's own choice, refused, idle, or never coming. AGENTS.md names it as the first page to read.
+- Before it came in, a second, read-only reader checked the draft against this diary, the index, the library
+  pages and the weave's comments. What the check corrected: the package is three neighbouring things (the
+  program's own "am I packaged" probe, the G: drive, and the runtime's package interface, of which only the third
+  is refused); the display-mode interface, the screen's mode list and the setting of the frame clock are one step
+  the program does three times; four runtime interfaces are refused in the program's process, not three (the
+  fourth, permanent local storage, is answered since this evening); not every run ends at the user-interface
+  fault; Windows' controller report and the player's presses do come from outside; several answers first marked
+  whole are the weave's own choices (the timing of the sound answers, the user and the saves, the heaps held
+  twice, the constants' size, the format the mode list is asked in).
+- Measured for the page, from the measuring run of 19:12: the colour-space number the program hands over with
+  each picture is 0 and does not change. The weave does not use it.
+- Stale places the check found in other pages (the Current state block of this file, lines of docs/INDEX.md,
+  docs/console-libs/xgameruntime.md, docs/BUILD-AND-RUN.md) are listed for correction; the exe-map pages are
+  locked and count as questions until they are made again.
+- A lead written down and not followed: at its start the program tells the runtime whether it is a packaged
+  program (inferred from its start flags in docs/console-libs/xgameruntime.md); the small test program that is
+  handed the refused interfaces did not start the runtime that way. Whether that is why Windows refuses them
+  inside the program's process is not measured.
