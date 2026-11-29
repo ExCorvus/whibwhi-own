@@ -202,6 +202,16 @@ Not all shaders come the same way. Do not treat them all the same.
   FINDINGS 2026-11-29 afternoon "the controller border".
 - **The title's own number** is read from the installation's identity file and given by the weave (the save
   folder is named after it). FINDINGS 2026-11-29 afternoon "the title's own number".
+- **Permanent local storage** (the place a title asks the system for; not the temporary drive T:) is answered by
+  the weave the PC's way: a folder in the user's local application data, named after the title's number. The
+  program makes its own folders in it. FINDINGS 2026-11-29 evening "permanent local storage".
+- **The save box that is the drive**: the save container whose name is the save drive's own name is the drive
+  itself. FINDINGS 2026-11-29 evening "the drive called Player".
+- **How the program finds its player's controller** (its own table, bound at the first look with a button held;
+  it never asks the system) and **what it asks about its own start** (almost nothing).
+  FINDINGS 2026-11-29 evening "the player table" and "what the program asks about its own start".
+- **The real boot** on the Windows console is not in the program file: the installation's plain files name the
+  title's own operating system (a sealed file, never opened: rule 3). FINDINGS 2026-11-29 evening "the real boot".
 - **IDXGIDevice** is answered from Windows' adapter and monitor. FINDINGS 2026-11-27 "the device's IDXGIDevice".
 - **Window and screens:** the program handles no window messages and makes its one window itself. That request is
   handed to Windows in the console's shape at that one call: no frame, over the whole main screen. No script
