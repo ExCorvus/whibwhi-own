@@ -11,7 +11,7 @@
 //
 // Every object logs its first calls to stderr with the "[xcrdapi]" prefix. Unknown vtable slots log their
 // offset once and answer E_NOTIMPL. Paths are logged and mapped onto the read-only game folder
-// (WHIWHI_GAME_DIR, default the XboxGames install path).
+// (WHIWHI_GAME_DIR, else the folder of the process's own program file).
 #include "xcrdapi.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -60,7 +60,13 @@ std::wstring game_folder() {
     if (GetEnvironmentVariableW(L"WHIWHI_GAME_DIR", buf, MAX_PATH) > 0) {
         return buf;
     }
-    return L"C:\\XboxGames\\GTA6.Xbox.v1.0.2.1";
+    // The installation is where the program itself is: the folder of the process's own program file. (The boot
+    // tool, which is a tool beside the program, names the folder through the variable above.)
+    wchar_t self[MAX_PATH * 4] = {};
+    const DWORD n = GetModuleFileNameW(nullptr, self, static_cast<DWORD>(sizeof(self) / sizeof(self[0])));
+    std::wstring folder(self, n);
+    const std::size_t slash = folder.find_last_of(L"\\/");
+    return slash == std::wstring::npos ? folder : folder.substr(0, slash);
 }
 
 bool path_exists(const wchar_t* p) {
