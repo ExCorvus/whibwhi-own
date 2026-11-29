@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -62,11 +63,11 @@ const Pair kWindowsAnswers[] = {
     {"the runtime's base object", kBaseObject, kBaseObject},
     {"the system interface", {0xe349bd1a, 0xfc20, 0x4e40, {0xb9, 0x9c, 0x41, 0x78, 0xcc, 0x6b, 0x40, 0x9f}},
      {0x1861cf2e, 0xe18b, 0x4834, {0xa9, 0xf5, 0xb4, 0xa4, 0xe6, 0xef, 0xb4, 0xcf}}},
-    {"state reporting", {0xaf406016, 0xe850, 0x4aa8, {0xa8, 0x8d, 0x2f, 0x3d, 0xcb, 0x9d, 0xac, 0x7e}},
+    {"the package interface", {0xaf406016, 0xe850, 0x4aa8, {0xa8, 0x8d, 0x2f, 0x3d, 0xcb, 0x9d, 0xac, 0x7e}},
      {0x0b9d556e, 0xab70, 0x43f4, {0xba, 0xa0, 0x99, 0x99, 0xac, 0x4c, 0xb0, 0x40}}},
-    {"{03f0fe74-...}", {0x03f0fe74, 0xfdd9, 0x4e5c, {0xb6, 0x30, 0xf9, 0x33, 0x9c, 0x47, 0xac, 0xc5}},
+    {"the display mode interface {03f0fe74-...}", {0x03f0fe74, 0xfdd9, 0x4e5c, {0xb6, 0x30, 0xf9, 0x33, 0x9c, 0x47, 0xac, 0xc5}},
      {0x35f07670, 0x706e, 0x4bfb, {0x94, 0x76, 0x09, 0x07, 0x98, 0xc5, 0xeb, 0xf3}}},
-    {"{3e241977-...}", {0x3e241977, 0x6237, 0x41e9, {0x85, 0x59, 0x10, 0x2c, 0x2d, 0x99, 0x83, 0xf1}},
+    {"the speech interface {3e241977-...}", {0x3e241977, 0x6237, 0x41e9, {0x85, 0x59, 0x10, 0x2c, 0x2d, 0x99, 0x83, 0xf1}},
      {0xd722b373, 0x8c4d, 0x4692, {0x9e, 0x51, 0xd6, 0xad, 0x9b, 0x37, 0xaa, 0x7d}}},
 };
 
@@ -1609,7 +1610,9 @@ void* front(void* windows) {
 // (fn 0x22367a0); with no answer it names a settings folder inside the installation instead. By its shape this is
 // the public XPersistentLocalStorageGetPath, and Microsoft's page for it says what the answer is on each machine:
 // on the console a folder at the root of a drive of its own, on a PC "a local storage folder's location on the PC".
-// Windows' own runtime refuses the question in this process (0x8924010d), so the weave gives the PC's answer: a
+// Windows' own runtime gives no path to a program that is not a package (woken as a packaged app it refuses the
+// part with 0x8924010d, woken as an ordinary PC program with 0x80004005: both measured 2026-11-29 with a small
+// test program), so the weave gives the PC's answer: a
 // folder in the user's local application data, one per title, made before it is named, ending with its separator
 // as the image's format needs. Stated choices: the folder's name under the local application data
 // (whiwhi\permanent\<the title's number>), WHIWHI_PERMANENT_ROOT to put it elsewhere, and the failure value when
@@ -1977,10 +1980,37 @@ long __stdcall InitializeApiImplEx(void* a1, void* a2, void* a3) {
     log_windows_answer("InitializeApiImplEx", result);
     return result;
 }
+// The third value is a word of flags. The image sets bit 0x8 in it when its own load step decided that the process
+// is a packaged app (the same decision lets it load the runtime library that stands beside it, which here is this
+// one). That sentence is said to this library and is kept here. Windows' own runtime is woken by this library, in a
+// process Windows does not know as a package: woken with 0x8 it then refuses every part that hangs on a package
+// (package, display mode, speech, permanent storage, network: 0x8924010d each), woken without it it gives four of
+// them and refuses permanent storage with another code, 0x80004005; that part is the weave's own object either way
+// (measured 2026-11-29 with a small test program, each way in a process of its own). So Windows' runtime is woken
+// as what the process is for Windows, an ordinary PC program. WHIWHI_START_AS_PACKAGED=1 hands the word on as given.
 long __stdcall InitializeApiImplEx2(void* a1, void* a2, void* a3, void* a4) {
     using F = long(__stdcall*)(void*, void*, void*, void*);
     const auto f = windows_function<F>("InitializeApiImplEx2");
-    const long result = f ? f(a1, a2, a3, a4) : kNotImplemented;
+    const std::uintptr_t given = reinterpret_cast<std::uintptr_t>(a3);
+    std::uintptr_t handed = given;
+    char v[8] = {};
+    const DWORD n = GetEnvironmentVariableA("WHIWHI_START_AS_PACKAGED", v, sizeof(v));
+    const bool as_given = n > 0 && n < sizeof(v) && v[0] == '1';
+    if ((given & 0x8) && !as_given) {
+        handed = given & ~static_cast<std::uintptr_t>(0x8);
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_log);
+        std::fprintf(stderr,
+                     "[xgameruntime] InitializeApiImplEx2: the image's flag word is 0x%llx%s; Windows' own runtime is "
+                     "woken with 0x%llx%s\n",
+                     static_cast<unsigned long long>(given), (given & 0x8) ? " (it says: a packaged app)" : "",
+                     static_cast<unsigned long long>(handed),
+                     handed != given ? " (as an ordinary PC program, which is what the process is for Windows)"
+                                     : (as_given && (given & 0x8)) ? " (as given: WHIWHI_START_AS_PACKAGED=1)" : "");
+        std::fflush(stderr);
+    }
+    const long result = f ? f(a1, a2, reinterpret_cast<void*>(handed), a4) : kNotImplemented;
     log_windows_answer("InitializeApiImplEx2", result);
     return result;
 }
@@ -2011,9 +2041,15 @@ long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
             *out = nullptr;
         }
         const long result = f ? f(provider, iid, out) : kNoInterface;
-        static std::atomic<int> logged{0};
-        if (logged.fetch_add(1) < 32) {
-            std::string what = std::string("QueryApiImpl, ") + p->name;
+        // Each part has its own count (one shared count let the base object, asked for most, crowd the others out
+        // of the log): its first eight answers, then every time the answer is a new one, then at powers of two.
+        static std::atomic<unsigned long long> asked[sizeof(kWindowsAnswers) / sizeof(kWindowsAnswers[0])];
+        static std::atomic<long> last[sizeof(kWindowsAnswers) / sizeof(kWindowsAnswers[0])];
+        const std::size_t at = static_cast<std::size_t>(p - kWindowsAnswers);
+        const unsigned long long n = asked[at].fetch_add(1) + 1;
+        const long before = last[at].exchange(result);
+        if (n <= 8 || before != result || (n & (n - 1)) == 0) {
+            std::string what = std::string("QueryApiImpl, ") + p->name + " (" + std::to_string(n) + ". time)";
             log_windows_answer(what.c_str(), result);
         }
         return result;
