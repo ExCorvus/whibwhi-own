@@ -86,6 +86,12 @@ What works today, and where a run currently stops, is in the **Current state** b
   falls out of it gets found again as if it were new. Before reading the executable or measuring anything, search
   [docs/INDEX.md](docs/INDEX.md), [FINDINGS.md](FINDINGS.md), `docs/` and the comments in `weave/` for it, and say
   what is already known. A larger question of that kind can go to a read-only helper agent.
+- **The web, not a tower** (ExCorvus, 2026-11-29). FINDINGS.md is a diary, and read again it stacks one finding on
+  the next. [docs/SEQUENCE.md](docs/SEQUENCE.md) holds the same knowledge as one start-up sequence with its
+  strands side by side: who answers each thing, and whether that answer is whole, the weave's own choice, refused,
+  idle or missing. Read it first, find the strand and the beat a task belongs to, and change its entry in the
+  commit that changes the thing. Before building, have a plan read against the record by a second, read-only
+  reader; ExCorvus decides.
 - **Measure only when it has changed** (ExCorvus, 2026-11-28: "only measure when it has changed ... we cannot test
   every time"). The measurements of `measure/` run again only when what they read changed (the game folder, the
   exe, the scripts, the weave's PC graphics library); otherwise the game test takes over the last results.
@@ -103,6 +109,7 @@ What works today, and where a run currently stops, is in the **Current state** b
   being redone (rule 13).
 - [docs/console-libs/](docs/console-libs/) — what the executable asks of each console-only library.
 - [docs/SHADER-TRANSLATOR.md](docs/SHADER-TRANSLATOR.md) — the shader translation plan.
+- [docs/SEQUENCE.md](docs/SEQUENCE.md) — the one start-up sequence, strand by strand: the first page to read.
 - [FINDINGS.md](FINDINGS.md) — current state and the dated log of measurements.
 - [`measure/`](measure/) — scripts that repeat the measurements on anyone's own copy, read-only
   ([measure/README.md](measure/README.md)). Not part of the build or the game test. A result read from the
