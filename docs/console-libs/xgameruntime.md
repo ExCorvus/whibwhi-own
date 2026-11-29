@@ -9,6 +9,18 @@ How to read the markings: **V** = read in the image's code or data, **I** = infe
 
 ## 0. What the weave answers today (added after the map; seen in runs)
 
+**State of 2026-11-29 (the list below it is the state of 2026-11-26 and is kept as the record of that day):**
+the runtime's base object, its start and end and the interfaces measured with Windows' own runtime (system,
+package, display mode, accessibility) are passed to Windows' runtime unchanged, with Windows' own answers,
+refusals included. The weave answers three things itself, with objects of its own at the method places Windows'
+runtime uses: the user (the local Windows user: signed in, not a guest, its name the Windows user name, no
+privileges; adding a user completes through Windows' own task queue), the saves (kept on the PC under
+`T:\users\<user>\saves\<configuration>\`), and the title's own number of pair 7 (read from the installation's
+identity file `MicrosoftGame.Config` and given by the weave, with Windows' object behind it for every other
+method, so that the question does not reach Windows' Xbox part on the user's signed-in account). Networking is
+held (rule 3). A pair not measured yet is refused and logged. See FINDINGS 2026-11-28 (user, saves, the
+interfaces by name) and 2026-11-29 (the title's number).
+
 - Every pair is answered "no such interface", except pair 6 below, the system interface
   (`{e349bd1a-fc20-4e40-b99c-4178cc6b409f}` / `{1861cf2e-e18b-4834-a9f5-b4a4e6efb4cf}`).
 - **V** On that interface the method at `+0x20` is called from fn `0x55deaf4` with (32, a text buffer, a place
