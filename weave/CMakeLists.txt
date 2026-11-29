@@ -19,7 +19,7 @@ target_compile_definitions(whiwhi_seat PUBLIC WHIWHI_THREAD_BLOCK_STATIC)
 target_include_directories(whiwhi_seat PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 # The console's memory library, answered on a PC. An image imports it by this file name.
-add_library(xmem SHARED xmem.cpp)
+add_library(xmem SHARED xmem.cpp xmem_start.cpp fault_report.cpp)
 target_compile_definitions(xmem PRIVATE WHIWHI_XMEM_BUILD)
 target_link_libraries(xmem PRIVATE onecore)
 
@@ -53,9 +53,6 @@ add_library(xg_xs SHARED xg_xs.cpp)
 target_compile_definitions(xg_xs PRIVATE WHIWHI_XG_XS_BUILD)
 target_link_libraries(xg_xs PRIVATE onecore)
 
-add_library(XboxBvhBuilder SHARED xbox_bvh_builder.cpp)
-target_compile_definitions(XboxBvhBuilder PRIVATE WHIWHI_XBOX_BVH_BUILDER_BUILD)
-target_link_libraries(XboxBvhBuilder PRIVATE onecore)
 
 # The console's audio libraries, provided as skeletons: every imported name exists, every one of them answers
 # "not provided" (a negative HRESULT, a 0 count, a null address) and says so once on stderr. No device is faked.
@@ -97,8 +94,8 @@ target_link_libraries(xgameruntime PRIVATE onecore)
 
 # Weave core: image mapper, import table reader, image loader, host-library resolver, console imports, flat
 # hosting model.
-add_library(whiwhi_weave STATIC console.cpp hosting.cpp host_libraries.cpp image.cpp imports.cpp loader.cpp
-                               offline.cpp shader_access.cpp shader_container.cpp shader_dxbc.cpp
+add_library(whiwhi_weave STATIC console.cpp fault_report.cpp hosting.cpp host_libraries.cpp image.cpp imports.cpp
+                               loader.cpp offline.cpp shader_access.cpp shader_container.cpp shader_dxbc.cpp
                                shader_emit_flow.cpp shader_flow.cpp shader_isa.cpp shader_meaning.cpp
                                shader_names.cpp shader_pc.cpp shader_program.cpp shader_shape.cpp
                                shader_translate.cpp shader_walk.cpp spirv.cpp inflate.cpp)
@@ -113,11 +110,11 @@ target_link_libraries(describe_image PRIVATE whiwhi_weave)
 
 add_executable(connect_imports tools/connect_imports.cpp)
 target_link_libraries(connect_imports PRIVATE whiwhi_weave)
-add_dependencies(connect_imports xmem d3d12_xs AcpHal xapu chad xcrdapi xg_xs XboxBvhBuilder xgameruntime)
+add_dependencies(connect_imports xmem d3d12_xs AcpHal xapu chad xcrdapi xg_xs xgameruntime)
 
 add_executable(boot_image tools/boot_image.cpp tools/boot_image.manifest)
 target_link_libraries(boot_image PRIVATE whiwhi_weave)
-add_dependencies(boot_image xmem d3d12_xs AcpHal xapu chad xcrdapi xg_xs XboxBvhBuilder xgameruntime windows_check
+add_dependencies(boot_image xmem d3d12_xs AcpHal xapu chad xcrdapi xg_xs xgameruntime windows_check
                  texture_proof)
 
 # The helper of the "Windows accepts" game test: Windows' own Direct3D 12, loaded from System32 at run time.
@@ -263,7 +260,7 @@ target_include_directories(test_inflate PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME inflate COMMAND test_inflate)
 
 add_executable(test_gfx_stubs tests/test_gfx_stubs.cpp)
-add_dependencies(test_gfx_stubs xg_xs XboxBvhBuilder xmem xgameruntime)
+add_dependencies(test_gfx_stubs xg_xs xmem xgameruntime)
 add_test(NAME gfx_stubs COMMAND test_gfx_stubs)
 
 # The texture layout library: layout numbers worked out by hand, and copies in and out of made-up memory.
