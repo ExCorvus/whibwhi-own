@@ -212,3 +212,35 @@ console staging buffer. Neither is needed and the first is undefined behaviour.
   does not matter to us, but it matters if we ever delegate to the PC queue.
 - **U** whether any request ever sets a decompression or swizzle option. None of the sampled builders set one;
   a boot log of the options word settles it.
+## 9. Corrections of 2026-11-29 (read again in the executable, and checked against the weave's run logs)
+
+The sections above were written on 2026-11-25 from the builders sampled then. Three of their statements do not
+hold:
+
+- **Section 4, the options word.** The archive-piece builder fn 0x28c9960 sets bit 0 of the options when the
+  piece's kind is 3: such a piece is to be decoded (zlib) on its way to the destination. The weave's logs agree:
+  of the 4,199 pieces of the first loading batches every one carries option 1 (FINDINGS 2026-11-29). `0x400000`
+  is still "the source is memory". A third builder, fn 0x4ffd520 (resource ranges, the device object's method
+  +0x228), builds a richer request: bit 0 from the descriptor, further kind bits, and `0x200000` when the
+  destination lies in the graphics view - then `+0x08` is the address of the program's own page-table entry and
+  `+0x10` the place inside the 64 KiB page. No run has met that third shape yet; the weave refuses it and says so.
+- **Section 6, "no explicit Submit".** fn 0xe88f0 (the storage device object's method +0x240) writes the status
+  entry (queue method +0x20) and then calls queue method +0x30 with no further argument; by the public queue
+  order (EnqueueRequest, EnqueueStatus, EnqueueSignal, Submit, CancelRequestsWithTag, Close) that is `Submit`
+  (inference from the order; its result is not looked at). The weave's log line "queue method +0x30 not
+  recognised" is this call. The waiting is done by fn 0xe8960 (blocking, `Sleep(1)`) and fn 0x4f65820 (not
+  blocking); both ask only `IsComplete` of the status array, never the result code.
+- **Section 7, "nothing is decompressed".** The weave decodes option-1 pieces with its own zlib decoder
+  (`weave/inflate.cpp`), into its own memory, and hands the decoded bytes over in one copy (FINDINGS 2026-11-29,
+  "the loading minute").
+
+The storage device object's own methods, as read (method table 0x62fc550): +0x210 make a queue context
+(fn 0x28c9460), +0x218 destroy, +0x220 enqueue one piece (fn 0x28c9680), +0x228 enqueue a resource range
+(fn 0x28c9730, body fn 0x4ffd520), +0x230 enqueue a list of pieces (fn 0x28c97c0), +0x240 status entry and
+submit (fn 0xe88f0), +0x248 wait (fn 0xe8960), +0x260 ask without waiting (fn 0x4f65820). The shader pieces of
+loading come through fn 0x314330 -> fn 0x1330560 (at most 0xfff pieces a batch) -> fn 0x13307e0 -> fn 0x28cfa70
+(one global queue context) and arrive in five batches of 42, 6, 1, 474 and 3,676 requests, as the weave's logs
+show. The program's design expects the work to go on in the background after Submit; the weave carries each
+request out when it is enqueued, which is the same result for a caller that waits, and could change the order
+in which separately requested files become ready for a caller that only asks (the streaming worker,
+fn 0x2a8bfc0): not measured.
