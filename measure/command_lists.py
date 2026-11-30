@@ -1,11 +1,11 @@
-"""Repeats what docs/exe-map/COMMAND-LIST-ORDER.md sections 1 and 2 say the executable does with a command list:
+"""Reads what the executable does with a command list:
 
 - the fields of the list object the program reads and writes itself (write position +0x18, end +0x30, the bytes
   +0x140 and +0x141, the two tables +0x144 and +0x344, the two 16-byte blocks +0x544 and +0x554, the flag byte
   +0x548), in its four flush functions;
 - the record words it writes when there is room (0xc000b600, 0xc000b800, 0x4001b700), and that 0xc000b600 is
   written in one place only;
-- the method slots it calls, at each place the map names: the public-shaped ones (Close, CopyBufferRegion,
+- the method slots it calls, at each place they are called: the public-shaped ones (Close, CopyBufferRegion,
   ResourceBarrier, ExecuteIndirect), the "emit this record" ones, and the four console-only ones.
 
 What the slots mean on the PC is not checked here: most of it is marked unknown in the map.
