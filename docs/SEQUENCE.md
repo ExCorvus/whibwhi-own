@@ -312,10 +312,14 @@ Several strands arrive here in the same second, on different threads.
   19:40 stopped at the program's own check in its request builder (image+0x4ffd879: a packed piece asked for less
   than its whole). Since the build of that evening: the tiles, sizes and places are the Windows console's own
   arrangement from AMD's address library, and the requests are carried out into the physical pages the entries name.
-  In the port start of 20:15 the tiles were answered and the first such request carried out; right after it the
-  program asked the same range and stopped at the same check, so the range's length comes from elsewhere: NOT known.
-  In that start ExCorvus heard the A button's sound and the intro's music. FINDINGS 2026-11-30 "the textures
-  streamed in tiles", "ExCorvus hears the program";
+  In the port starts of 20:15 the tiles were answered and the first such request carried out; right after it the
+  program asked the same range and stopped at the same check. That range is 4 KiB from the start of a packed piece
+  of 16 KiB, for a texture that is not streamed in tiles: its length is the graphics device's answer to "how much
+  memory does this texture need" (device slot 25), asked with the arrangement left to the device (layout 0). The
+  weave answers that with the size of plain rows: OWN (inferred from the program file and its crash dumps; the
+  texture's own description words not read). In that start ExCorvus heard the A button's sound and the intro's
+  music. FINDINGS 2026-11-30 "the textures streamed in tiles", "ExCorvus hears the program", "where the length of
+  the range at the stop comes from";
   [console-libs/xg-xs.md](console-libs/xg-xs.md), corrections of 2026-11-30;
   [console-libs/xcrdapi-dstorage.md](console-libs/xcrdapi-dstorage.md) section 10.
 
