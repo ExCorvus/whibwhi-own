@@ -74,7 +74,7 @@ In this repository:
 
 - **Mapped the original executable** (read-only, our own tooling): memory start-up, the streaming page pool, the
   page mapper (queue slot 31), the watchdog and its callees, the fatal-stop routine, the buddy allocator, the
-  graphics calls and the console libraries. See `docs/exe-map/` and `docs/console-libs/`.
+  graphics calls and the console libraries. See `docs/console-libs/`.
 - **Wrote the shell** in `shell/`: the image reader and loader, thread-local storage for the game, the console
   libraries, the tools and the tests. Helper agents mapped and wrote the first versions of the audio, file-read
   and graphics-call pieces and the shader translator groundwork; the coordinating agent reviewed and merged them.
