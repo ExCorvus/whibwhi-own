@@ -1,0 +1,36 @@
+a measuring run: WHIWHI_MEASURE=1 for this start only
+started 16:11:05, process 26908
+log: 20261130-161106-26908.log
+   12 s: running True; log lines 1388; presents 1; handed 10; held 0; notdrawn 0; fault 0; onpool 0
+   22 s: running True; log lines 3217; presents 8; handed 16; held 0; notdrawn 0; fault 0; onpool 0
+   32 s: running True; log lines 4660; presents 9; handed 16; held 6; notdrawn 0; fault 0; onpool 0
+   42 s: running True; log lines 5151; presents 10; handed 16; held 9; notdrawn 0; fault 0; onpool 9
+   52 s: running True; log lines 5189; presents 10; handed 16; held 10; notdrawn 0; fault 0; onpool 9
+   62 s: running True; log lines 5255; presents 11; handed 16; held 10; notdrawn 0; fault 0; onpool 9
+   72 s: running True; log lines 5292; presents 11; handed 16; held 11; notdrawn 0; fault 0; onpool 9
+   82 s: running True; log lines 5328; presents 11; handed 16; held 11; notdrawn 0; fault 0; onpool 9
+   92 s: running True; log lines 5382; presents 12; handed 16; held 11; notdrawn 0; fault 0; onpool 9
+  102 s: running True; log lines 5420; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  113 s: running True; log lines 5456; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  123 s: running True; log lines 5491; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  133 s: running True; log lines 5536; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  143 s: running True; log lines 5571; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  153 s: running True; log lines 5606; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  163 s: running True; log lines 5660; presents 13; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  173 s: running True; log lines 5697; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  183 s: running True; log lines 5734; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  193 s: running True; log lines 5770; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  203 s: running True; log lines 5805; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  214 s: running True; log lines 5840; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  224 s: running True; log lines 5876; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  234 s: running True; log lines 5911; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  244 s: running True; log lines 5946; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  254 s: running True; log lines 5981; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  264 s: running True; log lines 6016; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  274 s: running True; log lines 6052; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  284 s: running True; log lines 6087; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  294 s: running True; log lines 6141; presents 14; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  304 s: running True; log lines 6176; presents 14; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+ended by the agent at 16:16:12
+T: new or changed: telemetrycache.dat 11/30/2026 16:11:20
+done; folder C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\port_test\agent-20261130-161105-measure-pictures
