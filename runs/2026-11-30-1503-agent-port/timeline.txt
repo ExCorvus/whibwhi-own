@@ -1,0 +1,41 @@
+started 15:03:27, process 22780
+log: 20261130-150328-22780.log
+   12 s: running True; log lines 1038; presents 7; handed 16; held 0; notdrawn 0; fault 0; onpool 0
+   22 s: running True; log lines 1326; presents 9; handed 16; held 8; notdrawn 0; fault 0; onpool 9
+   32 s: running True; log lines 1334; presents 10; handed 16; held 10; notdrawn 0; fault 0; onpool 9
+   42 s: running True; log lines 1345; presents 10; handed 16; held 10; notdrawn 0; fault 0; onpool 9
+   52 s: running True; log lines 1350; presents 11; handed 16; held 11; notdrawn 0; fault 0; onpool 9
+   62 s: running True; log lines 1352; presents 11; handed 16; held 11; notdrawn 0; fault 0; onpool 9
+   72 s: running True; log lines 1352; presents 11; handed 16; held 11; notdrawn 0; fault 0; onpool 9
+   82 s: running True; log lines 1354; presents 12; handed 16; held 11; notdrawn 0; fault 0; onpool 9
+   92 s: running True; log lines 1357; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  102 s: running True; log lines 1358; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  112 s: running True; log lines 1368; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  122 s: running True; log lines 1368; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  132 s: running True; log lines 1368; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  142 s: running True; log lines 1368; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  152 s: running True; log lines 1371; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  162 s: running True; log lines 1371; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  172 s: running True; log lines 1374; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  182 s: running True; log lines 1374; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  192 s: running True; log lines 1374; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  202 s: running True; log lines 1375; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  212 s: running True; log lines 1375; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  222 s: running True; log lines 1375; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  232 s: running True; log lines 1375; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  242 s: running True; log lines 1375; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  252 s: running True; log lines 1375; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  262 s: running True; log lines 1375; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  273 s: running True; log lines 1375; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  283 s: running True; log lines 1377; presents 14; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  293 s: running True; log lines 1378; presents 14; handed 16; held 14; notdrawn 0; fault 0; onpool 9
+  303 s: running True; log lines 1378; presents 14; handed 16; held 14; notdrawn 0; fault 0; onpool 9
+  313 s: running True; log lines 1378; presents 14; handed 16; held 14; notdrawn 0; fault 0; onpool 9
+  323 s: running True; log lines 1378; presents 14; handed 16; held 14; notdrawn 0; fault 0; onpool 9
+  333 s: running True; log lines 1379; presents 14; handed 16; held 14; notdrawn 0; fault 0; onpool 9
+  343 s: running True; log lines 1381; presents 14; handed 16; held 14; notdrawn 0; fault 0; onpool 9
+  353 s: running True; log lines 1381; presents 14; handed 16; held 14; notdrawn 0; fault 0; onpool 9
+  363 s: running True; log lines 1381; presents 14; handed 16; held 14; notdrawn 0; fault 0; onpool 9
+ended by the agent at 15:09:31
+T: new or changed: telemetrycache.dat 11/30/2026 15:03:35
+done; folder C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\port_test\agent-20261130-150327
