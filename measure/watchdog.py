@@ -1,6 +1,7 @@
 """Repeats what FINDINGS 2026-11-26, "the program's progress reports, read during a run", stands on: the
 program's own hang watchdog, read from the executable - who writes the
-progress stamp, the one-second pass, the two time limits, the 30 passes, the stop, the watch scopes, the run loop.
+progress stamp, how wide each of its words is, the one-second pass, the two time limits, the 30 passes, the stop, the
+watch scopes, the run loop.
 
     python measure/watchdog.py "<your game folder>\\game_scarlett_master.exe"
 
@@ -53,6 +54,22 @@ installer = exe.instructions(0x22161F0, 0x2216217)
 c.same("fn 0x22161f0 (no .pdata entry) stores its argument into the crash callback",
        [(ins.address, ins.op_str.endswith("rcx")) for ins in installer if exe.rip_target(ins) == 0x71B6348
         and writes(ins)], [(0x221620C, True)])
+
+# How wide each word is: every instruction that names it, reading or writing, uses one size, and no access that names
+# a neighbouring address reaches into it.
+WORDS = ((0x71B6330, 1), (0x71B6331, 1), (0x71B6334, 4), (0x71B6338, 8), (0x71B6340, 1))
+for address, size in WORDS:
+    c.same(f"sizes in bytes of every access that names {address:#x}",
+           sorted({op.size for _a, _f, ins in exe.rip_references(address) for op in ins.operands
+                   if op.type == X86_OP_MEM}), [size])
+from_elsewhere = []
+for target in range(0x71B6320, 0x71B6350):
+    for at, _f, ins in exe.rip_references(target):
+        for op in ins.operands:
+            if op.type == X86_OP_MEM:
+                from_elsewhere += [(at, address) for address, size in WORDS
+                                   if target != address and target < address + size and address < target + op.size]
+c.same("accesses that name another address and reach into one of these words", from_elsewhere, [])
 
 # The two time limits, and that the watchdog is what reads them.
 c.same("the overrun limit at 0x6159bd4 (seconds)", exe.float32(0x6159BD4), 2.0)
