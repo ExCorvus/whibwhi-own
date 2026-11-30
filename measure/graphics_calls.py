@@ -1,5 +1,5 @@
-"""Repeats what docs/exe-map/GRAPHICS-CALLS.md section 1.2 (D3D12XboxCreateDevice) and section 4 (the
-XboxBvhBuilder library) say the executable does:
+"""Reads what the executable does at D3D12XboxCreateDevice and with the
+XboxBvhBuilder library:
 
 - the device is asked for once, by fn 0x2478440 through a jump to the D3D12XboxCreateDevice import, after the
   program has registered and shown its own window; the 64-byte creation block and the call's arguments;
