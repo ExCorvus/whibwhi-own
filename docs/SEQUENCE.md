@@ -168,10 +168,16 @@ counts, and inside a beat it can change from run to run.
   both ways; the port start of 2026-11-30 03:59 made 49,568 of them (8,192 refused, each with its reason).
   FINDINGS 2026-11-30 "the program's own root signatures in the port", "the port start of 03:59 with both fixes". Slot 62 (compute) is two kinds: the builder library's own PC shaders are made (53 pipelines,
   through the dxil-spirv fork); the program's own compute containers, which hold the Windows console chip's
-  finished code, are NOT made (about 2,700 asked, "not covered yet"): NO. The plan for them (2026-11-28: handed
-  on unchanged, read in the dxil-spirv fork) was agreed and never built.
-  FINDINGS 2026-11-29 "the first way, step by step" and 2026-11-28 "plan (not a finding): the program's own shaders
-  unchanged to vkd3d-xbox".
+  finished code, are not made: NO as work. Since the game test of 2026-11-30 14:49 each one is handed back to the
+  program unchanged, as an object with nothing behind it, by ExCorvus's decision ("the ones we didn't find out yet
+  belong unchanged into the game logic"; AGENTS.md rule 4): OWN by her decision. All 2,689 asked in each run were
+  handed back, and the runs went on as before. When the program sets one on a command list and runs it, the weave
+  holds that dispatch and says so: nothing runs. The program's setter copies two 16-byte blocks of the object into
+  the command list (measure/compute_objects.py); the weave's object holds zeros there: OWN. The boot runs end
+  before the program runs one; only a port start reaches it. The plan for making them (2026-11-28: handed on
+  unchanged, read in the dxil-spirv fork) was agreed and never built.
+  FINDINGS 2026-11-29 "the first way, step by step", 2026-11-28 "plan (not a finding): the program's own shaders
+  unchanged to vkd3d-xbox", 2026-11-30 "the program's own compute shaders are handed back unchanged".
 - **G** The first clears: WHOLE. Samplers, through Windows' sampler heap: WHOLE. Constants (device slot 17): the
   program's own memory: WHOLE; the size rounded up: OWN.
 - **G** The draws: held while no PC pipeline stands behind them (first way off). NO. The rectangle list is drawn
@@ -208,7 +214,8 @@ counts, and inside a beat it can change from run to run.
   there too, which the fork's texture does not allow; no such view was seen). A texture drawn into as a target is viewed in a format of another family
   (format 42 viewed as 67): the PC texture allows only its own family, so that view is refused by name: NO (six in
   the measuring run of the game test of 2026-11-30 04:38). Whether anything was pushed into those textures is
-  another strand: the program's own compute shaders are not made (beat 3). FINDINGS 2026-11-29 "file textures
+  another strand: the program's own compute shaders are not made; since 2026-11-30 14:49 they are handed back
+  unchanged and nothing runs when the program runs one (beat 3). FINDINGS 2026-11-29 "file textures
   answered on the PC's card"; 2026-11-30 "a texture the program places lies in its memory" and "a view by address
   names the texture the program placed there".
 - **T** Frames run, reports flow.
