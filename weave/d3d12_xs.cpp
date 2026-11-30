@@ -4057,15 +4057,15 @@ void forget(const Wrap* pipeline) {
 
 // ---- handed back unchanged ---------------------------------------------------------------------------------------
 //
-// The program's own compute shaders that the weave cannot make yet (device slot 62, a container of the program's
-// own), by ExCorvus's decision of 2026-11-30 (AGENTS.md rule 4): they "belong unchanged into the game logic", and when
-// the program runs one, "i think nothing should happen, it will kinda sort itself now". So the container is kept as
-// the program handed it (copied: the program puts it together in a scratch area and frees that right after the call;
-// read at image+0x247fe66), and the program gets back an object in the shape of the first way's kept objects: a
-// pipeline with nothing behind it, GetDevice answered, its other own methods answered "not implemented" (no run has
-// shown the program calling them on such an object). Nothing goes to the card. A list on which such a pipeline is set
-// holds its draws, dispatches and indirect executions: nothing runs, and that is said and counted as held, never as
-// done.
+// The program's own calculating shaders that the door cannot read yet (device slot 62: every container of the
+// program's own goes to the PC device first, whose dxil-spirv reads it through its door; AGENTS.md rule 9). Rule 9
+// withdrew the afternoon decision of 2026-11-30 that they "belong unchanged into the game logic"; until the door reads
+// every one, a shader it cannot read yet is kept as the program handed it (copied: the program puts it together in a
+// scratch area and frees that right after the call; read at image+0x247fe66), and the program gets back an object in
+// the shape of the first way's kept objects: a pipeline with nothing behind it, GetDevice answered, its other own
+// methods answered "not implemented" (no run has shown the program calling them on such an object). Nothing of it
+// goes to the card. A list on which such a pipeline is set holds its draws, dispatches and indirect executions:
+// nothing runs, and that is said and counted as held, never as done.
 // Read in the program file (2026-11-30): its compute setter (fn 0x248c6b0) copies the 32 bytes at +0x10 and +0x20
 // inside the pipeline object into the list at +0x544 and +0x554, with no check. In every object of this library they
 // are zeros: the weave's own answer, not one measured on the Windows console.
@@ -4133,8 +4133,8 @@ void note_held(const char* what) {
                                                                                                  : g_held_draws;
     const unsigned long long n = ++counter;
     if ((n & (n - 1)) == 0) {
-        logf("command list: %s with a compute shader of the program's handed back unchanged (time %llu) - held: "
-             "nothing run (ExCorvus's decision, AGENTS.md rule 4)\n",
+        logf("command list: %s with a calculating shader of the program's that the door cannot read yet (time %llu) "
+             "- held: nothing run\n",
              what, n);
     }
 }
@@ -6172,12 +6172,14 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
                                                                                            : "console container",
                       pc.CS.pShaderBytecode);
     if (!is_plain_pc_shader(pc.CS.pShaderBytecode, pc.CS.BytecodeLength)) {
-        // A compute shader of the program's own that the weave cannot make yet: handed back unchanged, with nothing
-        // behind it (see "handed back unchanged"; ExCorvus's decision, AGENTS.md rule 4).
-        want(_ReturnAddress(), "7 pipelines | slot 62, a compute pipeline of a console shader | not made: handed back "
-                               "unchanged, nothing behind it");
+        // A calculating shader of the program's own: its container carries the GPU's own machine code. It goes to the
+        // graphics card as the same shader in the card's own words (AGENTS.md rule 9): the container is handed
+        // unchanged to the PC device, whose dxil-spirv reads the machine code through its door (vkd3d-xbox,
+        // subprojects/dxil-spirv/bc/module_xbox_ir.cpp) and writes the PC shader. A shader the door cannot read yet
+        // is handed back unchanged, as before; the door's own log line ("xbox door: ...") names what stopped it.
         log_console_shader_parts(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         note_compute_ray_census(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
+        const unsigned long long bytes = static_cast<unsigned long long>(pc.CS.BytecodeLength);
         static std::once_flag once;
         void* const returns_to = _ReturnAddress();
         std::call_once(once, [&] {
@@ -6189,38 +6191,44 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
                 GetModuleFileNameA(caller, file, sizeof(file))) {
                 offset = reinterpret_cast<unsigned long long>(returns_to) - reinterpret_cast<unsigned long long>(caller);
             }
-            logf("device slot 62 (returns to %p = %s +0x%llx): a compute pipeline of a console shader (%llu bytes, "
-                 "arguments 3 and 4: %p %p) - not made: handed back unchanged, an object with nothing behind it; "
-                 "nothing runs when the program runs it (ExCorvus's decision, AGENTS.md rule 4)\n",
-                 returns_to, file, offset, static_cast<unsigned long long>(pc.CS.BytecodeLength), zero1, zero2);
+            logf("device slot 62 (returns to %p = %s +0x%llx): the first calculating shader of the program's (%llu "
+                 "bytes, arguments 3 and 4: %p %p) goes to the PC device through the door\n",
+                 returns_to, file, offset, bytes, zero1, zero2);
         });
-        // Step 0 of handing the program's own shaders to vkd3d-xbox (ExCorvus, 2026-11-28): the first three are also
-        // handed unchanged to the PC device, only to write down what it answers; the program's answer stays the
-        // one above. A pipeline the PC device made anyway is let go at once.
-        static std::atomic<int> handed{0};
-        if (handed.fetch_add(1) < 3) {
-            D3D12_COMPUTE_PIPELINE_STATE_DESC unchanged = pc;
-            unchanged.pRootSignature = static_cast<ID3D12RootSignature*>(to_pc(pc.pRootSignature));
-            void* made = nullptr;
-            const HRESULT vkd3d = static_cast<ID3D12Device*>(self->pc)->CreateComputePipelineState(
-                &unchanged, *pc_identifier(kPipeline), &made);
-            logf("device slot 62: a console compute shader (%llu bytes) handed unchanged to the PC device, as a test "
-                 "only: answered 0x%lx, %s\n",
-                 static_cast<unsigned long long>(pc.CS.BytecodeLength), static_cast<unsigned long>(vkd3d),
-                 made ? "an object (let go)" : "no object");
-            if (made) {
-                static_cast<IUnknown*>(made)->Release();
+        D3D12_COMPUTE_PIPELINE_STATE_DESC through = pc;
+        through.pRootSignature = static_cast<ID3D12RootSignature*>(to_pc(pc.pRootSignature));
+        void* made = nullptr;
+        LARGE_INTEGER inside;
+        QueryPerformanceCounter(&inside);
+        const HRESULT hr = static_cast<ID3D12Device*>(self->pc)->CreateComputePipelineState(
+            &through, *pc_identifier(kPipeline), &made);
+        flow::device_us += static_cast<unsigned long long>(flow::microseconds_since(inside));
+        static std::atomic<unsigned long long> reached{0}, waiting{0};
+        if (hr == 0 && made) {
+            *out = wrap_kind(made, kPipeline);
+            const unsigned long long n = ++reached;
+            if (n <= 8 || (n & (n - 1)) == 0) {
+                logf("device slot 62: a calculating shader of the program's (%llu bytes) reached the graphics card "
+                     "through the door; %llu so far, %llu not yet\n",
+                     bytes, n, waiting.load());
             }
+            want(_ReturnAddress(), "7 pipelines | slot 62, a compute pipeline of the program's own shader | made "
+                                   "through the door");
+            flow::done(0, timer, key, program_signature, 0, true);
+            return 0;
         }
+        const unsigned long long w = ++waiting;
+        want(_ReturnAddress(), "7 pipelines | slot 62, a compute pipeline of the program's own shader | not made yet "
+                               "through the door: handed back unchanged");
         bool copied = false;
         unsigned long long n = 0;
-        *out = unchanged::hand_back(pc.CS.pShaderBytecode, static_cast<unsigned long long>(pc.CS.BytecodeLength),
-                                    copied, n);
-        if (n <= 8 || (n & (n - 1)) == 0) {
-            logf("device slot 62: a compute shader of the program's (%llu bytes%s) handed back unchanged - not made, "
-                 "nothing behind it; %llu so far\n",
-                 static_cast<unsigned long long>(pc.CS.BytecodeLength), copied ? "" : ", its bytes could not be copied",
-                 n);
+        *out = unchanged::hand_back(pc.CS.pShaderBytecode, bytes, copied, n);
+        if (w <= 8 || (w & (w - 1)) == 0) {
+            logf("device slot 62: a calculating shader of the program's (%llu bytes%s) not made yet through the door "
+                 "(the PC device answered 0x%lx; the door's line says why) - handed back unchanged; %llu not yet, "
+                 "%llu reached the card\n",
+                 bytes, copied ? "" : ", its bytes could not be copied", static_cast<unsigned long>(hr), w,
+                 reached.load());
         }
         flow::done(0, timer, key, program_signature, 0, true, false);
         return 0;
