@@ -142,12 +142,24 @@ void test_acp_hal(const AcpHal& api) {
 }
 
 void test_xapu(const XApu& api) {
-    unsigned char config[0x18] = {};
-    unsigned char buffers[0x200] = {};
+    // The program's shape (read in the executable): six dwords, the first four from its own constants, the fourth
+    // the size of the sound area; a slot it zeroed for the area's address, followed by a qword it leaves alone.
+    unsigned config[6] = {0x1, 0x100, 0x2, 0x104000, 0x0, 0x1};
+    unsigned long long slot[2] = {0, 7};
     void* client = reinterpret_cast<void*>(kSentinel);
     CHECK(api.connect(nullptr, nullptr, nullptr) < 0);
-    CHECK(api.connect(config, buffers, &client) == 0);
+    CHECK(api.connect(config, nullptr, &client) < 0);  // no slot for the area: refused
+    unsigned no_area[6] = {0x1, 0x100, 0x2, 0x0, 0x0, 0x1};
+    CHECK(api.connect(no_area, slot, &client) < 0);    // an area of 0 bytes: refused
+    CHECK(slot[0] == 0 && slot[1] == 7 && client == reinterpret_cast<void*>(kSentinel));  // nothing written
+    CHECK(api.connect(config, slot, &client) == 0);
     CHECK(client != reinterpret_cast<void*>(kSentinel) && client != nullptr); // a client handle was written
+    CHECK(slot[0] != 0 && slot[1] == 7);  // the area's address, and only those eight bytes
+    auto* area = reinterpret_cast<unsigned char*>(slot[0]);
+    CHECK(area[0] == 0 && area[0x103fff] == 0);  // zeroed, as large as the descriptor says
+    area[0] = 1;
+    area[0x103fff] = 1;
+    CHECK(area[0] == 1 && area[0x103fff] == 1);  // and the program can write into it
 
     // The count is 0 before any command: the image loops over it.
     CHECK(api.get_result_count(client) == 0);
