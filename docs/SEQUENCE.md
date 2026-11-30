@@ -311,8 +311,11 @@ Several strands arrive here in the same second, on different threads.
   implemented" and wrote nothing, and the storage library refused those requests: all six port starts from 19:19 to
   19:40 stopped at the program's own check in its request builder (image+0x4ffd879: a packed piece asked for less
   than its whole). Since the build of that evening: the tiles, sizes and places are the Windows console's own
-  arrangement from AMD's address library, and the requests are carried out into the physical pages the entries name:
-  NOT yet seen with the program. FINDINGS 2026-11-30 "the textures streamed in tiles";
+  arrangement from AMD's address library, and the requests are carried out into the physical pages the entries name.
+  In the port start of 20:15 the tiles were answered and the first such request carried out; right after it the
+  program asked the same range and stopped at the same check, so the range's length comes from elsewhere: NOT known.
+  In that start ExCorvus heard the A button's sound and the intro's music. FINDINGS 2026-11-30 "the textures
+  streamed in tiles", "ExCorvus hears the program";
   [console-libs/xg-xs.md](console-libs/xg-xs.md), corrections of 2026-11-30;
   [console-libs/xcrdapi-dstorage.md](console-libs/xcrdapi-dstorage.md) section 10.
 
