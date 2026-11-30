@@ -111,6 +111,26 @@ static void test_pages() {
     CHECK(readable(at(range, 3)) && state_of(at(range, 4)) == MEM_RESERVE && readable(at(range, 5)));
     CHECK(at(range, 3)[100] == 0x55 && at(range, 5)[9] == 0x13);
 
+    // Bytes written by page-table entries (as the storage library does for the program) land in the pages
+    // themselves: every place a page is mapped shows them, from the place in the first page on into the next page.
+    {
+        unsigned char bytes[0x30];
+        for (int i = 0; i < 0x30; ++i) {
+            bytes[i] = static_cast<unsigned char>(0xa0 + i);
+        }
+        const unsigned long long run[2] = {entries[0], entries[1]};
+        CHECK(whiwhi_xmem_write_pages(run, kPage - 0x10, bytes, sizeof(bytes)) == 1);
+        CHECK(std::memcmp(at(range, 2) + kPage - 0x10, bytes, 0x10) == 0);  // entries[0] is mapped at step 2
+        CHECK(std::memcmp(at(range, 3), bytes + 0x10, 0x20) == 0);          // entries[1] at step 3
+        CHECK(std::memcmp(at(range, 0), bytes + 0x10, 0x20) == 0);          // and at step 0
+        CHECK(at(range, 3)[100] == 0x55);
+        // All or nothing: an entry that names no page, and a place outside a page, write nothing.
+        const unsigned long long wrong[2] = {entries[0], 0x7777770};
+        CHECK(whiwhi_xmem_write_pages(wrong, kPage - 4, bytes + 0x20, 8) == 0);
+        CHECK(std::memcmp(at(range, 2) + kPage - 4, bytes + 0xc, 4) == 0);
+        CHECK(whiwhi_xmem_write_pages(run, kPage, bytes, 1) == 0);
+    }
+
     // Arguments that are not valid change nothing.
     unsigned long long bad[2] = {entries[0], 0x7777770};
     CHECK(XMemMapPhysicalPages(at(range, 6), 2, bad) == nullptr);
