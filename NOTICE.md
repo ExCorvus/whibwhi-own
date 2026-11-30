@@ -5,7 +5,7 @@ Copyright (C) 2026 ExCorvus.
 **This project and its approach originated with [ExCorvus](https://github.com/ExCorvus).**
 
 The reverse-engineering findings, the memory/rendering model, and the porting approach documented here
-(`FINDINGS.md`, `docs/exe-map/`, `ATTRIBUTION.md`) are her original work, developed with an AI coding agent
+(`FINDINGS.md`, `ATTRIBUTION.md`) are her original work, developed with an AI coding agent
 (see `ATTRIBUTION.md` for the split of ideas vs implementation).
 
 ## Third-party library used at run time: vkd3d-proton (LGPL-2.1)
