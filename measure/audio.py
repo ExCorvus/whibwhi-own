@@ -74,9 +74,32 @@ c.same("stream submit: opcode", n(0x4F20B25), 3)
 c.same("stream submit: samples per packet", n(0x4F20B3E), 960)
 c.same("stream submit: output area per stream (bytes)", n(0x4F20B6B), 0x1E00)
 c.same("stream submit: output bytes per channel", n(0x4F20B91), 0xF00)
-c.same("functions that use the payload area 0x9ae98a8", users(0x9AE98A8),
+c.same("functions that name the slot 0x9ae98a8 (it holds the sound area's address)", users(0x9AE98A8),
        [0x43AEE50, 0x4E64B10, 0x4F20AD0, 0x5A87480])
 c.same("  ... fn 0x5a87480 (start-up initialisation of this data) only writes it", m.writes_memory(0x5A8797C), True)
+
+# The sound area (FINDINGS 2026-11-30, 'the sound area: the slot is the program's, the area the library's')
+c.same("the slot's only writer is the start-up zeroing",
+       [a for a, _f, _i in m.rip_references(0x9AE98A8) if m.writes_memory(a)], [0x5A8797C])
+c.same("the packet copy adds the slot's contents (an address) to index x 640", [o(0x4F20AFE), m.at(0x4F20AFE).mnemonic],
+       [0x9AE98A8, "add"])
+c.same("the output address and the read-back take the slot's contents too", [o(0x4F20B64), o(0x4E64B45)],
+       [0x9AE98A8, 0x9AE98A8])
+c.same("  ... and neither writes it", [m.writes_memory(0x4F20B64), m.writes_memory(0x4E64B45)], [False, False])
+c.same("the qword after the slot is named by no code that has a function entry (the byte scan of FINDINGS covers "
+       "the rest)", m.rip_references(0x9AE98B0), [])
+c.same("the descriptor is copied from the program's constants at 0x617c360 to 0x9ae9890",
+       [o(0x5A8793A), o(0x5A87962)], [0x617C360, 0x9AE9890])
+c.same("  ... its four dwords", [m.dword(0x617C360 + 4 * i) for i in range(4)], [1, 0x100, 2, 0x104000])
+c.same("stream indexes are handed out from a free list that stops at", n(0x4F20A87), 0x80)
+c.same("input part per index: index shifted left by 7, times 5 (= 640 bytes)", n(0x4F20AF8), 7)
+c.same("output parts start at", o(0x4F20B71), 0x14000)
+c.same("the highest byte the program reaches = the descriptor's fourth dword",
+       o(0x4F20B71) + n(0x4F20A87) * n(0x4F20B6B), m.dword(0x617C36C))
+c.same("the free-list piece 0x4f20a60 (no function entry) is reached only from",
+       [(site, function) for site, function, _piece in m.reached_by(0x4F20A60, 0)], [(0x4F209C3, 0x4F20990)])
+c.same("  ... and the packet copy runs only when it answered yes",
+       [m.at(0x4F209CA).mnemonic, m.at(0x4F209CF).op_str], ["je", "0x4f20ad0"])
 c.same("stream output: the scale constant at 0x615b954", m.float32(0x615B954), 32767.0)
 c.same("stream output: float samples read from the output area at offset", o(0x4E64B97), 0x14010)
 c.same("stream output: packed to signed 16-bit", m.at(0x4E64BC5).mnemonic, "vpackssdw")
