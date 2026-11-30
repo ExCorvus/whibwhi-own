@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 00:04 / 00:05)
+## Current state (2026-11-30, game test 01:31 / 01:31)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -12,14 +12,17 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
 - **Two ways of running.** The port: the installation's own program file, started by itself, with the weave's
   libraries beside it (the weave attaches itself in its memory library's start-up moment and writes its own log
   file). The boot tool: the weave's measuring tool, which loads the program file into itself; the game test uses
-  it, twice (plain, and with the measuring notes on).
+  it, twice (plain, and with the measuring notes on). What the program needs lies in the libraries both carry:
+  since 2026-11-30 also the shader store, which the graphics library loads itself when it starts (until then only
+  the boot tool loaded it).
 - **Where a run ends.** Boot-tool runs (both PASS): the program loads in about six seconds, shows its first
   pictures at about eleven, runs its frame rhythm and falls at image+0x161b994 in its user interface: the
   interface's host movie was made and stepped once, and answers "nothing" when asked for its root. Its watchdog
-  and frame pacer run normally up to that moment. The port (start of 2026-11-29 22:44): about fourteen seconds, the
-  program's own crash note says "Game Running", frame 44; it fell at image+0x13360a3 on the window thread, right
-  after the weave refused Map for a texture the program placed (256 x 1, four 32-bit floats a pixel). The port has
-  not run with the weave keeping the start's packaged word yet.
+  and frame pacer run normally up to that moment. The port (starts of 2026-11-29 22:44 and 2026-11-30 01:06): about
+  fourteen seconds, the program's own crash note says "Game Running", frame 44 and frame 39; both fell at
+  image+0x13360a3 on the window thread, right after the weave refused Map for a texture the program placed (256 x 1,
+  four 32-bit floats a pixel). The start of 01:06 had the start's packaged word kept (Windows gave the four parts
+  there too) and no shader store: it wrote every shader again on its own clock. Not yet run with the store.
 - **A run that is watched is started by the player's own hand.** Only then does Windows let the window come to
   the front. What is on the screen is confirmed by eyes, not by log lines.
 - **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
@@ -4504,3 +4507,40 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
 - ExCorvus, asked whether anything looked different on her screen during the two starts: "no nothing looked
   different".
 - Not run with this yet: the port (the program file started by Windows itself).
+
+## 2026-11-30 - the shader store in both ways of starting (port start 01:06 by ExCorvus; game tests 01:04 and 01:31, started by her hand)
+
+- **The port's start at 01:06** (the program file double-clicked; the build of the start's packaged word): the
+  start line as in the game test (flag word 0xa, Windows woken with 0x2); the package part given at its three asks,
+  the display mode part at four, the speech part at two; the connection "internet, ready". The same stop as at
+  22:44: the weave's graphics library refused Map for a texture the program placed (256 x 1, format 2), and right
+  after it came the access fault at image+0x13360a3 on the window thread; the program's crash note: "Game Running",
+  13 s, frame 39. Just before it ExCorvus had started the game test (01:04, both PASS, the same user-interface fault
+  as before).
+- ExCorvus: "i started it, and it feels like progressing backwards again, i started it with the script first and
+  then the exe. the script worked better than the one in the install"; "did you write the fixes into the script
+  instead of the code again?"
+- **What the two ways do differently** (read in weave/tools/boot_image.cpp, weave/own_process.cpp,
+  weave/xmem_start.cpp). The scripts only set where a run's records go and the measuring switch. The boot tool gives
+  the program the same answers as the port (the package drive, the storage folder, the screen's own pixels, thread
+  storage through its own loader), measures (fault report, call ledger, watchdog read-out, time limit, end reports)
+  and changes the breakpoint stubs in its own copy (rule 4). One piece of the program's own road lay only in the
+  boot tool: the shader store, loaded by the boot tool's call before the entry thread. The program file started by
+  Windows itself never loaded it. Counted by a second reader in the store file (record headers only): 8,509 records
+  of 1,944 different shaders; the port's start of 01:06 added exactly 1,944 records, none of them new, so it wrote
+  every shader again on its own clock. The boot runs of 01:04 wrote none. ExCorvus: "the shaders draw the first
+  frame...". Whether the port's Map refusal and its stop depend on the missing store is not measured.
+- Also found and left for later (ExCorvus decides): the boot tool's manifest tells Windows that the process is made
+  for Windows 10 and 11; the program file started by itself says only that it counts in the screen's own pixels.
+- **Built** (the flow read by a second reader before building, "go with changes", all taken; ExCorvus: "build
+  it"): the graphics library loads its store when it starts (weave/d3d12_xs.cpp, DllMain). Windows' loader starts
+  it before the program's entry point in the port, the boot tool's loader while it connects the program's imports.
+  A failed load never stops the start, and the store's two locks are let go of on every way out. The boot tool's
+  call and the library's export for it are gone: one road (a second load would have put every record into memory
+  twice).
+- **Result (game test 01:31, both PASS on this build, started by ExCorvus's hand):** in both runs the line
+  "[shader store] loaded 8509 written shaders (4205 of them refusals ...) in 0.02 s, before the program starts"
+  stands before the boot tool's "entry thread resumed"; the store file did not grow; the same user-interface fault
+  at image+0x161b994 (13.9 s plain, 32.6 s measuring). The weave's own tests (27) passed; the one that loads the
+  graphics library now reads the store as well.
+- Not run with this yet: the port.
