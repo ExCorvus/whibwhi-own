@@ -4701,7 +4701,35 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
 ID3D12Resource* view_buffer(Wrap* device, unsigned long long address, unsigned long long bytes,
                             unsigned long long& delta, HRESULT& hr);
 
+// For the measuring note on a new part of the program's memory opened on the PC device (span_heap): which of the
+// program's calls is running on this thread, and where that call returns to. Set at the four calls that can open
+// such a part (device slots 133, 70 and 17, command list slot 48), in measuring runs only.
+namespace span_asker {
+struct Tag {
+    const char* entry = nullptr;
+    void* returns_to = nullptr;
+};
+thread_local Tag t_tag;
+struct Scope {
+    bool set = false;
+    Scope(const char* entry, void* returns_to) {
+        if (measuring() && !t_tag.entry) {
+            t_tag = Tag{entry, returns_to};
+            set = true;
+        }
+    }
+    ~Scope() {
+        if (set) {
+            t_tag = Tag{};
+        }
+    }
+    Scope(const Scope&) = delete;
+    Scope& operator=(const Scope&) = delete;
+};
+}  // namespace span_asker
+
 void __stdcall w_list_vertex_buffers(Wrap* self, unsigned int first, unsigned int count, const void* views) {
+    const span_asker::Scope asker("command list slot 48", _ReturnAddress());
     static std::atomic<int> refused{0};
     static std::atomic<unsigned long long> answered{0};
     struct View {
@@ -9639,6 +9667,66 @@ ID3D12Device13* pc_device13(Wrap* device) {
     return cached;
 }
 
+// A measuring note: a new part of the program's memory is about to be opened on the PC device (span_heap opens one
+// whenever no part it keeps holds the whole range, so its pages may already lie in another part). Raw facts only: the
+// range, the thread (in hexadecimal, as vkd3d writes it, so that the fork's lines about the same take-over can be
+// matched), which of the program's calls asked (span_asker) or else the first return address on this thread's stack
+// that lies in the program's image, Windows' own words for the first page, and whether the program's page record names
+// that page. Every part whose first page Windows does not call committed is noted (up to 32), and the first 8 others.
+void note_new_part(unsigned long long address, unsigned long long bytes, unsigned long long base,
+                   unsigned long long span_bytes) {
+    MEMORY_BASIC_INFORMATION info{};
+    const bool known = VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof(info)) == sizeof(info);
+    static std::atomic<int> committed_parts{0}, other_parts{0};
+    if (known && info.State == MEM_COMMIT ? committed_parts.fetch_add(1) >= 8 : other_parts.fetch_add(1) >= 32) {
+        return;
+    }
+    const unsigned long long image = program_image::g_base.load();
+    char asker[200];
+    const span_asker::Tag tag = span_asker::t_tag;
+    if (tag.entry) {
+        if (program_image::holds(tag.returns_to)) {
+            std::snprintf(asker, sizeof(asker), "asked in %s, which returns to image+0x%llx", tag.entry,
+                          reinterpret_cast<unsigned long long>(tag.returns_to) - image);
+        } else {
+            std::snprintf(asker, sizeof(asker), "asked in %s, which returns to %p (not in the program's image)",
+                          tag.entry, tag.returns_to);
+        }
+    } else {
+        std::snprintf(asker, sizeof(asker),
+                      "no call of the program noted on this thread, and no frame in the program's image");
+        void* frames[16] = {};
+        const USHORT count = RtlCaptureStackBackTrace(0, 16, frames, nullptr);
+        for (USHORT i = 0; i < count; ++i) {
+            if (program_image::holds(frames[i])) {
+                std::snprintf(asker, sizeof(asker),
+                              "no call of the program noted on this thread; the first frame in the program's image "
+                              "returns to image+0x%llx",
+                              reinterpret_cast<unsigned long long>(frames[i]) - image);
+                break;
+            }
+        }
+    }
+    unsigned int pool_page = 0;
+    char record[64];
+    if (whiwhi_d3d12_view_page(address, &pool_page)) {
+        std::snprintf(record, sizeof(record), "yes (pool page %u)", pool_page);
+    } else {
+        std::snprintf(record, sizeof(record), "no");
+    }
+    char windows[160];
+    if (known) {
+        std::snprintf(windows, sizeof(windows), "state 0x%lx, type 0x%lx, protect 0x%lx, allocation from %p",
+                      info.State, info.Type, info.Protect, info.AllocationBase);
+    } else {
+        std::snprintf(windows, sizeof(windows), "nothing (VirtualQuery answered no)");
+    }
+    logf("[spans] a new part of the program's memory is opened on the PC device: %llu bytes at 0x%llx (as a part "
+         "from 0x%llx, %llu bytes), thread 0x%lx; %s; Windows says of its first page: %s; the page record names its "
+         "first page: %s\n",
+         bytes, address, base, span_bytes, GetCurrentThreadId(), asker, windows, record);
+}
+
 // A heap over the image's memory that covers [address, address + bytes), and where in it the address lies.
 ID3D12Heap* span_heap(Wrap* device, unsigned long long address, unsigned long long bytes,
                       unsigned long long& offset, HRESULT& hr) {
@@ -9664,6 +9752,9 @@ ID3D12Heap* span_heap(Wrap* device, unsigned long long address, unsigned long lo
     }
     const unsigned long long base = address & ~0xFFFFull;
     const unsigned long long span_bytes = ((address + bytes + 0xFFFFull) & ~0xFFFFull) - base;
+    if (measuring()) {
+        note_new_part(address, bytes, base, span_bytes);
+    }
     ID3D12Heap* heap = nullptr;
     hr = device13->OpenExistingHeapFromAddress1(reinterpret_cast<void*>(base), span_bytes, __uuidof(ID3D12Heap),
                                                 reinterpret_cast<void**>(&heap));
@@ -9775,6 +9866,7 @@ unsigned long long pc_address_of(Wrap* device, unsigned long long address, unsig
 // record is not built.
 void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC* description,
                                unsigned long long destination) {
+    const span_asker::Scope asker("device slot 17", _ReturnAddress());
     static std::atomic<unsigned long long> made{0}, unchanged{0}, refused{0};
     D3D12_CONSTANT_BUFFER_VIEW_DESC pc{};
     const D3D12_CONSTANT_BUFFER_VIEW_DESC* given = nullptr;
@@ -10221,6 +10313,7 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
 
 HRESULT __stdcall w_device_slot133(Wrap* self, void* address_arg, const D3D12_RESOURCE_DESC* desc, void* state_arg,
                                    const D3D12_CLEAR_VALUE* clear, const GUID* riid, void** out, void*, void*) {
+    const span_asker::Scope asker("device slot 133", _ReturnAddress());
     const unsigned long long address = reinterpret_cast<std::uintptr_t>(address_arg);
     const unsigned state = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(state_arg));
     static std::atomic<int> shown{0};
@@ -11800,6 +11893,7 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
 
 void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const unsigned char* block_b,
                                unsigned long long destination) {
+    const span_asker::Scope asker("device slot 70", _ReturnAddress());
     static std::atomic<int> shown{0};
     static std::atomic<int> textures{0};
     if (!block_a || !block_b) {
