@@ -4,10 +4,16 @@
 // own call sites (docs/console-libs/xg-xs.md): both take a pointer to a texture description the image builds.
 //
 // The console library says how a texture's bytes lie in the console GPU's tiled memory, and copies between that
-// and plain rows. A PC has no such tiling, so this library's answer is its own: a texture lies in memory tightly
-// packed, row after row, mip after mip, slice after slice - the same arithmetic the image uses for its own
-// untiled data. That is the weave's layout, not the console's. It holds for texture bytes that pass through
-// this library; texture bytes that reach memory some other way are not covered by it.
+// and plain rows. Its answer depends on the arrangement the description names (its layout number):
+// - 0x100 + one of AMD's block modes (0x101 to 0x11f; the program writes 0x10a itself for the textures it streams
+//   in 64 KiB tiles, and 0x105 is the archive textures'): the Windows console's own arrangement, as AMD's public
+//   address library lays it for the console GPU's generation (whiwhi_addr.dll beside this library, built on the PC
+//   by scripts\setup_addrlib.ps1; weave\addr_bridge.h). Since 2026-11-30, by ExCorvus's word. A description the
+//   address library does not lay (that shape in that mode, an element that is not 1, 2, 4, 8 or 16 bytes, more
+//   than one sample per pixel, or the library not beside this one) keeps the rows it had before, and the log says
+//   why.
+// - 0 or 0x100 (rows; the answer XGSuggestSwizzleMode gives): tightly packed, row after row, mip after mip, slice
+//   after slice - the same arithmetic the image uses for its own untiled data.
 #ifndef WHIWHI_WEAVE_XG_XS_H
 #define WHIWHI_WEAVE_XG_XS_H
 
@@ -38,7 +44,7 @@ typedef struct WhiwhiXgDescription {
     unsigned sample_quality;       // +0x28
     unsigned layout;               // +0x2c  the arrangement's number: 0x100 + a swizzle mode of AMD's public address
                                    //        library (0x100 rows, 0x105 the archive textures'), written by the image
-                                   //        or by XGSuggestSwizzleMode; this library lays rows whatever it says
+                                   //        or by XGSuggestSwizzleMode
     unsigned flags;                // +0x30  the public resource flags plus console-only bits
     unsigned not_written_34;       // +0x34
 } WhiwhiXgDescription;
@@ -48,7 +54,8 @@ typedef struct WhiwhiXgDescription {
 
 // Creates the object that knows a texture's layout. Two arguments (measured at all four call sites). Answered
 // for one-, two- and three-dimensional textures in a format whose size per pixel the public DXGI format list
-// gives; anything else is refused with *object set to null.
+// gives (for a block mode: whose element is 1, 2, 4, 8 or 16 bytes and that AMD's library lays); anything else is
+// refused with *object set to null.
 //
 // The object is used through its method table. Offsets the image calls (measured), and what this library does:
 //   +0x08 (object)                          gives the object back
@@ -56,17 +63,24 @@ typedef struct WhiwhiXgDescription {
 //                                           rest zero (see whiwhi_xg_layout)
 //   +0x40 (object, texture memory, 0, subresource, rows, bytes per row, bytes per two-dimensional slice)
 //                                           copies one mip of one slice from plain rows into the texture memory
+//                                           (for a block mode: puts each element at its place in the arrangement)
 //   +0x48 (object, rows, 0, subresource, 0, texture memory, bytes per row, bytes per two-dimensional slice)
 //                                           copies one mip of one slice out of the texture memory
-//   +0x50 (seven arguments)                 not understood: logged and refused
+//   +0x50 (object, tiles in all, packed-mip record, tile shape, number of records (in: room, out: written),
+//          first subresource, records)      the texture's 64 KiB tiles, in the shape of the public
+//                                           ID3D12Device::GetResourceTiling (read off the image's caller, fn
+//                                           0x3441f0, which passes exactly those seven): tiles in all; the levels
+//                                           with tiles of their own and the levels packed into the tail; the
+//                                           tile's shape in pixels; per subresource its width, height and depth in
+//                                           tiles and its first tile. Answered for a block mode with 64 KiB
+//                                           blocks; for any other arrangement logged and refused
 // Every other offset is logged and refused.
 WHIWHI_XG_XS_API long XGCreateTextureComputer(const WhiwhiXgDescription* description, void** object);
 
 // "You choose the arrangement": the image passes the description, 0, and the address of the description's own
 // layout field, whenever a texture's own record leaves the choice to the library (nearly every texture the image
-// makes itself). Answered 0x100 - the image's own number for plain rows, which is how this library lays every
-// texture it fills and what a PC's graphics card takes. (Until 2026-11-29 this was refused with nothing written;
-// the image then kept whatever lay in the field before.)
+// makes itself). Answered 0x100 - the image's own number for plain rows, which is what a PC's graphics card takes.
+// (Until 2026-11-29 this was refused with nothing written; the image then kept whatever lay in the field before.)
 WHIWHI_XG_XS_API long XGSuggestSwizzleMode(const WhiwhiXgDescription* description, unsigned second,
                                            unsigned* mode);
 
@@ -90,7 +104,9 @@ WHIWHI_XG_XS_API unsigned whiwhi_xg_bits_per_pixel(unsigned format);
 //   record +0x28  bytes of one two-dimensional slice of the mip        image compares it with its own number
 //   record +0x34  bytes of one row                                     image compares it with its own number
 // Everything else in the block is zero: the image was not seen to read it, and what the console writes there is
-// not known. For block-compressed formats a "row" is a row of 4 x 4 blocks.
+// not known. For block-compressed formats a "row" is a row of 4 x 4 blocks. For a block mode the numbers are AMD's:
+// the slice's bytes with its tail, each mip's place in the slice, and its rows and bytes as laid out in blocks
+// (padded to whole blocks; a mip in the tail with the size the library gives it there).
 WHIWHI_XG_XS_API int whiwhi_xg_layout(const WhiwhiXgDescription* description, void* block);
 
 // Bytes the whole texture takes in this library's layout: every mip of every array slice, times the samples per
@@ -98,6 +114,10 @@ WHIWHI_XG_XS_API int whiwhi_xg_layout(const WhiwhiXgDescription* description, vo
 // does this texture need" with this number, so that the memory the image sets aside is the memory this layout
 // fills.
 WHIWHI_XG_XS_API unsigned long long whiwhi_xg_total_bytes(const WhiwhiXgDescription* description);
+
+// Where the texture has to start in that layout: the block's size for a block mode (AMD's library names it), 0 for
+// rows (no alignment of the layout's own) and for a description that is not answered.
+WHIWHI_XG_XS_API unsigned long long whiwhi_xg_alignment(const WhiwhiXgDescription* description);
 
 #ifdef __cplusplus
 }
