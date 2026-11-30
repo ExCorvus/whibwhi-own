@@ -318,10 +318,14 @@ Several strands arrive here in the same second, on different threads.
   program asked the same range and stopped at the same check. That range is 4 KiB from the start of a packed piece
   of 16 KiB, for a texture that is not streamed in tiles: its length is the graphics device's answer to "how much
   memory does this texture need" (device slot 25), asked with the arrangement left to the device (layout 0). The
-  weave answers that with the size of plain rows: OWN (inferred from the program file and its crash dumps; the
+  weave answered that with the size of plain rows (inferred from the program file and its crash dumps; the
   texture's own description words not read). In that start ExCorvus heard the A button's sound and the intro's
-  music. FINDINGS 2026-11-30 "the textures streamed in tiles", "ExCorvus hears the program", "where the length of
-  the range at the stop comes from";
+  music. Since the build of the same evening (ExCorvus: "let's do the textures, yes") the weave answers it with
+  the arrangement the Windows console's device chooses - AMD's public chooser, without the 256-byte and variable
+  blocks as AMD's open driver asks it - and that arrangement's size: OWN, the device's place taken by AMD's chooser;
+  that the Windows console chooses the same is not measured, the next start shows it. FINDINGS 2026-11-30 "the
+  textures streamed in tiles", "ExCorvus hears the program", "where the length of the range at the stop comes
+  from", "the size of a texture whose arrangement the device chooses";
   [console-libs/xg-xs.md](console-libs/xg-xs.md), corrections of 2026-11-30;
   [console-libs/xcrdapi-dstorage.md](console-libs/xcrdapi-dstorage.md) section 10.
 
