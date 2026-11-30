@@ -1,5 +1,6 @@
 // The interface of whiwhi_addr.dll: where the elements of a texture lie in memory for one of the console GPU's
-// arrangements ("swizzle modes"), asked of AMD's public address library.
+// arrangements ("swizzle modes"), and which arrangement the device chooses when a description leaves it open, asked
+// of AMD's public address library.
 //
 // The program's archive textures lie in its memory in the console GPU's block arrangement (layout number 0x105 and
 // others, FINDINGS.md 2026-11-28). AMD publishes the rule for these arrangements as its address library (MIT licence,
@@ -75,5 +76,25 @@ typedef int (*WhiwhiAddrTilingFn)(const WhiwhiAddrSurface* surface, WhiwhiAddrTi
 typedef int (*WhiwhiAddrPutRowsFn)(const WhiwhiAddrSurface* surface, std::uint32_t level, std::uint32_t slice,
                                    void* memory, std::uint64_t memory_bytes, const void* rows,
                                    std::uint64_t row_bytes);
+
+// A texture whose description leaves the arrangement to the graphics device (the public "layout unknown"), as
+// the device's own chooser is asked about it: AMD's public address library chooses with its
+// Addr2GetPreferredSurfaceSetting, the same library that lays the arrangements above.
+struct WhiwhiAddrChoice {
+    std::uint32_t kind;          // 0 one-dimensional, 1 two-dimensional, 2 three-dimensional
+    std::uint32_t element_bits;  // one element: one pixel, or one 4 x 4 block of a block-compressed format
+    std::uint32_t compressed;    // 1 when an element is a 4 x 4 block of pixels
+    std::uint32_t width;         // of level 0, in pixels
+    std::uint32_t height;
+    std::uint32_t slices;        // array slices, or the depth of a three-dimensional texture
+    std::uint32_t levels;
+    std::uint32_t samples;
+    std::uint32_t usage;         // the public resource flags: 1 render target, 2 depth-stencil, 4 unordered access,
+                                 // 8 never read by a shader
+};
+
+// whiwhi_addr_choose: the swizzle mode the library's chooser picks (0 is plain rows). Returns as whiwhi_addr_layout
+// does.
+typedef int (*WhiwhiAddrChooseFn)(const WhiwhiAddrChoice* choice, std::uint32_t* mode);
 
 }  // extern "C"
