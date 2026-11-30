@@ -5617,3 +5617,43 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   with the instructions that showed the lane count, to find where the lane count is kept.
 - Checked offline (xbox/door_test.cpp): eight shaders made by hand; five made (spirv-val accepts each), three refused
   with their reasons (a user register the table does not name, setup words whose thread counts differ, s_sendmsg).
+## 2026-12-01 - why no picture: what the frames ask for (port start 00:36:43, ExCorvus)
+
+- ExCorvus's start at 00:36:43 with the door that reads the setup words (runs/2026-12-01-0036-port; ended at
+  00:38:18, no crash note): "no picture, still. let's check why". Of the first 2,048 calculating shaders asked the door
+  made 107, and 128 reached the graphics card in all. Its reasons at 2,048: 969 a user register its table does not
+  name (they read s0 to s3), 311 a write to a hardware register other than the floating-point mode (SOPK 21), 132
+  nothing says how many lanes, 105 both lane forms, 72 a sampler built in the code (a fixed sampler), 58 a register
+  at its start that its setup words do not give it, 43 a buffer read by element number, 69 the module reader stops
+  after an end word, 19 16-bit buffer data.
+- What the frames ask for, from the weave's own counters (no frame lines read): one full-screen rectangle draw in
+  every presented frame from the first on; from a little after the start, one or two calculating jobs a frame, held
+  because their shaders are among those the door cannot read yet (1,024 held by the end). The record of 2026-11-29
+  ("the black frame is the program's own") says what the rectangle draw does: it lays one of the program's own
+  full-screen targets onto the picture, and that target is empty, "what would put content into it has not started".
+- ExCorvus: "i think that not all of the shaders are utilized for the frames, there were 2 always 2 groups kinda";
+  "there is a shader that is kinda oddly big. i i think it is only that one that is used for the frames. the other
+  ones are still normal shaders. i don't quite remember but we found something the like.. the raytracing shaders and
+  the GI? because they use the same lighting setting, but they work differently. we just didn't expect to what
+  degree"; "can you analyze the code of these shaders what they really do, instead of thinking about them as shaders.
+  probably not only the oddly big one in that group"; "if these ones are the normal shaders, they are the
+  GI+raytraced local shadow lighting setting. then the other ones are the suspects".
+- What the record already holds about it: the program's lighting passes, set up one after another and loaded through
+  one effect loader, include bvh_skinning, indirect_light_probes, indirect_diffuse_lighting, sr_tracing and
+  sr_denoising (2026-11-28); 55 of the program's 2,041 calculating shaders hold the chip's own ray test, and the
+  installation's builder library brings the shaders that build what that test reads, the largest of them 74,508 bytes,
+  made and never run (2026-11-30, her words of 14:40). The program's own two largest calculating shaders in the door's
+  readings of this start are about 64 and 61 KB, made for 32 lanes, and wait for the four registers s0 to s3.
+- Built for the next start (to be seen there), with the rule that the game's memory is not copied to disk: the door
+  writes, for every shader of the program's, what its code does, counted - what it reads and writes (buffers,
+  pictures, samples, ray tests, the group's memory, global memory), the kinds of its vector work (float, transcendental,
+  conversions, 16-bit, integer and bits, compares, lane functions), its branches and loops, the resources it declares,
+  and how it uses s0 to s3 where its table does not name them (by which instruction, as what) - into
+  %LOCALAPPDATA%\whiwhi\door\analysis-<process number>.txt on the PC; never the code. The weave names in its log each
+  calculating shader the frames' command lists run, by the door's fingerprint of its container and its size, with
+  whether its job ran or was held and the size of its first job (weave/d3d12_xs.cpp, "the frame's calculating jobs").
+  Together they say which shaders stand between the frame and the picture and what they do, and whether the group
+  that reads s0 to s3 looks like the lighting (her test: GI and ray-traced local shadows), so that the frames' held
+  jobs from the other group are the suspects.
+- In the port: d3d12core.dll (vkd3d-xbox da234bb9, dxil-spirv-xbox da7cfed6) and d3d12_xs.dll; weave\build.cmd 27 of
+  27; the door's test 8 of 8, spirv-val accepts the five made.
