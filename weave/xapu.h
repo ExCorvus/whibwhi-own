@@ -24,10 +24,11 @@ extern "C" {
 #define WHIWHI_XAPU_NO_RESULT ((long)0x80004005)
 
 // ---- The console's functions ------------------------------------------------------------------------------
-// The image connects with three pointers: a small descriptor, the buffer area commands carry their payload in,
-// and a slot that receives the client handle every later call passes back.
+// The image connects with three pointers: a descriptor (its fourth dword is the size of the sound area), a slot
+// that receives the sound area's address, and a slot that receives the client handle every later call passes back.
 
-// 0 and the client handle written to *client; negative when there is no slot.
+// 0, the sound area's address written into *buffers and the client handle into *client; negative and nothing
+// written when a pointer is missing, the descriptor names no area, or Windows gives no memory for it.
 WHIWHI_XAPU_API long XApuConnect(void* config, void* buffers, void** client);
 
 // Closes every stream; the image ignores the answer.
