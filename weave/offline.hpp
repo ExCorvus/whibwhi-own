@@ -1,4 +1,7 @@
-// The weave's network boundary: what the game's network imports are connected to instead of the real libraries.
+// The weave's old network boundary: what the game's network imports were connected to instead of the real libraries.
+// Not connected since 2026-11-30 (ExCorvus: "saying it's offline is a no"): Windows and the installation's own web
+// library answer the program's network imports, and Windows' firewall rule on the port's program file stops what the
+// program sends. Kept, unconnected; its own test still checks the table.
 //
 // Project rule 3 says nothing online (no Xbox Live, no Rockstar services). The game imports three network
 // libraries: the PC's socket library WS2_32.dll (25 functions, 23 of them by ordinal), the PC's HTTP library
