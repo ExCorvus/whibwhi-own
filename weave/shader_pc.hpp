@@ -58,7 +58,7 @@ enum class PcStage : std::uint8_t { kPixel, kVertex };
 // registers the shader's module names (its first table: the register, which root parameter, and whether it is
 // constants, a buffer's address or a descriptor table's address), and the program loads its descriptors itself
 // from the table at that address, by place (the program fills its tables one 32-byte record per place;
-// docs/exe-map/DESCRIPTORS.md C.2). Measured (FINDINGS 2026-11-27, game test 02:04): the ranges of the program's
+// old map, not re-read). Measured (FINDINGS 2026-11-27, game test 02:04): the ranges of the program's
 // named root signatures do not say where its shaders' table resources sit; the shaders' own tables do. So the
 // written shader names everything by root parameter and place (program_layout):
 //   * root constants of parameter p: constant buffer b0 of register space p, word n = the n-th constant;
@@ -110,7 +110,7 @@ struct PcInstruction {
 };
 
 // A vertex program that fetches its inputs itself (the program's finished code, handed over without a container:
-// docs/exe-map/GRAPHICS-CALLS.md, device slot 57). Measured on the program's own code (FINDINGS 2026-11-29): a pair
+// device slot 57; old map, not re-read). Measured on the program's own code (FINDINGS 2026-11-29): a pair
 // of starting scalar registers holds the address of a table of 16-byte vertex-buffer records; the program loads
 // one record and reads each input element from it by element number (the vertex number plus a starting scalar
 // register) and the element's byte offset inside one vertex. The PC's own input stage does exactly that fetch from
