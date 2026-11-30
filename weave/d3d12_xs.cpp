@@ -10090,7 +10090,9 @@ void forget(Wrap* texture) {
 }
 
 // The PC textures placed at exactly this address, the newest first, each with one reference the caller gives back.
-std::vector<ID3D12Resource*> at(unsigned long long address) {
+// in_rows, when given, gets for each of them whether it lies in the program's memory in rows (made by the fork on
+// that memory: over_image_memory is set for a texture only on that road, texture_in_program_memory).
+std::vector<ID3D12Resource*> at(unsigned long long address, std::vector<bool>* in_rows = nullptr) {
     std::vector<ID3D12Resource*> found;
     AcquireSRWLockShared(&g_lock);
     const auto range = g_by_address.equal_range(address);
@@ -10099,6 +10101,9 @@ std::vector<ID3D12Resource*> at(unsigned long long address) {
         auto* const pc = static_cast<ID3D12Resource*>(it->second->pc);
         pc->AddRef();
         found.push_back(pc);
+        if (in_rows) {
+            in_rows->push_back(it->second->over_image_memory);
+        }
     }
     ReleaseSRWLockShared(&g_lock);
     return found;
@@ -10430,10 +10435,15 @@ HRESULT __stdcall w_device_slot133(Wrap* self, void* address_arg, const D3D12_RE
 
 // ---- device slot 70: a shader view of the image's own memory ------------------------------------------------
 //
-// Measured in the image (FINDINGS 2026-11-26): slot 70 is (device, block A, block B, destination).
-// Block A describes the texture or buffer; type code 1 at +0x00 is a buffer, and then +0x10 is its size in bytes.
-// Block B's first 0x28 bytes are the public D3D12_SHADER_RESOURCE_VIEW_DESC, and +0x28 is the resource's GPU
-// address: on the console the view names its memory by address, not by a resource object.
+// Slot 70 is (device, block A, block B, destination). That shape, that block A's type code 1 at +0x00 is a buffer
+// with its size in bytes at +0x10, that block B's first 0x28 bytes are the public D3D12_SHADER_RESOURCE_VIEW_DESC and
+// that +0x28 is the resource's GPU address came from the old map and from their use in runs (FINDINGS 2026-11-26; the
+// compiler measured the public description's own layout there, not that block B is it); not read again, and no
+// script in measure/ repeats them. Measured since: every view is asked from one place in the program (the call
+// returns to image+0x4ecc821; FINDINGS 2026-11-29 "file textures answered on the PC's card", 2026-11-30 "who asks
+// for the two small pieces"), and the program takes GetDesc's answer as the texture's description for a view
+// (fn 0x501f530, through fn 0x4ecc800; FINDINGS 2026-11-30 "a texture the program places lies in its memory"). On
+// the console the view names its memory by address, not by a resource object.
 //
 // The PC answer for a buffer: the memory at that address is opened on the PC device as it is (as for slot 133,
 // nothing copied), a PC buffer is placed over it, and the view is made on that buffer with the image's own public
@@ -11565,10 +11575,12 @@ bool depth_read_format(unsigned texture_format, unsigned view_format) {
 }
 
 // Whether a view of this description can show this PC texture: empty when it can (the view's format filled in when
-// the program left it 0), else why not, in words without addresses. Three kinds of PC texture, as the PC library
-// makes them: one not drawn into as a target is made with every format of its size allowed; one drawn into as a
-// target only with its own family; a depth texture only with its read formats.
-std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE_VIEW_DESC& view) {
+// the program left it 0), else why not, in words without addresses. Four kinds of PC texture: a texture in rows on
+// the program's memory is made by the fork with no other format allowed (its linear image has no flags), so only its
+// own format; and as the PC library makes its own textures, one not drawn into as a target is made with every format
+// of its size allowed, one drawn into as a target only with its own family, a depth texture only with its read
+// formats.
+std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE_VIEW_DESC& view, bool in_rows) {
     char text[200];
     const unsigned dimension = static_cast<unsigned>(view.ViewDimension);
     const unsigned slices = t.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D ? 1u : t.DepthOrArraySize;
@@ -11640,7 +11652,12 @@ std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE
     const bool view_blocks = texture_proof::block_compressed(view_format, block, decoded);
     bool allowed = false;
     const char* kind = "";
-    if (flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) {
+    if (in_rows) {
+        // Its own format only, and not a typeless one (no shader view can be typeless); one plane.
+        const UINT plane = dimension == 4 ? view.Texture2D.PlaneSlice : dimension == 5 ? view.Texture2DArray.PlaneSlice : 0;
+        allowed = view_format == texture_format && !typeless_format(view_format) && plane == 0;
+        kind = "a texture in rows on the program's memory (read only in its own format, one plane, never typeless)";
+    } else if (flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) {
         allowed = depth_read_format(texture_format, view_format);
         kind = "a depth texture (read only in its read formats)";
     } else if ((flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET) || texture_blocks) {
@@ -11662,14 +11679,17 @@ std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE
 
 // A view by address of a texture the program placed at that address (placed_textures): made of that very PC
 // texture, with the program's own view description, written where the program named; nothing is copied. The
-// newest texture there that the view fits is taken. g_lock held.
-bool named_placed(Wrap* self, const std::vector<ID3D12Resource*>& placed, const D3D12_SHADER_RESOURCE_VIEW_DESC& asked_view,
-                  unsigned long long address, unsigned long long destination, unsigned long long asked) {
+// newest texture there that the view fits is taken; in_rows says for each whether it lies in the program's memory in
+// rows. g_lock held.
+bool named_placed(Wrap* self, const std::vector<ID3D12Resource*>& placed, const std::vector<bool>& in_rows,
+                  const D3D12_SHADER_RESOURCE_VIEW_DESC& asked_view, unsigned long long address,
+                  unsigned long long destination, unsigned long long asked) {
     std::string why;
-    for (ID3D12Resource* pc : placed) {
+    for (std::size_t i = 0; i < placed.size(); ++i) {
+        ID3D12Resource* const pc = placed[i];
         const D3D12_RESOURCE_DESC t = pc->GetDesc();
         D3D12_SHADER_RESOURCE_VIEW_DESC view = asked_view;
-        const std::string not_fitting = placed_view_fits(t, view);
+        const std::string not_fitting = placed_view_fits(t, view, i < in_rows.size() && in_rows[i]);
         if (!not_fitting.empty()) {
             if (why.empty()) {
                 why = not_fitting;
@@ -11743,9 +11763,10 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
     if (address && !on_page) {
         // A texture the program placed at this address is the texture the view shows (placed_textures); only an
         // address where none was placed is read as a texture the program fills itself.
-        const std::vector<ID3D12Resource*> placed = placed_textures::at(address);
+        std::vector<bool> in_rows;
+        const std::vector<ID3D12Resource*> placed = placed_textures::at(address, &in_rows);
         if (!placed.empty()) {
-            const bool made = named_placed(self, placed, view, address, destination, asked);
+            const bool made = named_placed(self, placed, in_rows, view, address, destination, asked);
             for (ID3D12Resource* pc : placed) {
                 pc->Release();
             }
@@ -12523,12 +12544,30 @@ namespace record_road {
 std::mutex g_under_lock;                         // a leaf: taken only while g_view_pages_lock is held
 std::unordered_set<unsigned long long> g_under;  // view pages under a buffer placed through the record
 std::atomic<unsigned long long> g_placed{0}, g_taken_away{0}, g_shown_anew{0};
+// The lowest and the highest view page the record has ever named: written by widen() while g_view_pages_lock is held
+// exclusively (apply_page_mappings), read while it is held. A range that does not reach between them names no page
+// and is not walked; one that reaches beyond them is walked only where it overlaps them. So the walk is never longer
+// than the view the record covers, whatever size the program's call gives.
+unsigned long long g_low = ~0ull;
+unsigned long long g_high = 0;
+
+void widen(unsigned long long view_page) {
+    if (view_page < g_low) {
+        g_low = view_page;
+    }
+    if (view_page > g_high) {
+        g_high = view_page;
+    }
+}
 
 Road place(unsigned long long address, unsigned long long bytes, unsigned long long& pool_address, const char*& why) {
     why = nullptr;
     pool_address = 0;
+    const unsigned long long span = bytes ? bytes : 1;
     const unsigned long long first = address >> 16;
-    const unsigned long long pages = ((address + (bytes ? bytes : 1) - 1) >> 16) - first + 1;
+    // The last page, without running past the top of the address space.
+    const unsigned long long last = address > ~0ull - (span - 1) ? (~0ull >> 16) : (address + span - 1) >> 16;
+    const unsigned long long pages = last - first + 1;
     unsigned long long named = 0;
     unsigned long long first_pool_page = 0;
     bool in_a_row = true;
@@ -12536,18 +12575,30 @@ Road place(unsigned long long address, unsigned long long bytes, unsigned long l
     unsigned long long offset = 0;
     // The record itself is read under its lock (whiwhi_d3d12_view_page takes the same lock; it is not taken twice).
     AcquireSRWLockShared(&g_view_pages_lock);
-    if (!g_view_pages.empty()) {
-        for (unsigned long long i = 0; i < pages; ++i) {
-            const auto found = g_view_pages.find(first + i);
+    if (!g_view_pages.empty() && last >= g_low && first <= g_high) {
+        const unsigned long long from = first > g_low ? first : g_low;
+        const unsigned long long to = last < g_high ? last : g_high;
+        // Pages outside the overlap are named by nobody. Once one named and one unnamed page are seen, the answer is
+        // "only some" whatever the rest says, so the walk stops there.
+        bool unnamed = to - from + 1 < pages;
+        for (unsigned long long page = from; page <= to; ++page) {
+            const auto found = g_view_pages.find(page);
             if (found == g_view_pages.end()) {
+                unnamed = true;
+                if (named) {
+                    break;
+                }
                 continue;
             }
-            if (i == 0) {
+            if (page == first) {
                 first_pool_page = found->second;
-            } else if (found->second != first_pool_page + i) {
+            } else if (found->second != first_pool_page + (page - first)) {
                 in_a_row = false;
             }
             ++named;
+            if (unnamed) {
+                break;
+            }
         }
     }
     if (named) {
@@ -12559,7 +12610,7 @@ Road place(unsigned long long address, unsigned long long bytes, unsigned long l
             why = "the pool pages the page record names for it do not follow each other";
         } else if (!g_pool_heap || !g_pool_address) {
             why = "the program's page pool is not open on the PC device";
-        } else if (offset + (bytes ? bytes : 1) > g_pool_bytes) {
+        } else if (span > g_pool_bytes || offset > g_pool_bytes - span) {
             why = "it would run past the end of the program's page pool";
         } else {
             road = Road::kOnPool;
@@ -12700,6 +12751,7 @@ HRESULT apply_page_mappings(unsigned batch_count, const WhiwhiPageBatch* batches
                 const auto before = g_view_pages.find(page);
                 const bool another = before == g_view_pages.end() || before->second != range.first_pool_page;
                 g_view_pages[page] = range.first_pool_page;
+                record_road::widen(page);
                 file_textures::page_shown(page);
                 if (another && record_road::page_shown(page)) {
                     under_buffer = true;
