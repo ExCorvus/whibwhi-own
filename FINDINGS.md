@@ -4544,3 +4544,20 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   at image+0x161b994 (13.9 s plain, 32.6 s measuring). The weave's own tests (27) passed; the one that loads the
   graphics library now reads the store as well.
 - Not run with this yet: the port.
+## 2026-11-30 - docs/exe-map deleted: the wrong place (ExCorvus's decision)
+
+- ExCorvus: "delete it CREATE AND EMPTY EXE MAP AND WRITE RESTRICT IT"; "deny write, deny read when you look at this
+  ... folder all you should find is that it is the wrong place"; "we have recompiled and mapped the entire original exe
+  2x now and it's not meant to be the playground for you to 'correct' things into".
+- The seven old pages were deleted. The folder holds one file, `THIS-IS-THE-WRONG-PLACE`. On the PC it is closed: its
+  owner is the Administrators group, and everyone is denied reading the file, and writing, adding, deleting, renaming
+  and changing the lock; only a process she confirms through a Windows prompt can open it again. Listing is allowed,
+  so its one name is what anyone finds. Checked without elevation: listing shows the name; reading, writing, renaming
+  and changing the lock are refused; git status is clean.
+- The pages, scripts and notes outside this diary that pointed there were changed: AGENTS.md (rules 6 and 13, where
+  things are), README.md, ATTRIBUTION.md, NOTICE.md, docs/INDEX.md, docs/SEQUENCE.md, docs/BUILD-AND-RUN.md,
+  docs/EARLY-HISTORY.md, docs/RENDERING-PIPELINE.md, docs/SHADER-TRANSLATOR.md, docs/console-libs/acp-xapu.md and
+  xcrdapi-dstorage.md, measure/README.md and five measure scripts (their text only, not their checks). One claim in
+  docs/INDEX.md that rested only on an old page (device slot 55) is marked "not yet read again from the executable".
+  The comments in weave/ and scripts/game_test.ps1 follow with the next tested build. Older entries of this diary
+  still name the old pages: they are history, not a place to look.
