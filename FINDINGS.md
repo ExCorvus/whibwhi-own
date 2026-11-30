@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 06:17 / 06:18)
+## Current state (2026-11-30, game test 07:03 / 07:04)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -53,8 +53,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   texture the program placed names that texture (not yet in another family for one drawn into as a target). Where
   the driver will not take the program's memory over, the fork says so with the driver's own answer and what Windows
   says about the pages; two small pieces, refused in the measuring runs of 05:55 and 06:18 and silently held twice
-  until then, lie in memory that is only reserved, with nothing behind it for the processor (entries of those
-  tests). Constants are found in the program's memory. Rectangles are drawn through a geometry shader. The shadow textures (depth targets the
+  until then, lie in memory that is only reserved, with nothing behind it for the processor: they are two buffer
+  views the program asks at device slot 70 in its view for the graphics side only, whose pages its page record
+  names in the pool (measuring run 07:04; entries of those tests). Constants are found in the program's memory. Rectangles are drawn through a geometry shader. The shadow textures (depth targets the
   program also marks "writable by compute") are made as depth targets; the writes through their writable views
   are not done.
 - **Shaders:** the program asks for finished code first (device slots 57, 67, then 55) and falls back to
@@ -4800,3 +4801,34 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   manifest of its own.
 - Consequence: what comes after this point (the save, the video's frame textures, all that followed in the port start of 03:59)
   is reached only in a port start; the game test cannot reach it.
+
+## 2026-11-30 - who asks for the two small pieces: two buffer views of the program's, at addresses in its view for the graphics side only (game test 07:03 / 07:04, PASS)
+
+- weave/d3d12_xs.cpp, measuring runs only: when span_heap is about to open a new part of the program's memory on
+  the PC device, a line "[spans] a new part of the program's memory is opened on the PC device" gives the range, the
+  thread (in hexadecimal, as vkd3d writes it), which of the program's calls asked (a note per thread, set at device
+  slots 133, 70 and 17 and command list slot 48, with the address that call returns to; a walk of the thread's stack
+  only when no such note is there), Windows' own words for the first page, and whether the program's page record
+  names that page. Every part whose first page Windows does not call committed is written (up to 32), and the first
+  8 others. Second reader: WORK note CHECK-9 (go with changes, all taken).
+- Game test 07:03 / 07:04 (run-20261130-070350, run-20261130-070413), started in a visible window: PASS, build
+  01A29D44A7DADC1E21DE506ED754169FD9765DDDA869CA645D66DF22CC7ECC03. Plain run: the user-interface fault at
+  image+0x161b994 at 12.3-12.7 s. Measuring run: the same fault at 39.0 s.
+- In the measuring run, between 43.2 s and 44.3 s of the process, on thread 0x827c: "118064 bytes at 0x24240000000
+  (as a part from 0x24240000000, 131072 bytes) ... asked in device slot 70, which returns to image+0x4ecc821;
+  Windows says of its first page: state 0x2000, type 0x20000, protect 0x0, allocation from 0000023DFFE20000; the
+  page record names its first page: yes (pool page 14348)", and the same for 44048 bytes at 0x2423fff0000 (pool page
+  14350). The fork's lines right after, on the same thread 827c: the driver refused memory types 3 and 7 with
+  -1000072003 for each, vkd3d used memory of its own, Windows says reserved memory in one piece of the 24 GiB
+  allocation. So the two pieces are two buffer views (device slot 70, block A type 1) that the program asks at
+  addresses in its view for the graphics side only, where its page record says which pool pages show. The weave's
+  view_buffer handed the empty reserved range to span_heap, which asked the driver to take it over.
+- In the same code, a constant view (device slot 17) at such an address is refused with a word: "its constants lie
+  in the view for the graphics side only (resolving that through the page record is not built)". The buffer views
+  of slot 70 had no such check.
+- The other parts opened in this run (8 written): the 182,452,224-byte buffer from device slot 133 (returns to
+  image+0x1e86853), buffer views of slot 70 (all returning to image+0x4ecc821) and one placed buffer of slot 133
+  (returns to image+0x6dd8b), all in memory Windows calls committed.
+- Not measured: whether the second page of the 118,064-byte view follows the first in the pool; whether the
+  program changes the pages of the view under these buffers later (in this run no page under a texture made from
+  the record was taken away or shown anew, by the "[file textures] so far" line).
