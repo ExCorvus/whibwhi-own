@@ -1,5 +1,5 @@
 // Reading the container the game's shader bytes arrive in. Evidence and reasoning:
-// docs/exe-map/SHADER-PATH.md. Every offset below was read from the image's own code; nothing is inferred from
+// the old map (gone; not re-read). Every offset below was read from the image's own code; nothing is inferred from
 // another project or from a shader file.
 #include "shader_container.hpp"
 
@@ -136,7 +136,7 @@ ShaderContainer read_packed(ShaderContainer container, const std::uint8_t* data,
     }
     if (container.method != kMethodStored && container.method != kMethodCompressed) {
         // The game's own unpacker handles exactly these two method bytes; anything else is not something we can
-        // describe, and the game would hand an uninitialised buffer on (SHADER-PATH.md section 3).
+        // describe, and the game would hand an uninitialised buffer on (old map; not re-read).
         return refuse(container, "packed container method byte " + hex(container.method) +
                                      " is neither 3 (stored) nor 13 (compressed)");
     }
@@ -204,12 +204,12 @@ bool instruction_stream(const ShaderContainer& container, std::uint32_t* offset,
     switch (container.kind) {
     case ContainerKind::kGamePacked:
         why = "the game-packed container holds a stored or compressed payload, not the instruction stream itself; "
-              "the game unpacks it before use (SHADER-PATH.md section 3)";
+              "the game unpacks it before use (old map; not re-read)";
         break;
     case ContainerKind::kDxbc:
         why = "the DXBC chunk that holds the console instruction stream is not established: the image reads only "
               "the magic, the chunk count, the offset table and the 'PRIV' chunk, never a code chunk "
-              "(SHADER-PATH.md section 4)";
+              "(old map; not re-read)";
         break;
     case ContainerKind::kNotRecognised:
         why = "the blob is not a recognised container";
