@@ -254,6 +254,83 @@ CHECK(bits(0x76) == 16 && bits(0x77) == 16 && bits(0x78) == 16 && bits(0x75) == 
         CHECK(creates == 9 && suggestions == 2);
     }
 
+    // A texture the program streams in 64 KiB tiles (layout number 0x10a, which it writes itself): 512 x 512, BC1
+    // (8 bytes per 4 x 4 block), 10 mips. Laid by AMD's address library beside the weave for the console GPU's
+    // generation: blocks of 128 x 64 elements (512 x 256 pixels); only level 0 has tiles of its own (1 x 2), the
+    // levels from 1 on lie in the tail, which is the slice's first tile; 3 tiles in all.
+    {
+        Description d = describe(3, 512, 512, 1, 10, 71);
+        d.layout = 0x10a;
+        const auto total = reinterpret_cast<unsigned long long (*)(const Description*)>(
+            GetProcAddress(xg, "whiwhi_xg_total_bytes"));
+        const auto alignment = reinterpret_cast<unsigned long long (*)(const Description*)>(
+            GetProcAddress(xg, "whiwhi_xg_alignment"));
+        CHECK(total && alignment);
+        CHECK(total && total(&d) == 0x30000);
+        CHECK(alignment && alignment(&d) == 0x10000);
+        // A description the address library does not lay in its mode (a line of 128 pixels in mode 5) keeps rows.
+        Description line = describe(2, 128, 1, 1, 1, 28);
+        line.layout = 0x105;
+        CHECK(total && total(&line) == 512);
+        CHECK(alignment && alignment(&line) == 0);
+        void* object = nullptr;
+        CHECK(create(&d, &object) == 0);
+        CHECK(object != nullptr);
+        if (object) {
+            unsigned all = 0, room = 16;
+            unsigned shape[3] = {};
+            unsigned char packed[12];
+            unsigned char records[16 * 12];
+            std::memset(packed, 0xcc, sizeof(packed));
+            std::memset(records, 0xcc, sizeof(records));
+            CHECK(call<long, unsigned*, unsigned char*, unsigned*, unsigned*, unsigned, unsigned char*>(
+                      object, 0x50, &all, packed, shape, &room, 0u, records) == 0);
+            CHECK(all == 3);
+            CHECK(packed[0] == 1 && packed[1] == 9 && packed[2] == 0 && packed[3] == 0);
+            CHECK(at32(packed, 4) == 1 && at32(packed, 8) == 0);
+            CHECK(shape[0] == 512 && shape[1] == 256 && shape[2] == 1);
+            CHECK(room == 10);
+            unsigned short down = 0, layers = 0;
+            std::memcpy(&down, records + 4, 2);
+            std::memcpy(&layers, records + 6, 2);
+            CHECK(at32(records, 0) == 1 && down == 2 && layers == 1 && at32(records, 8) == 1);
+            for (int i = 1; i < 10; ++i) {
+                CHECK(at32(records + i * 12, 0) == 0 && at32(records + i * 12, 4) == 0 &&
+                      at32(records + i * 12, 8) == 0xffffffffu);
+            }
+            CHECK(records[10 * 12] == 0xcc);  // nothing past the records written
+
+            // The layout block: the slice is 3 tiles; level 0 starts at 64 KiB and takes 128 KiB; level 1 lies in
+            // the tail, at 32 KiB.
+            std::vector<unsigned char> block(kBlock, 0xcc);
+            CHECK(call<long, void*>(object, 0x10, static_cast<void*>(block.data())) == 0);
+            CHECK(at64(block.data(), 0x10) == 0x30000);
+            CHECK(at64(block.data() + kStart, 0x00) == 0x20000 && at64(block.data() + kStart, 0x08) == 0x10000);
+            CHECK(at64(block.data() + kStart + kRecord, 0x08) == 0x8000);
+
+            // Rows into the arrangement and out again: level 2, 32 x 32 blocks of 8 bytes. In the arrangement the
+            // rows do not lie one after the other.
+            std::vector<unsigned char> texture(0x30000, 0);
+            std::vector<unsigned char> rows(32 * 32 * 8), back(32 * 32 * 8, 0x55);
+            for (std::size_t i = 0; i < rows.size(); ++i) {
+                rows[i] = static_cast<unsigned char>(i * 13 + 5);
+            }
+            CHECK(call<long, void*, unsigned, unsigned, const void*, unsigned, unsigned>(
+                      object, 0x40, static_cast<void*>(texture.data()), 0u, 2u,
+                      static_cast<const void*>(rows.data()), 256u, 8192u) == 0);
+            CHECK(std::memcmp(texture.data() + 0x4000, rows.data(), rows.size()) != 0);
+            CHECK(call<long, void*, unsigned, unsigned, unsigned, const void*, unsigned, unsigned>(
+                      object, 0x48, static_cast<void*>(back.data()), 0u, 2u, 0u,
+                      static_cast<const void*>(texture.data()), 256u, 8192u) == 0);
+            CHECK(back == rows);
+            // Rows narrower than the level are not taken.
+            CHECK(call<long, void*, unsigned, unsigned, const void*, unsigned, unsigned>(
+                      object, 0x40, static_cast<void*>(texture.data()), 0u, 2u,
+                      static_cast<const void*>(rows.data()), 128u, 8192u) != 0);
+            CHECK(call<long>(object, 0x08) == 0);
+        }
+    }
+
     if (failures == 0) {
         std::printf("all checks passed\n");
     }
