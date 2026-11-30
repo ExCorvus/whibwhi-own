@@ -1,11 +1,16 @@
 // Our xg_xs.dll. See xg_xs.h and docs/console-libs/xg-xs.md.
 //
-// XGCreateTextureComputer answers with an object of ours whose layout is the untiled one described in xg_xs.h.
-// The arithmetic is the image's own for untiled data (read in the image: a mip's width and height are the
-// texture's shifted right by the mip number, at least 1, rounded up to a multiple of 4 for block-compressed
-// formats; bytes = width x height x depth x bits per pixel / 8; mips follow each other with no padding; slices
-// follow each other at the sum of the mips). The bits per pixel come from the public DXGI format list, not from
-// the image.
+// XGCreateTextureComputer answers with an object of ours whose layout is the one the description's layout number
+// names (xg_xs.h):
+// - a block mode (0x101 to 0x11f): the Windows console's own arrangement, from AMD's public address library
+//   (whiwhi_addr.dll beside this library). ExCorvus, 2026-11-30: the number the weave answers is what tells the
+//   program what it runs on; the program's textures streamed in 64 KiB tiles (layout 0x10a) asked this library
+//   for their tiles (method +0x50) and got nothing, and their loading stopped at the program's own check.
+// - rows (0 or 0x100): the image's own arithmetic for untiled data (read in the image: a mip's width and height
+//   are the texture's shifted right by the mip number, at least 1, rounded up to a multiple of 4 for
+//   block-compressed formats; bytes = width x height x depth x bits per pixel / 8; mips follow each other with no
+//   padding; slices follow each other at the sum of the mips).
+// The bits per pixel come from the public DXGI format list, not from the image.
 //
 // Every distinct description is written to stderr once ("[xg_xs]"), with the address the call returns to.
 #include "xg_xs.h"
@@ -20,7 +25,10 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <utility>
+
+#include "addr_bridge.h"
 
 static_assert(sizeof(WhiwhiXgDescription) == 0x38, "the description is 0x38 bytes");
 static_assert(offsetof(WhiwhiXgDescription, width) == 0x10 && offsetof(WhiwhiXgDescription, mips) == 0x1e &&
@@ -44,6 +52,7 @@ std::atomic<unsigned long long> g_creates{0};
 std::atomic<unsigned long long> g_suggestions{0};
 std::atomic<int> g_copy_lines{0};
 std::atomic<int> g_refusal_lines{0};
+std::atomic<int> g_tiling_lines{0};
 
 SRWLOCK g_lock = SRWLOCK_INIT;
 WhiwhiXgDescription g_seen[kMaxLogged];
@@ -109,7 +118,18 @@ struct Plan {
     unsigned mips = 0;
     unsigned slices = 0;                // array slices
     unsigned long long slice_stride = 0;  // bytes of one array slice
+    unsigned long long total = 0;       // every mip of every array slice
+    unsigned long long alignment = 0;   // 0: none of the layout's own
     Mip mip[WHIWHI_XG_MAX_MIPS] = {};
+    // A block mode: the arrangement as AMD's library lays it.
+    bool tiled = false;
+    bool block = false;                 // an element is a 4 x 4 block of pixels
+    unsigned element_bytes = 0;
+    unsigned depth = 1;                 // of a volume's level 0, in slices
+    WhiwhiAddrSurface surface{};
+    WhiwhiAddrTiling tiling{};
+    WhiwhiAddrLevel level[WHIWHI_XG_MAX_MIPS] = {};
+    const char* not_tiled = nullptr;    // a block mode laid in rows after all: why
 };
 
 unsigned long long mip_side(unsigned long long side, unsigned mip, bool block) {
@@ -120,7 +140,105 @@ unsigned long long mip_side(unsigned long long side, unsigned mip, bool block) {
     return block ? (value + 3) & ~3ull : value;
 }
 
-bool make_plan(const WhiwhiXgDescription& d, Plan& plan) {
+// ---- the Windows console's arrangement: AMD's public address library ---------------------------------------
+namespace address_library {
+
+WhiwhiAddrTilingFn g_tiling = nullptr;
+WhiwhiAddrRowsFn g_rows = nullptr;
+WhiwhiAddrPutRowsFn g_put_rows = nullptr;
+
+// whiwhi_addr.dll beside this library (the graphics library loads the same file the same way).
+bool there() {
+    static const bool loaded = [] {
+        HMODULE self = nullptr;
+        wchar_t file[MAX_PATH] = {};
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                reinterpret_cast<LPCWSTR>(&there), &self) ||
+            !GetModuleFileNameW(self, file, MAX_PATH)) {
+            return false;
+        }
+        std::wstring path = file;
+        path = path.substr(0, path.find_last_of(L"\\/") + 1) + L"whiwhi_addr.dll";
+        const HMODULE library = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (!library) {
+            return false;
+        }
+        g_tiling = reinterpret_cast<WhiwhiAddrTilingFn>(GetProcAddress(library, "whiwhi_addr_tiling"));
+        g_rows = reinterpret_cast<WhiwhiAddrRowsFn>(GetProcAddress(library, "whiwhi_addr_rows"));
+        g_put_rows = reinterpret_cast<WhiwhiAddrPutRowsFn>(GetProcAddress(library, "whiwhi_addr_put_rows"));
+        return g_tiling && g_rows && g_put_rows;
+    }();
+    return loaded;
+}
+
+}  // namespace address_library
+
+bool is_block_mode(unsigned layout) {
+    return layout > 0x100 && layout < 0x120;
+}
+
+unsigned long long align_up(unsigned long long value, unsigned long long to) {
+    return to ? (value + to - 1) / to * to : value;
+}
+
+// A block mode's plan. `why` says what could not be laid.
+bool make_tiled_plan(const WhiwhiXgDescription& d, unsigned bits, Plan& plan, const char** why) {
+    const bool block = is_block_format(d.format);
+    const unsigned element_bits = block ? bits * 16 : bits;
+    if (element_bits != 8 && element_bits != 16 && element_bits != 32 && element_bits != 64 && element_bits != 128) {
+        *why = "the format's element is not 1, 2, 4, 8 or 16 bytes, so it does not lie in blocks";
+        return false;
+    }
+    if (d.samples > 1) {
+        *why = "a texture of more than one sample per pixel in a block mode (not asked of the address library)";
+        return false;
+    }
+    if (!address_library::there()) {
+        *why = "the address library is not beside the weave (whiwhi_addr.dll, scripts\\setup_addrlib.ps1)";
+        return false;
+    }
+    const unsigned long long width = d.width;
+    const unsigned long long height = d.type == 2 ? 1 : d.height;
+    plan.tiled = true;
+    plan.block = block;
+    plan.element_bytes = element_bits / 8;
+    plan.depth = d.type == 4 ? d.depth_or_array : 1;
+    plan.surface.mode = d.layout - 0x100;
+    plan.surface.kind = d.type - 2;
+    plan.surface.element_bits = element_bits;
+    plan.surface.width = static_cast<std::uint32_t>(block ? (width + 3) / 4 : width);
+    plan.surface.height = static_cast<std::uint32_t>(block ? (height + 3) / 4 : height);
+    plan.surface.slices = d.type == 4 ? d.depth_or_array : plan.slices;
+    plan.surface.levels = plan.mips;
+    if (address_library::g_tiling(&plan.surface, &plan.tiling, plan.level) != 0 || !plan.tiling.whole_bytes ||
+        !plan.tiling.slice_bytes) {
+        *why = "the address library gave no arrangement for it";
+        return false;
+    }
+    // A volume has one "array slice": all of it (AMD's slice of a volume is one of its two-dimensional layers).
+    plan.slice_stride = d.type == 4 ? plan.tiling.whole_bytes : plan.tiling.slice_bytes;
+    plan.total = plan.tiling.whole_bytes;
+    plan.alignment = plan.tiling.alignment;
+    for (unsigned m = 0; m < plan.mips; ++m) {
+        Mip& mip = plan.mip[m];
+        const WhiwhiAddrLevel& level = plan.level[m];
+        const unsigned long long layers =
+            d.type == 4 ? align_up(mip_side(plan.depth, m, false), plan.tiling.block_depth) : 1;
+        mip.row_bytes = level.pitch * plan.element_bytes;
+        mip.slice_bytes = static_cast<unsigned long long>(level.pitch) * level.height * plan.element_bytes;
+        mip.depth = static_cast<unsigned>(layers);
+        mip.bytes = mip.slice_bytes * layers;
+        mip.offset = level.offset;
+    }
+    return true;
+}
+
+bool make_plan(const WhiwhiXgDescription& d, Plan& plan, const char** why = nullptr) {
+    const char* unused = nullptr;
+    if (!why) {
+        why = &unused;
+    }
+    *why = "a format, shape or size this library has no layout for";
     const unsigned bits = bits_per_pixel(d.format);
     if (bits == 0 || d.type < 2 || d.type > 4 || d.mips == 0 || d.mips > WHIWHI_XG_MAX_MIPS) {
         return false;
@@ -135,6 +253,15 @@ bool make_plan(const WhiwhiXgDescription& d, Plan& plan) {
     const bool block = is_block_format(d.format);
     plan.mips = d.mips;
     plan.slices = d.type == 4 ? 1 : (d.depth_or_array ? d.depth_or_array : 1);
+    if (is_block_mode(d.layout)) {
+        Plan tiled = plan;
+        if (make_tiled_plan(d, bits, tiled, why)) {
+            plan = tiled;
+            return true;
+        }
+        // What the address library does not lay keeps the rows it had before 2026-11-30; said in the log.
+        plan.not_tiled = *why;
+    }
     unsigned long long offset = 0;
     for (unsigned m = 0; m < plan.mips; ++m) {
         const unsigned long long w = mip_side(width, m, block);
@@ -149,6 +276,7 @@ bool make_plan(const WhiwhiXgDescription& d, Plan& plan) {
         offset += mip.bytes;
     }
     plan.slice_stride = offset;
+    plan.total = offset * plan.slices;
     return true;
 }
 
@@ -258,9 +386,75 @@ bool locate(const Computer* self, const char* what, unsigned plane, unsigned sub
     return true;
 }
 
+// A block mode: one mip of one array slice between plain rows (the caller's own row and slice bytes, at least the
+// mip's) and its places in the arrangement, by AMD's library. A volume's mip is all its two-dimensional slices.
+long copy_tiled(Computer* self, bool into_texture, void* texture_memory, unsigned plane, unsigned subresource,
+                void* rows, unsigned row_bytes, unsigned slice_bytes, void* returns_to) {
+    const char* const what = into_texture ? "copy into the texture" : "copy out of the texture";
+    const Plan& plan = self->plan;
+    if (plane != 0) {
+        refuse(what, self, "a plane other than 0 was named", returns_to);
+        return kInvalidArgument;
+    }
+    if (subresource >= plan.mips * plan.slices) {
+        refuse(what, self, "the subresource number is past the texture's last one", returns_to);
+        return kInvalidArgument;
+    }
+    const unsigned mip = subresource % plan.mips;
+    const unsigned array_slice = subresource / plan.mips;
+    const WhiwhiAddrLevel& level = plan.level[mip];
+    const unsigned long long wanted_row = static_cast<unsigned long long>(level.width_elements) * plan.element_bytes;
+    const unsigned long long wanted_slice = static_cast<unsigned long long>(row_bytes) * level.height_elements;
+    if (row_bytes < wanted_row || slice_bytes < wanted_slice) {
+        char why[200];
+        std::snprintf(why, sizeof(why),
+                      "the caller's rows are %u bytes and its slice %u bytes; one row of this mip is %llu bytes and "
+                      "it has %u rows",
+                      row_bytes, slice_bytes, wanted_row, level.height_elements);
+        refuse(what, self, why, returns_to);
+        return kInvalidArgument;
+    }
+    const unsigned layers = self->description.type == 4 ? static_cast<unsigned>(mip_side(plan.depth, mip, false)) : 1;
+    const unsigned long long rows_span = static_cast<unsigned long long>(slice_bytes) * (layers - 1) + wanted_slice;
+    if (!texture_memory || !memory_is_usable(texture_memory, plan.total, into_texture)) {
+        refuse(what, self, "the texture memory named is not memory that can be used", returns_to);
+        return kFail;
+    }
+    if (!memory_is_usable(rows, rows_span, !into_texture)) {
+        refuse(what, self, "the rows named are not memory that can be used", returns_to);
+        return kFail;
+    }
+    for (unsigned z = 0; z < layers; ++z) {
+        unsigned char* const at = static_cast<unsigned char*>(rows) + static_cast<unsigned long long>(z) * slice_bytes;
+        const unsigned slice = self->description.type == 4 ? z : array_slice;
+        const int done = into_texture
+                             ? address_library::g_put_rows(&plan.surface, mip, slice, texture_memory, plan.total, at,
+                                                           row_bytes)
+                             : address_library::g_rows(&plan.surface, mip, slice, texture_memory, plan.total, at,
+                                                       row_bytes);
+        if (done != 0) {
+            char why[120];
+            std::snprintf(why, sizeof(why), "the address library did not copy (its answer %d)", done);
+            refuse(what, self, why, returns_to);
+            return kFail;
+        }
+    }
+    if (g_copy_lines.fetch_add(1) < 12) {
+        note("%s: subresource %u (mip %u, %u slice(s) of %u rows) %s texture memory %p in the Windows console's "
+             "arrangement (mode %u) [texture %llu x %u, format code %u]",
+             what, subresource, mip, layers, level.height_elements, into_texture ? "into" : "out of", texture_memory,
+             plan.surface.mode, self->description.width, self->description.height, self->description.format);
+    }
+    return kOk;
+}
+
 long method_copy_in(Computer* self, void* texture_memory, unsigned plane, unsigned subresource, const void* rows,
                     unsigned row_bytes, unsigned slice_bytes) {
     void* const returns_to = _ReturnAddress();
+    if (self->plan.tiled) {
+        return copy_tiled(self, true, texture_memory, plane, subresource, const_cast<void*>(rows), row_bytes,
+                          slice_bytes, returns_to);
+    }
     unsigned long long offset = 0;
     const Mip* mip = nullptr;
     if (!locate(self, "copy into the texture", plane, subresource, row_bytes, slice_bytes, &offset, &mip,
@@ -295,6 +489,10 @@ long method_copy_out(Computer* self, void* rows, unsigned plane, unsigned subres
                returns_to);
         return kNotImplemented;
     }
+    if (self->plan.tiled) {
+        return copy_tiled(self, false, const_cast<void*>(texture_memory), plane, subresource, rows, row_bytes,
+                          slice_bytes, returns_to);
+    }
     unsigned long long offset = 0;
     const Mip* mip = nullptr;
     if (!locate(self, "copy out of the texture", plane, subresource, row_bytes, slice_bytes, &offset, &mip,
@@ -316,6 +514,101 @@ long method_copy_out(Computer* self, void* rows, unsigned plane, unsigned subres
     if (g_copy_lines.fetch_add(1) < 12) {
         note("copied subresource %u (%llu bytes) out of texture memory %p + 0x%llx to %p", subresource, mip->bytes,
              texture_memory, offset, rows);
+    }
+    return kOk;
+}
+
+constexpr unsigned long long kTileBytes = 0x10000;
+constexpr unsigned kPackedTile = 0xffffffffu;  // the public D3D12_PACKED_TILE
+
+// +0x50: the texture's 64 KiB tiles. The image's one caller (fn 0x3441f0, for the textures it streams in tiles)
+// passes exactly the seven arguments of the public ID3D12Device::GetResourceTiling without the resource: a place
+// for the tiles in all (set to 0 first), a 12-byte packed-mip record (D3D12_PACKED_MIP_INFO), a 12-byte tile shape
+// (D3D12_TILE_SHAPE), the number of records it has room for (16), the first subresource (0) and the records
+// (D3D12_SUBRESOURCE_TILING, 12 bytes each). It then reads the tiles in all, the two mip counts of the packed-mip
+// record and, for each level with tiles of its own, its width and height in tiles and its first tile; the tail's
+// tiles it reckons itself as the slice's tiles minus those levels' (read in the image).
+//
+// The answer is the arrangement's own: on the console GPU's generation the tail is the first block of each slice
+// and the levels with tiles of their own follow it, the smallest first (AMD's library, xg_xs.h).
+long method_tiling(Computer* self, unsigned* tiles_in_all, unsigned char* packed, unsigned* tile_shape,
+                   unsigned* records_room, unsigned first, unsigned char* records) {
+    void* const returns_to = _ReturnAddress();
+    const Plan& plan = self->plan;
+    if (!plan.tiled || plan.tiling.block_bytes != kTileBytes) {
+        refuse("the texture's tiles", self,
+               plan.tiled ? "its arrangement's blocks are not 64 KiB tiles" : "it lies in rows, not in tiles",
+               returns_to);
+        return kNotImplemented;
+    }
+    const unsigned standard = plan.tiling.first_level_in_tail < plan.mips ? plan.tiling.first_level_in_tail : plan.mips;
+    const unsigned in_tail = plan.mips - standard;
+    const unsigned long long tail_tiles =
+        in_tail ? (standard ? plan.level[standard - 1].offset : plan.slice_stride) / kTileBytes : 0;
+    const unsigned long long all = plan.total / kTileBytes;
+    const unsigned scale = plan.block ? 4 : 1;
+
+    if (tiles_in_all && memory_is_usable(tiles_in_all, 4, true)) {
+        *tiles_in_all = static_cast<unsigned>(all);
+    }
+    if (packed && memory_is_usable(packed, 12, true)) {
+        std::memset(packed, 0, 12);
+        packed[0] = static_cast<unsigned char>(standard);
+        packed[1] = static_cast<unsigned char>(in_tail);
+        put32(packed + 4, static_cast<unsigned>(tail_tiles));
+        put32(packed + 8, 0);  // the tail starts the slice
+    }
+    if (tile_shape && memory_is_usable(tile_shape, 12, true)) {
+        tile_shape[0] = plan.tiling.block_width * scale;
+        tile_shape[1] = plan.tiling.block_height * scale;
+        tile_shape[2] = plan.tiling.block_depth;
+    }
+    unsigned written = 0;
+    if (records_room && memory_is_usable(records_room, 4, true)) {
+        const unsigned room = *records_room;
+        const unsigned subresources = plan.mips * plan.slices;
+        if (records && room && memory_is_usable(records, static_cast<unsigned long long>(room) * 12, true)) {
+            for (unsigned i = 0; i < room && first + i < subresources; ++i) {
+                const unsigned s = first + i;
+                const unsigned m = s % plan.mips;
+                const unsigned slice = s / plan.mips;
+                unsigned char* const record = records + static_cast<std::size_t>(i) * 12;
+                std::memset(record, 0, 12);
+                if (m < standard) {
+                    const WhiwhiAddrLevel& level = plan.level[m];
+                    const unsigned across = (level.width_elements + plan.tiling.block_width - 1) / plan.tiling.block_width;
+                    const unsigned down = (level.height_elements + plan.tiling.block_height - 1) / plan.tiling.block_height;
+                    const unsigned layers =
+                        self->description.type == 4
+                            ? static_cast<unsigned>((mip_side(plan.depth, m, false) + plan.tiling.block_depth - 1) /
+                                                    plan.tiling.block_depth)
+                            : 1;
+                    const unsigned long long start = (slice * plan.slice_stride + level.offset) / kTileBytes;
+                    put32(record, across);
+                    const unsigned short down16 = static_cast<unsigned short>(down);
+                    const unsigned short layers16 = static_cast<unsigned short>(layers);
+                    std::memcpy(record + 4, &down16, 2);
+                    std::memcpy(record + 6, &layers16, 2);
+                    put32(record + 8, static_cast<unsigned>(start));
+                } else {
+                    put32(record + 8, kPackedTile);
+                }
+                ++written;
+            }
+        }
+        *records_room = written;
+    }
+    if (g_tiling_lines.fetch_add(1) < 12) {
+        const WhiwhiAddrLevel& top = plan.level[0];
+        note("the texture's tiles (returns to %p): %llu tile(s) of 64 KiB in all, %u level(s) with tiles of their own, "
+             "%u in the tail (%llu tile(s) per slice), level 0 %u x %u tiles from tile %llu, tile %u x %u x %u pixels; "
+             "%u record(s) from subresource %u [texture %llu x %u, format code %u, mode %u]",
+             returns_to, all, standard, in_tail, tail_tiles,
+             standard ? (top.width_elements + plan.tiling.block_width - 1) / plan.tiling.block_width : 0,
+             standard ? (top.height_elements + plan.tiling.block_height - 1) / plan.tiling.block_height : 0,
+             standard ? top.offset / kTileBytes : 0, plan.tiling.block_width * scale,
+             plan.tiling.block_height * scale, plan.tiling.block_depth, written, first, self->description.width,
+             self->description.height, self->description.format, plan.surface.mode);
     }
     return kOk;
 }
@@ -353,6 +646,7 @@ void** method_table() {
         table[2] = reinterpret_cast<void*>(&method_layout);    // +0x10
         table[8] = reinterpret_cast<void*>(&method_copy_in);   // +0x40
         table[9] = reinterpret_cast<void*>(&method_copy_out);  // +0x48
+        table[10] = reinterpret_cast<void*>(&method_tiling);   // +0x50
         ready.store(true);
     }
     ReleaseSRWLockExclusive(&g_lock);
@@ -422,9 +716,11 @@ long XGCreateTextureComputer(const WhiwhiXgDescription* description, void** obje
         return description ? kPointer : kInvalidArgument;
     }
     Plan plan;
-    if (!make_plan(*description, plan)) {
-        log_description("XGCreateTextureComputer", description, returns_to,
-                        "refused: a format, shape or size this library has no layout for");
+    const char* why = nullptr;
+    if (!make_plan(*description, plan, &why)) {
+        char outcome[200];
+        std::snprintf(outcome, sizeof(outcome), "refused: %s", why);
+        log_description("XGCreateTextureComputer", description, returns_to, outcome);
         return kNotImplemented;
     }
     auto* computer = new Computer{};
@@ -432,9 +728,22 @@ long XGCreateTextureComputer(const WhiwhiXgDescription* description, void** obje
     computer->description = *description;
     computer->plan = plan;
     *object = computer;
-    char outcome[160];
-    std::snprintf(outcome, sizeof(outcome), "answered with the untiled layout: %llu bytes per slice, %u slice(s)",
-                  plan.slice_stride, plan.slices);
+    char outcome[240];
+    if (plan.tiled) {
+        std::snprintf(outcome, sizeof(outcome),
+                      "answered with the Windows console's arrangement (AMD's mode %u): %llu bytes per slice, %u "
+                      "slice(s), %llu in all, blocks of %u bytes, levels from %u in the tail",
+                      plan.surface.mode, plan.slice_stride, plan.slices, plan.total, plan.tiling.block_bytes,
+                      plan.tiling.first_level_in_tail);
+    } else if (plan.not_tiled) {
+        std::snprintf(outcome, sizeof(outcome),
+                      "answered with the untiled layout: %llu bytes per slice, %u slice(s) - the Windows console's "
+                      "arrangement was not laid: %s",
+                      plan.slice_stride, plan.slices, plan.not_tiled);
+    } else {
+        std::snprintf(outcome, sizeof(outcome), "answered with the untiled layout: %llu bytes per slice, %u slice(s)",
+                      plan.slice_stride, plan.slices);
+    }
     log_description("XGCreateTextureComputer", description, returns_to, outcome);
     return kOk;
 }
@@ -444,8 +753,8 @@ long XGCreateTextureComputer(const WhiwhiXgDescription* description, void** obje
 // writes no number of its own when no answer comes: the description's field then keeps whatever lay in that
 // memory before. The numbers are the image's own: 0x100 + the swizzle mode of AMD's public address library
 // (measured on the archive textures, FINDINGS 2026-11-29), and 0x100 is what the image itself writes for a
-// texture whose record says "no arrangement". This library lays every texture it is asked to fill in plain rows
-// (see XGCreateTextureComputer), and the PC's graphics card takes rows. So the answer that is true here is 0x100.
+// texture whose record says "no arrangement". This library lays a texture described with 0x100 in plain rows (see
+// XGCreateTextureComputer), and the PC's graphics card takes rows. So the answer given here is 0x100.
 long XGSuggestSwizzleMode(const WhiwhiXgDescription* description, unsigned second, unsigned* mode) {
     const unsigned long long nth = g_suggestions.fetch_add(1) + 1;
     (void)second;
@@ -489,7 +798,15 @@ unsigned long long whiwhi_xg_total_bytes(const WhiwhiXgDescription* description)
         return 0;
     }
     const unsigned long long samples = description->samples ? description->samples : 1;
-    return plan.slice_stride * plan.slices * samples;
+    return plan.total * samples;
+}
+
+unsigned long long whiwhi_xg_alignment(const WhiwhiXgDescription* description) {
+    Plan plan;
+    if (!description || !make_plan(*description, plan)) {
+        return 0;
+    }
+    return plan.alignment;
 }
 
 } // extern "C"
