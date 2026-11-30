@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 04:38 / 04:38)
+## Current state (2026-11-30, game test 05:54 / 05:55)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -47,7 +47,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
 - **Graphics:** a Direct3D 12 device on Vulkan through the vkd3d fork. The heaps the shaders see share one memory
   with the program. Textures from the archives are found by the program's page record, rearranged by AMD's public
   rule and given to the card; textures the program lays itself are handed on as they lie; a view by address of a
-  texture the program placed names that texture (not yet in another family for one drawn into as a target). Constants are found in
+  texture the program placed names that texture (not yet in another family for one drawn into as a target). Where
+  the driver will not take the program's memory over, the fork says so with the driver's own answer; two small
+  pieces in the measuring run of 05:55 were refused and silently held twice until then (entry of that test). Constants are found in
   the program's memory. Rectangles are drawn through a geometry shader. The shadow textures (depth targets the
   program also marks "writable by compute") are made as depth targets; the writes through their writable views
   are not done.
@@ -4720,3 +4722,29 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   the same import refusal is the likely answer (INFERENCE). Not measured: whether the program took its rows from the layout
   library for that texture, or a decoder writes rows of its own. The fork takes over whole 4 KiB pages (for this texture
   3,072 bytes past its last row, before the next texture); the 64 x 150 table already lies in the program's memory that way.
+## 2026-11-30 - when the driver will not take over the program's memory, the fork writes the driver's own answer; two small pieces were two memories without a word (game test 05:54 / 05:55, PASS)
+
+- Until now the fork turned every refused take-over of the program's memory into "out of memory" (0x8007000e):
+  vkd3d tries each memory type the driver offers, writes the driver's own result only as a warning, which is not
+  printed at the normal level, and returns "out of memory" for any refusal (E:\vkd3d-fork\libs\vkd3d\memory.c,
+  vkd3d_try_allocate_device_memory). And when the memory of a heap over the program's memory is refused, vkd3d takes
+  memory of its own for the graphics side, again with a warning only: the program then writes into its memory and
+  the graphics side reads the other one.
+- vkd3d-xbox d5ecb017 (memory.c, one file): a refused take-over of host memory is said at the normal level, once for
+  each memory type the driver refused ("the driver refused memory type M for host memory P (N bytes): vr R"; a later
+  type can still take it). The two "did not take over memory" lines (a texture in rows, a descriptor heap's memory)
+  also give the size the object needs and the three memory-type masks as numbers (the object's, the memory's, both).
+  vkd3d's own fallback is said too ("... was not taken over ...; memory of vkd3d's own is used for the GPU side
+  instead, so the given memory and the GPU's memory are two"). Nothing else changed: no answer, no fallback, no retry.
+- Game test 05:54 / 05:55 (run-20261130-055405 / -055515, shown on the screen) PASS on build
+  300E95398CCFA59DAF28A67795C0944363E4B26610DDDCDEEDD5C92176C701E3.
+  - Plain run: no such line. Loading 5.7-52.2 s and 52.2-55.4 s, the fault at image+0x161b994 at 58.8 s.
+  - Measuring run: the fault at image+0x161b994 at 39.5 s; the program's other threads go on. At about 45 s, on one
+    of its worker threads, two pieces of the program's memory, 65,536 bytes at 0x1f78c420000 and 131,072 bytes at
+    0x1f78c430000, were each refused by the driver for memory types 3 and 7 with -1000072003
+    (VK_ERROR_INVALID_EXTERNAL_HANDLE in the public Vulkan header), and vkd3d gave them memory of its own: two
+    memories. They were opened through the weave's span_heap (weave/d3d12_xs.cpp, a buffer the program places at
+    device slot 133, a buffer view at slot 70, or an address the program names), which prints nothing about it.
+    Which of these it was, and what memory it is, is not measured. Until this run nothing said it.
+- The driver's result is its word, not the cause.
+- Only the port start reaches the three 3840 x 2160 textures; their refusal now also gives the driver's word.
