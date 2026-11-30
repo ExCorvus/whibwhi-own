@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 07:03 / 07:04)
+## Current state (2026-11-30, game test 07:20 / 07:20)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -52,10 +52,10 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   rule and given to the card; textures the program lays itself are handed on as they lie; a view by address of a
   texture the program placed names that texture (not yet in another family for one drawn into as a target). Where
   the driver will not take the program's memory over, the fork says so with the driver's own answer and what Windows
-  says about the pages; two small pieces, refused in the measuring runs of 05:55 and 06:18 and silently held twice
-  until then, lie in memory that is only reserved, with nothing behind it for the processor: they are two buffer
-  views the program asks at device slot 70 in its view for the graphics side only, whose pages its page record
-  names in the pool (measuring run 07:04; entries of those tests). Constants are found in the program's memory. Rectangles are drawn through a geometry shader. The shadow textures (depth targets the
+  says about the pages. Two small pieces, refused in the measuring runs of 05:55, 06:18 and 07:04 and silently held
+  twice until then, were two buffer views the program asks at device slot 70 in its view for the graphics side only
+  (memory that is only reserved there); since 07:20 the weave reads the program's page record for such a buffer and
+  places it on the pool's own pages, one memory (entries of those tests). Constants are found in the program's memory. Rectangles are drawn through a geometry shader. The shadow textures (depth targets the
   program also marks "writable by compute") are made as depth targets; the writes through their writable views
   are not done.
 - **Shaders:** the program asks for finished code first (device slots 57, 67, then 55) and falls back to
@@ -4832,3 +4832,30 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
 - Not measured: whether the second page of the 118,064-byte view follows the first in the pool; whether the
   program changes the pages of the view under these buffers later (in this run no page under a texture made from
   the record was taken away or shown anew, by the "[file textures] so far" line).
+
+## 2026-11-30 - buffers named in the view for the graphics side only lie on the pool's own pages (game test 07:20 / 07:20, PASS)
+
+- weave/d3d12_xs.cpp (record_road): before span_heap or view_buffer opens a part of the program's memory on the PC
+  device, the weave asks the program's page record (kept from queue slot 31) whether it names the 64 KiB pages of
+  that range. If it names none, the road is as before. If it names every page and the pool pages it names follow each
+  other inside the page pool, the buffer is placed on the page pool's own heap at that pool place: one memory,
+  nothing copied, nothing opened over the reserved range. If it names only some of the pages, or pool pages that do
+  not follow each other, or the pool is not open on the PC device, or the range would run past the pool's end, the
+  buffer is refused by name ("[page record] ... are not placed: <why> - no memory is opened for them"). view_buffer
+  keeps such views by their pool place, so a view asked after a change of the record gets the pages the record then
+  names. When the program later takes a page away from under such a buffer or shows another pool page there, the
+  weave counts it and says so ("a page under a buffer placed through the record changed"); the PC buffer stays on
+  the pool pages it was placed on (not followed). Constant views (device slot 17) in that view take the same road
+  instead of the earlier refusal ("resolving that through the page record is not built"). Second reader: WORK note
+  CHECK-10 (go with changes, all taken).
+- Game test 07:20 / 07:20 (run-20261130-072000, run-20261130-072024), started in a visible window: PASS, build
+  F2BD36D6CECCC65628A6C557C86B10623AC0338F53D71903B77B79821665B168. Plain run: the user-interface fault at
+  image+0x161b994 at 12.9-13.2 s. Measuring run: the same fault at 34.5 s.
+- In the measuring run, after the save questions (which in this run came after the fault): "[page record] 118064
+  bytes at 0x1e15ea70000, in the view for the graphics side only, are the pool's own at 0x2250c150000 (pool page
+  14348, 0 bytes into it): a PC buffer is placed there - one memory, nothing copied", and the same for 44048 bytes at
+  0x1e15ea60000 (pool page 14350). The larger one covers two pages, so the record named pool page 14349 for its
+  second page (the weave places a buffer only when the pages follow each other). In neither run a refusal of the
+  driver, memory of vkd3d's own, or a part opened over the reserved range; no page under the two buffers changed.
+- Not measured: what the program pushes into those buffers and when; whether a constant view or a placed buffer ever
+  names that view (no run has shown one).
