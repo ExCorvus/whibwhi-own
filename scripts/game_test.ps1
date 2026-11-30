@@ -1,7 +1,7 @@
 # The game test (AGENTS.md rule 11), part 3: judges one run of the real program from your own copy inside the
 # weave - every call it made through its import table and how the weave answered it, which calls the weave said
 # "not provided" to, where the run ended, frames and pipelines - against the last run you accepted, and against the
-# map the project already has of the executable (docs/exe-map, docs/console-libs): every call of the run is looked
+# map the project already has of the executable (docs/console-libs): every call of the run is looked
 # up there, and one the map does not name is listed as "not in the map", to be read from the executable before
 # anything is built for it (against-the-map.txt). Nothing of the game is written anywhere: the record holds names,
 # counts and addresses only, and it stays on your PC (under -Out), never in the repository.
@@ -177,10 +177,10 @@ $wholeRows | Set-Content -LiteralPath (Join-Path $run 'whole.txt') -Encoding utf
 $wholeCounts = @{ attached = 0; partly = 0; missing = 0 }
 foreach ($k in $whole.Keys) { $wholeCounts[(Get-State $whole[$k])]++ }
 
-# Against the map the project already has (docs/exe-map and docs/console-libs, measured from the executable):
+# Against the map the project already has (docs/console-libs, measured from the executable):
 # where each call this run made is described there. A call the map does not name is listed as not in the map,
 # so it is read from the executable and written into the map before anything is built for it.
-$mapFiles = @(Get-ChildItem -LiteralPath (Join-Path $repo 'docs\exe-map'), (Join-Path $repo 'docs\console-libs') -Filter '*.md')
+$mapFiles = @(Get-ChildItem -LiteralPath (Join-Path $repo 'docs\console-libs') -Filter '*.md')
 $mapText = @{}
 foreach ($m in $mapFiles) { $mapText[$m.Name] = Get-Content -LiteralPath $m.FullName -Raw }
 function Find-InMap([string]$pattern, [string[]]$only = @()) {
