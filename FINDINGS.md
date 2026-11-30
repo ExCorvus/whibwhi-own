@@ -17,8 +17,10 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   its shaders did not reach the graphics card (AGENTS.md rule 9). Entry "the first start that does not stop".
 - **The door for the calculating shaders, in the port since 2026-11-30 night** (ExCorvus: "go ahead", "let's go and
   enter moria"): the program's own calculating shaders go to the PC device unchanged, and the fork's dxil-spirv reads
-  their machine code and writes the PC shader; one it cannot read yet is handed back, with the reason in the log. Not
-  started yet. Entry "the door for the program's calculating shaders".
+  their machine code and writes the PC shader; one it cannot read yet is handed back, with the reason in the log.
+  ExCorvus's start of 2026-12-01 00:02 ("it started but still no picture"): none made yet, because where a shader
+  states its hardware settings (wave size, the registers filled at its start, its shared memory) is not known.
+  Entries "the door for the program's calculating shaders" and 2026-12-01 "the door's first start".
 - **The goal and the rules, since 2026-11-30 evening** (ExCorvus: "rewrite the entire rules"; "the goal is to port
   the game with the weave applied and commit our findings what we already did"): every call of the program is
   attached to its correct answer, the weave never refuses and never does the game's job, and the proof is the port
@@ -5510,7 +5512,9 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   the hardware words RSRC1, RSRC2, RSRC3 and the thread counts. The door uses that reading only when its thread
   counts equal 'PSV0's and every register the program reads at its start is one those words or the module's table
   name; else the shader is refused with the seven words written out. From RSRC2: the number of user registers, the
-  group-number registers after them, the thread-number registers and the size of the group's shared memory.
+  group-number registers after them, the thread-number registers and the size of the group's shared memory. (This
+  reading did not hold: the entry of kind 0x7 is the 'DXIL' part's program header; entry 2026-12-01 "the door's
+  first start".)
 - Weave, device slot 62: every calculating shader of the program's goes to the PC device. Made: the program gets the
   pipeline and its dispatches run. Not made: handed back unchanged; the door's line in the log says why.
 - Checked offline, no game data, no graphics card (xbox/door_test.cpp; workbench/shaders/door_test_build.cmd): three
@@ -5524,3 +5528,29 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   lines ("reached the graphics card through the door").
 - Not changed: the graphics shaders (slots 86, 67, 57) do not go through the door yet; the storage library still
   does not carry out the requests of packing kind 7.
+## 2026-12-01 - the door's first start (port start 00:02:50, ExCorvus)
+
+- ExCorvus: "it started but still no picture." The program ran until she closed it (log written at 00:04:26),
+  presented more than 1,024 frames and wrote no crash note (runs/2026-12-01-0002-port).
+- The door was asked for more than 2,048 of the program's calculating shaders and made none: each was handed back
+  with its reason, and every dispatch that ran one was held. The door's count at 2,048 shaders, its most frequent
+  reasons: 144 "the program works lane by lane, and nothing says whether its wave has 32 or 64 lanes"; 105 "the
+  program uses both 32-lane and 64-lane forms of its lane masks"; 39 and 30 "the program could not be found in its
+  module" (after an end-of-program word, words of no known format, or something other than filler: code that keeps
+  data or more code after an end word); 12 "a jump to an address held in registers" (s_setpc_b64); the rest the
+  reading of the directory entry of kind 0x7, counted apart because each reason carried that shader's own words.
+- The directory entry of kind 0x7 does not hold the hardware words. Its seven words have the same shape in every
+  shader: 0x00050066, 0x8000xxxx (a number that differs from shader to shader), the letters 'DXIL', 0x106, 0x10, 4,
+  the letters 'NOBC': the 'DXIL' part's own program header (compute, model 6.6, the bitcode 16 bytes after 'DXIL',
+  4 bytes long) and the four bytes that stand where the bitcode would be. The door's check (those thread counts would
+  have had to equal the ones 'PSV0' declares) caught it, and the door refused instead of using the reading. The
+  reading in the entry before ("RSRC1, RSRC2, RSRC3 and the thread counts") is withdrawn.
+- So where a shader of the program's states its hardware settings (its wave size; the registers the hardware fills
+  at its start, among them its group's number; the size of its group's shared memory) is not known. Places not read
+  yet: the module's record (its words other than the places of the code, the tables and the name), the words between
+  the record and the code (shader_program.hpp: "the tables before the code"), and the directory entry of kind 0x12
+  (16 bytes).
+- The door's rule for the wave size counted a reference to vcc_hi or exec_hi as a sign of 64 lanes. In a program made
+  for 32 lanes vcc_hi is free for other use, so it is no such sign; that the 105 "both forms" are programs made for
+  32 lanes is inferred, not shown.
+- Not changed by this start; the next step was put to ExCorvus.
