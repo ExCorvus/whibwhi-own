@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 13:39 / 13:40; port start 10:14)
+## Current state (2026-11-30, game test 14:49 / 14:50; port start 13:44)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -33,7 +33,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   start of 03:59 (both fixes): about 49,500 pipelines made, no stop, no fault, the window in front for minutes; on
   the screen nothing of the program (ExCorvus: "no game, no first frame with the A button, nothing"). The port start
   of 10:14 (with the night's fixes) ran for almost two hours without a stop, and ExCorvus saw the first piece of the
-  program's own picture: "it showed the background of the spot where the A button sits at the start".
+  program's own picture: "it showed the background of the spot where the A button sits at the start". The port
+  start of 13:44 (with the one-channel textures on the pool's own pages and the frame clock's one round in each
+  frame) ran for about seven minutes without a stop; ExCorvus: "it runns but still a black picture".
 - **A run that is watched is started by the player's own hand.** Only then does Windows let the window come to
   the front. What is on the screen is confirmed by eyes, not by log lines.
 - **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
@@ -69,7 +71,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   (`WHIWHI_FIRST_WAY=1`) it accepts the
   finished code and makes PC pipelines from it for the shapes read so far, the two the program draws its frames
   with among them. The program's own compute shaders are not made in either way; only the builder library's PC
-  compute shaders are.
+  compute shaders are. Since the game test of 2026-11-30 14:49 each of the program's own is handed back to it
+  unchanged, as an object with nothing behind it, and a dispatch that runs one is held: nothing runs (ExCorvus's
+  decision, AGENTS.md rule 4). The boot runs end before the program runs one; only a port start reaches it.
 - **What is on screen:** every picture is black, and that is what the program draws at this stage: one draw with
   the colour (0,0,0,0) into a layer, one draw laying that layer onto the picture. The video decoder has been
   handed its functions and has never been asked to open a video. The weave's frame clock is its own; since the
@@ -5039,3 +5043,53 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   game's shaders and textures); a command list's write position kept equal to its end, so that the program hands
   every command to a method (same entry; that the program otherwise writes the chip's command words itself is an old
   reading, not read again).
+
+## 2026-11-30 - the port start of 13:44: the one-channel textures on the pool's own pages and one picture in each frame; the picture still black (by ExCorvus's hand, measured)
+
+- ExCorvus started the port at 13:44 with the build of the game test of 13:39 (the weave at 7393094, the vkd3d fork
+  at 9e3048b2); its program file is her original one (the same SHA-256). It ran until 13:51 without a stop and
+  without a fault; the program's own crash notes on T: are still only those of 01:06 and 01:35.
+- Measured in its log: the nine one-channel textures in rows that the program places at addresses its page record
+  maps onto the pool (three of 3840 x 2160, six of 1920 x 1080; at 10:14 all nine were refused) now "lie on the
+  pool's own pages ... made there", none refused. The two buffers named in the view for the graphics side only lie
+  on the pool's own pages. The frame tokens rise by about one with each picture (picture 128: token 1651; picture
+  2048: token 3610). 49,568 pipelines from streams made. The program's own compute shaders: "not covered yet";
+  every dispatch came "with no pipeline state set - NOT DRAWN" (8,192 by the end).
+- ExCorvus: "it runns but still a black picture".
+
+## 2026-11-30 - the program's own compute shaders are handed back unchanged, with nothing behind them; nothing runs when the program runs one (ExCorvus's decision; game test 14:49 / 14:50, PASS)
+
+- ExCorvus: "i know what is it with the shaders. the ones we didn't find out yet belong unchanged into the game
+  logic". Asked what should happen when the program runs one: "i think nothing should happen, it will kinda sort
+  itself now. but we also have a better picture now on what to do if that isn't case". Asked whether that means all
+  of its own compute shaders: "yes, we found out the shaders that create the first frame, but the rest are the rea
+  actuall shaders of the game OR the raytracing is being done by the weave and the GI by the game or vice versa,
+  which is the reason that the agents who want to port the raw game had issue implementing raytracing". Written into
+  AGENTS.md rule 4 as its one exception.
+- Read in the executable first (measure/compute_objects.py, 17 checks): fn 0x247fd30 asks its pipeline store first
+  (fn 0x2480050) and only when that gives nothing asks device slot 62, with the compute object's +0x120 as the place
+  for the answer. A negative answer releases the object's root signature and makes the function return false; on
+  both roads it then calls fn 0x2a1fb0 with the object (what that does is not read). The program sets such an object
+  on a command list in one function, fn 0x248c6b0: it reads +0x120 without a check for null, and when it differs
+  from the last one it copies the 16 bytes at +0x10 and at +0x20 of that object into the command list (+0x544,
+  +0x554), then writes a command record itself when the list has room, else calls the list's slot 25; the root
+  signature goes to the list's slot 33. fn 0x248cd20 calls it and then the list's slot 61 (an indirect dispatch,
+  count 1).
+- What the weave does now (weave/d3d12_xs.cpp, `unchanged`): device slot 62 answers a container of the program's own
+  with success and an object of the weave's that has nothing behind it (no PC pipeline), and keeps its own copy of
+  the container's bytes. When the program sets it on a command list, nothing is set on the PC list, and a dispatch,
+  an indirect dispatch or a draw that would run it is held and counted; the log says so at powers of two ("held:
+  nothing run (ExCorvus's decision, AGENTS.md rule 4)"). The object's 16-byte blocks at +0x10 and +0x20, which the
+  program's setter copies, hold zeros: the weave's own. In the ledger each one stays "not made".
+- Game test 14:49 / 14:50, PASS (run-20261130-144941 plain, run-20261130-145006 measuring): in each run the program
+  asked for 2,689 compute shaders of its own (from image+0x247fe6d), all handed back; the builder library's 53 PC
+  compute pipelines made as before. No dispatch came before the user-interface stop in either run (the measuring
+  run's rhythm lines: "dispatches 0 recorded, 0 held"), so the test tool has not run one yet. Both runs ended as
+  before, at image+0x161b994 (13.3 to 13.8 s plain, 36.3 s measuring).
+- Not known: what the program does when its dispatches run nothing, and whether the picture changes. Only a port
+  start reaches the dispatches (13:44: 8,192 by the end). ExCorvus's picture, not measured: 55 of the program's
+  2,041 compute shaders carry the Windows console chip's own ray test (entry of 2026-11-28 "69 of 2,041 compute
+  shaders left unread, 55 hold the ray test"), and the installation's builder library brings 53 PC shaders that
+  build the structure such a test reads; which side does the rays and which the light is not known.
+- ExCorvus, on the two ways the program's code reaches the graphics card: "that's also how we're gonna be able to
+  achieve DX12 and vulkan in one" (docs/CODEWEB-THEORY.md, "Two solutions, two languages, one fabric").
