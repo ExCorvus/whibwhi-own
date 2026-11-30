@@ -26,8 +26,7 @@ allocations/refusals/error paths to force a result, versus observing what the ga
 exactly that. Going outside the game's scope is allowed when it serves the hosting (host/guide via mapped memory); what
 is forbidden is fixing the game's own logic. The game folder on disk stays read-only.
 
-The memory/hosting model is derived from the original executable's own map ([`exe-map/`](exe-map/)) and written by
-us. The heap-patch line is stopped. The watchdog stays armed (a liveness relay of the frame-pacing loop).
+The memory/hosting model is derived from the original executable and written by us. The heap-patch line is stopped. The watchdog stays armed (a liveness relay of the frame-pacing loop).
 
 (Corrected later: "outside the game" was not the answer either. The shell is not wrapped around the program but
 woven through it; see "Since the restart" below and [ATTRIBUTION.md](../ATTRIBUTION.md) item 14.)
