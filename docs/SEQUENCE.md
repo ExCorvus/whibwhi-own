@@ -190,8 +190,8 @@ counts, and inside a beat it can change from run to run.
 - **V** The decoder is handed the program's own file and memory functions. Never asked to open: IDLE.
   FINDINGS 2026-11-29 "the black frame is the program's own, and nobody has asked for the video".
 - **S** Page mappings and streaming requests begin. The page record is kept exactly; the PC's graphics side does
-  not follow it by itself, the weave reads it when a texture is asked for, and for a buffer named in the view for
-  the graphics side only. The program also reads the beginning of every archive with plain Windows reads.
+  not follow it by itself, the weave reads it when a texture is asked for, for a buffer named in the view for
+  the graphics side only, and for a texture in rows placed at an address it maps onto the pool. The program also reads the beginning of every archive with plain Windows reads.
 - **N** Name look-up and the http library's start: refused by the weave.
 - **P, O** Windows reports the controller to the program by its call-back, two to four seconds in. It lies in
   nobody's list. Keyboards and mice are registered later. FINDINGS 2026-11-29 afternoon "the controller border".
@@ -250,10 +250,15 @@ Several strands arrive here in the same second, on different threads.
   the memory is (Windows' answer and the memory library's region), and since 05:54 the driver's own answer for each
   memory type and the memory types as numbers. A 1920 x 1080 one-channel texture next to them was
   refused by a rule of the weave's own (rows a multiple of 256 bytes) before the driver was asked; since 2026-11-30
-  05:30 the driver answers how it lays out the rows: NOT yet seen with the program. The boot runs do not reach those
-  textures. FINDINGS 2026-11-30 "a texture the program places lies in its memory", "the port start of 03:59 with both
-  fixes", "three night runs", "how long a row may be is the driver's answer", "the fork writes the driver's own
-  answer".
+  05:30 the driver answers how it lays out the rows: NOT yet seen with the program. In ExCorvus's port start of 10:14
+  nine such textures (three times one 3840 x 2160 and two 1920 x 1080) were refused the same way; they lie in a 24 GiB
+  range the program reserved with no memory behind it, whose pages its page record maps onto the pool. Since the game
+  test of 2026-11-30 13:24 a texture in rows at such an address is made on the pool's own pages through the fork when
+  the record names its pages in a row, and refused by name when it does not: NOT yet seen with the program. The boot
+  runs do not reach those textures. FINDINGS 2026-11-30 "a texture the program places lies in its memory", "the port
+  start of 03:59 with both fixes", "three night runs", "how long a row may be is the driver's answer", "the fork
+  writes the driver's own answer", "the port start of 10:14", "a texture in rows at an address the page record maps
+  onto the pool".
 - **G** Two small pieces of the program's memory (64 and 128 KiB, side by side): buffer views the program asks at
   device slot 70 (the call returns to image+0x4ecc821), of 118,064 and 44,048 bytes, at addresses in its view for
   the graphics side only, whose pages its page record names in the pool. In the measuring runs of 2026-11-30 05:55,
