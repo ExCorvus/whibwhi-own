@@ -36,11 +36,10 @@ using namespace whiwhi::weave;
 
 namespace {
 
-// A thread-local variable in the weave's own executable makes Windows assign storage index 0 to this process's
-// main module, the way the console assigns it to the game. The loader then points entry 0 at the loaded image's
-// block (see thread_block.cpp), and the PC libraries keep their own entries. Non-zero initialised so the
-// linker keeps the storage directory; touched once here so it is not stripped.
-// The per-thread storage block comes from tls_seat.cpp (linked in): the exe owns TLS index 0.
+// The per-thread storage block comes from tls_seat.cpp (linked in): a thread-local block in this exe makes Windows
+// assign storage index 0 to the process's main module, the way the Windows console assigns it to the program, and
+// the PC libraries keep their own entries. tls_seat.cpp also hands Windows' per-thread start and end calls on to
+// the program's own thread-storage callbacks (Windows' loader does not know the image placed here).
 
 std::mutex g_log;
 LoadedImage* g_loaded = nullptr;
@@ -496,6 +495,15 @@ int main(int argc, char** argv) {
             std::printf("could not start the entry thread\n");
             unload_image(loaded);
             return 1;
+        }
+        if (loaded.thread_storage && run_callbacks) {
+            // Before the thread first runs (it is suspended): Windows' loader would give the process's first thread
+            // only the process start, so its start is not handed on (thread_block.h).
+            whiwhi_thread_block_first_thread(GetThreadId(thread));
+            std::fprintf(stderr, "[boot] Windows' calls for each thread's start and end are handed on to the program's "
+                                 "thread-storage callbacks (its first thread: only its end; its start is built by the "
+                                 "program's own start code)\n");
+            std::fflush(stderr);
         }
         // Watch the pool object's flag byte at image+0x71c1578 on the entry thread (WHIWHI_WATCH=rva to change
         // it): a 1-byte write watchpoint, so a boot shows who sets the flag that routes an allocation to the
