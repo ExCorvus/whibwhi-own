@@ -291,7 +291,7 @@ bool connect_thread_storage(const Image& image, LoadedImage& out, std::string& r
     }
 
     if (whiwhi_thread_block_index() == WHIWHI_THREAD_BLOCK_NO_INDEX) {
-        reason = "Windows gave whiwhi_tls.dll no thread-local storage block";
+        reason = "Windows gave the exe's own thread-local section no storage block";
         return false;
     }
 
