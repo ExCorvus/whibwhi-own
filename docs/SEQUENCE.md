@@ -246,11 +246,14 @@ Several strands arrive here in the same second, on different threads.
   textures. FINDINGS 2026-11-30 "a texture the program places lies in its memory", "the port start of 03:59 with both
   fixes", "three night runs", "how long a row may be is the driver's answer", "the fork writes the driver's own
   answer".
-- **G** Two small pieces of the program's memory (64 and 128 KiB), opened on the PC device by the weave's span_heap
-  in the measuring run of 2026-11-30 05:55, about five seconds after the user-interface stop, on a worker thread: the
-  driver refused to take them over ("invalid external handle"), and vkd3d gave the graphics side memory of its own,
-  so the program's memory and the graphics side's are two there: NO. Which call opened them and what memory it is:
-  not measured. Until that run it was silent. FINDINGS 2026-11-30 "the fork writes the driver's own answer".
+- **G** Two small pieces of the program's memory (64 and 128 KiB, side by side), opened on the PC device by the
+  weave's span_heap in the measuring runs of 2026-11-30 05:55 and 06:18, a few seconds after the user-interface
+  stop: the driver refused to take them over ("invalid external handle"), and vkd3d gave the graphics side memory of
+  its own, so the program's memory and the graphics side's are two there: NO. Windows says both lie in memory that
+  is only reserved, with nothing behind it for the processor, in one allocation of 24 GiB with no access (inference:
+  the program's view for the graphics side only, whose pages its page record names in the pool). Which call opened
+  them: not measured. Until 05:55 it was silent. FINDINGS 2026-11-30 "the fork writes the driver's own answer",
+  "what Windows says about memory the driver refused".
 - **U** The host movie of the user interface was made and stepped once. It is asked for its root once and answers
   "nothing". The first piece built under it falls: **the fault at image+0x161b994, where the game test's runs
   end.** Not every run has it: with the first way on, one run of 110 s had none. In the boot runs looked at on
