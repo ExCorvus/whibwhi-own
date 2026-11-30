@@ -110,7 +110,7 @@ Enqueue (V, `0x28c9960`): a 0x40-byte request is zeroed on the stack and filled,
 Before enqueuing, the destination range is walked by `0x4ffd8c0` / `0x4ffd920` (**V**), which compare the
 address against the two view globals `0x9e1dac0` (CPU view base), `0x9e1dad0` (GPU view base), `0x9e1dac8`
 (view size) and count 64 KiB pages inside them. Those are the same globals the memory start-up
-(`0x1e1cf60`) and the streaming page pool (`0x1e6c110`) set — see `docs/exe-map/MAP.md` §1.
+(`0x1e1cf60`) and the streaming page pool (`0x1e6c110`) set.
 
 ## 5. Where the read data lands
 
