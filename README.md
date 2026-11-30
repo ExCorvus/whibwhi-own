@@ -83,7 +83,6 @@ Each of these is explained properly [further down](#in-more-depth).
 | look something up by topic | [docs/INDEX.md](docs/INDEX.md) |
 | build it and run it with your own copy of the game | [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md) |
 | see what each file of the weave is | [weave/README.md](weave/README.md) |
-| see what the game's program does | [docs/exe-map/](docs/exe-map/) |
 | see what the game asks of each console library | [docs/console-libs/](docs/console-libs/) |
 | read the idea as a theory, with everyday comparisons | [docs/CODEWEB-THEORY.md](docs/CODEWEB-THEORY.md) |
 | avoid the traps we fell into | [docs/MAPPING-PITFALLS.md](docs/MAPPING-PITFALLS.md) |
@@ -151,7 +150,7 @@ So the weave is neither an emulator (no console hardware is recreated) nor a por
 changed or rebuilt). It is the console's side of one fabric, made for a PC, with the unmodified program woven into
 it.
 
-The measurements behind each point are in [FINDINGS.md](FINDINGS.md) and [docs/exe-map/](docs/exe-map/).
+The measurements behind each point are in [FINDINGS.md](FINDINGS.md).
 
 ### What earlier attempts got wrong
 
