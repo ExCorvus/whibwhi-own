@@ -521,7 +521,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "[boot] entry thread resumed\n");
         std::fflush(stderr);
         // The image's watchdog thread compares the time of the last progress report (image+0x71b6338, written by
-        // one function of the image only; docs/exe-map/MAP.md sections 2.2 and 4) once a second; when about 30
+        // one function of the image only; old map, not re-read) once a second; when about 30
         // passes go by without a new one (300 s while a watch scope is open), the image stops itself. That value is
         // only read here, every half second, to show how long it went unchanged. Nothing is written.
         const auto* progress = reinterpret_cast<const volatile unsigned long long*>(loaded.base + 0x71b6338);
@@ -551,7 +551,7 @@ int main(int argc, char** argv) {
                                                  static_cast<long long>(counter)) /
                                  static_cast<double>(frequency.QuadPart);
         };
-        // The rest of the watchdog's state (docs/exe-map/MAP.md section 4: pause 0x71b6330, the kick 0x71b6331, open
+        // The rest of the watchdog's state (old map, not re-read: pause 0x71b6330, the kick 0x71b6331, open
         // watch scopes 0x71b6334, stop 0x71b6340, crash callback 0x71b6348), and two bytes of the one version gate
         // (fn 0x2478440 reads 0xa9438f4 and sets 0x765a6d9 when it calls device slot 49), read only, logged when
         // they change.
