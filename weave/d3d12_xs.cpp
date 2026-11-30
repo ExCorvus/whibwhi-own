@@ -6226,7 +6226,9 @@ unsigned long long translated_check(const std::uint8_t* container, std::uint32_t
 // ---- the shader store (ExCorvus, 2026-11-28: "we need to pretranslate shaders. it is the CURRENT PROBLEM") --
 // The time the shaders take to be written falls on time the program's own clock already counts. So every PC shader
 // this library writes (and every refusal, with its reason) is kept in a file on this PC, and the file is loaded
-// before the program's entry thread starts (whiwhi_d3d12_load_shader_store, called by the boot tool). The file is
+// before the program's entry thread starts: by this library itself when it starts (DllMain at the end of this file),
+// so that both ways of starting have it (until 2026-11-30 only the boot tool asked for it, and the program file
+// started by Windows itself wrote every shader again on its own clock). The file is
 // named by the translator's own code (WHIWHI_TRANSLATOR_HASH, a hash of its source files, CMakeLists.txt) and by
 // kStoreCaller below, so a change to the translator starts a new store and never takes shaders an older one wrote,
 // while a change elsewhere in the weave (a log line, an answer) keeps it: such a run would otherwise translate
@@ -6420,19 +6422,31 @@ unsigned long long load_shader_store() {
     QueryPerformanceCounter(&start);
     std::vector<std::uint8_t> data;
     std::string path;
+    // Each lock is let go of on every way out, also when memory runs out while the file is read or its records are
+    // taken in: the program's own pipeline requests wait for the same locks later.
     AcquireSRWLockExclusive(&store::lock);
-    if (store::open_path()) {
-        path = store::path;
-        if (std::FILE* f = std::fopen(path.c_str(), "rb")) {
-            std::fseek(f, 0, SEEK_END);
-            const long size = std::ftell(f);
-            std::fseek(f, 0, SEEK_SET);
-            if (size > 0) {
-                data.resize(static_cast<std::size_t>(size));
-                data.resize(std::fread(data.data(), 1, data.size(), f));
+    try {
+        if (store::open_path()) {
+            path = store::path;
+            if (std::FILE* f = std::fopen(path.c_str(), "rb")) {
+                std::fseek(f, 0, SEEK_END);
+                const long size = std::ftell(f);
+                std::fseek(f, 0, SEEK_SET);
+                if (size > 0) {
+                    try {
+                        data.resize(static_cast<std::size_t>(size));
+                        data.resize(std::fread(data.data(), 1, data.size(), f));
+                    } catch (...) {
+                        std::fclose(f);
+                        throw;
+                    }
+                }
+                std::fclose(f);
             }
-            std::fclose(f);
         }
+    } catch (...) {
+        ReleaseSRWLockExclusive(&store::lock);
+        throw;
     }
     ReleaseSRWLockExclusive(&store::lock);
     if (path.empty()) {
@@ -6450,36 +6464,42 @@ unsigned long long load_shader_store() {
     unsigned long long loaded = 0, refusals = 0;
     bool broken = false;
     AcquireSRWLockExclusive(&g_translated_lock);
-    while (at < data.size()) {
-        std::uint32_t mark = 0, bytes = 0, stage = 0, ok = 0, length = 0, count = 0;
-        unsigned long long key = 0, check = 0;
-        auto shader = std::make_shared<PcShader>();
-        if (!take(&mark, 4) || mark != store::kRecord || !take(&key, 8) || !take(&check, 8) || !take(&bytes, 4) ||
-            !take(&stage, 4) || !take(&ok, 4) || !take(&length, 4) || at + length > data.size()) {
-            broken = true;
-            break;
+    try {
+        while (at < data.size()) {
+            std::uint32_t mark = 0, bytes = 0, stage = 0, ok = 0, length = 0, count = 0;
+            unsigned long long key = 0, check = 0;
+            auto shader = std::make_shared<PcShader>();
+            if (!take(&mark, 4) || mark != store::kRecord || !take(&key, 8) || !take(&check, 8) ||
+                !take(&bytes, 4) || !take(&stage, 4) || !take(&ok, 4) || !take(&length, 4) ||
+                at + length > data.size()) {
+                broken = true;
+                break;
+            }
+            shader->ok = ok != 0;
+            shader->reason.assign(reinterpret_cast<const char*>(data.data() + at), length);
+            at += length;
+            if (!take(&length, 4) || at + length > data.size()) {
+                broken = true;
+                break;
+            }
+            shader->container.assign(data.begin() + static_cast<std::ptrdiff_t>(at),
+                                     data.begin() + static_cast<std::ptrdiff_t>(at + length));
+            at += length;
+            if (!take(&count, 4) || at + static_cast<std::size_t>(count) * sizeof(PcBinding) > data.size()) {
+                broken = true;
+                break;
+            }
+            shader->bindings.resize(count);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                take(&shader->bindings[i], sizeof(PcBinding));
+            }
+            g_translated.emplace(key, TranslatedEntry{{}, static_cast<PcStage>(stage), shader, bytes, check});
+            ++loaded;
+            refusals += shader->ok ? 0 : 1;
         }
-        shader->ok = ok != 0;
-        shader->reason.assign(reinterpret_cast<const char*>(data.data() + at), length);
-        at += length;
-        if (!take(&length, 4) || at + length > data.size()) {
-            broken = true;
-            break;
-        }
-        shader->container.assign(data.begin() + static_cast<std::ptrdiff_t>(at),
-                                 data.begin() + static_cast<std::ptrdiff_t>(at + length));
-        at += length;
-        if (!take(&count, 4) || at + static_cast<std::size_t>(count) * sizeof(PcBinding) > data.size()) {
-            broken = true;
-            break;
-        }
-        shader->bindings.resize(count);
-        for (std::uint32_t i = 0; i < count; ++i) {
-            take(&shader->bindings[i], sizeof(PcBinding));
-        }
-        g_translated.emplace(key, TranslatedEntry{{}, static_cast<PcStage>(stage), shader, bytes, check});
-        ++loaded;
-        refusals += shader->ok ? 0 : 1;
+    } catch (...) {
+        ReleaseSRWLockExclusive(&g_translated_lock);
+        throw;
     }
     ReleaseSRWLockExclusive(&g_translated_lock);
     logf("[shader store] loaded %llu written shaders (%llu of them refusals, kept with their reason) from %s in "
@@ -12964,10 +12984,6 @@ void log_memory_kinds() {
     }
 }
 
-unsigned long long __stdcall whiwhi_d3d12_load_shader_store(void) {
-    return load_shader_store();
-}
-
 void __stdcall whiwhi_d3d12_report_last_frames(void) {
     report_last_frames();
 }
@@ -13235,4 +13251,29 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxConfigure(void* cont
     const unsigned int r = fn ? fn(context, desc) : 1u;
     ffx_border::note("configure", ffx_border::g_configure, desc, r);
     return r;
+}
+
+// The shader store is loaded when this library starts (ExCorvus, 2026-11-30: "the shaders draw the first frame..."):
+// Windows' loader starts the library before the program's entry point when the program file is started by itself,
+// and the boot tool's loader starts it while it connects the program's imports, so in both ways of starting the
+// shaders written in earlier runs are there before the program's clock begins (AGENTS.md rule 5). Here, under the
+// loader's lock, only one file is read and the library's own table is filled. A failed load never stops the start:
+// the shaders are then written as the program asks for them, as before.
+extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        bool loaded = true;
+        try {
+            load_shader_store();
+        } catch (...) {
+            loaded = false;
+        }
+        if (!loaded) {
+            try {
+                logf("[shader store] not loaded: taking it into memory failed; the shaders are written as the program "
+                     "asks for them\n");
+            } catch (...) {
+            }
+        }
+    }
+    return TRUE;
 }
