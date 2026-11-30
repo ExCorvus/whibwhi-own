@@ -57,6 +57,13 @@ What works today, and where a run currently stops, is in the **Current state** b
    words. None is handed back into the game and none is turned away. This withdraws her decision of the same
    afternoon that the calculating shaders the weave cannot make yet "belong unchanged into the game logic"; until
    the road is built, the weave still hands them back, and its log says so.
+10. **Do not read the frame's flood.** ExCorvus, 2026-11-30: "at each start the crash logs showed thousands of heap
+    errors which cluttered your contexts with nothing but numbers and fixes. They are the heaps that the game wants
+    to throw at you when it renders a frame, all multiple thousand of them, even though reading them was never
+    necessary. You were fixing the game frame by frame." The messages that come again with every frame (heaps,
+    views, tables, the frame's lists) are the frames the program throws at the graphics card. They stay empty while
+    something they all need is missing (until 2026-11-30 evening: the shaders). Do not read them line by line and do
+    not fix them one by one: find the one missing piece they all wait for.
 
 ## Safety (unchanged)
 
