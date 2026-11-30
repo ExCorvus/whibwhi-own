@@ -119,6 +119,12 @@ WHIWHI_XG_XS_API unsigned long long whiwhi_xg_total_bytes(const WhiwhiXgDescript
 // rows (no alignment of the layout's own) and for a description that is not answered.
 WHIWHI_XG_XS_API unsigned long long whiwhi_xg_alignment(const WhiwhiXgDescription* description);
 
+// The arrangement the Windows console's graphics device chooses for a texture whose description leaves it open
+// (layout field 0, the public "layout unknown"), as a layout number (0x100 + AMD's swizzle mode; 0x100 is rows):
+// AMD's public address library's own chooser, asked with the texture's shape, format and use. 0 when it cannot be
+// asked: a format this library has no size for, a texture of several samples, or no address library beside it.
+WHIWHI_XG_XS_API unsigned whiwhi_xg_device_layout(const WhiwhiXgDescription* description);
+
 #ifdef __cplusplus
 }
 #endif
