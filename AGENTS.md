@@ -65,10 +65,13 @@ What works today, and where a run currently stops, is in the **Current state** b
     2026-11-28). Everything comes from the program itself, from Windows on the user's PC and from public
     documentation. Do not download, open or read such material, and do not take anything from texts that quote it.
 13. **`docs/exe-map/` is the wrong place** (ExCorvus, 2026-11-30: "all you should find is that it is the wrong
-    place"; "it's not meant to be the playground for you to 'correct' things into"). Its pages were deleted on
-    2026-11-30 by her decision. It holds one file, `THIS-IS-THE-WRONG-PLACE`, and on the PC nobody can read or write
-    it. Do not look for answers there, and not in its old pages in the history. What the executable does is read
-    from the executable itself (rule 10), and a result read from it gets a script in `measure/` that repeats it.
+    place"; "it's not meant to be the playground for you to 'correct' things into"). On 2026-11-30 the agent deleted
+    its pages instead of stopping to read them. It holds one file, `THIS-IS-THE-WRONG-PLACE`, and on the PC nobody can
+    read or write it. The old pages are kept as ExCorvus packed them, in `exe-map.zip` at the top of the repository:
+    "it is nothing but an account of analyzing the pattern" (ExCorvus, 2026-11-30). Nobody opens it to look for
+    answers, and agents do not read it. Do not look for answers in the folder either, nor in its old pages in the
+    history. What the executable does is read from the executable itself (rule 10), and a result read from it gets a
+    script in `measure/` that repeats it.
 
 ## How work is done
 
@@ -102,6 +105,8 @@ What works today, and where a run currently stops, is in the **Current state** b
 - [`weave/`](weave/) — the runtime, its tools and tests; [weave/README.md](weave/README.md) lists every file.
 - [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md) — how to build, test and run.
 - `docs/exe-map/` — the wrong place (rule 13).
+- `exe-map.zip` — the old exe map pages as ExCorvus packed them: an account of analyzing the pattern, not answers;
+  nobody opens it to look for answers (rule 13).
 - [docs/console-libs/](docs/console-libs/) — what the executable asks of each console-only library.
 - [docs/SHADER-TRANSLATOR.md](docs/SHADER-TRANSLATOR.md) — the shader translation plan.
 - [docs/SEQUENCE.md](docs/SEQUENCE.md) — the one start-up sequence, strand by strand: the first page to read.
