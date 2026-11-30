@@ -187,19 +187,25 @@ its destination from the resource it is given, not from the passed address); **U
 **V** The client handle lives in the `.data` qword at `0x9ae8960`. It is **the head of a large static block**:
 fn `0x5a87480` initialises the bytes from `0x9ae896a` onward from `.rdata` templates before anything connects,
 and the image keeps its own tables there (`+0x08`, `+0x0a`, `+0x20c`, `+0x330`, `+0x338`, …), including the
-free lists for stream ids. **V** Only the first qword is the library's; the library writes nothing else.
-**I** So XApuConnect's third argument is a slot that receives the handle, and the region behind it belongs to
-the image.
+free lists for stream ids. **V** Only the first qword is the library's; the library writes nothing else in that
+block. **I** So XApuConnect's third argument is a slot that receives the handle, and the region behind it belongs to
+the image. **V** (2026-11-30) The library also writes one other slot, `0x9ae98a8`, a separate slot after the
+stream tables (they end at `0x9ae9890`): it receives the address of the sound area (§5.1).
 
 ### 5.1 XApuConnect — 1 call site
 
 **V** Wrapper fn `0x43aee50` (40 bytes), called from `0x43ad945`: `XApuConnect(&0x9ae9890, &0x9ae98a8,
 &0x9ae8960)`, then `test eax,eax; setns` → the boot's third "cannot fail" step.
-**V** `0x9ae9890` is a small zeroed descriptor (`0x18` bytes up to the next object); `0x9ae98a8` is the command
-payload area: the image copies a packet's bytes to `0x9ae98a8 + stream_index * 640` and passes that pointer in
-the command, and it also uses `0x9ae98a8 + index * 0x1e00 + 0x14000` as a second per-stream area.
-**U** the descriptor's fields and the total size of the payload area (the image's own initialiser at
-`0x5a87480` zeroes `0x9ae9890`/`0x9ae98a8` before use; nothing states their extent).
+**V** (corrected 2026-11-30; `measure/audio.py`) `0x9ae9890` is the descriptor: six dwords, the first four copied
+by the image's start-up fn `0x5a87480` from its own constants at `.rdata 0x617c360` (`{1, 0x100, 2, 0x104000}`), the
+last two written there too (`0, 1` in the runs). `0x9ae98a8` is a **slot**: the start-up zeroes it, and afterwards
+the image only reads the 8-byte address in it (`0x4f20afe`, `0x4f20b64`, `0x4e64b45`). It copies a packet's bytes
+to `[0x9ae98a8] + stream_index * 640` and passes that pointer in the command, and it reads the decoded samples from
+`[0x9ae98a8] + 0x14000 + index * 0x1e00`. So XApuConnect writes the sound area's address into the slot, and the
+area is the library's. The older reading took the slot's own address for the area.
+**V** Stream indexes run from 0 to 127 (the free list at `0x4f20a60` stops at `0x80`), so the highest byte the
+image reaches is `0x14000 + 0x80 * 0x1e00 = 0x104000`, the descriptor's fourth dword. **I** That dword is the
+area's size (the numbers match exactly); the weave gives an area of that size, memory from Windows, zeroed.
 
 ### 5.2 XApuEnqueueCommand — 4 call sites
 
@@ -216,11 +222,14 @@ from the result queue (§5.3), which is why a failure here is silent by construc
 | `0x4f20bb8` | `0x4f20ad0` | `3` | `[obj + 0x14]` | see below |
 
 **V** The opcode-3 site is the buffer submit: it copies `[obj+8] - 2` bytes from `[obj] + 2` into
-`0x9ae98a8 + index*640` and then passes `+0x24 = 0x3c0` (a byte count), `+0x28 = [obj+8] - 2`,
-`+0x2c = that buffer`, `+0x34 = byte[obj+0x24] * 0xf00`, `+0x38 = 0x9ae98a8 + index*0x1e00 + 0x14000`,
-`+0x1c = float([obj+0x18])`, `+0x20 = [obj+0x20]`, `+0x18 = 0`. **I** `0x3c0` = 960 = one AAC frame's
-worth of 16-bit stereo at 48 kHz; **U** the rest. After each submit the image sets its own stream state
-(`0x4eaa940(id, 2)` for opcode 5, `(id, 3)` for opcode 2, `(id, 1)` for opcode 1).
+`[0x9ae98a8] + index*640` and then passes `+0x24 = 0x3c0` (960), `+0x28 = [obj+8] - 2`,
+`+0x2c = that buffer`, `+0x34 = byte[obj+0x24] * 0xf00`, `+0x38 = [0x9ae98a8] + index*0x1e00 + 0x14000`,
+`+0x1c = float([obj+0x18])`, `+0x20 = [obj+0x20]`, `+0x18 = 0`. **I** 960 is a count of samples, 20 ms at
+48 kHz (the weave decodes the packets as Opus: inferred, `weave/xapu.cpp`); `+0x1c` held 48000.0 in the fault of
+2026-11-30 16:50 (**I** the sample rate); **U** the rest. After each submit the image sets its own stream state
+(`0x4eaa940(id, 2)` for opcode 5, `(id, 3)` for opcode 2, `(id, 1)` for opcode 1). **V** One packet per stream is
+in flight: the next send of a stream waits until its result was read (`0x4e64b10` frees the index through
+`0x4e64eb0`).
 
 **V** The wrapper at `0x4ee9920` returns 1 as soon as an enqueue fails and stores the new id in
 `[obj + 0x5b58]` before the call — i.e. the id is committed to the image's tables whether the DSP ever saw it
@@ -228,7 +237,8 @@ or not.
 
 ### 5.3 XApuGetResultCount / XApuDequeueResult — 1 call site each, one drain loop
 
-**V** Fn `0x4eaa840` (241 bytes, no direct caller — a pump/timer body):
+**V** Fn `0x4eaa840` (241 bytes; no direct call - reached from the sound engine's beat fn `0x6d8da0` at
+`0x6d8ede` through two jump pieces, `0x4eaa820` and `0x4eaa830`, 2026-11-30):
 
 1. `count = XApuGetResultCount(client)` (`0x4eaa86b`); `test eax,eax; je` → nothing to do when it is 0.
    **V** It is a *count*: the loop runs exactly `count` times. A negative value here would be a count of
@@ -262,7 +272,8 @@ to stand still for it. So the honest PC answer is "refuse, and say what was aske
 **Corrected 2026-11-27:** this table is older than the weave. Today `AcpHalAllocateShapeContexts` hands out a real
 zeroed array, `ApuCreateHeap` makes a real heap below 4 GiB, `ApuAlloc` hands out parts of it, and the three
 address functions are the identity map inside that heap (see the comment at the top of `weave/acp_hal.cpp`).
-`AcpHalCreate` and the `XApu*` functions are still answered as below.
+`AcpHalCreate` is answered by the weave's sound chip since 2026-11-27 (FINDINGS "the sound chip answers"). The five
+`XApu*` rows were rewritten on 2026-11-30 to what `weave/xapu.cpp` answers.
 
 | function | answer | why that value |
 | --- | --- | --- |
@@ -275,21 +286,20 @@ address functions are the identity map inside that heap (see the comment at the 
 | `ApuIsVirtualAddressValid` | `0` | "a PC address has no APU address": the image then leaves its descriptor field unset instead of feeding the DSP a PC pointer |
 | `ApuMapApuAddress` | null | nothing to translate to |
 | `ApuMapVirtualAddress` | `0` | the image keeps 0 in the shape context, which means "no address" |
-| `XApuConnect` | `E_NOTIMPL`, handle left alone | the boot's third "cannot fail"; a success would leave every later call with a null client |
-| `XApuDisconnect` | `E_NOTIMPL` | ignored |
-| `XApuEnqueueCommand` | `E_NOTIMPL` | ignored by all four sites, so it costs nothing to be honest |
-| `XApuGetResultCount` | **`0`** | it is a count: 0 is "nothing waiting", any negative value is two billion loop turns |
-| `XApuDequeueResult` | `E_NOTIMPL`, result left alone | the drain loop skips a negative dequeue |
+| `XApuConnect` | 0: the client handle written, and the sound area's address written into the image's slot (memory from Windows, zeroed, the size the descriptor's fourth dword names; since 2026-11-30). Refused, nothing written, without a pointer, with a size of 0, or when Windows gives no memory | the boot's third "cannot fail"; the image copies its packets into the area and reads the decoded samples from it |
+| `XApuDisconnect` | 0: every stream closed; the area stays | ignored |
+| `XApuEnqueueCommand` | 0 for the four opcodes the image sends: open, close and reset with a result at once; submit decoded with libopus into the output it names, the bytes written as the result. `E_NOTIMPL` for any other | ignored by all four sites |
+| `XApuGetResultCount` | the number of results waiting | it is a count: 0 is "nothing waiting", any negative value is two billion loop turns |
+| `XApuDequeueResult` | one result (type at `+0`, stream at `+4`, payload at `+0x34`); `E_FAIL` when none waits | the drain loop skips a negative dequeue |
 
 Each export prints `[acp_hal] …` / `[xapu] …` with its arguments on the **first** call (`WHIWHI_ACP_TRACE=1` /
 `WHIWHI_XAPU_TRACE=1` logs every call). `weave/tests/test_acpxapu.cpp` loads both built DLLs, checks all 14
-names, checks every answer is a failure, and checks that no output slot was written.
+names, and checks these answers on hand-made input in the image's shape (the connect with the image's descriptor:
+the area arrives, zeroed and writable, and only the slot's eight bytes are written; a refusal writes nothing).
 
-**V** Consequences for a boot, stated plainly: the game's audio start-up now fails at its own `int3`
-(`0x43ad94e`) instead of continuing with a fake-success device handle. That is earlier and more legible than
-the previous behaviour (an unprovided-import stub answers 0 to everything, i.e. "created", and the image then
-calls a null vtable). Audio is not needed for the memory/GPU work; whoever boots should expect the `[acp_hal]`
-note and then the image's break.
+**V** Since 2026-11-27 the image's audio start-up passes its three "cannot fail" steps (FINDINGS "the stream
+channel answers"). The first stream was opened in ExCorvus's port start of 2026-11-30 16:50; the image fell at its
+first packet copy, because the slot still held 0 (FINDINGS 2026-11-30 "the sound area").
 
 ## 7. Unknowns, in the order they would need answers
 
@@ -301,13 +311,14 @@ note and then the image's break.
 3. **`ApuCreateHeap`'s second argument `0x226e00`** and `ApuAlloc`'s `kind` (1 vs 2) and zeroed second argument.
 4. **The shape-context layout.** The image writes ~14 fields of each 64-byte record itself; a PC implementation
    would need the DSP's own definition to know what it is describing.
-5. **`XApuConnect`'s descriptor (`0x9ae9890`) and the payload area's size**, and whether the image ever expects
-   the library to write into the block behind `0x9ae8960` beyond `+0` (we assume not: the block is initialised
-   by the image's own `0x5a87480`).
+5. **`XApuConnect`'s descriptor and the area's size: answered 2026-11-30.** The descriptor's fourth dword is the
+   sound area's size (**I** the numbers match exactly), and XApuConnect writes the area's address into the
+   separate slot `0x9ae98a8` (§5.1). Whether the image expects anything else written into the block behind
+   `0x9ae8960` beyond `+0`: not seen.
 6. **The five result event types.** Two of them (1, 3) are half-mapped by the state machine above; the payload
    at `+0x34` of a type-3 result is used as a byte count but never verified.
-7. **Whether anything else calls fn `0x4eaa840`** (the drain loop has no direct caller in the call index: a
-   thread body, a timer, or a virtual call we have not matched).
+7. **Who calls fn `0x4eaa840`: answered 2026-11-30.** The sound engine's beat fn `0x6d8da0`, at `0x6d8ede`, through
+   two jump pieces (§5.3).
 
 ## 8. What we built
 
