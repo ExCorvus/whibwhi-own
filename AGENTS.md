@@ -49,6 +49,14 @@ What works today, and where a run currently stops, is in the **Current state** b
 8. **Never patch an error away.** An error points somewhere other than its cause (ExCorvus: "every fail points
    somewhere that is not the real cause"). Find the call that has no correct answer and attach it. Fix at the
    source, never on top.
+9. **Every shader goes through to the graphics card.** ExCorvus, 2026-11-30 evening: "none of them are touching the
+   game code, but are pushed outside of it through the CPU into the GPU"; "the shaders get pumped into the game. The
+   game decodes them and throws the little calculating shaders at the frame, where they 'vanish' into a picture. It
+   is a constant rotation of that, following the beat of the heart." Every shader the program hands over, drawing or
+   calculating, on its first road or its second, reaches the graphics card as the same shader in the card's own
+   words. None is handed back into the game and none is turned away. This withdraws her decision of the same
+   afternoon that the calculating shaders the weave cannot make yet "belong unchanged into the game logic"; until
+   the road is built, the weave still hands them back, and its log says so.
 
 ## Safety (unchanged)
 
@@ -61,8 +69,7 @@ What works today, and where a run currently stops, is in the **Current state** b
    Windows itself: the firewall rule on the port's program file (ExCorvus: "add the firewall rule").
 4. **The game's code is not changed.** The one place is `weave/loader.cpp` (`nop_loader_stubs`): in its in-memory
    copy only, it replaces breakpoint bytes in stubs that the game's tables point at, and a breakpoint that directly
-   follows an indirect call. The program's own compute shaders that the weave cannot make yet "belong unchanged into
-   the game logic" (ExCorvus, 2026-11-30): they are handed back unchanged, and the log says so for each of them.
+   follows an indirect call.
 5. **Leave the game's watchdog alone.** Do not disable it and do not report progress to it that did not happen.
 6. **One Vulkan path is banned:** sparse buffers created with `VK_BUFFER_CREATE_DEVICE_ADDRESS_CAPTURE_REPLAY_BIT`.
    It crashed the graphics driver and the whole machine (AMD RX 9070 XT). If the driver or the machine fails during a
