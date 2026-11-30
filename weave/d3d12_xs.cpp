@@ -898,6 +898,9 @@ struct Wrap {
     // A depth texture the program also marked 'writable by compute' (device slot 133): the PC has no such texture,
     // so it was made as a depth target and the other mark is remembered here.
     bool wanted_writable = false;
+    // A texture the program placed at an address of its own (device slot 133): listed by that address, so that a
+    // view the program asks for by the address names this texture (see "placed textures").
+    bool placed_texture = false;
     // For a surface that can be displayed: the block asked of XMemAlloc on its behalf (see device slot 127), given
     // back with XMemFree and the same attributes when the surface goes.
     unsigned long long requested_block = 0;
@@ -1349,11 +1352,17 @@ namespace first_way {
 bool on();
 void forget(const Wrap* pipeline);
 }
+namespace placed_textures {
+void forget(Wrap* texture);
+}
 
 ULONG __stdcall w_release(Wrap* self) {
     const long r = self->refs.fetch_sub(1) - 1;
     if (r == 0) {
         unregister_wrap(self);
+        if (self->placed_texture) {
+            placed_textures::forget(self);
+        }
         if (self->kind_id == kHeap) {
             forget_descriptor_heap(self);
         }
@@ -9925,6 +9934,58 @@ void rows(const char* who, unsigned width, unsigned height, unsigned format, uns
           const void* bytes, std::size_t count, unsigned long long address);
 }  // namespace lens
 
+// Textures the program placed at an address of its own (device slot 133), by that address. On the Windows console a
+// view is an address and a description: a view the program asks for by address (device slot 70) of such a texture
+// shows what was pushed into that texture. Here the PC texture made for the address is that texture, so the view
+// names it (file_textures::answer). Several textures can be placed at one address at once (measured: the port start
+// of 2026-11-30 03:59, one 8 MiB place described three ways); every live one is kept, the newest last. Textures only,
+// not buffers. An entry leaves the list when its wrapper goes (w_release), before the PC texture is let go.
+namespace placed_textures {
+SRWLOCK g_lock = SRWLOCK_INIT;  // a leaf lock: nothing else is taken while it is held
+std::multimap<unsigned long long, Wrap*> g_by_address;
+
+void note(Wrap* texture) {
+    texture->placed_texture = true;
+    AcquireSRWLockExclusive(&g_lock);
+    g_by_address.emplace(texture->title_address, texture);
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+void forget(Wrap* texture) {
+    AcquireSRWLockExclusive(&g_lock);
+    const auto range = g_by_address.equal_range(texture->title_address);
+    for (auto it = range.first; it != range.second; ++it) {
+        if (it->second == texture) {
+            g_by_address.erase(it);
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// The PC textures placed at exactly this address, the newest first, each with one reference the caller gives back.
+std::vector<ID3D12Resource*> at(unsigned long long address) {
+    std::vector<ID3D12Resource*> found;
+    AcquireSRWLockShared(&g_lock);
+    const auto range = g_by_address.equal_range(address);
+    for (auto it = range.second; it != range.first;) {
+        --it;
+        auto* const pc = static_cast<ID3D12Resource*>(it->second->pc);
+        pc->AddRef();
+        found.push_back(pc);
+    }
+    ReleaseSRWLockShared(&g_lock);
+    return found;
+}
+
+bool any_at(unsigned long long address) {
+    AcquireSRWLockShared(&g_lock);
+    const bool found = g_by_address.find(address) != g_by_address.end();
+    ReleaseSRWLockShared(&g_lock);
+    return found;
+}
+}  // namespace placed_textures
+
 // The textures that lie in the program's memory (address, bytes), for the measuring run's picture count.
 std::mutex g_in_memory_lock;
 std::vector<std::pair<unsigned long long, unsigned long long>> g_in_memory;
@@ -10018,6 +10079,7 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
     wrapped->title_address = address;
     wrapped->title_bytes = bytes;
     wrapped->over_image_memory = true;
+    placed_textures::note(wrapped);
     *out = wrapped;
     if (measuring()) {
         std::lock_guard<std::mutex> hold(g_in_memory_lock);
@@ -10090,6 +10152,7 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     Wrap* wrapped = wrap_kind(resource, kResource);
     wrapped->title_address = address;
     wrapped->wanted_writable = wanted_writable;
+    placed_textures::note(wrapped);
     *out = wrapped;
     if (lens::on()) {
         lens::placed(address, desc->Width, desc->Height, static_cast<unsigned>(desc->DepthOrArraySize),
@@ -10857,6 +10920,9 @@ std::map<std::string, Made> g_made;
 std::map<std::string, unsigned long long> g_reasons;
 unsigned long long g_asked = 0, g_answered = 0, g_taken_again = 0, g_row_bytes = 0;
 unsigned long long g_own_answered = 0, g_own_made = 0, g_own_zero = 0;  // textures the image made itself
+// Views by address of a texture the program placed there (placed_textures): named, not fitting, and asked at an
+// address that also lies behind a page record (answered from the page record as before).
+unsigned long long g_placed_named = 0, g_placed_not_fitting = 0, g_placed_on_page = 0;
 long long g_read_ticks = 0, g_rows_ticks = 0, g_card_ticks = 0;
 std::mutex g_pages_lock;  // a leaf lock: nothing else is taken while it is held
 std::unordered_set<unsigned long long> g_pages_under;
@@ -10980,10 +11046,12 @@ void picture(const char* why) {  // g_lock held
          "%llu bytes in rows on the PC's card; finding the bytes %.3f s, putting them into rows %.3f s, the PC's card "
          "%.3f s; pages the image took away under a texture made here %llu, pages shown anew under one %llu; of the "
          "answered, %llu were views of textures the image made itself (%llu PC texture(s), %llu of them all zero when "
-         "asked)\n",
+         "asked); %llu named the texture the program placed at their address (%llu at such an address did not fit "
+         "it; %llu at such an address that also lies behind a page record, answered from the page record)\n",
          why, g_asked, g_answered, static_cast<unsigned long long>(g_made.size()), g_taken_again, g_row_bytes,
          seconds(g_read_ticks), seconds(g_rows_ticks), seconds(g_card_ticks), g_pages_taken_away.load(),
-         g_pages_shown_again.load(), g_own_answered, g_own_made, g_own_zero);
+         g_pages_shown_again.load(), g_own_answered, g_own_made, g_own_zero, g_placed_named, g_placed_not_fitting,
+         g_placed_on_page);
     for (const auto& reason : g_reasons) {
         logf("[file textures]   not answered, %llu time(s): %s\n", reason.second, reason.first.c_str());
     }
@@ -11097,7 +11165,8 @@ ID3D12Resource* filled(ID3D12Device* device, const D3D12_RESOURCE_DESC& texture,
 // and the small tables come through, in whatever shape their shader declares (flat, line, volume, stack, cube -
 // a cube exists only in the view). Not answered here, by name: a layout number that says another arrangement
 // than rows. Not known at this moment: whether the image writes into the memory after the view is made (an
-// empty canvas); such a texture is counted when all its bytes are zero. g_lock held.
+// empty canvas); such a texture is counted when all its bytes are zero. An address where the program placed a
+// texture (device slot 133) does not come here: the view names that texture (named_placed). g_lock held.
 bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VIEW_DESC view,
               unsigned long long address, unsigned long long destination, unsigned long long asked) {
     WhiwhiXgDescription d{};
@@ -11264,6 +11333,191 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
     return true;
 }
 
+// The public DXGI families: a typeless format and the typed formats numbered after it (the blue-first ones have
+// their typeless member after the plain one). A format of no family is its own.
+unsigned public_family(unsigned format) {
+    static const unsigned families[][2] = {{1, 4},   {5, 8},   {9, 14},  {15, 18}, {19, 22}, {23, 25}, {27, 32},
+                                           {33, 38}, {39, 43}, {44, 47}, {48, 52}, {53, 59}, {60, 64}, {70, 72},
+                                           {73, 75}, {76, 78}, {79, 81}, {82, 84}, {94, 96}, {97, 99}};
+    for (const auto& family : families) {
+        if (format >= family[0] && format <= family[1]) {
+            return family[0];
+        }
+    }
+    if (format == 87 || format == 90 || format == 91) {
+        return 90;
+    }
+    if (format == 88 || format == 92 || format == 93) {
+        return 92;
+    }
+    return format;
+}
+
+bool typeless_format(unsigned format) {
+    switch (format) {
+    case 1: case 5: case 9: case 15: case 19: case 23: case 27: case 33: case 39: case 44: case 48: case 53: case 60:
+    case 70: case 73: case 76: case 79: case 82: case 90: case 92: case 94: case 97:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// The depth formats and the formats that read only a part of a depth texture (its depth or its stencil).
+bool depth_format(unsigned format) {
+    return (format >= 19 && format <= 22) || format == 40 || (format >= 44 && format <= 47) || format == 55;
+}
+
+// The formats a depth texture is read in, by the public rule of each depth format.
+bool depth_read_format(unsigned texture_format, unsigned view_format) {
+    switch (texture_format) {
+    case 19: case 20: return view_format == 21 || view_format == 22;
+    case 39: case 40: return view_format == 41;
+    case 44: case 45: return view_format == 46 || view_format == 47;
+    case 53: case 55: return view_format == 56;
+    default: return false;
+    }
+}
+
+// Whether a view of this description can show this PC texture: empty when it can (the view's format filled in when
+// the program left it 0), else why not, in words without addresses. Three kinds of PC texture, as the PC library
+// makes them: one not drawn into as a target is made with every format of its size allowed; one drawn into as a
+// target only with its own family; a depth texture only with its read formats.
+std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE_VIEW_DESC& view) {
+    char text[200];
+    const unsigned dimension = static_cast<unsigned>(view.ViewDimension);
+    const unsigned slices = t.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D ? 1u : t.DepthOrArraySize;
+    const unsigned levels = t.MipLevels;
+    bool shape = false;
+    if (t.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE1D) {
+        shape = dimension == 2 || dimension == 3;
+    } else if (t.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D) {
+        shape = t.SampleDesc.Count > 1 ? (dimension == 6 || dimension == 7)
+                                       : (dimension == 4 || dimension == 5 ||
+                                          ((dimension == 9 || dimension == 10) && t.Width == t.Height && slices >= 6));
+    } else if (t.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D) {
+        shape = dimension == 8;
+    }
+    if (!shape) {
+        std::snprintf(text, sizeof(text), "a view of dimension %u on a texture of dimension %d (%u slice(s), %u sample(s))",
+                      dimension, static_cast<int>(t.Dimension), slices, t.SampleDesc.Count);
+        return text;
+    }
+    auto beyond = [](UINT first, UINT count, unsigned have) {
+        return first >= have || (count != UINT_MAX && static_cast<unsigned long long>(first) + count > have);
+    };
+    UINT first_level = 0, level_count = UINT_MAX, first_slice = 0, slice_count = 1;
+    switch (dimension) {
+    case 2: first_level = view.Texture1D.MostDetailedMip; level_count = view.Texture1D.MipLevels; break;
+    case 3:
+        first_level = view.Texture1DArray.MostDetailedMip;
+        level_count = view.Texture1DArray.MipLevels;
+        first_slice = view.Texture1DArray.FirstArraySlice;
+        slice_count = view.Texture1DArray.ArraySize;
+        break;
+    case 4: first_level = view.Texture2D.MostDetailedMip; level_count = view.Texture2D.MipLevels; break;
+    case 5:
+        first_level = view.Texture2DArray.MostDetailedMip;
+        level_count = view.Texture2DArray.MipLevels;
+        first_slice = view.Texture2DArray.FirstArraySlice;
+        slice_count = view.Texture2DArray.ArraySize;
+        break;
+    case 7:
+        first_slice = view.Texture2DMSArray.FirstArraySlice;
+        slice_count = view.Texture2DMSArray.ArraySize;
+        break;
+    case 8: first_level = view.Texture3D.MostDetailedMip; level_count = view.Texture3D.MipLevels; break;
+    case 9: first_level = view.TextureCube.MostDetailedMip; level_count = view.TextureCube.MipLevels; break;
+    case 10:
+        first_level = view.TextureCubeArray.MostDetailedMip;
+        level_count = view.TextureCubeArray.MipLevels;
+        first_slice = view.TextureCubeArray.First2DArrayFace;
+        slice_count = view.TextureCubeArray.NumCubes == UINT_MAX ? UINT_MAX : view.TextureCubeArray.NumCubes * 6;
+        break;
+    default: break;
+    }
+    if (dimension != 6 && dimension != 7 && beyond(first_level, level_count, levels)) {
+        std::snprintf(text, sizeof(text), "a view of level(s) %u (+%d) on a texture of %u level(s)", first_level,
+                      static_cast<int>(level_count), levels);
+        return text;
+    }
+    if ((dimension == 3 || dimension == 5 || dimension == 7 || dimension == 10) && beyond(first_slice, slice_count, slices)) {
+        std::snprintf(text, sizeof(text), "a view of slice(s) %u (+%d) on a texture of %u slice(s)", first_slice,
+                      static_cast<int>(slice_count), slices);
+        return text;
+    }
+    const unsigned texture_format = static_cast<unsigned>(t.Format);
+    const unsigned view_format = view.Format ? static_cast<unsigned>(view.Format) : texture_format;
+    const unsigned flags = static_cast<unsigned>(t.Flags);
+    unsigned block = 0;
+    bool decoded = false;
+    const bool texture_blocks = texture_proof::block_compressed(texture_format, block, decoded);
+    const bool view_blocks = texture_proof::block_compressed(view_format, block, decoded);
+    bool allowed = false;
+    const char* kind = "";
+    if (flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) {
+        allowed = depth_read_format(texture_format, view_format);
+        kind = "a depth texture (read only in its read formats)";
+    } else if ((flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET) || texture_blocks) {
+        allowed = !typeless_format(view_format) && public_family(view_format) == public_family(texture_format);
+        kind = texture_blocks ? "a texture of blocks (read only in its own family)"
+                              : "a texture drawn into as a target (read only in its own family)";
+    } else {
+        allowed = !view_blocks && !typeless_format(view_format) && !depth_format(view_format) &&
+                  element_bytes(view_format) != 0 && element_bytes(view_format) == element_bytes(texture_format);
+        kind = "a texture not drawn into as a target (read in any plain format of its size)";
+    }
+    if (!allowed) {
+        std::snprintf(text, sizeof(text), "a view of format %u on %s of format %u", view_format, kind, texture_format);
+        return text;
+    }
+    view.Format = static_cast<DXGI_FORMAT>(view_format);
+    return {};
+}
+
+// A view by address of a texture the program placed at that address (placed_textures): made of that very PC
+// texture, with the program's own view description, written where the program named; nothing is copied. The
+// newest texture there that the view fits is taken. g_lock held.
+bool named_placed(Wrap* self, const std::vector<ID3D12Resource*>& placed, const D3D12_SHADER_RESOURCE_VIEW_DESC& asked_view,
+                  unsigned long long address, unsigned long long destination, unsigned long long asked) {
+    std::string why;
+    for (ID3D12Resource* pc : placed) {
+        const D3D12_RESOURCE_DESC t = pc->GetDesc();
+        D3D12_SHADER_RESOURCE_VIEW_DESC view = asked_view;
+        const std::string not_fitting = placed_view_fits(t, view);
+        if (!not_fitting.empty()) {
+            if (why.empty()) {
+                why = not_fitting;
+            }
+            continue;
+        }
+        auto* device = static_cast<ID3D12Device*>(self->pc);
+        const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
+        device->CreateShaderResourceView(pc, &view, at);
+        speak_slots(destination, 1, 70);
+        ++g_answered;
+        ++g_placed_named;
+        char key[200];
+        std::snprintf(key, sizeof(key), "%d|%llu|%u|%u|%u|%d|%x|%u|%u", static_cast<int>(t.Dimension),
+                      static_cast<unsigned long long>(t.Width), t.Height, static_cast<unsigned>(t.DepthOrArraySize),
+                      static_cast<unsigned>(t.MipLevels), static_cast<int>(t.Format), static_cast<unsigned>(t.Flags),
+                      static_cast<unsigned>(view.ViewDimension), static_cast<unsigned>(view.Format));
+        static std::set<std::string> kinds;
+        if (kinds.size() < 32 && kinds.insert(key).second) {
+            logf("[file textures] view %llu names the texture the program placed at its address 0x%llx: the PC texture "
+                 "(dimension %d, %llu x %u x %u, %u level(s), format %d, flags 0x%x), the view (dimension %u, format %u) "
+                 "written where the program named - nothing copied\n",
+                 asked, address, static_cast<int>(t.Dimension), static_cast<unsigned long long>(t.Width), t.Height,
+                 static_cast<unsigned>(t.DepthOrArraySize), static_cast<unsigned>(t.MipLevels), static_cast<int>(t.Format),
+                 static_cast<unsigned>(t.Flags), static_cast<unsigned>(view.ViewDimension),
+                 static_cast<unsigned>(view.Format));
+        }
+        return true;
+    }
+    ++g_placed_not_fitting;
+    return refuse("a view by address of a texture the program placed there: %s", why.c_str());
+}
+
 // True when the view was made. False: the caller goes on as before (the view stays unanswered and is said so).
 bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block_b, unsigned long long destination) {
     if (!on() || !can_read(block_a, 0x38) || !can_read(block_b, 0x30)) {
@@ -11300,8 +11554,24 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
     // itself lies in ordinary memory, in the rows the weave's own layout library laid when the image copied its
     // pixels in. Who laid the bytes decides how they are read, not the number in the description.
     unsigned shown_pool_page = 0;
-    if (address && !whiwhi_d3d12_view_page(address, &shown_pool_page)) {
+    const bool on_page = address && whiwhi_d3d12_view_page(address, &shown_pool_page);
+    if (address && !on_page) {
+        // A texture the program placed at this address is the texture the view shows (placed_textures); only an
+        // address where none was placed is read as a texture the program fills itself.
+        const std::vector<ID3D12Resource*> placed = placed_textures::at(address);
+        if (!placed.empty()) {
+            const bool made = named_placed(self, placed, view, address, destination, asked);
+            for (ID3D12Resource* pc : placed) {
+                pc->Release();
+            }
+            return made;
+        }
         return own_rows(self, block_a, view, address, destination, asked);
+    }
+    if (on_page && placed_textures::any_at(address) && ++g_placed_on_page <= 4) {
+        logf("[file textures] view %llu: a texture the program placed lies at 0x%llx, an address behind a page record "
+             "too - answered from the page record, as before\n",
+             asked, address);
     }
     if (type != 3) {
         return refuse("a texture of type %u (only two-dimensional ones, type 3, were proven)", type);
