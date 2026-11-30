@@ -94,6 +94,8 @@ same time. One goes through Direct3D, carried out on Vulkan; the other goes thro
 Both happen inside the same program, over the same memory and the same driver, without getting in each other's
 way, and the program gets a Direct3D answer either way.
 
+"that's also how we're gonna be able to achieve DX12 and vulkan in one" (ExCorvus, 2026-11-30)
+
 - *Measured so far:* the program asks for the "already in memory" way first, and only takes the parcel way when
   the first is refused. The code of the first way lies in one area of the program's own memory.
 - *Not new by itself:* Direct3D and Vulkan in one process already exist (Direct3D carried out on Vulkan, shared
