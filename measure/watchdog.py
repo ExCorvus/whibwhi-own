@@ -1,5 +1,5 @@
 """Repeats what FINDINGS 2026-11-26, "the program's progress reports, read during a run", stands on: the
-program's own hang watchdog as docs/exe-map/MAP.md section 4 describes it (its verified parts) - who writes the
+program's own hang watchdog, read from the executable - who writes the
 progress stamp, the one-second pass, the two time limits, the 30 passes, the stop, the watch scopes, the run loop.
 
     python measure/watchdog.py "<your game folder>\\game_scarlett_master.exe"
@@ -12,7 +12,7 @@ from capstone.x86 import X86_OP_IMM, X86_OP_MEM
 from pe_image import Checks, open_from_arguments
 
 exe = open_from_arguments(__doc__)
-c = Checks("watchdog: the program's own hang watchdog (MAP.md section 4)")
+c = Checks("watchdog: the program's own hang watchdog")
 
 WATCHDOG = 0x2215A60
 REPORTER = 0x22159F0
@@ -35,11 +35,11 @@ def readers(address):
     return sorted({function for _a, function, _ins in exe.rip_references(address)})
 
 
-# The state the watchdog keeps (MAP.md 4.2), written by whom (the watchdog's own clears not counted).
+# The state the watchdog keeps, written by whom (the watchdog's own clears not counted).
 c.same("functions besides the watchdog that write the progress stamp 0x71b6338", writers(0x71B6338, (WATCHDOG,)),
        [REPORTER])
 c.same("the watchdog reads the progress stamp", WATCHDOG in readers(0x71B6338), True)
-# MAP.md's table said "fn 0x22159f0 only" until 2026-11-27; the watchdog also stores it when it re-arms.
+# The watchdog also stores the progress stamp when it re-arms.
 c.same("stores of the progress stamp by the watchdog itself (re-arming)",
        sum(1 for _a, f, ins in exe.rip_references(0x71B6338) if f == WATCHDOG and writes(ins)), 4)
 c.same("functions besides the watchdog that write the kick byte 0x71b6331", writers(0x71B6331, (WATCHDOG,)), [])
@@ -54,13 +54,13 @@ c.same("fn 0x22161f0 (no .pdata entry) stores its argument into the crash callba
        [(ins.address, ins.op_str.endswith("rcx")) for ins in installer if exe.rip_target(ins) == 0x71B6348
         and writes(ins)], [(0x221620C, True)])
 
-# The two time limits (MAP.md 4.2), and that the watchdog is what reads them.
+# The two time limits, and that the watchdog is what reads them.
 c.same("the overrun limit at 0x6159bd4 (seconds)", exe.float32(0x6159BD4), 2.0)
 c.same("the watch-scope limit at 0x6159e20 (seconds)", exe.float32(0x6159E20), 300.0)
 c.same("the watchdog reads both limits", [WATCHDOG in readers(0x6159BD4), WATCHDOG in readers(0x6159E20)],
        [True, True])
 
-# One pass (MAP.md 4.3): Sleep(1000), 30 passes re-armed, the stop.
+# One pass: Sleep(1000), 30 passes re-armed, the stop.
 body = exe.instructions(*exe.function_of(WATCHDOG))
 sleep_args = []
 for i, ins in enumerate(body):
@@ -80,9 +80,9 @@ c.same("the stop at 0x2215c35: a store of 0 to address 0",
        [stop.mnemonic, stop_mem[0].mem.disp if stop_mem else None, exe.number(0x2215C35)], ["mov", 0, 0])
 c.same("the instruction after the stop is int3", exe.at(0x2215C35 + stop.size).mnemonic, "int3")
 
-# The reporter and the run loop (MAP.md 4.5, 4.6).
+# The reporter and the run loop.
 reporter = exe.function_of(REPORTER)
-# MAP.md said 18 bytes until 2026-11-27; what it does (one time query, one store) was right.
+# What the reporter does: one time query, one store.
 c.same("the reporter fn 0x22159f0, its size in bytes", reporter[1] - reporter[0], 35)
 calls = [ins for ins in exe.instructions(*reporter) if ins.mnemonic == "call"]
 c.same("the reporter's one call goes to", [exe.import_at(exe.rip_target(ins))[1] for ins in calls],
@@ -103,7 +103,7 @@ c.same("0x258b000: a store of 0x2ef1e94b to address 0, then ret",
        [marker.mnemonic, exe.number(0x258B000), exe.at(0x258B000 + marker.size).mnemonic],
        ["mov", 0x2EF1E94B, "ret"])
 
-# The watch scopes (MAP.md 4.4): the functions that open one.
+# The watch scopes: the functions that open one.
 c.same("functions that open a watch scope (call fn 0xb5b6b0)", exe.callers(0xB5B6B0),
        sorted([0xB59E40, 0xCC44B0, 0x1D83480, 0x1EE1200, 0x22185A0, 0x248E070, 0x32B5E50, 0x374F2D0, 0x50070F0,
                0x5A9B5B0, 0x2474500]))
