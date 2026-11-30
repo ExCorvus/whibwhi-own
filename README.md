@@ -88,6 +88,7 @@ Each of these is explained properly [further down](#in-more-depth).
 | avoid the traps we fell into | [docs/MAPPING-PITFALLS.md](docs/MAPPING-PITFALLS.md) |
 | repeat our measurements on your own copy | [measure/](measure/) |
 | know the rules of the project | [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) |
+| see how and for what agents are used here | [docs/HOW-AGENTS-ARE-USED.md](docs/HOW-AGENTS-ARE-USED.md) |
 | know who did what, and what credit reuse needs | [ATTRIBUTION.md](ATTRIBUTION.md), [NOTICE.md](NOTICE.md) |
 
 ## Build
