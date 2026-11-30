@@ -1,0 +1,21 @@
+﻿THE WHOLE RUN ON ONE PAGE - run-20261130-045501  (834 log lines, clock lines up to 9.5 s)
+  commit=0c6f11f; seconds=60; elapsed=64; started=the agent, to see whether vkd3d gives other memory in silence; measuring=False
+
+KEY MOMENTS
+  0.1-5.2 s: the program's window is made
+  5.2-7.0 s: the program says 'I am loading' (a watch scope opens)
+  5.2-7.0 s: storage: a batch is reported done (42 requests so far)
+  5.2-7.0 s: storage: a batch is reported done (48 requests so far)
+  5.2-7.0 s: storage: a batch is reported done (49 requests so far)
+  5.2-7.0 s: storage: a batch is reported done (523 requests so far)
+  5.2-7.0 s: storage: a batch is reported done (4199 requests so far)
+  7.0-9.5 s: the program ends 'I am loading' (no watch scope open)
+     9.5 s: storage: a batch is reported done (4200 requests so far)
+     9.5 s: the program says 'I am loading' (a watch scope opens)
+
+STRETCHES (who said how much; a stretch without any clock line is kept whole)
+     0.0 -    0.1 s:   170 lines: libraries 67, loader 65, boot tool 16, runtime (user, saves) 11, no name 8, console 1
+     0.1 -    5.2 s:   310 lines: graphics 189, no name 86, runtime (user, saves) 13, boot tool 9, storage 8, xg_xs 3  <- no clock line for 5 s
+     5.2 -    9.5 s:   354 lines: graphics 226, storage 28, xg_xs 27, file textures 23, boot tool 18, no name 15
+
+LONG SILENCES (a speaker that said nothing for more than 15 s while the run went on)
