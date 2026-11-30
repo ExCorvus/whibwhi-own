@@ -53,7 +53,7 @@ struct ChunkFixture {
     Blob payload;
 };
 
-// A DXBC container laid out as docs/exe-map/SHADER-PATH.md section 4 describes it: magic at +0, 0x10 bytes the
+// A DXBC container laid out as the old map described it (not re-read): magic at +0, 0x10 bytes the
 // game ignores, a word at +0x14, the declared size at +0x18, the chunk count at +0x1C, the chunk offsets at
 // +0x20, then each chunk's {fourcc, size, payload}.
 Blob dxbc(const std::vector<ChunkFixture>& chunks) {
