@@ -216,11 +216,15 @@ Not all shaders come the same way. Do not treat them all the same.
 ## Windows answers
 
 - **The runtime and its interfaces** go to Windows' own runtime. FINDINGS 2026-11-27 "every runtime interface the
-  program asks for".
+  program asks for". At the start the weave keeps the program's word "this process is a packaged app" (bit 0x8 of
+  its flag word) and wakes Windows' runtime as an ordinary PC program; since then Windows gives the package,
+  display mode, speech and network parts in the program's process too. FINDINGS 2026-11-30 "the start's packaged
+  word".
 - **The network part** (XNetworking): the weave asks Windows' runtime for it and puts one object of its own in
   front (connection and local port from Windows; questions about a server kept by the weave, ended as "could not
-  connect"). In the program's process Windows' runtime refuses to hand it out (0x8924010d), the fifth interface
-  it refuses there; a small test program gets it. FINDINGS 2026-11-29 night "the network part".
+  connect"). Windows' runtime refused to hand it out in the program's process (0x8924010d) while the start's
+  packaged word was handed on; since 2026-11-30 it gives it. FINDINGS 2026-11-29 night "the network part",
+  2026-11-30.
 - **The user** is the weave's own answer: the one signed in to Windows on this PC, locally, the same on every
   question. Nothing of it goes to Windows' Xbox side (on the account that runs the weave, Windows would answer with
   that account's Xbox user). What Windows itself answers without an Xbox user was measured on a second local
