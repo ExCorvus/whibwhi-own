@@ -1,6 +1,6 @@
 // Finding the compiled program inside a shader container, and unpacking it in memory.
 //
-// Measured on the containers the game hands to the graphics device (boot b90, docs/exe-map/SHADER-PATH.md):
+// Measured on the containers the game hands to the graphics device (boot b90; the old map is gone):
 // the container's 'DXIL' part starts with the public 24-byte program header, whose "bitcode" is four bytes
 // that are not bitcode. Between the header and those bytes stands a directory:
 //
@@ -36,7 +36,7 @@
 //
 // What the entries mean was first read on a few modules and then counted over every pair of a root signature
 // and a container that the image's pipeline requests name together (926 pairs in boot b108; FINDINGS.md has
-// the numbers and docs/exe-map/SHADER-PATH.md section 12 the write-up):
+// the numbers; the old map's write-up is gone):
 //
 //   first table - how the pipeline's root parameters reach the program: { kind, offset, count, register, last }
 //     The root parameters take scalar registers in their order, starting at s8 (s4 in a compute program); the
