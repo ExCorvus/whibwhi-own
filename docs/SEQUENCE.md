@@ -257,9 +257,13 @@ Several strands arrive here in the same second, on different threads.
 - **U** The host movie of the user interface was made and stepped once. It is asked for its root once and answers
   "nothing". The first piece built under it falls: **the fault at image+0x161b994, where the game test's runs
   end.** Not every run has it: with the first way on, one run of 110 s had none. In the boot runs looked at on
-  2026-11-30 it came a few seconds after the loading ended (the loading took from 3 s to 85 s); the port start of
-  03:59 ran for minutes without it, whether its loading had ended is not known.
-  FINDINGS 2026-11-29 afternoon "the user-interface fault read to its root", 2026-11-30 "three night runs".
+  2026-11-30 it came a few seconds after the loading ended (the loading took from 3 s to 85 s). It stands where the
+  program asks for its save container 'Player': every boot-tool run that came that far (88 since 2026-11-28, among
+  them runs ExCorvus started by her own hand) fell there, none read the save. All five port starts asked the same
+  question, read the save, asked for 'SettingsProfileSettings' and went on without this fault. So it belongs to the
+  boot tool's way of starting, not to who starts; which difference brings it is not known.
+  FINDINGS 2026-11-29 afternoon "the user-interface fault read to its root", 2026-11-30 "three night runs", "the
+  user-interface wall stands only in the test tool's way of starting".
 - **T** Frames and reports are still running normally when it falls. The run loop arms the program's own crash
   marker for part of each frame; the fault came while it was armed.
 - **N, R** After a stop the program's own crash reporting runs: it asks one more runtime interface and tries to
