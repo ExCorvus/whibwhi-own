@@ -1,6 +1,6 @@
 // Reading the container the game's shader bytes arrive in.
 //
-// Design and evidence: docs/exe-map/SHADER-PATH.md.
+// Design and evidence: the old map, deleted on 2026-11-30 (AGENTS.md rule 13); not read again from the executable.
 //
 // Two headers are established from the image's own code:
 //
@@ -76,7 +76,7 @@ struct ShaderContainer {
 ShaderContainer read_shader_container(const std::uint8_t* data, std::size_t size);
 
 // Where the shader's own instruction stream starts inside the container. Not established by the game's code
-// today (docs/exe-map/SHADER-PATH.md section 4), so this always returns false and explains itself. The
+// today (the old map; not read again), so this always returns false and explains itself. The
 // parameters are only written on success.
 bool instruction_stream(const ShaderContainer& container, std::uint32_t* offset, std::uint32_t* length,
                         std::string* reason);
