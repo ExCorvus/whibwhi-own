@@ -9917,10 +9917,10 @@ unsigned row_texture_pixel_bytes(DXGI_FORMAT f) {
 // 2026-11-28: the video's layers, written by the program frame after frame). The program lays out such a texture
 // as the texture layout library told it: row after row, nothing between the rows (xg_xs.cpp, the untiled layout).
 // Measured on this PC's driver (a probe, 2026-11-28): a one-channel texture in rows can be read straight from
-// memory the driver imports, with exactly those rows. So the program's memory at that address is opened as a heap
-// (as for buffers) and the PC texture is placed in it in the public row-major layout. Only for a two-dimensional
-// texture of one level and one slice, not drawn into, whose rows the PC lays out the same way (a row a multiple of
-// 256 bytes) and that starts on a 4 KiB boundary; any other texture is answered as before, and the placement says
+// memory the driver imports, with exactly those rows. So the PC texture is made on the program's memory at that
+// address by the fork (vkd3d_xbox_texture_on_memory), which asks the driver how it lays out the rows and refuses
+// the texture when they are not the program's rows. Only for a two-dimensional texture of one level and one slice,
+// not drawn into, that starts on a 4 KiB boundary; any other texture is answered as before, and the placement says
 // why (once for each reason and format).
 // The lens (defined after the texture proof, further down): in a measuring run with the texture proof on, every
 // picture the weave has in rows is also shown to the helper's window. It only looks.
@@ -10072,10 +10072,8 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
         not_in_program_memory(address, pc_desc, "its format has no plain colour rows here");
         return S_FALSE;
     }
-    if ((pc_desc.Width * pixel) % 256 != 0) {
-        not_in_program_memory(address, pc_desc, "its rows are not a multiple of 256 bytes");
-        return S_FALSE;
-    }
+    // How long a row may be is the driver's answer: the fork asks it how it lays out the rows and refuses the texture
+    // when they are not the program's rows.
     const unsigned long long bytes = pc_desc.Width * pixel * pc_desc.Height;
     // The public way (the memory opened as a heap, a row-major texture placed in it) is refused by the PC library:
     // such memory holds buffers only (FINDINGS 2026-11-28). The fork offers it: vkd3d_xbox_texture_on_memory.
