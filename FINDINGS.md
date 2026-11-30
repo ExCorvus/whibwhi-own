@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 14:49 / 14:50; port starts 15:03 to 16:11)
+## Current state (2026-11-30, game test 18:26 / 18:28; port starts 15:03 to 16:50)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -40,7 +40,11 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   for six minutes without a stop until the agent ended it; nobody looked at the screen. Four more starts by the agent
   (15:50 to 16:03) were the same in every refusal; a measuring one (16:11) read back the pictures the program handed
   over: one value, 0x00000000, at every picture read, and nothing written into the video's pictures in five minutes
-  (with no player at the controller and the window not in front; entry "four port starts the same").
+  (with no player at the controller and the window not in front; entry "four port starts the same"). ExCorvus's
+  port start of 16:50 opened a sound stream and asked for the video's pictures for the first time, and fell at both
+  after about fifteen seconds: at its first sound packet (the sound area was missing; the stream channel gives it
+  since the game test of 18:26) and inside the video's library (the weave refused to open the video's pictures for
+  writing).
 - **A run that is watched is started by the player's own hand.** Only then does Windows let the window come to
   the front. What is on the screen is confirmed by eyes, not by log lines.
 - **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
@@ -5173,3 +5177,46 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   (Leonida, by NotRexed). ... The mistakes described are our own." ExCorvus: "the earlier attempts aren't our earlier
   attempts, but attempts to port xbox games or emulate them". It now says so, with Leonida as one of them, and keeps
   that the first work here began inside Leonida and followed its way at first (docs/EARLY-HISTORY.md).
+## 2026-11-30 - the port start of 16:50: for the first time a sound stream opens and the video's pictures are asked for; it falls at both, about fifteen seconds in (by ExCorvus's hand, measured)
+
+- ExCorvus started the port (the build of the game test 14:49: weave e5225e6, fork 9e3048b2). Her eyes: black. The
+  weave's log (on the PC, 1,344 lines) and the program's own crash note on T: ("Game Running", 14 s, frame 49).
+- For the first time in fourteen port starts the stream channel was asked to open a stream ("[xapu] open: stream 0,
+  +0x18 = 1 (0x1), answered opened"), and the program asked to write into the video's pictures: eight times Map of a
+  texture placed on the pool's own pages, returning into the program's texture-open function fn 0x5121690, refused
+  as before (the weave answers Map only for a texture in the program's own memory).
+- Then two faults. At 14.993 s, on the thread of the sound engine's beat (unwind through fn 0x6d8da0 and the worker
+  loop fn 0x221c1f0): a write at address 0 in memcpy, 160 bytes, returning to image+0x4f20b1c in the program's packet
+  send fn 0x4f20ad0 (next entry). At 15.757 s: a write at address 0 inside the video's library Bink2Scarlett.dll.
+  That the video's library wrote where Map gave no address is an inference; nothing is changed for it yet.
+- The graphics side as in the starts of 13:44 and 15:03: the same refusals, the picture black.
+
+## 2026-11-30 - the sound area: the slot is the program's, the area the library's (game test 18:26 / 18:28, PASS)
+
+- Read in the program file (measure/audio.py, 13 new checks, 69 of 69 the same): the program copies its stream
+  channel's descriptor to 0x9ae9890 at start-up from its constants (.rdata 0x617c360: 1, 0x100, 2, 0x104000; fn
+  0x5a87480), and the same function zeroes an 8-byte slot at 0x9ae98a8 (0x5a8797c), the slot's only writer in the
+  program. The slot is read three times: added to an input slot's place, slot + index x 640 (0x4f20afe); for an
+  output area's place, slot + 0x14000 + index x 0x1e00 (0x4f20b64); where the decoded samples are taken back (fn
+  0x4e64b10, 0x4e64b45). The descriptor and the slot's address are handed to XApuConnect (fn 0x43aee50, called once,
+  from fn 0x43ad8b0, which stops at its own breakpoint 0x43ad94e when the connect fails). So the slot is the
+  program's, and what it holds is the area's address, which only the library can write. The index comes from a free
+  list that stops at 0x80 (fn 0x4f20a60), so it is never negative; 128 input slots of 640 bytes and 128 output areas
+  of 0x1e00 bytes after 0x14000 end at exactly 0x104000, the descriptor's fourth word (inference: the area's size).
+- Corrected readings: the entries of 2026-11-27 placed the input slots "at 0x9ae98a8 + index x 640" and the output
+  areas "at 0x9ae98a8 + 0x14000 + index x 0x1e00", and said "the payload area 0x9ae98a8 is used by four functions";
+  the list of held claims of 2026-11-28 names "the audio areas 0x9ae98a8 and 0x9ae9908". 0x9ae98a8 is the slot that
+  holds the area's address, not the area. docs/console-libs/acp-xapu.md section 5.1 said the same and is corrected.
+  Also corrected there: the count the device reports (in bytes) is taken whatever it is - a multiple of 32 takes the
+  fast copy, others the slower one; 0 skips the copy, but the stream's state is set to 4 and its index freed.
+- The change (weave/xapu.cpp, xapu.h): XApuConnect takes memory from Windows (zeroed) of the size the descriptor's
+  fourth word names, writes its address into the program's slot, and writes the client handle as before. It refuses
+  (E_INVALIDARG, nothing written) when an argument is missing or the size is 0, and answers E_OUTOFMEMORY when Windows
+  gives no memory; the area stays until the process ends. weave/tests/test_acpxapu.cpp checks all of it.
+- Planned by the planning agent, checked twice by a second reader against the record and the program file;
+  ExCorvus: "you can start the sound, yes".
+- Game test 18:26 / 18:28 (PASS): in both starts "the sound area: 1064960 bytes from Windows, zeroed, at ..., its
+  address written into the program's slot"; both end at the boot tool's wall image+0x161b994 before any stream opens.
+  Whether a stream plays now can only be seen in a port start.
+- A mistake of the work, left standing: measure/README.md was edited 90 s after the game test began. The test saw a
+  file it measures change while it measured, said so, and measured again before it judged the runs.
