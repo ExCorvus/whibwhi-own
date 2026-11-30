@@ -20,7 +20,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   their machine code and writes the PC shader; one it cannot read yet is handed back, with the reason in the log.
   ExCorvus's start of 2026-12-01 00:02 ("it started but still no picture"): none made yet, because where a shader
   states its hardware settings (wave size, the registers filled at its start, its shared memory) is not known.
-  Entries "the door for the program's calculating shaders" and 2026-12-01 "the door's first start".
+  Since 00:20 in the port: the door makes the shaders that need none of those settings, and writes its readings of
+  the first 64 shaders on the PC, to find where the settings are. Entries "the door for the program's calculating
+  shaders", 2026-12-01 "the door's first start" and "the door reads no settings where a shader does not keep them".
 - **The goal and the rules, since 2026-11-30 evening** (ExCorvus: "rewrite the entire rules"; "the goal is to port
   the game with the weave applied and commit our findings what we already did"): every call of the program is
   attached to its correct answer, the weave never refuses and never does the game's job, and the proof is the port
@@ -5554,3 +5556,29 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   for 32 lanes vcc_hi is free for other use, so it is no such sign; that the 105 "both forms" are programs made for
   32 lanes is inferred, not shown.
 - Not changed by this start; the next step was put to ExCorvus.
+## 2026-12-01 - the door reads no settings where a shader does not keep them; its readings on the PC (built 00:19)
+
+- ExCorvus, after "what is the next step?": "go ahead and built it". Her second start at 00:13:38 ran the same build
+  as 00:02:50 and showed the same count (runs/2026-12-01-0013-port).
+- The door no longer reads the directory entry of kind 0x7. A register the program reads at its start is taken
+  only from the module's first table (the root parameters' registers) or as a thread's number in its group (v0, v1,
+  v2). A program that reads any other register at its start (its group's number, or another the hardware fills from
+  the shader's own settings) is refused, by one reason, until it is known where a shader states those settings.
+- A program that uses the memory its group shares gets the largest share a group may have on the PC, 64 KiB: it
+  reaches no further than the share it reserved on the Windows console, which is not larger; how large that is, its
+  settings will say.
+- The wave size is taken from the program's own save-exec instructions and writes of EXEC (each in a 32-lane and a
+  64-lane form), from a 64-bit scalar operation that reads EXEC or VCC as a pair, and from a write of exec_hi; a use
+  of vcc_hi counts no longer.
+- The door's reasons carry no numbers of the shader any more (they were counted apart); those go into the shader's
+  own line and into the readings.
+- Readings, on the PC only: for the first 64 shaders the door writes into %LOCALAPPDATA%\whiwhi\door\readings-<the
+  process number>.txt what it reads where a shader may state its settings (the module's header, its record and what
+  lies between the record and the code, the directory entry of kind 0x12, 'PSV0'), beside what the shader's own
+  instructions show it expects (its wave forms, the registers it reads at its start, its thread numbers, whether it
+  uses the group's memory or writes EXEC). Never committed: they hold words of the program's own shaders. What they
+  show will be written here in words.
+- Checked offline (xbox/door_test.cpp): five shaders made by hand; three made (spirv-val accepts each), one refused
+  because it reads its group's number, one refused for s_sendmsg. Among the made: a program made for 32 lanes that
+  keeps a value in vcc_hi.
+- In the port: d3d12core.dll (vkd3d-xbox 0cd837e9, dxil-spirv-xbox 68963507); the weave's libraries unchanged.
