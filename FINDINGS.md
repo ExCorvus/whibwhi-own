@@ -5168,3 +5168,8 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   weave/acp_hal.h, weave/acp_hal.cpp and weave/tests/test_acpxapu.cpp say the same ("A PC already has the unified
   memory the console's APU shares"); they follow with the next tested build. README.md, "What earlier attempts got
   wrong", point 3 ("it expects one memory that both chips see"), is ExCorvus's to decide.
+- Decided by ExCorvus the same evening ("your entire recommendation is granted"): point 3 now carries her words.
+  The section's opening said "Before this weave there was an attempt built on top of another project's runtime
+  (Leonida, by NotRexed). ... The mistakes described are our own." ExCorvus: "the earlier attempts aren't our earlier
+  attempts, but attempts to port xbox games or emulate them". It now says so, with Leonida as one of them, and keeps
+  that the first work here began inside Leonida and followed its way at first (docs/EARLY-HISTORY.md).
