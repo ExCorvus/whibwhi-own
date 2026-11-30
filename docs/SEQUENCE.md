@@ -236,10 +236,14 @@ Several strands arrive here in the same second, on different threads.
   the port start of 2026-11-30 01:35 the weave had made it a PC texture of its own, Map was refused, and the
   program's window thread fell right after at image+0x13360a3 (the link is not shown); the game test's runs do not
   reach it. Since 2026-11-30 a placed texture lies in the program's memory whatever its plain format, and the
-  placement says why when one does not: NOT yet seen with the program. In the same step the driver refused three
+  placement says why when one does not; in the port start of 03:59 this one lay in the program's memory (rows of
+  4,096 bytes), Map was not refused and the window thread did not fall. In that start the driver refused three
   3840 x 2160 one-channel textures in rows (0x8007000e): NO, not read; since 2026-11-30 05:02 that refusal says what
-  the memory is (Windows' answer and the memory library's region); the boot runs do not reach those textures.
-  FINDINGS 2026-11-30 "a texture the program places lies in its memory", "three night runs".
+  the memory is (Windows' answer and the memory library's region). A 1920 x 1080 one-channel texture next to them was
+  refused by a rule of the weave's own (rows a multiple of 256 bytes) before the driver was asked; since 2026-11-30
+  05:30 the driver answers how it lays out the rows: NOT yet seen with the program. The boot runs do not reach those
+  textures. FINDINGS 2026-11-30 "a texture the program places lies in its memory", "the port start of 03:59 with both
+  fixes", "three night runs", "how long a row may be is the driver's answer".
 - **U** The host movie of the user interface was made and stepped once. It is asked for its root once and answers
   "nothing". The first piece built under it falls: **the fault at image+0x161b994, where the game test's runs
   end.** Not every run has it: with the first way on, one run of 110 s had none. In the boot runs looked at on
