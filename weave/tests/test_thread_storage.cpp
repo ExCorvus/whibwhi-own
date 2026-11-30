@@ -1,6 +1,8 @@
 // Unit tests for the exe-owned per-thread storage block (tls_seat.cpp): the exe owns TLS index 0 (the slot the
-// console gives the game), claim fills the calling thread's block and rewrites the .tls template so new threads
-// get the image's initial data, and release takes it back. No synthetic image, no game data.
+// Windows console gives the program), claim fills the calling thread's block and rewrites the .tls template so new
+// threads get the image's initial data, the image's callbacks get Windows' calls for each thread's start and end
+// once the image was started (its first thread only its end), and release takes it back. No synthetic image, no
+// game data.
 #include "thread_block.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -25,6 +27,55 @@ static int failures = 0;
 
 static unsigned char initial[0x40];
 extern __declspec(thread) unsigned char whiwhi_exe_block[];
+
+// The image's callbacks, as the tool sees them: each call is written down with its reason and its thread.
+struct Call {
+    unsigned long reason;
+    unsigned long thread;
+    void* base;
+};
+static Call g_calls[64];
+static volatile long g_call_count = 0;
+
+static void __stdcall record_call(void* base, unsigned long reason, void*) {
+    const long at = InterlockedIncrement(&g_call_count) - 1;
+    if (at < 64) {
+        g_calls[at] = Call{reason, GetCurrentThreadId(), base};
+    }
+}
+
+// The calls written down for one thread from entry `from` on, as a number: each reason one decimal digit, in order
+// (e.g. 23). Counting from an entry keeps a later thread that Windows gives an earlier id apart from the earlier one.
+static unsigned long calls_of(unsigned long thread, long from) {
+    unsigned long out = 0;
+    const long n = g_call_count < 64 ? g_call_count : 64;
+    for (long i = from; i < n; ++i) {
+        if (g_calls[i].thread == thread) {
+            out = out * 10 + g_calls[i].reason;
+        }
+    }
+    return out;
+}
+
+static DWORD WINAPI idle(void*) {
+    return 0;
+}
+
+// Runs a thread to its end; `first` names it as the image's first thread before it runs. Returns its id.
+static unsigned long run_thread(bool first) {
+    HANDLE t = CreateThread(nullptr, 0, &idle, nullptr, CREATE_SUSPENDED, nullptr);
+    if (!t) {
+        return 0;
+    }
+    const unsigned long id = GetThreadId(t);
+    if (first) {
+        whiwhi_thread_block_first_thread(id);
+    }
+    ResumeThread(t);
+    WaitForSingleObject(t, 10000);
+    CloseHandle(t);
+    return id;
+}
 
 static DWORD WINAPI read_block(void* p) {
     auto* out = static_cast<unsigned long long*>(p);
@@ -107,6 +158,35 @@ int main() {
     CHECK(whiwhi_thread_block_claim(&img2) == 1);
     CHECK(std::memcmp(whiwhi_thread_block(), initial, 0x40) == 0);
     whiwhi_thread_block_release();
+
+    // The image's callbacks get Windows' calls for each thread's start (2) and end (3) once the image was started,
+    // handed on by the exe's own thread-storage callback; the image's first thread gets only its end.
+    static WhiwhiThreadCallback list[] = {&record_call, nullptr};
+    WhiwhiThreadImage img3{};
+    img3.initial_data = initial;
+    img3.initial_bytes = 0x40;
+    img3.image_base = &img3;
+    img3.callbacks = list;
+    CHECK(whiwhi_thread_block_claim(&img3) == 1);
+    CHECK(run_thread(false) != 0 && g_call_count == 0);  // held but not started: nothing handed on
+    long from = g_call_count;
+    whiwhi_thread_block_start();
+    CHECK(calls_of(GetCurrentThreadId(), from) == 1);    // the process start, on the calling thread
+    from = g_call_count;
+    const unsigned long plain = run_thread(false);
+    CHECK(plain != 0 && calls_of(plain, from) == 23);
+    from = g_call_count;
+    const unsigned long first = run_thread(true);
+    CHECK(first != 0 && calls_of(first, from) == 3);
+    from = g_call_count;
+    const unsigned long after_first = run_thread(false);  // the first thread's id is forgotten after its end
+    CHECK(after_first != 0 && calls_of(after_first, from) == 23);
+    for (long i = 0; i < g_call_count && i < 64; ++i) {
+        CHECK(g_calls[i].base == &img3);
+    }
+    whiwhi_thread_block_release();
+    from = g_call_count;
+    CHECK(run_thread(false) != 0 && g_call_count == from);  // given back: nothing handed on
 
     if (failures == 0) {
         const char ok[] = "all checks passed\n";
