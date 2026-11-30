@@ -239,11 +239,18 @@ Several strands arrive here in the same second, on different threads.
   placement says why when one does not; in the port start of 03:59 this one lay in the program's memory (rows of
   4,096 bytes), Map was not refused and the window thread did not fall. In that start the driver refused three
   3840 x 2160 one-channel textures in rows (0x8007000e): NO, not read; since 2026-11-30 05:02 that refusal says what
-  the memory is (Windows' answer and the memory library's region). A 1920 x 1080 one-channel texture next to them was
+  the memory is (Windows' answer and the memory library's region), and since 05:54 the driver's own answer for each
+  memory type and the memory types as numbers. A 1920 x 1080 one-channel texture next to them was
   refused by a rule of the weave's own (rows a multiple of 256 bytes) before the driver was asked; since 2026-11-30
   05:30 the driver answers how it lays out the rows: NOT yet seen with the program. The boot runs do not reach those
   textures. FINDINGS 2026-11-30 "a texture the program places lies in its memory", "the port start of 03:59 with both
-  fixes", "three night runs", "how long a row may be is the driver's answer".
+  fixes", "three night runs", "how long a row may be is the driver's answer", "the fork writes the driver's own
+  answer".
+- **G** Two small pieces of the program's memory (64 and 128 KiB), opened on the PC device by the weave's span_heap
+  in the measuring run of 2026-11-30 05:55, about five seconds after the user-interface stop, on a worker thread: the
+  driver refused to take them over ("invalid external handle"), and vkd3d gave the graphics side memory of its own,
+  so the program's memory and the graphics side's are two there: NO. Which call opened them and what memory it is:
+  not measured. Until that run it was silent. FINDINGS 2026-11-30 "the fork writes the driver's own answer".
 - **U** The host movie of the user interface was made and stepped once. It is asked for its root once and answers
   "nothing". The first piece built under it falls: **the fault at image+0x161b994, where the game test's runs
   end.** Not every run has it: with the first way on, one run of 110 s had none. In the boot runs looked at on
