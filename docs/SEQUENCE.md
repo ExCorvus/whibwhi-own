@@ -176,7 +176,9 @@ counts, and inside a beat it can change from run to run.
   before (an object with nothing behind it, its dispatches held), and the door's log line names what stopped it:
   NO for those, by name. In ExCorvus's start of 2026-12-01 00:02 the door was asked for more than 2,048 and made
   none yet: where a shader states its hardware settings is not known (FINDINGS 2026-12-01 "the door's first
-  start"). Until that night every one was handed back (since the game test of 14:49, by ExCorvus's
+  start"). Since 00:20 the door makes those that need none of the settings and writes readings on the PC to find
+  them (FINDINGS 2026-12-01 "the door reads no settings where a shader does not keep them"). Until that night every
+  one was handed back (since the game test of 14:49, by ExCorvus's
   afternoon decision, withdrawn by her the same evening: AGENTS.md rule 9, every shader goes through to the
   graphics card): all 2,689 asked in each run, and in the port start of 2026-11-30 15:03 every dispatch that ran
   one was held (8,192 in about five minutes). The program's setter copies two 16-byte blocks of the object into the
