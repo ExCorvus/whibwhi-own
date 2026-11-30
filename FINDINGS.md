@@ -14,8 +14,11 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   program no longer stops itself at its check image+0x4ffd879: it ran until ExCorvus closed it, about two minutes,
   and presented more than 2,048 frames. ExCorvus: "it doesn't crash anymore. no picture, but the game keeps running
   with empty heaps, which is ok. that is what the next step will solve." Nothing of its picture is on the screen:
-  its shaders do not reach the graphics card yet (AGENTS.md rule 9; the door, being built). Entry "the first start
-  that does not stop".
+  its shaders did not reach the graphics card (AGENTS.md rule 9). Entry "the first start that does not stop".
+- **The door for the calculating shaders, in the port since 2026-11-30 night** (ExCorvus: "go ahead", "let's go and
+  enter moria"): the program's own calculating shaders go to the PC device unchanged, and the fork's dxil-spirv reads
+  their machine code and writes the PC shader; one it cannot read yet is handed back, with the reason in the log. Not
+  started yet. Entry "the door for the program's calculating shaders".
 - **The goal and the rules, since 2026-11-30 evening** (ExCorvus: "rewrite the entire rules"; "the goal is to port
   the game with the weave applied and commit our findings what we already did"): every call of the program is
   attached to its correct answer, the weave never refuses and never does the game's job, and the proof is the port
@@ -109,13 +112,14 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   port starts before it, see above; a late group refused, each with its reason). Behind a switch
   (`WHIWHI_FIRST_WAY=1`) it accepts the
   finished code and makes PC pipelines from it for the shapes read so far, the two the program draws its frames
-  with among them. The program's own compute shaders are not made in either way; only the builder library's PC
-  compute shaders are. Since the game test of 2026-11-30 14:49 each of the program's own is handed back to it
-  unchanged, as an object with nothing behind it, and a dispatch that runs one is held: nothing runs (ExCorvus's
-  decision of the afternoon, withdrawn by her the same evening: AGENTS.md rule 9, every shader goes through to the
-  graphics card; entry "the shaders: one road"). The boot runs end before the program runs one; only a port start reaches it. In the
-  port start of 15:03 the program set them on its command lists and ran them: every such dispatch was held (8,192
-  in about five minutes), and nothing else in its log changed.
+  with among them. Since 2026-11-30 night each of the program's own calculating shaders (slot 62) goes to the PC
+  device unchanged, and the fork's dxil-spirv reads its machine code through the door and writes the PC shader
+  (entry "the door for the program's calculating shaders"); one the door cannot read yet is handed back unchanged
+  as before, and a dispatch that runs it is held. Until then every one was handed back (since the game test of
+  14:49, by ExCorvus's afternoon decision, withdrawn the same evening: AGENTS.md rule 9; entry "the shaders: one
+  road"); in the port start of 15:03 every dispatch that ran one was held (8,192 in about five minutes). The boot
+  runs end before the program runs one; only a port start reaches it. The graphics shaders (slots 86, 67, 57) do
+  not go through the door yet.
 - **What is on screen:** every picture is black. The frame shows one draw with the colour (0,0,0,0) into a layer
   and one draw laying that layer onto the picture. That this black is what the program means at this stage was an
   inference; by ExCorvus's reading (2026-11-30 evening) the frame is missing the shaders that never reach the
@@ -5475,3 +5479,48 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   errors which cluttered your contextes with nothing but numbers and fixes. they are the heaps that the game wants to
   throw at you when it rnders a frame. all multiple thousand of them. even tho reading them was never necessary. you
   were fixing the game frame by frame".
+## 2026-11-30 night - the door for the program's calculating shaders (piece 1)
+
+- ExCorvus: "go ahead" (the door, piece 1: the calculating shaders); "let's go and enter moria". Her picture of it:
+  "the door needs to point inwards": the program's own shaders are read where they arrive, inside our dxil-spirv,
+  not translated in front of it. While it was built: "the game itself is like a little software framebuffer"; "the
+  software itself "prebuffers" the frames before they enter the gpu to create even more elaborate detail. this is
+  art. it doesn't change it no, you can go ahead"; "i think the reason that the frames are thrown at the screen like
+  this is so that they can fill up the cache of the cpu better and make it work like a small pre-gpu".
+- Built (dxil-spirv-xbox 5bfd3ed9, vkd3d-xbox ec8b2ad8): a container whose DXIL part carries the four bytes "NOBC"
+  (the GPU's own machine code) is read by dxil-spirv itself. xbox/ reads the container (the packed module, its
+  program decoded to its last end word, its two tables, and from 'PSV0' the stage, the thread-group size and the wave
+  lanes); bc/module_xbox_ir.cpp turns the program, instruction by instruction, into the same in-memory module that
+  DXIL bitcode would have given, and dxil-spirv's own converter writes the SPIR-V. The wave is modelled the way the
+  hardware runs it: every register a variable; the program's own branches the function's blocks (they depend on
+  scalar values only, so the whole wave takes them together); EXEC a pair of registers like any other, each lane
+  reading its own bit (a vector write keeps the old value where the bit is clear, a memory write is skipped there,
+  a compare writes the wave's ballot); the lane functions on the PC's subgroup, with the wave size the program was
+  made for. The root parameters arrive as the module's first table places them, and are named as the PC root
+  signature the weave makes for the same program names them (parameter p = register space p; a descriptor is its
+  table place, taken as a handle).
+- What it reads: the scalar and vector arithmetic of the calculating shaders (with DPP and SDWA), the scalar loads
+  of descriptors and constants, the group's shared memory (reads, writes, atomics, swizzle, bpermute), buffers by
+  byte address (loads, stores, atomics), typed buffers by element number, images (load, store, size, atomics,
+  samples with an explicit level or derivatives, gathers from the top level), barriers, s_getpc (its upper half is
+  never read). What it does not read yet it refuses, naming the instruction or the missing fact (examples: a sample
+  whose level of detail comes from neighbouring lanes, a buffer read by element number, a cube image, an offset
+  register); the weave then hands that shader back unchanged, as before.
+- Read from the container and checked before use, never assumed: the directory entry of kind 0x7 (28 bytes) read as
+  the hardware words RSRC1, RSRC2, RSRC3 and the thread counts. The door uses that reading only when its thread
+  counts equal 'PSV0's and every register the program reads at its start is one those words or the module's table
+  name; else the shader is refused with the seven words written out. From RSRC2: the number of user registers, the
+  group-number registers after them, the thread-number registers and the size of the group's shared memory.
+- Weave, device slot 62: every calculating shader of the program's goes to the PC device. Made: the program gets the
+  pipeline and its dispatches run. Not made: handed back unchanged; the door's line in the log says why.
+- Checked offline, no game data, no graphics card (xbox/door_test.cpp; workbench/shaders/door_test_build.cmd): three
+  containers built by hand. A wave64 program with group memory, a barrier, a swizzle, a lane mask and a buffer store,
+  and a wave32 program loading and storing images, came out as SPIR-V that the Vulkan SDK's spirv-val accepts; one
+  with s_sendmsg was refused with its reason. The test found two slips in the door's own bookkeeping (registers it
+  counted as read that the instruction does not read), fixed before the build.
+- In the port: d3d12core.dll (vkd3d-xbox ec8b2ad8) and d3d12_xs.dll. What a start will show, in the weave's log:
+  "xbox door: N shaders of the program seen: M made, K not made yet; why: ..." (at 1 to 4 shaders and at every power
+  of two), the first eight made with what the door read of them, the first 24 refusals one by one, and slot 62's own
+  lines ("reached the graphics card through the door").
+- Not changed: the graphics shaders (slots 86, 67, 57) do not go through the door yet; the storage library still
+  does not carry out the requests of packing kind 7.
