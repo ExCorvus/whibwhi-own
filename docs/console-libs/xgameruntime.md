@@ -9,6 +9,14 @@ How to read the markings: **V** = read in the image's code or data, **I** = infe
 
 ## 0. What the weave answers today (added after the map; seen in runs)
 
+**State of 2026-11-30 (the paragraph below is the state of 2026-11-29):** at the start the program's flag word is
+0xa; its bit 0x8 says "this process is a packaged app" (section 5). The weave keeps that bit and wakes Windows'
+runtime with 0x2, as an ordinary PC program, which is what the process is for Windows (`WHIWHI_START_AS_PACKAGED=1`
+hands the word on as given). Woken that way, Windows' runtime gives the package, display mode, speech (named
+accessibility below) and network parts in the program's process too. Permanent local storage it refuses in either
+start (0x80004005), and the weave's own object answers it. Measured with a test program on the PC and in the game
+test of 2026-11-30 00:04 / 00:05. FINDINGS 2026-11-30 "the start's packaged word".
+
 **State of 2026-11-29 (the list below it is the state of 2026-11-26 and is kept as the record of that day):**
 the runtime's base object, its start and end and the interfaces measured with Windows' own runtime (system,
 package, display mode, accessibility) are passed to Windows' runtime unchanged, with Windows' own answers,
@@ -356,8 +364,11 @@ method **+0x20**, one argument) and `XNetworkingQuerySecurityInformationForUrlAs
 - The weave (weave/xgameruntime.cpp, `network`): one object at these places with Windows' object behind it; the
   connection, the notice and the port are handed to Windows unchanged; the server questions are kept by the weave
   and finished as a request that could not connect (the weave's own choice of code). Measured in the program's
-  process: Windows' runtime refuses to hand out its object there (`0x8924010d`), although a small test program
-  gets it and a full answer. FINDINGS 2026-11-29 night.
+  process on 2026-11-29: Windows' runtime refused to hand out its object there (`0x8924010d`), although a small
+  test program got it and a full answer. The reason, found on 2026-11-30, is the start's packaged-app bit (section
+  0 and section 5). Since the weave keeps that bit, Windows gives the object in the program's process too and
+  answers the connection "internet, ready" (first number 3, the byte at +0xc set). No question about a server was
+  asked in the game test of 2026-11-30 00:04 / 00:05. FINDINGS 2026-11-29 night, 2026-11-30.
 
 ### 3.18 `{bbfbdcc7-…}` / `{bbfbdcc7-…}` — 1 entry point
 
@@ -445,6 +456,10 @@ Which variant runs is decided by which exports exist (V):
   initialization options."* (`0x678ee10`); otherwise Ex2 is called again with the flag word plus `0x6`;
 - the flag word also gains `0x8` when the load step decided the process is a packaged app (the state word at
   `0x6e04ea8` equals 2).
+- Measured on 2026-11-30 with a test program on the PC, not read in the image: woken with the flag word 0xa (with
+  `0x8`), Windows' runtime refuses the package, display mode, speech, permanent local storage and network parts
+  with `0x8924010d`; woken with 0x2 (without `0x8`), it gives all of them except permanent local storage
+  (`0x80004005`). The program's own runs log the flag word 0xa. FINDINGS 2026-11-30.
 
 If the initialisation itself returns a failure, the game returns that failure upward unchanged and does not set its
 "runtime is up" bytes at `0x6e04e88`/`0x6e04e89`. (V)
