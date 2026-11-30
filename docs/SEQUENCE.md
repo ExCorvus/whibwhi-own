@@ -184,8 +184,8 @@ counts, and inside a beat it can change from run to run.
 - **V** The decoder is handed the program's own file and memory functions. Never asked to open: IDLE.
   FINDINGS 2026-11-29 "the black frame is the program's own, and nobody has asked for the video".
 - **S** Page mappings and streaming requests begin. The page record is kept exactly; the PC's graphics side does
-  not follow it by itself, the weave reads it when a texture is asked for. The program also reads the beginning
-  of every archive with plain Windows reads.
+  not follow it by itself, the weave reads it when a texture is asked for, and for a buffer named in the view for
+  the graphics side only. The program also reads the beginning of every archive with plain Windows reads.
 - **N** Name look-up and the http library's start: refused by the weave.
 - **P, O** Windows reports the controller to the program by its call-back, two to four seconds in. It lies in
   nobody's list. Keyboards and mice are registered later. FINDINGS 2026-11-29 afternoon "the controller border".
@@ -246,18 +246,19 @@ Several strands arrive here in the same second, on different threads.
   textures. FINDINGS 2026-11-30 "a texture the program places lies in its memory", "the port start of 03:59 with both
   fixes", "three night runs", "how long a row may be is the driver's answer", "the fork writes the driver's own
   answer".
-- **G** Two small pieces of the program's memory (64 and 128 KiB, side by side), opened on the PC device by the
-  weave's span_heap in the measuring runs of 2026-11-30 05:55, 06:18 and 07:04, a few seconds after the
-  user-interface stop: the driver refused to take them over ("invalid external handle"), and vkd3d gave the graphics
-  side memory of its own, so the program's memory and the graphics side's are two there: NO. Windows says both lie in
-  memory that is only reserved, with nothing behind it for the processor, in one allocation of 24 GiB with no access.
-  Measured at 07:04: both are buffer views the program asks at device slot 70 (the call returns to
-  image+0x4ecc821), of 118,064 and 44,048 bytes, at addresses whose first pages the program's page record names
-  (pool pages 14348 and 14350): the program's view for the graphics side only. The weave opened that empty range
-  instead of the pool pages. Constant views (device slot 17) at such an address are refused with a word ("resolving
-  that through the page record is not built"); the buffer views of slot 70 were not. Until 05:55 it was silent.
-  FINDINGS 2026-11-30 "the fork writes the driver's own answer", "what Windows says about memory the driver
-  refused", "who asks for the two small pieces".
+- **G** Two small pieces of the program's memory (64 and 128 KiB, side by side): buffer views the program asks at
+  device slot 70 (the call returns to image+0x4ecc821), of 118,064 and 44,048 bytes, at addresses in its view for
+  the graphics side only, whose pages its page record names in the pool. In the measuring runs of 2026-11-30 05:55,
+  06:18 and 07:04 the weave's span_heap opened that range itself, which is only reserved there; the driver refused
+  it ("invalid external handle") and vkd3d gave the graphics side memory of its own, so the program's memory and the
+  graphics side's were two (silent until 05:55). Since the game test of 07:20 the weave reads the page record for a
+  buffer named in that view: both lie on the pool's own pages (14348 and the next, and 14350), a PC buffer placed
+  there, one memory, nothing copied: WHOLE while the record keeps those pages under them (a later change of the
+  record is said and counted, not followed). A buffer whose pages the record names only in part, or not in a row,
+  is refused by name: NO for those, none seen. Constant views (device slot 17) take the same road; no run has shown
+  one there yet. FINDINGS 2026-11-30 "the fork writes the driver's own answer", "what Windows says about memory the
+  driver refused", "who asks for the two small pieces", "buffers named in the view for the graphics side only lie
+  on the pool's own pages".
 - **U** The host movie of the user interface was made and stepped once. It is asked for its root once and answers
   "nothing". The first piece built under it falls: **the fault at image+0x161b994, where the game test's runs
   end.** Not every run has it: with the first way on, one run of 110 s had none. In the boot runs looked at on
