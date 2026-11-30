@@ -185,8 +185,9 @@ Not all shaders come the same way. Do not treat them all the same.
   for the heaps shaders see", "the shell listens to the heaps", "the shell speaks".
 - **A texture the program lays out in rows lies in the program's memory:** Direct3D 12 has no way for it (memory
   opened from an address holds buffers only), so vkd3d-xbox offers its own call, a linear image on the program's
-  memory with no copy. Used for the video's layers. FINDINGS 2026-11-28 "the video's layers in the program's
-  memory: the public way is refused", "the video's layers lie in the program's memory, through the fork".
+  memory with no copy. Used for the video's layers. How long a row may be is the driver's answer, asked by the fork.
+  FINDINGS 2026-11-28 "the video's layers in the program's memory: the public way is refused", "the video's layers
+  lie in the program's memory, through the fork"; 2026-11-30 "how long a row may be is the driver's answer".
 - **Where a texture's bytes are, and how they are arranged:** the address the program names for a texture lies in
   the view only the graphics side sees; the bytes are in the page pool, at the pages the program's own page record
   (queue slot 31) names. They lie in the arrangement the program's layout number names: 0x105 is mode 5 of AMD's
