@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 07:48 / 07:48)
+## Current state (2026-11-30, game test 08:10 / 08:10)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -21,7 +21,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   and frame pacer run normally up to that moment. That wall stands only in the boot tool's way: every boot-tool run
   that came as far as the program's question for its save container 'Player' (88 since 2026-11-28) fell there, and
   no port start did (five of five read the save and went on; entry of 2026-11-30 "the user-interface wall stands
-  only in the test tool's way of starting"). The port (starts of 2026-11-29 22:44, 2026-11-30 01:06 and 01:35):
+  only in the test tool's way of starting"). Since 2026-11-30 08:10 the boot tool hands each thread's start and end
+  on to the program's own per-thread callbacks, as Windows' loader does; the wall stayed, so it is not that. The port
+  (starts of 2026-11-29 22:44, 2026-11-30 01:06 and 01:35):
   about fourteen seconds, the program's own crash note says "Game Running", frame 44, 39 and 40; all fell at
   image+0x13360a3 on the window thread, right after the weave refused Map for a texture the program placed (256 x 1,
   four 32-bit floats a pixel). The starts of 01:06 and 01:35 had the start's packaged word kept (Windows gave the
@@ -4890,3 +4892,34 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   night's measurements at a refused take-over also run in plain runs and in the port; a texture the program places
   and fills with the processor is no longer copied at its view; a placed buffer whose pages the record names out of
   order now fails at the program's call; constant views in the view would each get a buffer of their own.
+## 2026-11-30 - the test tool hands each thread's start and end on to the program's own per-thread callbacks; the user-interface wall stays (game test 08:10 / 08:10, PASS)
+
+- Read in the program file (read only): its thread-local storage has two callbacks (list at 0x6791a18). fn 0x55dd4f4
+  acts only when a thread starts (reason 2): unless the thread's byte at block+8 is set, it sets it and calls 15
+  functions (list 0x6791968..0x67919e0, named nowhere else in the program) that build per-thread objects in the
+  thread's block and put their destructors on the thread's list at block+0x10 (through fn 0x55dc7f4). fn 0x55e2ebc
+  acts when a thread or the process ends (reason 3 or 0) and runs that list. The program's start code (fn 0x56a1d54)
+  runs its two constructor lists first, then calls fn 0x55dd4f4 itself for its first thread (at 0x56a1e11), and
+  registers fn 0x55e2ebc for the end (at 0x56a1e34). By Microsoft's public documentation Windows' loader calls the
+  callbacks of a module it loaded for every thread's start and end; for the program file started by Windows that
+  module is the program (not measured in a port run).
+- In the boot tool the program is placed by the weave, and Windows' loader does not know it. weave/tls_seat.cpp
+  called the callbacks once, with reason 1 (both ignore it), and never for a thread's start or end. The first block
+  library (commit 7a4eed3, 2026-11-26 00:36) did hand on reasons 2 and 3; the move of the block into the exe
+  (f1f46af, 2026-11-26 04:10) lost that, while weave/thread_block.h kept promising it. So in every boot-tool run since
+  then, every thread of the program but its first ran without its 15 per-thread objects.
+- Built: tls_seat.cpp has a thread-storage callback of the exe's own (section .CRT$XLB) that hands Windows' calls for
+  each thread's start and end on to the program's callbacks once the program was started. The program's first thread
+  (made by the tool, named before it first runs) is given only its end, as Windows' loader gives a process's first
+  thread no thread start; its id is then forgotten, because Windows gives the same id to later threads. The process
+  end (reason 0) is not handed on (the program's runtime runs fn 0x55e2ebc itself at exit); that is ExCorvus's
+  decision. boot_image.exe now has one thread-storage callback (describe_image; its copy of 2026-11-27 has none).
+  test_thread_storage: a plain thread's callbacks see 2, then 3; the first thread only 3; nothing before the start or
+  after the release. The port's libraries do not contain this code; the port is unchanged.
+- Game test 08:10 / 08:10 (run-20261130-081022 / -081048) PASS on build AE6A6AE9FD4CD27205CDE73B6BAB2CD0C669C6E58B30ECB8CA0353A2C327B05A:
+  both runs say the calls are handed on; both end at the same fault image+0x161b994 (13.6 s in the plain run, 34.6 s
+  in the measuring run, after the loading as before). So the missing per-thread objects are not what brings the
+  user-interface wall in the test tool. Left standing; which difference of the boot tool's way does, is still not
+  known.
+- Written down, not patched: at the very end of a run, a thread still inside its end call can be running the program's
+  code when the image is given back (weave/loader.cpp 604-611).
