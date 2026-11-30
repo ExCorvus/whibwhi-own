@@ -237,12 +237,15 @@ Several strands arrive here in the same second, on different threads.
   program's window thread fell right after at image+0x13360a3 (the link is not shown); the game test's runs do not
   reach it. Since 2026-11-30 a placed texture lies in the program's memory whatever its plain format, and the
   placement says why when one does not: NOT yet seen with the program. In the same step the driver refused three
-  3840 x 2160 one-channel textures in rows (0x8007000e): NO, not read. FINDINGS 2026-11-30 "a texture the program
-  places lies in its memory".
+  3840 x 2160 one-channel textures in rows (0x8007000e): NO, not read; since 2026-11-30 05:02 that refusal says what
+  the memory is (Windows' answer and the memory library's region); the boot runs do not reach those textures.
+  FINDINGS 2026-11-30 "a texture the program places lies in its memory", "three night runs".
 - **U** The host movie of the user interface was made and stepped once. It is asked for its root once and answers
   "nothing". The first piece built under it falls: **the fault at image+0x161b994, where the game test's runs
-  end.** Not every run has it: with the first way on, one run of 110 s had none.
-  FINDINGS 2026-11-29 afternoon "the user-interface fault read to its root".
+  end.** Not every run has it: with the first way on, one run of 110 s had none. In the boot runs looked at on
+  2026-11-30 it came a few seconds after the loading ended (the loading took from 3 s to 85 s); the port start of
+  03:59 ran for minutes without it, whether its loading had ended is not known.
+  FINDINGS 2026-11-29 afternoon "the user-interface fault read to its root", 2026-11-30 "three night runs".
 - **T** Frames and reports are still running normally when it falls. The run loop arms the program's own crash
   marker for part of each frame; the fault came while it was armed.
 - **N, R** After a stop the program's own crash reporting runs: it asks one more runtime interface and tries to
