@@ -66,12 +66,12 @@ What works today, and where a run currently stops, is in the **Current state** b
     documentation. Do not download, open or read such material, and do not take anything from texts that quote it.
 13. **`docs/exe-map/` is the wrong place** (ExCorvus, 2026-11-30: "all you should find is that it is the wrong
     place"; "it's not meant to be the playground for you to 'correct' things into"). On 2026-11-30 the agent deleted
-    its pages instead of stopping to read them. It holds one file, `THIS-IS-THE-WRONG-PLACE`, and on the PC nobody can
-    read or write it. The old pages are kept as ExCorvus packed them, in `exe-map.zip` at the top of the repository:
-    "it is nothing but an account of analyzing the pattern" (ExCorvus, 2026-11-30). Nobody opens it to look for
-    answers, and agents do not read it. Do not look for answers in the folder either, nor in its old pages in the
-    history. What the executable does is read from the executable itself (rule 10), and a result read from it gets a
-    script in `measure/` that repeats it.
+    its pages, by her decision, instead of stopping to read them. It holds one file, `THIS-IS-THE-WRONG-PLACE`, and
+    on the PC nobody can read or write it. The old pages are kept as ExCorvus packed them, in `exe-map.zip` at the top
+    of the repository: "it is nothing but an account of analyzing the pattern" (ExCorvus, 2026-11-30). Nobody opens
+    it to look for answers, and agents do not read it. Do not look for answers in the folder either, nor in its old
+    pages in the history. What the executable does is read from the executable itself (rule 10), and a result read
+    from it gets a script in `measure/` that repeats it.
 
 ## How work is done
 
