@@ -1,0 +1,31 @@
+# count	first at (ms)	first returns to	step | what the program asked for | what the weave gave
+1	78	0000000141CF32FD	4 device | slot 14, descriptor heap type 0, 1245184 descriptors, flags 0x1 | made: the PC heap and the program's memory for it, 32 bytes a descriptor
+1	1782	0000000141C74542	4 device | slot 14, descriptor heap type 0, 3128 descriptors, flags 0x0 | made: the PC heap and the program's memory for it, 32 bytes a descriptor
+1	78	0000000141CF32FD	4 device | slot 14, descriptor heap type 1, 128 descriptors, flags 0x0 | made: the PC heap and the program's memory for it, 16 bytes a descriptor
+1	78	0000000141CF32FD	4 device | slot 14, descriptor heap type 1, 128 descriptors, flags 0x1 | made: the PC heap and the program's memory for it, 16 bytes a descriptor
+1	78	0000000141CF32FD	4 device | slot 14, descriptor heap type 2, 4096 descriptors, flags 0x0 | made: the PC heap and the program's memory for it, 32 bytes a descriptor
+1	78	0000000141CF32FD	4 device | slot 14, descriptor heap type 3, 2048 descriptors, flags 0x0 | made: the PC heap and the program's memory for it, 32 bytes a descriptor
+1	94	0000000142479280	4 device | slot 17, a constant-buffer view | handle in a heap of type 0 (shader-visible), as the program sees it; handed on as given
+1	3375	000000014006DE09	4 device | slot 17, a constant-buffer view | handle in a heap of type 0 (shader-visible), as the program sees it; made on the PC's address of the same bytes
+5	94	0000000140164F01	4 device | slot 18, a shader-resource view of no resource | handle in a heap of type 0 (shader-visible), as the program sees it
+32	94	0000000140164F01	4 device | slot 18, a shader-resource view | handle in a heap of type 0 (shader-visible), as the program sees it
+5	94	0000000141647616	4 device | slot 19, an unordered-access view of no resource | handle in a heap of type 0 (shader-visible), as the program sees it
+17	94	0000000141647616	4 device | slot 19, an unordered-access view | handle in a heap of type 0 (shader-visible), as the program sees it
+15	94	0000000140CC29EA	4 device | slot 20, a render-target view | handle in a heap of type 2, as the program sees it
+6	5375	00000001414A69E8	4 device | slot 21, a depth view | handle in a heap of type 3, as the program sees it
+11	1782	0000000144ECC884	4 device | slot 24, descriptors copied, heap type 1 | first handle in a heap of type 1 (shader-visible), as the program sees it; second handle in a heap of type 1, as the program sees it
+53	94	00007FF8F018C4E4	7 pipelines | slot 62, a compute pipeline of a PC shader | made
+42	5266	000000014247FE6D	7 pipelines | slot 62, a compute pipeline of a console shader | not made: not covered yet
+33432	5453	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | made
+144	9328	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: MIMG 32, a sampler the pass cannot tell
+162	14328	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: a resource taken from the descriptor heap by number
+288	5469	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type
+10	3375	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16)
+5	0	0000000142478BC5	not provided | command list method slot 131 | answered not implemented
+5	0	0000000142478BA4	not provided | command list method slot 132 | answered not implemented
+2	5438	0000000140032113	not provided | command list method slot 146 | answered not implemented
+2	5438	0000000144ED46AA	not provided | command list method slot 71 | answered not implemented
+2	5438	0000000142482B37	not provided | command list method slot 72 | answered not implemented
+1	5438	0000000142484B12	not provided | command list method slot 74 | answered not implemented
+10241	5282	000000014247757E	not provided | device method slot 57 | answered not implemented
+42	5266	00000001424800DB	not provided | device method slot 67 | answered not implemented
