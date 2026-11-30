@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30 evening: the rules rewritten, the weave attached, the textures streamed in tiles answered, the program's sound heard; game test 18:26 / 18:28; port starts 15:03 to 20:15)
+## Current state (2026-11-30 evening: the rules rewritten, the weave attached, the textures streamed in tiles answered, the program's sound heard; game test 18:26 / 18:28; port starts 15:03 to 20:16)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -19,8 +19,11 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   program's own check image+0x4ffd879, where it streams textures in 64 KiB tiles. Since about 20:10 also in the
   port: the texture layout library answers those textures (and every description in one of AMD's block modes)
   with the Windows console's own arrangement and tiles, and the storage library carries out the requests that
-  name their destination by the program's page-table entries (entry "the textures streamed in tiles"). Not
-  started yet: her start shows what it does.
+  name their destination by the program's page-table entries (entry "the textures streamed in tiles"). Her two
+  starts at 20:15 stopped at the same check, with the same request: 4 KiB from the start of a packed piece of 16 KiB
+  (first misread as 8 KiB). Its length is the graphics device's answer to "how much memory does this texture need,
+  you choose the arrangement", which the weave gives as plain rows (entry "where the length of the range at the
+  stop comes from").
 - **The program's sound, heard (port start of 2026-11-30 20:15).** ExCorvus: "the sound i heard was clicking the A
   button and the intro music starting!"; "there is still not really a picture". The run stopped after 19 seconds
   at the same check as before (image+0x4ffd879), right after the first request by page-table entry was carried
@@ -5335,3 +5338,40 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
 - ExCorvus thinks it falls to the watchdog. What the log shows: the stop is the program's own breakpoint in its
   storage request builder, on a loading worker thread (its unwind ends in the worker threads' start function
   fn 0x2215ea0); the port's log does not record the watchdog's state.
+
+## 2026-11-30 - where the length of the range at the stop comes from (read in the program file and in its own crash dumps)
+
+- ExCorvus asked for this reading ("yes, let's go ahead"): where the program gets the length of the range it asks
+  the storage library for at its stop, image+0x4ffd879.
+- Correction to the two entries before: the range is not 8 KiB. In all eight port starts from 19:19 to 20:16 (with
+  her second start of that evening, 20:15:57) the program's own crash dump holds the call's arguments where
+  fn 0x1941b0 saved them on its stack, and they are the same every time: 4 KiB (one page) from the start of a
+  packed piece of 16 KiB, for the same texture (place 609 of the program's texture table, image+0x9c46708). The
+  whole packed piece of 4 KiB before it, carried out in the start of 20:15, was a request of its own.
+- The program's texture table (image+0x9c3e1d0, 56 bytes a texture) is filled by fn 0x51fb680 when the program
+  first meets a texture it streams, from the texture's two description words: for each level a start and a length
+  in 4 KiB pages. Its texture streaming (fn 0x43c4850) asks the storage library for exactly that range, through
+  fn 0x1941b0 and the storage device's method +0x228 (fn 0x4ffd520); fn 0x4ed31e0 gives a level's place.
+- The lengths come from one of three places, chosen by bits of the description words:
+  1. a texture streamed in 64 KiB tiles: the texture layout library's tiles (fn 0x3441f0, method +0x50), 16 pages
+     a tile, so always whole 64 KiB steps;
+  2. a texture whose description carries size codes: the program's own table of sizes (image+0x65352f0: 4 KiB up
+     to 4 MiB and some sizes between), the smallest level first;
+  3. any other texture: one piece, as large as the graphics device answers when it is asked how much memory the
+     texture needs (fn 0x51fbd80, fn 0x343e80, device slot 25, the public GetResourceAllocationInfo). The program
+     asks this with the arrangement left to the device: fn 0x4ecc940 leaves the description's layout at 0
+     (D3D12_TEXTURE_LAYOUT_UNKNOWN; in Microsoft's public documentation the driver then chooses the layout).
+- The weave answers that question for layout 0 with the size of plain rows (weave/d3d12_xs.cpp,
+  weave_allocation_info; the entry "the textures streamed in tiles": "The answer to 'you choose the arrangement'
+  stays rows"). The archive holds the texture's bytes in the Windows console's own arrangement, in packed pieces.
+- So, inferred and not proven: the texture at the stop takes the third way. The weave answers one page where the
+  Windows console's device answers the 16 KiB of its own arrangement, so the program asks for a quarter of the
+  packed piece, and its own check stops it. The tiles cannot give one page. The program's own size codes could, but
+  they come from the same tools as the archive's pieces, and the piece there is 16 KiB. The texture's own
+  description words could not be read: the crash dumps do not hold the program's table.
+- Proposed, waiting for ExCorvus's word: the graphics device answers "how much memory, you choose the arrangement"
+  for a texture with the size of the arrangement the Windows console's device picks, chosen with AMD's public
+  address library (its own function for choosing an arrangement), the library that already gives the tiles.
+- The files of the start of 20:15:57 are in runs/2026-11-30-2016-port. The reading's scripts are in
+  workbench/storage/ (scan_refs_range.py, table_writers.py, read_size_path.py, dump_texture_entry.py; they print
+  instructions of the program file or numbers from its crash dumps, and their output is not committed).
