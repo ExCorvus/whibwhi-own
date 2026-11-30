@@ -4695,3 +4695,28 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   the memory library holds the address, with the program's own words for it. Only read; nothing else changed.
 - Game test 05:02 / 05:03: PASS on build 9BF869B6116C6891AD0FBDDADAB06DA31AB14A05A4A550EF8D57200A309B1F54; both
   runs end at image+0x161b994 (the plain one after 19 s, the measuring one after 54 s).
+## 2026-11-30 - a texture in rows: how long a row may be is the driver's answer, no longer a rule of the weave's own (game test 05:30 / 05:31, PASS)
+
+- Port start 03:59 (by ExCorvus's hand): next to the three 3840 x 2160 one-channel textures the driver refused at the
+  import (0x8007000e), a 1920 x 1080 one-channel texture (format 61, flags 0, 8 MiB after one of them) was refused by the
+  weave itself before the driver was asked: "its rows are not a multiple of 256 bytes" (rows of 1920 bytes). The rule came
+  with the first version of the path (2026-11-28, the way through a heap that vkd3d refused). The fork's way
+  (vkd3d_xbox_texture_on_memory) asks the driver how it lays out the rows (vkGetImageSubresourceLayout) and goes on only
+  when they are the program's rows, from offset 0. Because reasons are written once per reason and format, more format-61
+  textures may have been refused there without a line.
+- AMD's public address library for this GPU generation (gfx12addrlib.cpp, the source of the weave's whiwhi_addr.dll): the
+  rendering pitch of a linear image is aligned to 128 bytes; the slice size is counted as if it were aligned to 256. That is
+  AMD's library, not a measurement of the driver on this PC; rows seen passing so far were all multiples of 256.
+- weave/d3d12_xs.cpp texture_in_program_memory: the 256-byte rule is gone, and the comment no longer describes the old way.
+  vkd3d-xbox (libs/vkd3d/resource.c, memory.c; fork commits 2927b1f9, 73007e6d): every refusal of a texture on memory (its
+  shape, its format, the driver refusing the image, the driver laying the rows differently, with its numbers) is written at
+  vkd3d's normal level (ERR, as its refusal to take memory over already was), and the two that were silent at every level
+  now say so too (the driver not binding the memory to the image; the image not made a resource).
+- Game test 05:30 / 05:31 PASS: no texture of the boot runs met the old rule; the same five textures lie in the program's
+  memory as before; no new vkd3d-xbox line; the same stop at image+0x161b994 (59.9 s plain, 38.9 s measuring).
+- What a port start will show for such a texture: "lies in the program's memory, in rows of 1920 bytes" - then that row
+  length is the driver's own answer too, since the fork goes on only when the driver's rows are the program's, and Map gives
+  the address - or a refusal with the driver's numbers. It lies between the textures the driver refused at the import, so
+  the same import refusal is the likely answer (INFERENCE). Not measured: whether the program took its rows from the layout
+  library for that texture, or a decoder writes rows of its own. The fork takes over whole 4 KiB pages (for this texture
+  3,072 bytes past its last row, before the next texture); the 64 x 150 table already lies in the program's memory that way.
