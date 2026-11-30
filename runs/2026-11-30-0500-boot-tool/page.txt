@@ -1,0 +1,34 @@
+﻿THE WHOLE RUN ON ONE PAGE - run-20261130-050028  (1455 log lines, clock lines up to 99.5 s)
+  commit=0c6f11f; seconds=300; elapsed=107; started=the agent, a long plain run to reach the 4K textures; measuring=False
+
+KEY MOMENTS
+  0.1-5.2 s: the program's window is made
+  0.1-5.2 s: storage: a batch is reported done (42 requests so far)
+  0.1-5.2 s: storage: a batch is reported done (48 requests so far)
+  0.1-5.2 s: storage: a batch is reported done (49 requests so far)
+  5.2-7.4 s: the program says 'I am loading' (a watch scope opens)
+  5.2-7.4 s: storage: a batch is reported done (523 requests so far)
+  5.2-7.4 s: storage: a batch is reported done (4199 requests so far)
+  7.4-7.7 s: the program ends 'I am loading' (no watch scope open)
+  7.4-7.7 s: storage: a batch is reported done (4200 requests so far)
+  7.7-9.0 s: the program says 'I am loading' (a watch scope opens)
+  92.9-94.3 s: the program ends 'I am loading' (no watch scope open)
+  94.3-94.6 s: the program says 'I am loading' (a watch scope opens)
+    95.1 s: the program ends 'I am loading' (no watch scope open)
+    98.7 s: exception 0xc0000005 at image+0x161b994 (read at 0x8)
+
+STRETCHES (who said how much; a stretch without any clock line is kept whole)
+     0.0 -    0.1 s:   170 lines: libraries 67, loader 65, boot tool 16, runtime (user, saves) 11, no name 8, console 1
+     0.1 -    5.2 s:   307 lines: graphics 189, no name 70, storage 21, runtime (user, saves) 13, boot tool 9, xg_xs 3  <- no clock line for 5 s
+     5.2 -    9.0 s:   248 lines: graphics 161, xg_xs 27, file textures 22, storage 15, attached 14, no name 5
+     9.0 -   92.9 s:    50 lines: graphics 43, boot tool 5, file textures 1, no name 1  <- no clock line for 84 s
+    92.9 -   97.9 s:   418 lines: graphics 123, xg_xs 79, storage 68, boot tool 66, file textures 35, runtime (user, saves) 19
+    97.9 -   99.5 s:   262 lines: boot tool 125, graphics 86, runtime (user, saves) 36, file textures 8, storage 5, no name 1
+
+LONG SILENCES (a speaker that said nothing for more than 15 s while the run went on)
+  attached: silent in the middle, 7.7 - 92.9 s (85 s)
+  storage: silent in the middle, 7.7 - 92.9 s (85 s)
+  runtime (user, saves): silent in the middle, 7.7 - 92.9 s (85 s)
+  xg_xs: silent in the middle, 7.7 - 92.9 s (85 s)
+  first heard late: acp_hal from 94 s; acp_chip from 94 s
+  not heard again: libraries after 0 s; loader after 0 s
