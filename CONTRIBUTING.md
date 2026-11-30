@@ -8,9 +8,16 @@ file adds the conventions for code and credit.
 - **No game data, ever**: no executable, archives, shaders in any form, textures, models, audio, video, or
   disassembly listings, and no logs that quote them. `.gitignore` blocks the common file types; check `git status`
   before you commit and run `python -I scripts/check_no_game_data.py <files>` (it must print `clean`).
-- **No keys, decryption or protection workarounds**, and no links to where to get them.
+- **No keys, decryption or protection workarounds**, and no links to where to get them. No Xbox sign-in.
 - **The game folder is read-only.**
 - **No third-party code in the repository.**
+
+## The work
+
+The goal (ExCorvus, 2026-11-30): "the goal is to port the game with the weave applied and commit our findings what
+we already did". Every call of the program is attached to its correct answer (Windows', the installation's own
+libraries', or the weave's where only the Windows console has one); the weave never refuses and never does the
+game's job. See [AGENTS.md](AGENTS.md).
 
 ## Credit
 
@@ -27,4 +34,4 @@ required when the work is reused.
 
 - One file per commit. The message says what the file is, in plain words.
 - There is no pull-request workflow; commits go straight to the GitHub repository.
-- Record what you measured in [FINDINGS.md](FINDINGS.md).
+- Record what was done and found in [FINDINGS.md](FINDINGS.md).
