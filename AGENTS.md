@@ -90,6 +90,10 @@ What works today, and where a run currently stops, is in the **Current state** b
   last message next to each file). Pushed to GitHub as the work goes. What was done and found goes into
   [FINDINGS.md](FINDINGS.md) (a dated entry; the Current state block when the state changes) and into
   [docs/SEQUENCE.md](docs/SEQUENCE.md), the start-up as one sequence with its strands side by side.
+- **Every file the work creates is committed** (ExCorvus, 2026-11-30: "you can commit every file we create, just not
+  the illegal ones"): notes, readings, scripts and the files of a run (a port start's log goes into
+  [`runs/`](runs/), one folder per start). Never: what safety rule 2 forbids (game data, disassembly listings, dumps
+  of the game's memory) and the exe map (safety rule 10). The PC account's name in paths is replaced by `<user>`.
 - **Runs:** one game run at a time. ExCorvus starts the port; she is the player. An agent starts the program only
   when she says so, with its window on her screen.
 - **Subagents** never start the game, never use the GPU and never push.
@@ -101,6 +105,8 @@ What works today, and where a run currently stops, is in the **Current state** b
 - [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md) — how to build, install the port and run.
 - [docs/SEQUENCE.md](docs/SEQUENCE.md) — the one start-up sequence, strand by strand.
 - [FINDINGS.md](FINDINGS.md) — current state and the dated record of what was done and found.
+- [`runs/`](runs/) — the files of port starts: the weave's log and the program's own crash note, one folder each.
+- [docs/readings/](docs/readings/) — readings of the program written during the work, as they were written.
 - [docs/console-libs/](docs/console-libs/) — what the executable asks of each console-only library.
 - [docs/SHADER-TRANSLATOR.md](docs/SHADER-TRANSLATOR.md) — the shader translation.
 - [docs/HOW-AGENTS-ARE-USED.md](docs/HOW-AGENTS-ARE-USED.md) — how and for what ExCorvus uses agents.
