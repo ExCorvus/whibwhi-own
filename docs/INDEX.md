@@ -260,7 +260,9 @@ Not all shaders come the same way. Do not treat them all the same.
 
 ## Sound, storage, files
 
-- **Sound:** the AcpHal chip answers, the stream channel answers, and the program passes the sound start.
+- **Sound:** the AcpHal chip answers, the stream channel answers, and the program passes the sound start. The
+  stream channel gives the sound area the program copies its packets into and reads the decoded samples from
+  (FINDINGS 2026-11-30 "the sound area").
   FINDINGS 2026-11-27 entries from "the program's audio setup" to "the silent answer".
 - **The loading minute is the weave's own decoder:** of about 55 s between start and the window, reading the
   archive takes a tenth of a second and decoding its pieces (weave/inflate.cpp) all the rest; the program's own
