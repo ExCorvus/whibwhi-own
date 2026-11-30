@@ -157,7 +157,10 @@ counts, and inside a beat it can change from run to run.
 - **G** The first wave of pipeline requests. The program asks its first way first (device slots 57 and 67:
   finished code): NO, unless the first-way switch is on. So it falls back to its second way (slots 86 and 62:
   containers). Slot 86 (graphics): the weave translates the containers; most are made, the rest refused, each
-  with its reason. Slot 62 (compute) is two kinds: the builder library's own PC shaders are made (53 pipelines,
+  with its reason. That held only in the boot tool: in every port start up to 2026-11-30 01:35 none was made,
+  because the weave knew the program's root signatures (device slot 16) only when the boot tool placed the image.
+  Since 2026-11-30 the graphics library notes the program's own image when the program asks for its device, in
+  both ways; not yet seen in a port start. FINDINGS 2026-11-30 "the program's own root signatures in the port". Slot 62 (compute) is two kinds: the builder library's own PC shaders are made (53 pipelines,
   through the dxil-spirv fork); the program's own compute containers, which hold the Windows console chip's
   finished code, are NOT made (about 2,700 asked, "not covered yet"): NO. The plan for them (2026-11-28: handed
   on unchanged, read in the dxil-spirv fork) was agreed and never built.
@@ -275,5 +278,5 @@ driver's own library, never called), the builder library's pipelines (made, neve
 - Whether the late shaders, the refused depth texture, the player and the fault in beat 5 depend on each other
   or only happen together.
 - Whether one of the things that never come is what the user interface's first step needs.
-- Whether the four parts Windows' runtime now gives come the same way when the program file is started by Windows
-  itself (the port), which has not run with the weave keeping the start's packaged word yet.
+- (Answered 2026-11-30: the port starts of 01:06 and 01:35 kept the start's packaged word, and Windows' runtime gave
+  the four parts there too.)
