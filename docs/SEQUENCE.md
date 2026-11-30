@@ -195,6 +195,11 @@ counts, and inside a beat it can change from run to run.
   what the program was read to expect; that results come at once, the rate and the test answer of the fourth part
   are the weave's: OWN. Windows' spatial sound is opened by the program itself. Sound data is loaded; no voice,
   stream or page is started: IDLE. FINDINGS 2026-11-27 entries from "the program's audio setup" on.
+  Since 2026-11-30 (game test 18:26 / 18:28) the stream channel's connect also gives the sound area: the
+  library's, memory from Windows, the size the program's descriptor names, its address written into the slot the
+  program only reads: WHOLE. In ExCorvus's port start of 16:50 a stream opened for the first time and fell at its
+  first packet, because that area was missing; a stream with the area is not seen yet (the boot tool's runs end
+  before one opens). FINDINGS 2026-11-30 "the port start of 16:50" and "the sound area".
 - **V** The decoder is handed the program's own file and memory functions. Never asked to open: IDLE.
   FINDINGS 2026-11-29 "the black frame is the program's own, and nobody has asked for the video".
 - **S** Page mappings and streaming requests begin. The page record is kept exactly; the PC's graphics side does
