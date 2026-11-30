@@ -160,7 +160,8 @@ counts, and inside a beat it can change from run to run.
   with its reason. That held only in the boot tool: in every port start up to 2026-11-30 01:35 none was made,
   because the weave knew the program's root signatures (device slot 16) only when the boot tool placed the image.
   Since 2026-11-30 the graphics library notes the program's own image when the program asks for its device, in
-  both ways; not yet seen in a port start. FINDINGS 2026-11-30 "the program's own root signatures in the port". Slot 62 (compute) is two kinds: the builder library's own PC shaders are made (53 pipelines,
+  both ways; the port start of 2026-11-30 03:59 made 49,568 of them (8,192 refused, each with its reason).
+  FINDINGS 2026-11-30 "the program's own root signatures in the port", "the port start of 03:59 with both fixes". Slot 62 (compute) is two kinds: the builder library's own PC shaders are made (53 pipelines,
   through the dxil-spirv fork); the program's own compute containers, which hold the Windows console chip's
   finished code, are NOT made (about 2,700 asked, "not covered yet"): NO. The plan for them (2026-11-28: handed
   on unchanged, read in the dxil-spirv fork) was agreed and never built.
@@ -196,8 +197,10 @@ counts, and inside a beat it can change from run to run.
 - **G** Texture views (device slot 70): flat archive textures (copied to the PC's card by AMD's rule) and the
   program's own row textures (handed on as they lie): WHOLE. Volumes and stacks from the archives: NO, by name.
   A view by address of a texture the program placed itself: names that very texture, with the program's own view
-  description, nothing copied: WHOLE for a texture not drawn into as a target (read in any plain format of its
-  size, as the PC library makes it). A texture drawn into as a target is viewed in a format of another family
+  description, nothing copied: WHOLE for a texture not drawn into as a target (a PC texture of its own is read in
+  any plain format of its size, as the PC library makes it; a texture in rows on the program's memory only in its
+  own format, as the fork makes it, since 2026-11-30 07:48; before, any plain format of its size was let through
+  there too, which the fork's texture does not allow; no such view was seen). A texture drawn into as a target is viewed in a format of another family
   (format 42 viewed as 67): the PC texture allows only its own family, so that view is refused by name: NO (six in
   the measuring run of the game test of 2026-11-30 04:38). Whether anything was pushed into those textures is
   another strand: the program's own compute shaders are not made (beat 3). FINDINGS 2026-11-29 "file textures
@@ -252,9 +255,10 @@ Several strands arrive here in the same second, on different threads.
   06:18 and 07:04 the weave's span_heap opened that range itself, which is only reserved there; the driver refused
   it ("invalid external handle") and vkd3d gave the graphics side memory of its own, so the program's memory and the
   graphics side's were two (silent until 05:55). Since the game test of 07:20 the weave reads the page record for a
-  buffer named in that view: both lie on the pool's own pages (14348 and the next, and 14350), a PC buffer placed
-  there, one memory, nothing copied: WHOLE while the record keeps those pages under them (a later change of the
-  record is said and counted, not followed). A buffer whose pages the record names only in part, or not in a row,
+  buffer named in that view. In that test's measuring run (after the user-interface stop; the plain run falls before
+  it gets there) both lay on the pool's own pages (14348, and for the larger one's second page 14349 by the weave's
+  rule that places only pages in a row; and 14350), a PC buffer placed there, one memory, nothing copied: WHOLE while
+  the record keeps those pages under them (a later change of the record is said and counted, not followed). A buffer whose pages the record names only in part, or not in a row,
   is refused by name: NO for those, none seen. Constant views (device slot 17) take the same road; no run has shown
   one there yet. FINDINGS 2026-11-30 "the fork writes the driver's own answer", "what Windows says about memory the
   driver refused", "who asks for the two small pieces", "buffers named in the view for the graphics side only lie
