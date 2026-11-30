@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30 evening: the rules rewritten, the weave attached, the textures streamed in tiles answered; game test 18:26 / 18:28; port starts 15:03 to 19:40)
+## Current state (2026-11-30 evening: the rules rewritten, the weave attached, the textures streamed in tiles answered, the program's sound heard; game test 18:26 / 18:28; port starts 15:03 to 20:15)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -21,6 +21,10 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   with the Windows console's own arrangement and tiles, and the storage library carries out the requests that
   name their destination by the program's page-table entries (entry "the textures streamed in tiles"). Not
   started yet: her start shows what it does.
+- **The program's sound, heard (port start of 2026-11-30 20:15).** ExCorvus: "the sound i heard was clicking the A
+  button and the intro music starting!"; "there is still not really a picture". The run stopped after 19 seconds
+  at the same check as before (image+0x4ffd879), right after the first request by page-table entry was carried
+  out (entry "ExCorvus hears the program").
 
 - **Two ways of running.** The port: the installation's own program file, started by itself, with the weave's
   libraries beside it (the weave attaches itself in its memory library's start-up moment and writes its own log
@@ -5311,3 +5315,23 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   through the arrangement, writes by entry into physical pages, storage requests by entry, plain and zlib).
 - In the port (C:\whiwhi-alpha\game): d3d12_xs.dll, xcrdapi.dll, xg_xs.dll, xmem.dll and whiwhi_addr.dll copied;
   14 of 14 of the weave's libraries equal the build. Not started yet.
+
+## 2026-11-30 - ExCorvus hears the program: the A button and the intro music (port start 20:15)
+
+- ExCorvus started the port at 20:15 with the build of the entry before (the Windows console's arrangement and tiles,
+  requests by page-table entry carried out). Her words: "AUDIO!!!!"; "the sound i heard was clicking the A button and
+  the intro music starting!"; "there is still not really a picture". The first time the program's own sound was
+  heard on the PC through the weave: she pressed the A button on her controller (Windows' own GameInput answers the
+  program), heard the button's sound, and the intro's music started.
+- The run: 19.1 seconds. The program's own crash note: frame 172 at 17 seconds, "Conole Type: Anaconda" (the program
+  reads the value 0x64 ExCorvus put into Windows as the Series X), "Streaming Requests: 18", "TileHeap: used (383Mb) -
+  total (6236Mb)".
+- The texture layout library's tiles were asked and answered (e.g. 512 x 512 in BC1, one level: 2 tiles, 1 across and
+  2 down), and the storage library carried out the first request by page-table entry (904 packed bytes decoded to
+  4096 into the physical page the entry names; refused in every start before). Right after it the program asked the
+  same range of 8 KiB as in the starts before and stopped at the same check, image+0x4ffd879, with the same
+  registers. So that range's length does not come from the tiles' answer: the inference of the entry before (that
+  the tiles left at 0 made it) does not hold. Where the length comes from is not known yet.
+- ExCorvus thinks it falls to the watchdog. What the log shows: the stop is the program's own breakpoint in its
+  storage request builder, on a loading worker thread (its unwind ends in the worker threads' start function
+  fn 0x2215ea0); the port's log does not record the watchdog's state.
