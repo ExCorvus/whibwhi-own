@@ -254,6 +254,34 @@ CHECK(bits(0x76) == 16 && bits(0x77) == 16 && bits(0x78) == 16 && bits(0x75) == 
         CHECK(creates == 9 && suggestions == 2);
     }
 
+    // A description that leaves the arrangement to the device (layout field 0): the Windows console's device's
+    // choice, asked of AMD's chooser through whiwhi_xg_device_layout, and the size of what it chooses. 512 x 512 BC1
+    // with 10 mips: 64 KiB blocks, display type, with the address swizzle (mode 26, layout 0x11a), 3 blocks. 32 x 32
+    // BC7 with 6 mips: one 4 KiB block (mode 22). A screen-sized four-channel half-float render target: 64 KiB
+    // render type (mode 27). Three 32-bit channels lie in rows only.
+    {
+        const auto device_layout = reinterpret_cast<unsigned (*)(const Description*)>(
+            GetProcAddress(xg, "whiwhi_xg_device_layout"));
+        const auto total = reinterpret_cast<unsigned long long (*)(const Description*)>(
+            GetProcAddress(xg, "whiwhi_xg_total_bytes"));
+        CHECK(device_layout && total);
+        if (device_layout && total) {
+            Description big = describe(3, 512, 512, 1, 10, 71);
+            CHECK(device_layout(&big) == 0x11a);
+            big.layout = device_layout(&big);
+            CHECK(total(&big) == 0x30000);
+            Description small = describe(3, 32, 32, 1, 6, 98);
+            CHECK(device_layout(&small) == 0x116);
+            small.layout = device_layout(&small);
+            CHECK(total(&small) == 0x1000);
+            Description target = describe(3, 1920, 1080, 1, 1, 10);
+            target.flags = 1;
+            CHECK(device_layout(&target) == 0x11b);
+            Description three = describe(3, 64, 64, 1, 1, 6);
+            CHECK(device_layout(&three) == 0x100);
+        }
+    }
+
     // A texture the program streams in 64 KiB tiles (layout number 0x10a, which it writes itself): 512 x 512, BC1
     // (8 bytes per 4 x 4 block), 10 mips. Laid by AMD's address library beside the weave for the console GPU's
     // generation: blocks of 128 x 64 elements (512 x 256 pixels); only level 0 has tiles of its own (1 x 2), the
