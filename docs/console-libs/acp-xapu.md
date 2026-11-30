@@ -23,7 +23,7 @@ it at `0x65f4940`. So the weave's host code decides when audio comes up, not a c
 
 1. `0x43ad924` fn `0x25a8750` → `0x1c7` or `0xff` (453 or 255), shifted left 20 → **455 MiB or 267 MiB**.
    **V** That function reads a flag through `gs:[0x58]` (the thread-local storage array) and picks between the
-   two numbers; the same function selects the size of the game's two 24 GiB views (`MAP.md` §1.1). **I** the
+   two numbers; the same function selects the size of the game's two 24 GiB views. **I** the
    flag is a machine/memory-profile bit; the two APU heap sizes are the two console models.
 2. `0x43ad933` **ApuCreateHeap(size, 0x226e00)**; a negative answer jumps to `int3` at `0x43ad94e` and the
    function returns false.
