@@ -213,6 +213,54 @@ int main() {
     CHECK(slot4(queue, 4, status, reinterpret_cast<void*>(0)) == 0);
     CHECK(slot4(status, 4, reinterpret_cast<void*>(0)) == 0);
 
+    // 12b. A destination named by page-table entries (option 0x200000, as the program's resource-range builder
+    //      fn 0x4ffd520 sends it, with the place in the first page at +0x10): the bytes land in the physical pages
+    //      the entries name, from that place on into the next page. The pages come from xmem.dll beside the test,
+    //      as in the program's process.
+    {
+        const HMODULE xmem = LoadLibraryA("xmem.dll");
+        CHECK(xmem != nullptr);
+        using AllocateFn = int (*)(unsigned long, unsigned long long*, unsigned long long*);
+        using ReserveFn = void* (*)(void*, unsigned long long, unsigned long, unsigned long, unsigned long);
+        using MapFn = void* (*)(void*, unsigned long long, const unsigned long long*);
+        const auto allocate =
+            xmem ? reinterpret_cast<AllocateFn>(GetProcAddress(xmem, "XMemAllocatePhysicalPages")) : nullptr;
+        const auto reserve = xmem ? reinterpret_cast<ReserveFn>(GetProcAddress(xmem, "XMemVirtualAlloc")) : nullptr;
+        const auto map = xmem ? reinterpret_cast<MapFn>(GetProcAddress(xmem, "XMemMapPhysicalPages")) : nullptr;
+        CHECK(allocate && reserve && map);
+        if (allocate && reserve && map) {
+            unsigned long long count = 2;
+            unsigned long long entries[2] = {};
+            CHECK(allocate(0x380, &count, entries) == 1);
+            auto* range =
+                static_cast<unsigned char*>(reserve(nullptr, 2 * 0x10000, MEM_64K_PAGES | MEM_RESERVE, 0, PAGE_READWRITE));
+            CHECK(range != nullptr);
+            CHECK(range && map(range, 2, entries) == range);
+            if (range) {
+                // 0x80 plain bytes from offset 0x40, from 0x20 before the end of the first page on.
+                make(request, 0x200000, entries, 0x80, file, 0x40, 0x80);
+                *reinterpret_cast<unsigned long long*>(request + 0x10) = 0x10000 - 0x20;
+                CHECK(slot4(queue, 3, request) == 0);
+                CHECK(std::memcmp(range + 0x10000 - 0x20, content + 0x40, 0x80) == 0);
+                CHECK(range[0x10000 - 0x21] == 0 && range[0x10000 + 0x60] == 0);
+                // The zlib piece, into the second page from 0x100 on.
+                make(request, 0x200001, &entries[1], 1000, file, 300, sizeof(kRunOfA1000));
+                *reinterpret_cast<unsigned long long*>(request + 0x10) = 0x100;
+                CHECK(slot4(queue, 3, request) == 0);
+                CHECK(range[0x10000 + 0x100] == 'a' && range[0x10000 + 0x100 + 999] == 'a' &&
+                      range[0x10000 + 0x100 + 1000] == 0);
+                // An entry that names no page, and a place that is not inside a page: nothing is written.
+                const unsigned long long none[1] = {0x7777770};
+                make(request, 0x200000, const_cast<unsigned long long*>(none), 0x10, file, 0x40, 0x10);
+                CHECK(slot4(queue, 3, request) < 0);
+                make(request, 0x200000, entries, 0x10, file, 0x40, 0x10);
+                *reinterpret_cast<unsigned long long*>(request + 0x10) = 0x10000;
+                CHECK(slot4(queue, 3, request) < 0);
+                CHECK(range[0] == 0);
+            }
+        }
+    }
+
     // 13. A status index outside the array is refused; a call the library does not recognise is not answered
     //     with success; a released file is no longer accepted in a request.
     CHECK(slot4(queue, 5, status, reinterpret_cast<void*>(7)) < 0);
