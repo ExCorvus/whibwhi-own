@@ -9727,10 +9727,35 @@ void note_new_part(unsigned long long address, unsigned long long bytes, unsigne
          bytes, address, base, span_bytes, GetCurrentThreadId(), asker, windows, record);
 }
 
-// A heap over the image's memory that covers [address, address + bytes), and where in it the address lies.
+// The page record as the answer for bytes named in the view for the graphics side only (defined with the record,
+// at queue slot 31 below).
+namespace record_road {
+enum class Road { kNone, kOnPool, kRefused };
+Road place(unsigned long long address, unsigned long long bytes, unsigned long long& pool_address, const char*& why);
+void say(unsigned long long address, unsigned long long bytes, unsigned long long pool_address, Road road,
+         const char* why);
+}  // namespace record_road
+
+// A heap over the image's memory that covers [address, address + bytes), and where in it the address lies. Bytes
+// named in the view for the graphics side only are the pool's own bytes that the page record names (record_road):
+// they are answered with the pool heap, and no other memory is opened for them.
 ID3D12Heap* span_heap(Wrap* device, unsigned long long address, unsigned long long bytes,
                       unsigned long long& offset, HRESULT& hr) {
     hr = 0;
+    {
+        unsigned long long pool_address = 0;
+        const char* why = nullptr;
+        const record_road::Road road = record_road::place(address, bytes, pool_address, why);
+        record_road::say(address, bytes, pool_address, road, why);
+        if (road == record_road::Road::kRefused) {
+            hr = 0x80070057L;  // E_INVALIDARG
+            return nullptr;
+        }
+        if (road == record_road::Road::kOnPool) {
+            offset = pool_address - reinterpret_cast<std::uintptr_t>(g_pool_address);
+            return g_pool_heap;
+        }
+    }
     AcquireSRWLockExclusive(&g_spans_lock);
     for (const OpenedSpan& span : g_spans) {
         if (address >= span.base && address + bytes <= span.base + span.bytes) {
@@ -9862,8 +9887,8 @@ unsigned long long pc_address_of(Wrap* device, unsigned long long address, unsig
 // given inside vkd3d-xbox hung: the other way). Stated choice: the PC's view covers up to 255 bytes more than the
 // program named; a shader reads what it reads. An address that is no memory of the
 // program's goes on unchanged (the PC's own address, as resource slot 11 answers for a resource not placed on the
-// program's memory); one in the view for the graphics side only is refused and said: resolving it through the page
-// record is not built.
+// program's memory); one in the view for the graphics side only names the pool's own bytes that the page record
+// names (record_road; no run has shown constants there yet).
 void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC* description,
                                unsigned long long destination) {
     const span_asker::Scope asker("device slot 17", _ReturnAddress());
@@ -9883,24 +9908,33 @@ void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC
             MEMORY_BASIC_INFORMATION info{};
             if (!pc.BufferLocation) {
                 // no constants: the public "null" view
-            } else if (whiwhi_d3d12_view_page(pc.BufferLocation, &pool_page)) {
-                std::snprintf(why, sizeof(why), "its constants lie in the view for the graphics side only (resolving "
-                                                "that through the page record is not built)");
-            } else if (VirtualQuery(reinterpret_cast<const void*>(pc.BufferLocation), &info, sizeof(info)) == sizeof(info) &&
-                       info.State == MEM_COMMIT) {
-                // The size as Windows' D3D12 takes it: the next multiple of 256. The whole rounded range has to lie in
-                // memory that is open on the PC device, or the view is not made.
-                const unsigned long long rounded = (bytes + 255ull) & ~255ull;
-                HRESULT hr = 0;
-                const unsigned long long at = rounded <= 0xffffff00ull ? pc_address_of(self, pc.BufferLocation, rounded, hr) : 0;
-                if (!at) {
-                    std::snprintf(why, sizeof(why), "the memory of its constants (%u bytes, asked of the PC as %llu, at "
-                                                    "0x%llx) could not be opened on the PC device (0x%08lx)",
-                                  pc.SizeInBytes, rounded, pc.BufferLocation, static_cast<unsigned long>(hr));
-                } else {
-                    pc.BufferLocation = at;
-                    pc.SizeInBytes = static_cast<UINT>(rounded);
-                    translated = true;
+            } else {
+                // In the view for the graphics side only (the page record names its first page: the bytes are the
+                // pool's own that the record names, record_road), or in memory Windows calls committed: the PC is
+                // named its own address for the same bytes. The size as Windows' D3D12 takes it: the next multiple of
+                // 256. The whole rounded range has to be found, or the view is not made.
+                const bool in_view = whiwhi_d3d12_view_page(pc.BufferLocation, &pool_page) != 0;
+                if (in_view || (VirtualQuery(reinterpret_cast<const void*>(pc.BufferLocation), &info, sizeof(info)) ==
+                                    sizeof(info) &&
+                                info.State == MEM_COMMIT)) {
+                    const unsigned long long rounded = (bytes + 255ull) & ~255ull;
+                    HRESULT hr = 0;
+                    const unsigned long long at =
+                        rounded <= 0xffffff00ull ? pc_address_of(self, pc.BufferLocation, rounded, hr) : 0;
+                    if (!at && in_view) {
+                        std::snprintf(why, sizeof(why), "its constants (%u bytes, asked of the PC as %llu, at 0x%llx) lie "
+                                                        "in the view for the graphics side only and were not found on "
+                                                        "the program's page pool through the page record (0x%08lx)",
+                                      pc.SizeInBytes, rounded, pc.BufferLocation, static_cast<unsigned long>(hr));
+                    } else if (!at) {
+                        std::snprintf(why, sizeof(why), "the memory of its constants (%u bytes, asked of the PC as %llu, "
+                                                        "at 0x%llx) could not be opened on the PC device (0x%08lx)",
+                                      pc.SizeInBytes, rounded, pc.BufferLocation, static_cast<unsigned long>(hr));
+                    } else {
+                        pc.BufferLocation = at;
+                        pc.SizeInBytes = static_cast<UINT>(rounded);
+                        translated = true;
+                    }
                 }
             }
         }
@@ -10431,6 +10465,21 @@ unsigned element_bytes(unsigned format) {
 ID3D12Resource* view_buffer(Wrap* device, unsigned long long address, unsigned long long bytes,
                             unsigned long long& delta, HRESULT& hr) {
     hr = 0;
+    {
+        // Bytes named in the view for the graphics side only are kept by the pool's own address for them, so that a
+        // buffer made here lies on the pool pages the record names now, not on the ones it named for an earlier view.
+        unsigned long long pool_address = 0;
+        const char* why = nullptr;
+        const record_road::Road road = record_road::place(address, bytes, pool_address, why);
+        record_road::say(address, bytes, pool_address, road, why);
+        if (road == record_road::Road::kRefused) {
+            hr = 0x80070057L;  // E_INVALIDARG
+            return nullptr;
+        }
+        if (road == record_road::Road::kOnPool) {
+            address = pool_address;
+        }
+    }
     AcquireSRWLockShared(&g_view_buffers_lock);
     for (const ViewBuffer& b : g_view_buffers) {
         if (b.address == address && b.bytes == bytes) {
@@ -12040,7 +12089,7 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
     ID3D12Resource* resource = address && bytes ? view_buffer(self, address, bytes, delta, hr) : nullptr;
     if (!resource) {
         if (few(shown, 8)) {
-            logf("device slot 70: the buffer at 0x%llx (%llu bytes) could not be opened on the PC device (0x%lx) - "
+            logf("device slot 70: no PC buffer could be made for the program's buffer at 0x%llx (%llu bytes) (0x%lx) - "
                  "no view made\n",
                  address, bytes, static_cast<unsigned long>(hr));
         }
@@ -12447,15 +12496,147 @@ unsigned long long __stdcall w_resource_gpu_address(Wrap* self) {
 // The console's graphics processor has page tables for this; a PC one does not share the process's addresses, so
 // the PC form of the work is the record below: for every 64 KiB page of the view, the pool page it shows. The
 // pool itself is open on the PC device as a heap (device slot 74), so a pool page is an offset in that heap.
-// Everything that later resolves an address in the view (views made from raw descriptor words, translated
-// shaders) has to go through this record; none of that is built yet. A call is checked completely before
-// anything changes, and a shape the image was not seen to use is refused, not guessed.
+// Everything that later resolves an address in the view has to go through this record. Built: the textures found
+// by it (file_textures) and the buffers named in the view (record_road below). Not built: views made from raw
+// descriptor words, translated shaders. A call is checked completely before anything changes, and a shape the
+// image was not seen to use is refused, not guessed.
 SRWLOCK g_view_pages_lock = SRWLOCK_INIT;
 std::unordered_map<unsigned long long, unsigned> g_view_pages;  // view address >> 16 -> pool page
 std::atomic<unsigned long long> g_view_calls{0};
 std::atomic<unsigned long long> g_view_refused{0};
 std::atomic<unsigned long long> g_view_shown{0};    // pages shown, counted over all calls
 std::atomic<unsigned long long> g_view_removed{0};  // pages no longer shown, counted over all calls
+
+// Bytes the program names in the view for the graphics side only, for a buffer (device slot 70's buffer views, the
+// constants of slot 17, a buffer placed by slot 133, list slot 48 - all of them through span_heap). The record says,
+// page by page, which pool page each page of the view shows. When it names EVERY 64 KiB page of the range, and their
+// pool pages follow each other, the bytes are the pool's own at (first pool page x 64 KiB + the address's place in
+// its page); the pool is open on the PC device as one heap (device slot 74), so the PC buffer is placed there: one
+// memory, nothing copied. When the record names only some of the pages, or pool pages that do not follow each other,
+// nothing is opened for the range and that is said; the call that asked answers its own failure. Measured 2026-11-30
+// (run 07:04): two buffer views of the program's at slot 70 named such addresses; until then the weave asked the
+// driver to take the empty reserved range of the view over, the driver refused, and vkd3d used memory of its own.
+// Slot 17, slot 133 and list slot 48 take the same road; no run has shown any of them at such an address.
+// Not followed, but said: a later call of slot 31 that changes a page under a buffer placed here. The PC buffer stays
+// on the pool pages it was placed on; such a change is counted (page_taken_away, page_shown) and written.
+namespace record_road {
+std::mutex g_under_lock;                         // a leaf: taken only while g_view_pages_lock is held
+std::unordered_set<unsigned long long> g_under;  // view pages under a buffer placed through the record
+std::atomic<unsigned long long> g_placed{0}, g_taken_away{0}, g_shown_anew{0};
+
+Road place(unsigned long long address, unsigned long long bytes, unsigned long long& pool_address, const char*& why) {
+    why = nullptr;
+    pool_address = 0;
+    const unsigned long long first = address >> 16;
+    const unsigned long long pages = ((address + (bytes ? bytes : 1) - 1) >> 16) - first + 1;
+    unsigned long long named = 0;
+    unsigned long long first_pool_page = 0;
+    bool in_a_row = true;
+    Road road = Road::kNone;
+    unsigned long long offset = 0;
+    // The record itself is read under its lock (whiwhi_d3d12_view_page takes the same lock; it is not taken twice).
+    AcquireSRWLockShared(&g_view_pages_lock);
+    if (!g_view_pages.empty()) {
+        for (unsigned long long i = 0; i < pages; ++i) {
+            const auto found = g_view_pages.find(first + i);
+            if (found == g_view_pages.end()) {
+                continue;
+            }
+            if (i == 0) {
+                first_pool_page = found->second;
+            } else if (found->second != first_pool_page + i) {
+                in_a_row = false;
+            }
+            ++named;
+        }
+    }
+    if (named) {
+        road = Road::kRefused;
+        offset = (first_pool_page << 16) + (address & 0xFFFFull);
+        if (named != pages) {
+            why = "the page record names only some of its 64 KiB pages";
+        } else if (!in_a_row) {
+            why = "the pool pages the page record names for it do not follow each other";
+        } else if (!g_pool_heap || !g_pool_address) {
+            why = "the program's page pool is not open on the PC device";
+        } else if (offset + (bytes ? bytes : 1) > g_pool_bytes) {
+            why = "it would run past the end of the program's page pool";
+        } else {
+            road = Road::kOnPool;
+            std::lock_guard<std::mutex> hold(g_under_lock);
+            for (unsigned long long i = 0; i < pages; ++i) {
+                g_under.insert(first + i);
+            }
+        }
+    }
+    ReleaseSRWLockShared(&g_view_pages_lock);
+    if (road == Road::kOnPool) {
+        pool_address = reinterpret_cast<std::uintptr_t>(g_pool_address) + offset;
+    }
+    return road;
+}
+
+void say(unsigned long long address, unsigned long long bytes, unsigned long long pool_address, Road road,
+         const char* why) {
+    if (road == Road::kOnPool) {
+        if (g_placed.fetch_add(1) < 4) {
+            const unsigned long long offset = pool_address - reinterpret_cast<std::uintptr_t>(g_pool_address);
+            logf("[page record] %llu bytes at 0x%llx, in the view for the graphics side only, are the pool's own at "
+                 "0x%llx (pool page %llu, %llu bytes into it): a PC buffer is placed there - one memory, nothing "
+                 "copied\n",
+                 bytes, address, pool_address, offset >> 16, offset & 0xFFFFull);
+        }
+    } else if (road == Road::kRefused && why) {
+        static std::mutex said_lock;
+        static std::set<const char*> said;
+        bool first = false;
+        {
+            std::lock_guard<std::mutex> hold(said_lock);
+            first = said.insert(why).second;
+        }
+        if (first) {
+            logf("[page record] %llu bytes at 0x%llx, in the view for the graphics side only, are not placed: %s - no "
+                 "memory is opened for them (said once for this reason)\n",
+                 bytes, address, why);
+        }
+    }
+}
+
+// Called by apply_page_mappings for each page it changes, with g_view_pages_lock held exclusively. True when the page
+// lies under a buffer placed through the record.
+bool page_taken_away(unsigned long long view_page) {
+    std::lock_guard<std::mutex> hold(g_under_lock);
+    if (!g_under.count(view_page)) {
+        return false;
+    }
+    g_taken_away.fetch_add(1);
+    return true;
+}
+
+bool page_shown(unsigned long long view_page) {
+    std::lock_guard<std::mutex> hold(g_under_lock);
+    if (!g_under.count(view_page)) {
+        return false;
+    }
+    g_shown_anew.fetch_add(1);
+    return true;
+}
+
+// Written after the record's lock is given back: the first change and then at powers of two.
+void say_changes() {
+    static std::atomic<unsigned long long> said_at{0};
+    const unsigned long long total = g_taken_away.load() + g_shown_anew.load();
+    unsigned long long before = said_at.load();
+    while (total > before && (before == 0 || total >= before * 2)) {
+        if (said_at.compare_exchange_weak(before, total)) {
+            logf("[page record] a page under a buffer placed through the record changed: %llu taken away, %llu shown "
+                 "with another pool page so far - the PC buffer stays on the pool pages it was placed on\n",
+                 g_taken_away.load(), g_shown_anew.load());
+            break;
+        }
+    }
+}
+}  // namespace record_road
 
 constexpr unsigned kPageRangeShow = 1;
 constexpr unsigned kPageRangeRemove = 2;
@@ -12508,6 +12689,7 @@ HRESULT apply_page_mappings(unsigned batch_count, const WhiwhiPageBatch* batches
         }
     }
     unsigned long long shown = 0, removed = 0;
+    bool under_buffer = false;
     AcquireSRWLockExclusive(&g_view_pages_lock);
     for (unsigned b = 0; b < batch_count; ++b) {
         const WhiwhiPageBatch& batch = batches[b];
@@ -12515,14 +12697,23 @@ HRESULT apply_page_mappings(unsigned batch_count, const WhiwhiPageBatch* batches
         for (unsigned r = 0; r < batch.range_count; ++r) {
             const WhiwhiPageRange& range = batch.ranges[r];
             if (range.kind == kPageRangeShow) {
+                const auto before = g_view_pages.find(page);
+                const bool another = before == g_view_pages.end() || before->second != range.first_pool_page;
                 g_view_pages[page] = range.first_pool_page;
                 file_textures::page_shown(page);
+                if (another && record_road::page_shown(page)) {
+                    under_buffer = true;
+                }
                 ++page;
                 ++shown;
             } else {
                 for (unsigned i = 0; i < range.count; ++i) {
-                    removed += g_view_pages.erase(page + i);
+                    const bool was_shown = g_view_pages.erase(page + i) != 0;
+                    removed += was_shown ? 1 : 0;
                     file_textures::page_taken_away(page + i);
+                    if (was_shown && record_road::page_taken_away(page + i)) {
+                        under_buffer = true;
+                    }
                 }
                 page += range.count;
             }
@@ -12531,6 +12722,9 @@ HRESULT apply_page_mappings(unsigned batch_count, const WhiwhiPageBatch* batches
     ReleaseSRWLockExclusive(&g_view_pages_lock);
     g_view_shown.fetch_add(shown);
     g_view_removed.fetch_add(removed);
+    if (under_buffer) {
+        record_road::say_changes();
+    }
     return 0;
 }
 
@@ -12560,7 +12754,8 @@ HRESULT __stdcall w_queue_slot31(Wrap*, void* batch_count, void* batches, void* 
     const HRESULT hr = apply_page_mappings(count, static_cast<const WhiwhiPageBatch*>(batches), pages);
     if (show && hr == 0) {
         logf("queue slot 31 CopyPageMappingsBatchX: recorded - %llu pages of the view now show pool pages%s. "
-             "Nothing reads this record yet (views from raw descriptor words and translated shaders will)\n",
+             "Read for the textures found by it and the buffers named in the view; views from raw descriptor words "
+             "and translated shaders do not read it yet\n",
              whiwhi_d3d12_view_pages_shown(),
              g_pool_heap ? "" : " (the pool is NOT open on the PC device, so the record has nothing behind it)");
     }
