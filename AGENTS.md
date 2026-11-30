@@ -28,6 +28,10 @@ What works today, and where a run currently stops, is in the **Current state** b
    The one place the weave changes game code is `weave/loader.cpp` (`nop_loader_stubs`): in its in-memory copy
    only, it replaces breakpoint bytes in stubs that the game's tables point at, and a breakpoint that directly
    follows an indirect call. Do not add other changes to game code without ExCorvus's decision.
+   One exception, by ExCorvus's decision (2026-11-30): the program's own compute shaders that the weave cannot make
+   yet "belong unchanged into the game logic". They are handed back to the program unchanged, with nothing behind
+   them, and when the program runs one, nothing runs: "i think nothing should happen, it will kinda sort itself
+   now". The log says so for each of them, and none of it is counted as done.
 5. **What is committed and what is done on the PC are two different things** (ExCorvus, 2026-11-28: "we are
    allowed to use shaders on the disc. it just needs to be a distinction between the things we commit and do").
    Committed: nothing of the game, in any form (rule 2). Done on the user's PC: the weave keeps the PC shaders it
