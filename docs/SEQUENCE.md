@@ -13,8 +13,8 @@ to, and read what is already there. Change the entry in the same commit that cha
 [INDEX.md](INDEX.md) lists the same knowledge by topic. Where this page and a dated entry disagree, the newer entry
 wins and this page is corrected.
 
-**What this page is not.** It is not the map of the executable. That is [exe-map/](exe-map/), which holds only what
-the program file does, is locked and is being made again (AGENTS.md rule 13). This page is where the program,
+**What this page is not.** It is not a map of the executable: what the program file does is read from the program
+file itself (AGENTS.md rules 10 and 13). This page is where the program,
 Windows and the weave meet. It was checked against the record by a second reader before it was written here.
 
 **The marks.** Each line says who answers, and how:
