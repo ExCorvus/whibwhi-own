@@ -28,3 +28,28 @@ File: CONTROLResonant.exe, 99.5 MB, 7 sections (.text 61.6 MB), 52 libraries / 1
 - Who picks the memory of descriptor heaps (CreateDescriptorHeap: 1 string; callers), threads (CreateThread,
   SetThreadPriority, SetThreadAffinityMask), the frame loop and its waits (Sleep, WaitForSingleObject,
   QueryPerformanceCounter callers), and whether a watchdog exists without a name.
+
+## Second read, 2026-11-30 evening (ExCorvus: "a few days ago, you checked control resonant for weaveiness. i am sure if you check it today, you will notice it is absolutely woven in. the console ports already included WITH ps5")
+Read-only again; nothing started, nothing written to the game folder. The program file is the same as on 11-28
+(99,470,256 bytes, dated 2026-10-21). Script: scan_today.py (counts of platform words in the program file, ASCII
+and UTF-16, with short contexts; raw output c4_today.txt, not committed).
+- The program file names every platform side by side:
+  - the platforms "generic | pc | prospero | scarlett | all" ("prospero" is the PS5's public code name);
+  - hardware presets "trinity" (the PS5 Pro's public code name), "scarlett-anaconda" (Xbox Series X),
+    "scarlett-lockhart" (Xbox Series S), "handheld", then "low / medium / high / ultra" and "console-quality /
+    console-balanced / console-performance" (the consoles' own modes as presets), and an "rt-preset" named "console";
+  - switches per platform for the same render features: "Platform:all / ps5 / xbscarlett / pc - Use SSAO", the
+    same for SSR, SDFR, Bloom, SSSBlur;
+  - shader builds "Engine Shaders: PC / PS5 / Scarlett", and the list "scarlett, pc_dx12, ps5".
+- The PS5's own pieces are in the PC program: PlayGo, the PS5's install-while-playing system, 40 times
+  ("PlayGoDatabaseComponent", "includeInPlaygo", "initialBundles", a loading state "playgo", the interface values
+  "ui/playgo/done, fill, current_size, total_size, h_estimate, min_estimate"); Sony's pad library on the PC
+  ("libScePad_static ... for PlayStation controller support", "DualSense Controller (User %d) (ScePad Haptics)").
+- The Windows console's pieces too: input types "GamepadType::GDK" and "GamepadType::SCE", GameInput, the interface
+  flags "ui/platform/is-ms, is-sony, is-console, is-desktop, is-gdk", player ids "xbox|{} psn|{} epic|{}".
+- The PC shader folder (data\shaders\build\pc_dx12, 141 effect files) holds "rt_reflection_ps5" beside
+  "rt_reflection_compute": the PS5's reflection technique, built for the PC's DirectX 12.
+- The data packs are in a folder named "pc" (data_pack2\pc).
+So: the PC program is one program with its console ports inside it, the PS5's included; which platform it is
+decides at run time. In the 11-28 words above this was "the same middleware across platforms"; read with
+today's picture, it is one program woven for every platform. Not read further (no code followed).
