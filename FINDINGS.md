@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 07:20 / 07:20)
+## Current state (2026-11-30, game test 07:48 / 07:48)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -55,13 +55,14 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   says about the pages. Two small pieces, refused in the measuring runs of 05:55, 06:18 and 07:04 and silently held
   twice until then, were two buffer views the program asks at device slot 70 in its view for the graphics side only
   (memory that is only reserved there); since 07:20 the weave reads the program's page record for such a buffer and
-  places it on the pool's own pages, one memory (entries of those tests). Constants are found in the program's memory. Rectangles are drawn through a geometry shader. The shadow textures (depth targets the
+  places it on the pool's own pages, one memory (seen in the measuring run; entries of those tests). Constants are found in the program's memory. Rectangles are drawn through a geometry shader. The shadow textures (depth targets the
   program also marks "writable by compute") are made as depth targets; the writes through their writable views
   are not done.
 - **Shaders:** the program asks for finished code first (device slots 57, 67, then 55) and falls back to
   containers (slots 86, 62). The weave translates the graphics containers of slot 86 (about 49,500 pipelines
-  made in the boot tool's runs, none in the port starts so far, see above; a late group refused, each with its
-  reason). Behind a switch (`WHIWHI_FIRST_WAY=1`) it accepts the
+  made in the boot tool's runs, and since 2026-11-30 also in the port: 49,568 in the start of 03:59, none in the
+  port starts before it, see above; a late group refused, each with its reason). Behind a switch
+  (`WHIWHI_FIRST_WAY=1`) it accepts the
   finished code and makes PC pipelines from it for the shapes read so far, the two the program draws its frames
   with among them. The program's own compute shaders are not made in either way; only the builder library's PC
   compute shaders are.
@@ -4851,11 +4852,41 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
 - Game test 07:20 / 07:20 (run-20261130-072000, run-20261130-072024), started in a visible window: PASS, build
   F2BD36D6CECCC65628A6C557C86B10623AC0338F53D71903B77B79821665B168. Plain run: the user-interface fault at
   image+0x161b994 at 12.9-13.2 s. Measuring run: the same fault at 34.5 s.
-- In the measuring run, after the save questions (which in this run came after the fault): "[page record] 118064
+- In the measuring run only (the plain run fell at the fault before it got there), after the save questions (which
+  in this run came after the fault): "[page record] 118064
   bytes at 0x1e15ea70000, in the view for the graphics side only, are the pool's own at 0x2250c150000 (pool page
   14348, 0 bytes into it): a PC buffer is placed there - one memory, nothing copied", and the same for 44048 bytes at
   0x1e15ea60000 (pool page 14350). The larger one covers two pages, so the record named pool page 14349 for its
-  second page (the weave places a buffer only when the pages follow each other). In neither run a refusal of the
+  second page (not printed: the weave places a buffer only when the pages follow each other). In neither run a refusal of the
   driver, memory of vkd3d's own, or a part opened over the reserved range; no page under the two buffers changed.
 - Not measured: what the program pushes into those buffers and when; whether a constant view or a placed buffer ever
   names that view (no run has shown one).
+
+## 2026-11-30 - a review of the night's work: two mistakes fixed at their place, the record made exact (game test 07:48 / 07:48, PASS)
+
+- A read-only reviewer went through the night's changes (weave bd0b268..2ace1f3, vkd3d fork 76457a35..2f0934f2) and the
+  record against the logs (WORK notes REVIEW-NIGHT, CHECK-11). Two of the night's changes were wrong:
+  - The page-record road of 07:20 walked every 64 KiB page of a range whose size comes from the program (64 bits at
+    device slots 70 and 133), under the record's lock: a very large or wrapping size would have held the lock for
+    ever, and the program's own page calls (queue slot 31) with it. Now the weave keeps the lowest and highest view
+    page the record has ever named and walks only where a range overlaps them, stopping once a named and an unnamed
+    page are both seen (the answer is then "only some" whatever the rest holds); the end page and the pool-end check
+    cannot wrap. The answer for every range is the same as before.
+  - A view by address of a placed texture not drawn into as a target was let through in any plain format of its size.
+    That is how the PC library makes its own textures; a texture in rows on the program's memory is made by the fork
+    with no other format allowed. Now such a texture is viewed only in its own format, one plane, never typeless,
+    and otherwise refused by name. No view of a texture in rows in another format was seen in any log.
+- The comment at device slot 70 now says which parts of the call's shape come from the old map (not read again,
+  repeated by no script) and which were measured since.
+- Record made exact: the Current state's shaders line and docs/SEQUENCE.md beat 3 say that the port start of 03:59
+  made 49,568 of the program's pipelines; the 07:20 result of the page-record road was seen in the measuring run only
+  (after the user-interface fault), and pool page 14349 follows from the weave's rule, not from a printed line.
+- Game test 07:48 / 07:48 (run-20261130-074822, run-20261130-074847), started in a visible window: PASS, build
+  5697AF2F5DA0E029C6A933F183F2E67B022D29F326773C8C3E67FB17C086A270. Plain run: the fault at image+0x161b994 at
+  12.9-13.2 s. Measuring run: the fault at 40.3 s; afterwards the same two buffers on pool pages 14348 and 14350,
+  no driver refusal.
+- Left for ExCorvus (the review's other points, none of them seen to fail): a view refused at a placed texture
+  leaves the program's descriptor place unwritten (before the night an empty texture was there); three of the
+  night's measurements at a refused take-over also run in plain runs and in the port; a texture the program places
+  and fills with the processor is no longer copied at its view; a placed buffer whose pages the record names out of
+  order now fails at the program's call; constant views in the view would each get a buffer of their own.
