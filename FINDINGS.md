@@ -18,7 +18,10 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
 - **Where a run ends.** Boot-tool runs (both PASS): the program loads in about six seconds, shows its first
   pictures at about eleven, runs its frame rhythm and falls at image+0x161b994 in its user interface: the
   interface's host movie was made and stepped once, and answers "nothing" when asked for its root. Its watchdog
-  and frame pacer run normally up to that moment. The port (starts of 2026-11-29 22:44, 2026-11-30 01:06 and 01:35):
+  and frame pacer run normally up to that moment. That wall stands only in the boot tool's way: every boot-tool run
+  that came as far as the program's question for its save container 'Player' (88 since 2026-11-28) fell there, and
+  no port start did (five of five read the save and went on; entry of 2026-11-30 "the user-interface wall stands
+  only in the test tool's way of starting"). The port (starts of 2026-11-29 22:44, 2026-11-30 01:06 and 01:35):
   about fourteen seconds, the program's own crash note says "Game Running", frame 44, 39 and 40; all fell at
   image+0x13360a3 on the window thread, right after the weave refused Map for a texture the program placed (256 x 1,
   four 32-bit floats a pixel). The starts of 01:06 and 01:35 had the start's packaged word kept (Windows gave the
@@ -4780,3 +4783,20 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
 - Corrected with this entry: the entry of game test 05:54 / 05:55 and docs/SEQUENCE.md said "one of its worker
   threads" for vkd3d's thread 1234; that is vkd3d's number for a thread (0x1234), and which thread of the program it
   is was not measured.
+## 2026-11-30 - the user-interface wall stands only in the test tool's way of starting (read from the recorded logs, no run)
+
+- Read from the logs already recorded, nothing run for it. Every run of the test tool recorded since 2026-11-28 21:28 that comes
+  as far as the program's question for its save container 'Player' falls at image+0x161b994: 88 runs, 77 of them just after
+  that question and 11 just before it. Among them are the two measuring runs ExCorvus started by her own hand on 2026-11-29
+  18:40 and her game test of 2026-11-30 00:04 / 00:05. None of the 88 reads the save before the fault.
+- All five port starts (the installation started as itself, by her hand: 2026-11-29 21:25 and 22:44, 2026-11-30 01:06, 01:35
+  and 03:59) ask the same question, then take the container, read it (no piece 'Save Game Header', 0x80830008), close it and
+  ask for 'SettingsProfileSettings'. None of them has the fault at image+0x161b994. Three stopped later at image+0x13360a3
+  (the refused Map of a small texture, answered since the game test of 03:53); the start of 03:59 ran on for minutes.
+- So the wall does not depend on who starts the program but on the way it is started: with the test tool every time, started as
+  itself not once. What in the test tool's way brings it is not known. Differences between the two ways found so far (not
+  measured which matters): the test tool runs its own copy of the program with 79 stubs changed in memory (AGENTS.md rule 4),
+  answers GetModuleHandle(NULL) with that copy, sets up the copy's thread-local storage and exception table itself, and has a
+  manifest of its own.
+- Consequence: what comes after this point (the save, the video's frame textures, all that followed in the port start of 03:59)
+  is reached only in a port start; the game test cannot reach it.
