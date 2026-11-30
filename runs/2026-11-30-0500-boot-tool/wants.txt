@@ -1,0 +1,97 @@
+# count	first at (ms)	first returns to	step | what the program asked for | what the weave gave
+1	78	0000000141CF32FD	4 device | slot 14, descriptor heap type 0, 1245184 descriptors, flags 0x1 | made: the PC heap and the program's memory for it, 32 bytes a descriptor
+11	1797	0000000141C74542	4 device | slot 14, descriptor heap type 0, 3128 descriptors, flags 0x0 | made: the PC heap and the program's memory for it, 32 bytes a descriptor
+1	78	0000000141CF32FD	4 device | slot 14, descriptor heap type 1, 128 descriptors, flags 0x0 | made: the PC heap and the program's memory for it, 16 bytes a descriptor
+1	78	0000000141CF32FD	4 device | slot 14, descriptor heap type 1, 128 descriptors, flags 0x1 | made: the PC heap and the program's memory for it, 16 bytes a descriptor
+1	78	0000000141CF32FD	4 device | slot 14, descriptor heap type 2, 4096 descriptors, flags 0x0 | made: the PC heap and the program's memory for it, 32 bytes a descriptor
+1	78	0000000141CF32FD	4 device | slot 14, descriptor heap type 3, 2048 descriptors, flags 0x0 | made: the PC heap and the program's memory for it, 32 bytes a descriptor
+1	78	0000000142479280	4 device | slot 17, a constant-buffer view | handle in a heap of type 0 (shader-visible), as the program sees it; handed on as given
+13	3453	000000014006DE09	4 device | slot 17, a constant-buffer view | handle in a heap of type 0 (shader-visible), as the program sees it; made on the PC's address of the same bytes
+1012	91266	0000000144DA8F63	4 device | slot 17, a constant-buffer view | handle in a heap of type 0, as the program sees it; made on the PC's address of the same bytes
+5	78	0000000140164F01	4 device | slot 18, a shader-resource view of no resource | handle in a heap of type 0 (shader-visible), as the program sees it
+275	94	0000000140164F01	4 device | slot 18, a shader-resource view | handle in a heap of type 0 (shader-visible), as the program sees it
+5	78	0000000141647616	4 device | slot 19, an unordered-access view of no resource | handle in a heap of type 0 (shader-visible), as the program sees it
+280	78	0000000141647616	4 device | slot 19, an unordered-access view | handle in a heap of type 0 (shader-visible), as the program sees it
+31	94	0000000140CC29EA	4 device | slot 20, a render-target view | handle in a heap of type 2, as the program sees it
+6	5859	00000001414A69E8	4 device | slot 21, a depth view | handle in a heap of type 3, as the program sees it
+28	93828	0000000144FD2BDD	4 device | slot 24, descriptors copied, heap type 0 | first handle in a heap of type 0 (shader-visible), as the program sees it; second handle in a heap of type 0 (shader-visible), as the program sees it
+49	1797	0000000144ECC884	4 device | slot 24, descriptors copied, heap type 1 | first handle in a heap of type 1 (shader-visible), as the program sees it; second handle in a heap of type 1, as the program sees it
+53	94	00007FF8E258C4E4	7 pipelines | slot 62, a compute pipeline of a PC shader | made
+2689	5719	000000014247FE6D	7 pipelines | slot 62, a compute pipeline of a console shader | not made: not covered yet
+49563	5953	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | made
+602	95234	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: a shader of stage 24 (the pass writes vertex and pixel only)
+1	96297	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: MIMG 0, 16-bit address components
+348	91297	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: MIMG 32, a fixed sampler (how the program receives one is not read yet)
+204	9797	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: MIMG 32, a sampler the pass cannot tell
+4	95203	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: MIMG 36, a fixed sampler (how the program receives one is not read yet)
+686	95203	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: MIMG 39, a fixed sampler (how the program receives one is not read yet)
+30	96094	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: MUBUF 12, an element index into a buffer that is not a constant buffer
+131	92219	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: SOP1 11
+8	96328	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: SOP1 15
+180	95656	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: SOP2 6
+6	95656	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: VOP1 43
+31	95719	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: VOP1 53
+182	95672	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: VOP1 54
+14	95250	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: VOP2 33 v_madak_f32
+2	96500	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: VOP3 257, a modifier on a select
+1	96500	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: VOP3 320
+2	96313	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: VOP3 344
+1	96328	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: VOP3 785
+4	95859	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: VOP3 865
+3	95859	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: a constant buffer read at a place computed at run time
+306	14781	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: a resource taken from the descriptor heap by number
+416	5953	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type
+15	96281	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: a texel read whose values the program takes as whole numbers
+1	96328	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: not written: a texel read, and no use of its values tells the kind of number
+9	95297	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: reads v2 before any write, and nothing is known to provide it
+2	95313	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: s5 holds a word of a descriptor and is read as a number
+1	96578	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 102 but there are 4 word(s) after it
+10	95750	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 146 but there are 4 word(s) after it
+9	95281	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 152 but there are 5 word(s) after it
+10	95250	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 155 but there are 5 word(s) after it
+10	95750	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 158 but there are 5 word(s) after it
+10	95750	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 164 but there are 5 word(s) after it
+1	96328	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 185 but there are 29 word(s) after it
+1	96313	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 1911 but there are 112 word(s) after it
+1	96313	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 229 but there are 29 word(s) after it
+12	95750	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 234 but there are 5 word(s) after it
+1	97625	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 36 but there are 4 word(s) after it
+1	96313	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 387 but there are 29 word(s) after it
+9	95297	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 48 but there are 4 word(s) after it
+1	96609	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 53 but there are 4 word(s) after it
+2	96500	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: pixel shader: the decode: the program ends at word 72 but there are 4 word(s) after it
+27	96234	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: not written: MIMG 0, 16-bit address components
+1451	96313	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: not written: MUBUF 0
+5	95875	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: not written: MUBUF 12, an element index into a buffer that is not a constant buffer
+6	95250	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: not written: MUBUF 15, an element index into a buffer that is not a constant buffer
+2	96328	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: not written: SOP1 15
+241	96500	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: not written: SOP2 53
+13	95234	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: not written: SOPK 21
+1	96500	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: not written: VOP1 53
+1	96500	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: not written: VOP1 54
+8	96609	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: reads s0 before any write, and nothing is known to provide it
+16	95859	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: reads v3 before any write, and nothing is known to provide it
+20	3438	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16)
+1	95875	0000000142479A8D	7 pipelines | slot 86, a pipeline from a stream | not made: vertex shader: the decode: the program ends at word 611 but there are 35 word(s) after it
+356	91438	00000001400BFF06	8 drawing | a draw | passed on
+356	91484	00000001400BFF06	8 drawing | rectangles | drawn through the rectangle pipeline (the fourth corner added)
+358	91266	00000001400325C0	8 recording | list slot 20, primitive topology 0x11 | the console's rectangle list: set as a triangle list, each rectangle completed by the rectangle pipeline at its draw
+358	91250	00000001400325C0	8 recording | list slot 20, primitive topology 0x4 | passed on
+356	91438	00000001400327BC	8 recording | list slot 25, pipeline state | set on the PC list
+1074	91266	00000001400327CB	8 recording | list slot 34, graphics root signature | set on the PC list
+716	91266	0000000140032206	8 recording | list slot 36, graphics table at parameter 0 | handle in a heap of type 0 (shader-visible), as the PC's shaders see it; passed on
+358	91266	000000014003263E	not provided | command list method slot 126 | answered not implemented
+6	0	0000000142478BC5	not provided | command list method slot 131 | answered not implemented
+5	0	0000000142478BA4	not provided | command list method slot 132 | answered not implemented
+358	91266	00000001400329E9	not provided | command list method slot 142 | answered not implemented
+1792	5938	0000000140032113	not provided | command list method slot 146 | answered not implemented
+358	91266	0000000140032327	not provided | command list method slot 44 | answered not implemented
+358	91266	00000001400328BE	not provided | command list method slot 47 | answered not implemented
+716	91266	0000000140032966	not provided | command list method slot 48 | answered not implemented
+1074	91266	0000000140033396	not provided | command list method slot 70 | answered not implemented
+718	5938	0000000144ED46AA	not provided | command list method slot 71 | answered not implemented
+1424	5938	0000000142482B37	not provided | command list method slot 72 | answered not implemented
+359	5938	0000000142484B12	not provided | command list method slot 74 | answered not implemented
+358	91266	0000000140032820	not provided | command list method slot 75 | answered not implemented
+25450	5734	000000014247757E	not provided | device method slot 57 | answered not implemented
+2689	5719	00000001424800DB	not provided | device method slot 67 | answered not implemented
