@@ -21,12 +21,10 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 - `console.hpp` / `console.cpp` — the few imports that are not answered by the same-named library: `VirtualFree`
   goes to the memory library, `GetModuleHandleA/W(NULL)` answers with the loaded game image, and file calls on
   the drive letter the console mounts the game's package as are answered from the game folder, read-only. Also
-  connects the allocation routines the game exports to the memory library, and connects the game's network
-  imports to the refusals in `offline.cpp`.
-- `offline.hpp` / `offline.cpp` - the network boundary: a refusal for every imported function that would open a
-  socket, resolve a name or make an HTTP request (documented failure value and error, one log line per function,
-  a counter). Harmless helpers go to the real libraries. What each import gets is in
-  `docs/console-libs/network.md`.
+  connects the allocation routines the game exports to the memory library. The game's network imports go to
+  Windows and to the installation's own web library (since 2026-11-30).
+- `offline.hpp` / `offline.cpp` - the old network boundary, not connected since 2026-11-30: a refusal for every
+  imported function that would open a socket, resolve a name or make an HTTP request. Kept with its own test.
 - `hosting.hpp` / `hosting.cpp` — address model for showing the game's memory to the GPU: one range,
   `device_address = heap_base + (game_va - flat_base)`. Not yet connected to a GPU.
 - `shader_container.hpp` / `shader_container.cpp` — recognises the two headers the game's shader bytes arrive
@@ -90,9 +88,10 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   `AcpHalCreate` hands out the sound chip of `acp_chip.hpp` / `acp_chip.cpp`, which decodes the program's XMA2
   voices into their rings through FFmpeg's XMA2 decoder (built by `scripts/setup_ffmpeg.ps1`, loaded at run time).
   The program mixes and plays the samples itself. Without FFmpeg the chip answers "not implemented".
-- `xapu.h` / `xapu.cpp` → `xapu.dll`. The stream channel: connects, answers open, close and reset with the
-  results the program expects, and decodes submitted packets with libopus (loaded from beside it) when libopus
-  reads them as exactly the samples asked for.
+- `xapu.h` / `xapu.cpp` → `xapu.dll`. The stream channel: connects and gives the program its sound area (memory
+  from Windows, the size the program's descriptor names), answers open, close and reset with the results the
+  program expects, and decodes submitted packets with libopus (loaded from beside it) when libopus reads them as
+  exactly the samples asked for.
 - `chad.h` / `chad.cpp` → `chad.dll`. A console audio library: a skeleton that logs and answers failure.
 - `xg_xs.h` / `xg_xs.cpp` → `xg_xs.dll`. The texture layout library: answers with the weave's own untiled layout
   for formats in the public format list, copies rows in and out, refuses everything else. When the program leaves
