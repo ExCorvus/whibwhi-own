@@ -52,21 +52,13 @@ long __stdcall game_input_create(void** out) {
     return current ? current(out) : static_cast<long>(0x80004005L);
 }
 
-// FidelityFX (ExCorvus, 2026-11-28): the program's FidelityFX calls go through the weave's border in the graphics
-// library (whiwhi_ffx_*), which hands each on to the PC's own FidelityFX library of the AMD driver.
-void* fidelityfx_border(const std::string& function) {
-    const HMODULE graphics = GetModuleHandleA("d3d12_xs.dll");
-    return graphics ? reinterpret_cast<void*>(GetProcAddress(graphics, ("whiwhi_ffx_" + function).c_str())) : nullptr;
-}
-
+// FidelityFX (ExCorvus, 2026-11-30: the game's own pieces do their own work): the program's FidelityFX calls stay
+// with the installation's own loader (amd_fidelityfx_loader_xbox.dll), as Windows connected them.
 void* answer_for(const std::string& library, const ImportedFunction& fn, void* connected_by_windows) {
     const std::string name = lower(library.c_str());
     if (name == "gameinput.dll" && (fn.by_ordinal ? fn.ordinal == 1 : fn.name == "GameInputCreate")) {
         g_windows_game_input = reinterpret_cast<GameInputCreateFn>(connected_by_windows);
         return reinterpret_cast<void*>(&game_input_create);
-    }
-    if (name == "amd_fidelityfx_loader_xbox.dll" && !fn.by_ordinal) {
-        return fidelityfx_border(fn.name);
     }
     return weave_answer_in_own_process(library, fn);
 }
