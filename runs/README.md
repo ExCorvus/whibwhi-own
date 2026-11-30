@@ -1,0 +1,20 @@
+# Runs
+
+The files of the program's runs on ExCorvus's PC, one folder each, as they were written: the weave's own log, and
+where the program wrote one, its own crash note. The PC account's name in paths is replaced by `<user>`; the crash
+note's "SharedId" value is taken out. Memory dumps are not here: they hold the game's memory. What each run showed is
+in [FINDINGS.md](../FINDINGS.md) under its date.
+
+| folder | what it was |
+|---|---|
+| `2026-11-30-0106-port` | ExCorvus's port start; fell at image+0x13360a3 on the window thread after a refused Map (frame 39) |
+| `2026-11-30-0135-port` | ExCorvus's port start, with the shader store; the same place (frame 40) |
+| `2026-11-30-0359-port` | ExCorvus's port start with both fixes: about 49,500 pipelines, no stop, nothing of the program on the screen |
+| `2026-11-30-0455-boot-tool`, `-0457-`, `-0500-` | three boot-tool runs of the night (FINDINGS, "three night runs") |
+| `2026-11-30-1014-port` | ExCorvus's port start with the night's fixes: almost two hours without a stop |
+| `2026-11-30-1503-agent-port` | started by the agent with ExCorvus's word: six minutes without a stop until the agent ended it |
+| `2026-11-30-1550-agent-port` to `-1600-` | four more starts by the agent: the same in every refusal |
+| `2026-11-30-1611-agent-port-measuring` | a measuring start by the agent: the pictures read back held one value, 0 |
+| `2026-11-30-1650-port` | ExCorvus's port start: the first sound stream and the video's first pictures, two faults |
+| `2026-11-30-1919-port` | ExCorvus's port start with the rules rewritten and the weave attached: stopped at image+0x4ffd879 |
+| `2026-11-30-2015-port` | ExCorvus's port start: she heard the A button and the intro music; stopped at the same check |
