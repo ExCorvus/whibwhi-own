@@ -1,9 +1,9 @@
-// Interface of whiwhi_tls.dll: one per-thread storage block that Windows allocates for every thread, handed to
-// a loaded image as its thread-local storage.
+// Interface of the per-thread storage block (tls_seat.cpp): one block that Windows allocates for every thread,
+// handed to a loaded image as its thread-local storage.
 //
-// Windows only gives thread-local storage to modules its own loader loaded. This library is such a module and
-// its thread-local section is nothing but one empty block, so its storage index and its per-thread blocks can
-// be lent to an image the weave placed itself.
+// Windows only gives thread-local storage to modules its own loader loaded. The block lives in the exe's own
+// thread-local section (the exe is such a module), so its storage index and its per-thread blocks can be lent to
+// an image the weave placed itself.
 #ifndef WHIWHI_WEAVE_THREAD_BLOCK_H
 #define WHIWHI_WEAVE_THREAD_BLOCK_H
 
@@ -48,14 +48,21 @@ WHIWHI_THREAD_BLOCK_API int whiwhi_thread_block_claim(const WhiwhiThreadImage* i
 WHIWHI_THREAD_BLOCK_API void whiwhi_thread_block_prepare(void);
 
 // Calls the image's callbacks as a process start on the calling thread; from then on they are also called for
-// every thread that starts or ends. This runs the image's own code.
+// every thread that starts or ends (the exe's own thread-storage callback hands Windows' calls on). This runs the
+// image's own code.
 WHIWHI_THREAD_BLOCK_API void whiwhi_thread_block_start(void);
+
+// The image's first thread, made by the tool for the image's entry point, before it first runs. In a process
+// Windows started that thread is the process's first one and gets only the process start from Windows' loader;
+// the image's own start code builds its per-thread objects. So its start is not handed on; its end is, and then
+// the id is forgotten (Windows gives the same id to later threads).
+WHIWHI_THREAD_BLOCK_API void whiwhi_thread_block_first_thread(unsigned long thread_id);
 
 // Takes the block back from the image. Its callbacks are not called again.
 WHIWHI_THREAD_BLOCK_API void whiwhi_thread_block_release(void);
 
-// Whether array entry 0 is pointed at the block while an image holds it (default on; the console gives the
-// game, the main module, storage index 0). WHIWHI_TLS_REDIRECT=0 in the environment turns it off.
+// Whether array entry 0 is pointed at the block while an image holds it (default on; the Windows console gives
+// the program, the main module, storage index 0). WHIWHI_TLS_REDIRECT=0 in the environment turns it off.
 WHIWHI_THREAD_BLOCK_API // Set to 1 (the default) to point array entry 0 at the zeroed upper half of the block while an image holds it;
 // pass 0 to leave entry 0 alone.
 void whiwhi_thread_block_set_redirect(int on);
