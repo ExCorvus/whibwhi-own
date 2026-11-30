@@ -9999,6 +9999,50 @@ bool first_for_format(const std::string& what, unsigned format) {
     return seen.emplace(what, format).second;
 }
 
+// What the memory at a texture's address is, when the PC device refused to take it over: what Windows answers for
+// the first piece of the range (and whether the range goes on past that piece), and which of the memory library's
+// regions holds the address, as the program asked for it. Only read; nothing is changed.
+std::string memory_at(unsigned long long address, unsigned long long bytes) {
+    std::string text;
+    char item[240];
+    MEMORY_BASIC_INFORMATION info{};
+    if (VirtualQuery(reinterpret_cast<void*>(address), &info, sizeof(info))) {
+        const auto base = reinterpret_cast<unsigned long long>(info.BaseAddress);
+        const unsigned long long end = base + info.RegionSize;
+        std::snprintf(item, sizeof(item),
+                      "Windows: state 0x%lx, type 0x%lx, protect 0x%lx (when made 0x%lx), 0x%llx bytes from 0x%llx%s",
+                      info.State, info.Type, info.Protect, info.AllocationProtect,
+                      static_cast<unsigned long long>(info.RegionSize), base,
+                      end < address + bytes ? " - the texture goes on past this piece" : "");
+        text = item;
+    } else {
+        text = "Windows knows no memory there";
+    }
+    using Regions = unsigned long long (*)(WhiwhiXmemRegion*, unsigned long long);
+    if (const auto regions = reinterpret_cast<Regions>(xmem_function("whiwhi_xmem_regions"))) {
+        std::vector<WhiwhiXmemRegion> list(static_cast<std::size_t>(regions(nullptr, 0)) + 256);
+        const unsigned long long count = regions(list.data(), list.size());
+        bool found = false;
+        for (unsigned long long i = 0; i < count && i < list.size(); ++i) {
+            const auto base = reinterpret_cast<unsigned long long>(list[i].base);
+            if (address >= base && address < base + list[i].bytes) {
+                std::snprintf(item, sizeof(item),
+                              "; the memory library's region kind %lu, 0x%llx bytes from 0x%llx, type 0x%lx, protect "
+                              "0x%lx, attributes 0x%llx, %llu pages mapped",
+                              list[i].kind, list[i].bytes, base, list[i].type, list[i].protect, list[i].attributes,
+                              list[i].mapped_pages);
+                text += item;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            text += "; in none of the memory library's regions";
+        }
+    }
+    return text;
+}
+
 void not_in_program_memory(unsigned long long address, const D3D12_RESOURCE_DESC1& d, const char* why) {
     if (first_for_format(why, static_cast<unsigned>(d.Format))) {
         logf("device slot 133: the texture at 0x%llx (dimension %d, %llu x %u x %u, %u mips, format %d, %u samples, "
@@ -10072,6 +10116,7 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
                  "layout 0x%x): 0x%lx - a PC texture of its own instead\n",
                  address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
                  layout, static_cast<unsigned long>(hr));
+            logf("device slot 133:   the memory it was refused for: %s\n", memory_at(address, bytes).c_str());
         }
         return S_FALSE;
     }
