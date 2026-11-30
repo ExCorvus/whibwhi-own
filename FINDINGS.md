@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 14:49 / 14:50; port start 15:03)
+## Current state (2026-11-30, game test 14:49 / 14:50; port starts 15:03 to 16:11)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -37,7 +37,10 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   start of 13:44 (with the one-channel textures on the pool's own pages and the frame clock's one round in each
   frame) ran for about seven minutes without a stop; ExCorvus: "it runns but still a black picture". The port
   start of 15:03 (by the agent, with ExCorvus's word; the program's own compute shaders handed back unchanged) ran
-  for six minutes without a stop until the agent ended it; nobody looked at the screen.
+  for six minutes without a stop until the agent ended it; nobody looked at the screen. Four more starts by the agent
+  (15:50 to 16:03) were the same in every refusal; a measuring one (16:11) read back the pictures the program handed
+  over: one value, 0x00000000, at every picture read, and nothing written into the video's pictures in five minutes
+  (with no player at the controller and the window not in front; entry "four port starts the same").
 - **A run that is watched is started by the player's own hand.** Only then does Windows let the window come to
   the front. What is on the screen is confirmed by eyes, not by log lines.
 - **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
@@ -5118,3 +5121,35 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   driver version mismatch; now it promoted the cache written then) and the order in which a few refusal reasons came
   first. The program asked for nothing new.
 - Not known: what was on the screen.
+
+## 2026-11-30 - four port starts the same; a measuring port start: every picture read back is black and the video's pictures stay empty (by the agent with ExCorvus's word, measured; nobody at the screen)
+
+- ExCorvus, on the white window at the start of every port start: "when the program starts ut is always white for a while
+  and shows "not responding" but only for a bit, then it really opens and that was the first thing i saw when the game fully
+  started" - the piece of the program's own picture of 10:14 was the first thing after the white phase. By the record the
+  program collects its window's messages itself in its end-of-frame step (fn 0x24846d0, entries 2026-11-26 and 2026-11-28
+  "the window in front"), so until its first frame ends nobody answers Windows for the window, and Windows (by its public
+  documentation) shows a window that answers nothing for a few seconds as "not responding". Not measured in a run.
+  ExCorvus: "this window thing is behind us when we start it. it does make issues on the road ahead tho".
+- The installation's own description file names a start picture for the title in its shell visuals (SplashScreenImage, on a
+  black background colour); Microsoft's public documentation of that element: "The SplashScreenImage is the image used when
+  your title is launching". A port start is started like any plain program, so nothing shows it.
+- Four port starts by the agent, three minutes each (15:50, 15:53, 15:57, 16:00; weave e5225e6, fork 9e3048b2; nobody at the
+  screen or the controller; the agent's own log window lay in front of the program's window): the same in every start. 67
+  kinds of refusal lines, each the same number of times in all four; the program's pipelines from streams 49,568 made and
+  8,192 not; its compute shaders handed back; every dispatch of one held; the nine one-channel textures on the pool's own
+  pages; no fault, no stop, no line from the driver's side about an error. Only two counting lines differed, by when they
+  were written. ExCorvus: "the errors point away from the cause".
+- A measuring port start by the agent (16:11, five minutes, WHIWHI_MEASURE=1 for that start only, the same conditions):
+  - Each picture the program handed over that was read back (presents 1, 2, 3, 4, 8 and every doubling up to 8,192; 15
+    pictures) is one value, 0x00000000, on all 8,294,400 pixels.
+  - The textures that lie in the program's memory, read at the same presents: the two video layers (2048 x 2048 and
+    1024 x 1024, format 65), three small tables and the nine one-channel textures on the pool's pages held no byte other
+    than zero (the nine read from present 512 on); the two 256 x 1 textures of format 2 held 1,928 bytes that are not zero.
+    So in those five minutes nothing wrote into the video's pictures.
+  - The same read-back in the test tool's measuring runs (08:10, 13:40, 14:50: presents 1 to 1,024) also gave one value,
+    0x00000000; those runs end at the user-interface wall, before the start screen.
+- What this does not show: only pictures at doubling numbers were read back, and after the third all of them have an even
+  number, so if the program hands over its two display surfaces in turn they may all have been the same one; the program's
+  window was not in front and nobody pressed anything, unlike ExCorvus's starts; a measuring start runs with other timing.
+  The port start of 10:14, in which ExCorvus saw the piece, had no measuring.
