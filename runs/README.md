@@ -23,3 +23,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-11-30-2230-port` | ExCorvus's port start with the texture answer: no stop; more than 2,048 frames until she closed it; no picture |
 | `2026-12-01-0002-port` | ExCorvus's port start with the door: more than 2,048 calculating shaders asked, none made yet (the door's reasons in the log); no picture |
 | `2026-12-01-0013-port` | ExCorvus's second start with the same build: the same count; opened and closed again |
+| `2026-12-01-0024-port` | ExCorvus's port start: sixteen calculating shaders on the graphics card, the first ever; about nine minutes, more than 8,192 frames; no picture |
