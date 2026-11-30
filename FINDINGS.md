@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 03:53 / 03:53)
+## Current state (2026-11-30, game test 04:38 / 04:38)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -46,7 +46,8 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
 - **The window** is made at the program's one call: no frame, over the whole main screen.
 - **Graphics:** a Direct3D 12 device on Vulkan through the vkd3d fork. The heaps the shaders see share one memory
   with the program. Textures from the archives are found by the program's page record, rearranged by AMD's public
-  rule and given to the card; textures the program lays itself are handed on as they lie. Constants are found in
+  rule and given to the card; textures the program lays itself are handed on as they lie; a view by address of a
+  texture the program placed names that texture (not yet in another family for one drawn into as a target). Constants are found in
   the program's memory. Rectangles are drawn through a geometry shader. The shadow textures (depth targets the
   program also marks "writable by compute") are made as depth targets; the writes through their writable views
   are not done.
@@ -4644,3 +4645,33 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   ("the window is still hidden", status 0x087a0001) until the agent ended it at 04:04, as she had stopped the run.
 - Her eyes: "it loads and the watchdog doesn't hang it anymore, but there is no actual video"; "no game, no first
   frame with the A button, nothing".
+
+## 2026-11-30 - a view by address names the texture the program placed there (game test 04:38 / 04:38, PASS)
+
+- What was measured before: the program places a texture at an address of its own (device slot 133) and later asks
+  for a view of it by that address (device slot 70). For a texture it draws into, the weave had made a PC texture of
+  its own, and the view copied the program's memory at that address, which nothing had written: port start 01:35
+  lines 567-571, the 1280 x 720 texture of format 42 viewed in format 67, "all zero now". At 512 views asked, both
+  port starts counted 108 views of textures the program made itself, 52 of them all zero (a second reader's count,
+  night/CHECK-3).
+- Built (weave/d3d12_xs.cpp): the graphics library keeps every texture the program placed, by its address (both
+  kinds: a PC texture of its own, and a texture that lies in the program's memory in rows); the entry leaves the list
+  when the texture goes. A view by address of such an address (not behind a page record) is made of that very
+  texture, with the program's own view description, written where the program named; nothing is copied. Which
+  format the view may name follows how the PC library makes the texture: one not drawn into as a target is made with
+  every format of its size allowed (the vkd3d fork, resource.c 787-838), so any plain format of that size; one drawn
+  into as a target only its own family; a depth texture only its read formats. Anything else is refused by name and
+  counted. An address behind a page record is answered from the page record as before (counted if a placed texture
+  lies there too: none in either run).
+- Game test 04:38 (run-20261130-043817 / -043841) PASS on build F39A5EB69684FD0D51782D47E464B3BA5D5529E7DCCF1FC6BBDE59BF90062B19.
+  Plain run: 8 views named the placed texture (six kinds: 1280 x 720, 2048 x 512, 2304 x 576, 1280 x 320 and
+  768 x 192 of format 42 viewed as 67; 128 x 72 of seven levels, format 41), none refused. Measuring run: 43 named
+  (14 kinds), 6 refused: "a view of format 67 on a texture drawn into as a target (read only in its own family) of
+  format 42". Of the views of textures the program fills itself, 6 were all zero when asked (at 256 views). Both runs
+  end at the same fault, image+0x161b994.
+- Not to be expected from this step alone: a picture. The 1280 x 720 texture is placed writable, in the writable
+  layout, so a shader writes it; in the port start of 03:59 the dispatches asked "with no pipeline state set - NOT
+  DRAWN" passed 8,192, and the program's own compute shaders are not made (docs/SEQUENCE.md beat 3). The view now
+  shows the right texture; what is pushed into it is the next strand.
+- Open: a texture drawn into as a target and viewed in another family (format 42 as 67) needs the castable formats of
+  the public creation call; the weave passes none.
