@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 14:49 / 14:50; port start 13:44)
+## Current state (2026-11-30, game test 14:49 / 14:50; port start 15:03)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -35,7 +35,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   of 10:14 (with the night's fixes) ran for almost two hours without a stop, and ExCorvus saw the first piece of the
   program's own picture: "it showed the background of the spot where the A button sits at the start". The port
   start of 13:44 (with the one-channel textures on the pool's own pages and the frame clock's one round in each
-  frame) ran for about seven minutes without a stop; ExCorvus: "it runns but still a black picture".
+  frame) ran for about seven minutes without a stop; ExCorvus: "it runns but still a black picture". The port
+  start of 15:03 (by the agent, with ExCorvus's word; the program's own compute shaders handed back unchanged) ran
+  for six minutes without a stop until the agent ended it; nobody looked at the screen.
 - **A run that is watched is started by the player's own hand.** Only then does Windows let the window come to
   the front. What is on the screen is confirmed by eyes, not by log lines.
 - **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
@@ -73,7 +75,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   with among them. The program's own compute shaders are not made in either way; only the builder library's PC
   compute shaders are. Since the game test of 2026-11-30 14:49 each of the program's own is handed back to it
   unchanged, as an object with nothing behind it, and a dispatch that runs one is held: nothing runs (ExCorvus's
-  decision, AGENTS.md rule 4). The boot runs end before the program runs one; only a port start reaches it.
+  decision, AGENTS.md rule 4). The boot runs end before the program runs one; only a port start reaches it. In the
+  port start of 15:03 the program set them on its command lists and ran them: every such dispatch was held (8,192
+  in about five minutes), and nothing else in its log changed.
 - **What is on screen:** every picture is black, and that is what the program draws at this stage: one draw with
   the colour (0,0,0,0) into a layer, one draw laying that layer onto the picture. The video decoder has been
   handed its functions and has never been asked to open a video. The weave's frame clock is its own; since the
@@ -5093,3 +5097,24 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   build the structure such a test reads; which side does the rays and which the light is not known.
 - ExCorvus, on the two ways the program's code reaches the graphics card: "that's also how we're gonna be able to
   achieve DX12 and vulkan in one" (docs/CODEWEB-THEORY.md, "Two solutions, two languages, one fabric").
+
+## 2026-11-30 - the port start of 15:03, by the agent with ExCorvus's word: the program takes its compute shaders back unchanged and runs them, and every such dispatch is held; nothing else in the log changes (measured; nobody looked at the screen)
+
+- ExCorvus: "afterwards you can test the port yourself, i am not home for a few minutes and that is ok". The agent
+  started the installation's own program file at 15:03:27 with the build of the game test of 14:49 (the weave at
+  e5225e6, the vkd3d fork at 9e3048b2), no WHIWHI, VKD3D or DXVK variable set, its log shown live in a window of its
+  own, and ended it after six minutes (15:09:31). No stop, no fault, no new crash note on T:. Nobody looked at the
+  screen; the weave's window lines say a terminal window was in front, as in every start that is not the player's
+  own.
+- Measured in its log: the program's own compute shaders handed back unchanged (the count lines reach 2,048; they
+  are written at powers of two). Every dispatch the program recorded then came with one of them and was held, 8,192
+  by about 290 s; at 13:44 the same dispatches came "with no pipeline state set - NOT DRAWN", 8,192 by the end. So
+  the program now sets its compute shaders on its command lists and runs them, and nothing runs. No indirect
+  execution and no draw came with one (each kind has its own count and its first is written). 8,192 pictures were
+  presented by about 280 s, the frame token rising by one with each picture (picture 256: token 451; picture 8,192:
+  token 8,387). The nine one-channel textures lie on the pool's own pages, as at 13:44.
+- Against the log of 13:44, kind by kind: the only new kinds are the hand-back lines, the held dispatches instead of
+  the dispatches without a pipeline state, vkd3d's own pipeline cache lines (at 13:44 it threw its cache away for a
+  driver version mismatch; now it promoted the cache written then) and the order in which a few refusal reasons came
+  first. The program asked for nothing new.
+- Not known: what was on the screen.
