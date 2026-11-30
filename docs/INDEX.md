@@ -7,8 +7,7 @@ topic's state. Where this page and a dated entry disagree, the newer entry wins,
 
 **Read [SEQUENCE.md](SEQUENCE.md) first.** It holds the same knowledge in the shape it has: one start-up sequence
 with its strands side by side, and for each thing who answers it and how. This page is the list by topic.
-The pages in [exe-map/](exe-map/) are locked and being made again; until then they count as questions, not as
-answers (AGENTS.md rule 13).
+`exe-map/` is the wrong place (AGENTS.md rule 13).
 
 ## Where a run ends
 
@@ -79,7 +78,7 @@ answers (AGENTS.md rule 13).
 
 - **Watchdog:** the program's own thread. Its state is read over the whole run (scopes, crash marker, the
   progress stamp, the last 10 s before a fault). It runs normally up to the fault. A second check path (field
-  0x71b62f0) is never written. [exe-map/MAP.md](exe-map/MAP.md) section 4; FINDINGS 2026-11-28 "the watchdog's
+  0x71b62f0) is never written. `measure/watchdog.py`; FINDINGS 2026-11-28 "the watchdog's
   whole state", "the watchdog's and the frame pacer's last 10 s".
 - **Frame pacer and frame clock:** the program's own pacer sets 33,333 us. The weave keeps only the console frame
   clock (device slots 78-81) on Windows' timer. 30 frames a second, each frame empty while draws are held.
@@ -126,7 +125,7 @@ Not all shaders come the same way. Do not treat them all the same.
   "where the parcels lie", "the parcels are put together on the stack".
 - **Slot 55:** a pipeline derived from a base that slot 57 made: the base plus records of a kind word and a
   public D3D12 structure (1 raster state, 2 blend state). Reached only when slot 57 is answered (first way).
-  [exe-map/GRAPHICS-CALLS.md](exe-map/GRAPHICS-CALLS.md).
+  Not yet read again from the executable.
 - **Slot 86** (graphics, the fallback when no base pipeline exists): a stream with one container per stage. The
   weave translates these into its own PC form today. FINDINGS 2026-11-28 "the sampler heap reached".
 - **Slot 67** (compute, asked first): bare pieces, no container. Never answered. The installation's FidelityFX
@@ -179,7 +178,7 @@ Not all shaders come the same way. Do not treat them all the same.
 
 ## Heaps
 
-- Look at how heaps act, not at what is in them. [exe-map/DESCRIPTORS.md](exe-map/DESCRIPTORS.md).
+- Look at how heaps act, not at what is in them (ExCorvus, 2026-11-28).
 - **One memory for the heaps that shaders see:** vkd3d-xbox takes the program's memory. Heaps the shaders do not
   see are held twice, and the shell copies the library's bytes back into the program's memory.
   FINDINGS 2026-11-28 "every heap the shaders see is held twice", "one memory per heap, first run", "one memory
@@ -192,7 +191,7 @@ Not all shaders come the same way. Do not treat them all the same.
   the view only the graphics side sees; the bytes are in the page pool, at the pages the program's own page record
   (queue slot 31) names. They lie in the arrangement the program's layout number names: 0x105 is mode 5 of AMD's
   public address library, levels included (proven by the picture). FINDINGS 2026-11-29 "the first textures: found
-  by the page record, whole by AMD's rule"; [exe-map/MAP.md](exe-map/MAP.md) 1.3-1.4.
+  by the page record, whole by AMD's rule".
 - **File textures are answered (device slot 70):** two-dimensional, one slice, layout number 0x105: bytes by the
   page record, rows by AMD's rule, a PC texture filled over the weave's own queue, the view written where the
   program named. Other kinds are refused by name and counted. `WHIWHI_FILE_TEXTURES=0` switches it off for
@@ -285,8 +284,8 @@ Not all shaders come the same way. Do not treat them all the same.
 ## The executable as a whole
 
 - The exe contains four builds, a runtime loader, crash reporting, an AS3 machine for the user interface and
-  three bytecode machines. A survey from 2026-11-28 is kept on the PC (not in the repository). The maps are in
-  [exe-map/](exe-map/), and the libraries in [console-libs/](console-libs/).
+  three bytecode machines. A survey from 2026-11-28 is kept on the PC (not in the repository). The libraries are
+  in [console-libs/](console-libs/).
 - **The version gate:** device slot 49 is switched off by the program's own byte, not by the Windows version.
   FINDINGS 2026-11-28 "the watchdog's whole state, and the version gate's byte".
 
