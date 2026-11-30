@@ -929,6 +929,11 @@ struct Wrap {
     // For a command list: the pipeline last set on it when that one is finished code the weave keeps (see "the
     // first way" below); nullptr otherwise. Draws and dispatches are held while it is set.
     std::atomic<const Wrap*> kept_pipeline{nullptr};
+    // For a command list: whether the pipeline last set on it is a compute shader of the program's handed back
+    // unchanged (see "handed back unchanged" below). Draws, dispatches and indirect executions are held while it is.
+    std::atomic<bool> unchanged_set{false};
+    // For a pipeline: a compute shader of the program's handed back unchanged (device slot 62), nothing behind it.
+    bool handed_back = false;
     // For a command list with the first way on (the drawing step): the graphics root signature object the program
     // set last and the PC root signature set on the PC list for graphics right now; the graphics root arguments the
     // program set since its root signature, as they were handed to the PC list (handed on again when a kept
@@ -1356,6 +1361,9 @@ namespace first_way {
 bool on();
 void forget(const Wrap* pipeline);
 }
+namespace unchanged {
+void forget(const Wrap* pipeline);
+}
 namespace placed_textures {
 void forget(Wrap* texture);
 }
@@ -1375,7 +1383,9 @@ ULONG __stdcall w_release(Wrap* self) {
         }
         if (self->kind_id == kPipeline) {
             note_pipeline_let_go();
-            if (!self->pc) {
+            if (self->handed_back) {
+                unchanged::forget(self);
+            } else if (!self->pc) {
                 first_way::forget(self);
             }
         }
@@ -4045,6 +4055,92 @@ void forget(const Wrap* pipeline) {
 
 }  // namespace first_way
 
+// ---- handed back unchanged ---------------------------------------------------------------------------------------
+//
+// The program's own compute shaders that the weave cannot make yet (device slot 62, a container of the program's
+// own), by ExCorvus's decision of 2026-11-30 (AGENTS.md rule 4): they "belong unchanged into the game logic", and when
+// the program runs one, "i think nothing should happen, it will kinda sort itself now". So the container is kept as
+// the program handed it (copied: the program puts it together in a scratch area and frees that right after the call;
+// read at image+0x247fe66), and the program gets back an object in the shape of the first way's kept objects: a
+// pipeline with nothing behind it, GetDevice answered, its other own methods answered "not implemented" (no run has
+// shown the program calling them on such an object). Nothing goes to the card. A list on which such a pipeline is set
+// holds its draws, dispatches and indirect executions: nothing runs, and that is said and counted as held, never as
+// done.
+// Read in the program file (2026-11-30): its compute setter (fn 0x248c6b0) copies the 32 bytes at +0x10 and +0x20
+// inside the pipeline object into the list at +0x544 and +0x554, with no check. In every object of this library they
+// are zeros: the weave's own answer, not one measured on the Windows console.
+namespace unchanged {
+using Bytes = std::shared_ptr<const std::vector<std::uint8_t>>;
+SRWLOCK g_lock = SRWLOCK_INIT;  // a leaf lock: nothing else is taken while it is held
+std::unordered_map<const Wrap*, Bytes> g_objects;
+// Equal containers are kept once: by a hash of their bytes, the copies still in use.
+std::unordered_map<unsigned long long, std::vector<std::weak_ptr<const std::vector<std::uint8_t>>>> g_same;
+unsigned long long g_handed = 0, g_let_go = 0, g_not_copied = 0;
+std::atomic<unsigned long long> g_held_dispatches{0}, g_held_indirect{0}, g_held_draws{0};
+
+// The object handed back for one container; `n` the number handed back so far.
+Wrap* hand_back(const void* container, unsigned long long bytes, bool& copied, unsigned long long& n) {
+    std::vector<std::uint8_t> copy;
+    copied = false;
+    if (container && bytes && bytes <= 0x1000000) {
+        copy.resize(static_cast<std::size_t>(bytes));
+        copied = first_way::copy_guarded(copy.data(), container, copy.size());
+        if (!copied) {
+            copy.clear();
+        }
+    }
+    unsigned long long hash = 1469598103934665603ull;
+    for (const std::uint8_t b : copy) {
+        hash = (hash ^ b) * 1099511628211ull;
+    }
+    Wrap* made = wrap_object(nullptr, kPipeline, "pipeline state (a compute shader of the program's, handed back unchanged)",
+                             2, {{7, reinterpret_cast<void*>(&w_get_device)}});
+    made->handed_back = true;
+    AcquireSRWLockExclusive(&g_lock);
+    std::vector<std::weak_ptr<const std::vector<std::uint8_t>>>& same = g_same[hash];
+    same.erase(std::remove_if(same.begin(), same.end(), [](const auto& w) { return w.expired(); }), same.end());
+    Bytes kept;
+    for (const auto& w : same) {
+        if (Bytes have = w.lock(); have && *have == copy) {
+            kept = have;
+            break;
+        }
+    }
+    if (!kept) {
+        kept = std::make_shared<const std::vector<std::uint8_t>>(std::move(copy));
+        same.push_back(kept);
+    }
+    g_objects[made] = kept;
+    n = ++g_handed;
+    g_not_copied += copied ? 0 : 1;
+    ReleaseSRWLockExclusive(&g_lock);
+    return made;
+}
+
+void forget(const Wrap* pipeline) {
+    AcquireSRWLockExclusive(&g_lock);
+    if (g_objects.erase(pipeline)) {
+        ++g_let_go;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// A draw, dispatch or indirect execution on a list with such a pipeline set: held, counted, said at the first and at
+// every power of two.
+void note_held(const char* what) {
+    std::atomic<unsigned long long>& counter = std::strcmp(what, "a dispatch") == 0 ? g_held_dispatches
+                                               : std::strcmp(what, "an indirect execution") == 0 ? g_held_indirect
+                                                                                                 : g_held_draws;
+    const unsigned long long n = ++counter;
+    if ((n & (n - 1)) == 0) {
+        logf("command list: %s with a compute shader of the program's handed back unchanged (time %llu) - held: "
+             "nothing run (ExCorvus's decision, AGENTS.md rule 4)\n",
+             what, n);
+    }
+}
+
+}  // namespace unchanged
+
 // List slot 25, SetPipelineState(pipeline state), in the part of the order shared with the public list. Kept
 // track of because the PC library draws with whatever is set without checking that anything is.
 void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
@@ -4068,9 +4164,22 @@ void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
         self->pipeline_set.store(has_pc);
         self->pipeline_pc.store(has_pc ? drawn.pc : nullptr);
         self->kept_pipeline.store(static_cast<const Wrap*>(state));
+        self->unchanged_set.store(false);
         first_way::note_set(static_cast<const Wrap*>(state));
         return;
     }
+    if (kind_of(state) == kPipeline && static_cast<const Wrap*>(state)->handed_back) {
+        // A compute shader of the program's handed back unchanged (see "handed back unchanged"): nothing stands
+        // behind it, so nothing is set on the PC list, and what the list is asked to run while it is set is held.
+        want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | held: a compute shader of the program's "
+                               "handed back unchanged - nothing set on the PC list");
+        self->pipeline_set.store(false);
+        self->pipeline_pc.store(nullptr);
+        self->kept_pipeline.store(nullptr);
+        self->unchanged_set.store(true);
+        return;
+    }
+    self->unchanged_set.store(false);
     self->kept_pipeline.store(nullptr);
     want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | %s",
          kind_of(state) == kPipeline ? "set on the PC list" : "not one this library made - not passed on");
@@ -4151,6 +4260,11 @@ void __stdcall w_list_topology(Wrap* self, unsigned int number) {
 std::atomic<unsigned long long> g_draws_without_pipeline{0};
 
 bool pipeline_ready(Wrap* self, const char* what, const void* from = nullptr) {
+    if (self->unchanged_set.load()) {
+        want(from, "8 drawing | %s | held: a compute shader of the program's handed back unchanged - nothing run", what);
+        unchanged::note_held(what);
+        return false;
+    }
     if (const Wrap* kept = self->kept_pipeline.load()) {
         // A draw with finished code the weave keeps (the first way's drawing step). Passed on only when everything
         // the PC draw needs is there; otherwise held with the reason, counted, never shown as drawn.
@@ -5026,6 +5140,7 @@ HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* f
         self->compute_heap_parameter.store(UINT_MAX);
         self->pipeline_pc.store(nullptr);
         self->kept_pipeline.store(nullptr);
+        self->unchanged_set.store(false);
         self->rectangles.store(false);
         self->graphics_root_wrap.store(nullptr);
         self->graphics_root_pc.store(nullptr);
@@ -5685,7 +5800,10 @@ std::string whole_picture(double at) {
     return out;
 }
 
-void done(int which, const Timer& t, unsigned long long key, void* signature, HRESULT hr, bool object) {
+// `behind` is false for an object with nothing behind it (a compute shader handed back unchanged): it is an answer
+// with an object, and it is not counted as made.
+void done(int which, const Timer& t, unsigned long long key, void* signature, HRESULT hr, bool object,
+          bool behind = true) {
     if (!measuring()) {
         return;
     }
@@ -5693,10 +5811,10 @@ void done(int which, const Timer& t, unsigned long long key, void* signature, HR
     --at_once;
     const double at = run_seconds();
     const long second = static_cast<long>(at * 10);  // in tenths
-    const bool made = hr == 0 && object;
-    char answer[48];
+    const bool made = hr == 0 && object && behind;
+    char answer[64];
     std::snprintf(answer, sizeof(answer), "0x%08lx with %s", static_cast<unsigned long>(hr),
-                  object ? "an object" : "no object");
+                  !object ? "no object" : behind ? "an object" : "an object with nothing behind it");
     std::string closed, whole;
     AcquireSRWLockExclusive(&lock);
     Slot& slot = slots[which];
@@ -6054,8 +6172,10 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
                                                                                            : "console container",
                       pc.CS.pShaderBytecode);
     if (!is_plain_pc_shader(pc.CS.pShaderBytecode, pc.CS.BytecodeLength)) {
-        want(_ReturnAddress(), "7 pipelines | slot 62, a compute pipeline of a console shader | not made: not "
-                               "covered yet");
+        // A compute shader of the program's own that the weave cannot make yet: handed back unchanged, with nothing
+        // behind it (see "handed back unchanged"; ExCorvus's decision, AGENTS.md rule 4).
+        want(_ReturnAddress(), "7 pipelines | slot 62, a compute pipeline of a console shader | not made: handed back "
+                               "unchanged, nothing behind it");
         log_console_shader_parts(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         note_compute_ray_census(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         static std::once_flag once;
@@ -6070,7 +6190,8 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
                 offset = reinterpret_cast<unsigned long long>(returns_to) - reinterpret_cast<unsigned long long>(caller);
             }
             logf("device slot 62 (returns to %p = %s +0x%llx): a compute pipeline of a console shader (%llu bytes, "
-                 "arguments 3 and 4: %p %p) - not covered yet, answered not implemented\n",
+                 "arguments 3 and 4: %p %p) - not made: handed back unchanged, an object with nothing behind it; "
+                 "nothing runs when the program runs it (ExCorvus's decision, AGENTS.md rule 4)\n",
                  returns_to, file, offset, static_cast<unsigned long long>(pc.CS.BytecodeLength), zero1, zero2);
         });
         // Step 0 of handing the program's own shaders to vkd3d-xbox (ExCorvus, 2026-11-28): the first three are also
@@ -6091,8 +6212,18 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
                 static_cast<IUnknown*>(made)->Release();
             }
         }
-        flow::done(0, timer, key, program_signature, 0x80004001L, false);
-        return 0x80004001L;
+        bool copied = false;
+        unsigned long long n = 0;
+        *out = unchanged::hand_back(pc.CS.pShaderBytecode, static_cast<unsigned long long>(pc.CS.BytecodeLength),
+                                    copied, n);
+        if (n <= 8 || (n & (n - 1)) == 0) {
+            logf("device slot 62: a compute shader of the program's (%llu bytes%s) handed back unchanged - not made, "
+                 "nothing behind it; %llu so far\n",
+                 static_cast<unsigned long long>(pc.CS.BytecodeLength), copied ? "" : ", its bytes could not be copied",
+                 n);
+        }
+        flow::done(0, timer, key, program_signature, 0, true, false);
+        return 0;
     }
     pc.pRootSignature = static_cast<ID3D12RootSignature*>(to_pc(pc.pRootSignature));
     auto* device = static_cast<ID3D12Device*>(self->pc);
