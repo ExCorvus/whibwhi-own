@@ -1,0 +1,808 @@
+[boot] tool starting
+[boot] the package drive G:\ is answered from C:\XboxGames\GTA6.Xbox.v1.0.2.1 (read-only)
+[loader] loader stub at image+0xbd8024: int3 -> nop (referenced from image+0x293246)
+[loader] loader stub at image+0xb98348: int3 -> nop (referenced from image+0x385150)
+[loader] loader stub at image+0x481c766: int3 -> nop (referenced from image+0x9975d6)
+[loader] loader stub at image+0x4bf8309: int3 -> nop (referenced from image+0xf62305)
+[loader] loader stub at image+0xb883ff: int3 -> nop (referenced from image+0x11d9388)
+[loader] loader stub at image+0x4be830d: int3 -> nop (referenced from image+0x1527fb1)
+[loader] loader stub at image+0x4be80db: int3 -> nop (referenced from image+0x2348524)
+[loader] loader stub at image+0x21e84c6: int3 -> nop (referenced from image+0x28bd12b)
+[loader] loader stub at image+0x5818acc: int3 -> nop (referenced from image+0x2dcc8bf)
+[loader] loader stub at image+0x1e84c7: int3 -> nop (referenced from image+0x36f3c19)
+[loader] loader stub at image+0x486c766: int3 -> nop (referenced from image+0x412bb28)
+[loader] loader stub at image+0x3884c7: int3 -> nop (referenced from image+0x4a73292)
+[loader] loader stub at image+0x22106e0: int3 -> nop (referenced from image+0x6188010)
+[loader] loader stub at image+0x4c1e4a8: int3 -> nop (referenced from image+0x618f921)
+[loader] loader stub at image+0x2aebe2f: int3 -> nop (referenced from image+0x61fa091)
+[loader] loader stub at image+0x78ba5f: int3 -> nop (referenced from image+0x697f449)
+[loader] inline trap at image+0x21eca7 after indirect call: int3 -> nop
+[loader] inline trap at image+0x30d156 after indirect call: int3 -> nop
+[loader] inline trap at image+0x30d38b after indirect call: int3 -> nop
+[loader] inline trap at image+0x30e251 after indirect call: int3 -> nop
+[loader] inline trap at image+0x41fb21 after indirect call: int3 -> nop
+[loader] inline trap at image+0x4c3527 after indirect call: int3 -> nop
+[loader] inline trap at image+0x7aa6bb after indirect call: int3 -> nop
+[loader] inline trap at image+0xb9833b after indirect call: int3 -> nop
+[loader] inline trap at image+0xbd7c06 after indirect call: int3 -> nop
+[loader] inline trap at image+0xbd8026 after indirect call: int3 -> nop
+[loader] inline trap at image+0xda7952 after indirect call: int3 -> nop
+[loader] inline trap at image+0xe8f265 after indirect call: int3 -> nop
+[loader] inline trap at image+0x110949c after indirect call: int3 -> nop
+[loader] inline trap at image+0x15de93f after indirect call: int3 -> nop
+[loader] inline trap at image+0x179797e after indirect call: int3 -> nop
+[loader] inline trap at image+0x190b230 after indirect call: int3 -> nop
+[loader] inline trap at image+0x19474ab after indirect call: int3 -> nop
+[loader] inline trap at image+0x20ac8ac after indirect call: int3 -> nop
+[loader] inline trap at image+0x20b038b after indirect call: int3 -> nop
+[loader] inline trap at image+0x2214537 after indirect call: int3 -> nop
+[loader] inline trap at image+0x2219650 after indirect call: int3 -> nop
+[loader] inline trap at image+0x26335f6 after indirect call: int3 -> nop
+[loader] inline trap at image+0x28c7ae1 after indirect call: int3 -> nop
+[loader] inline trap at image+0x2c20e2a after indirect call: int3 -> nop
+[loader] inline trap at image+0x2c5792c after indirect call: int3 -> nop
+[loader] inline trap at image+0x2f06cae after indirect call: int3 -> nop
+[loader] inline trap at image+0x2fe7966 after indirect call: int3 -> nop
+[loader] inline trap at image+0x303c8c5 after indirect call: int3 -> nop
+[loader] inline trap at image+0x3922295 after indirect call: int3 -> nop
+[loader] inline trap at image+0x439764e after indirect call: int3 -> nop
+[loader] inline trap at image+0x45956a3 after indirect call: int3 -> nop
+[loader] inline trap at image+0x45a20ae after indirect call: int3 -> nop
+[loader] inline trap at image+0x45ab319 after indirect call: int3 -> nop
+[loader] inline trap at image+0x45ad0df after indirect call: int3 -> nop
+[loader] inline trap at image+0x45fd403 after indirect call: int3 -> nop
+[loader] inline trap at image+0x4a97a87 after indirect call: int3 -> nop
+[loader] inline trap at image+0x4fc68d7 after indirect call: int3 -> nop
+[loader] inline trap at image+0x502b0c6 after indirect call: int3 -> nop
+[loader] inline trap at image+0x5401faf after indirect call: int3 -> nop
+[loader] inline trap at image+0x540232d after indirect call: int3 -> nop
+[loader] inline trap at image+0x5517989 after indirect call: int3 -> nop
+[loader] inline trap at image+0x55e78d8 after indirect call: int3 -> nop
+[loader] inline trap at image+0x55ffd07 after indirect call: int3 -> nop
+[loader] inline trap at image+0x5616969 after indirect call: int3 -> nop
+[loader] inline trap at image+0x56303bc after indirect call: int3 -> nop
+[loader] inline trap at image+0x56303cc after indirect call: int3 -> nop
+[loader] inline trap at image+0x563297c after indirect call: int3 -> nop
+[loader] inline trap at image+0x5632996 after indirect call: int3 -> nop
+[loader] loader stubs patched in memory: 79
+[libraries] api-ms-win-core-processthreads-l1-1-2.dll: loaded from C:\Windows\System32\KERNEL32.DLL
+[libraries] api-ms-win-core-processthreads-l1-1-0.dll: loaded from C:\Windows\System32\KERNEL32.DLL
+[libraries] api-ms-win-core-libraryloader-l1-2-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-profile-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] MSVCP140.dll: loaded from C:\XboxGames\GTA6.Xbox.v1.0.2.1\MSVCP140.dll
+[libraries] api-ms-win-core-file-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-localization-l1-2-3.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-errorhandling-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-handle-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-processenvironment-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] xmem.dll: loaded from C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\night\run_plain\work\xmem.dll
+[libraries] api-ms-win-core-memory-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-localization-l1-2-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-synch-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-psm-appnotify-l1-1-0.dll: loaded from C:\Windows\SYSTEM32\twinapi.appcore.dll
+[libraries] api-ms-win-core-psm-appnotify-l1-1-1.dll: loaded from C:\Windows\SYSTEM32\twinapi.appcore.dll
+[libraries] api-ms-win-core-processthreads-l1-1-1.dll: loaded from C:\Windows\System32\KERNEL32.DLL
+[libraries] api-ms-win-core-processtopology-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-synch-l1-2-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-sysinfo-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-debug-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-windowserrorreporting-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[d3d12_xs] [shader store] loaded 1944 written shaders (1075 of them refusals, kept with their reason) from C:\Users\<user>\AppData\Local\whiwhi\shader-store\translator-4e5065f695f03c87-1.bin in 0.00 s, before the program starts
+[libraries] d3d12_xs.dll: loaded from C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\night\run_plain\work\d3d12_xs.dll
+[libraries] ADVAPI32.dll: loaded from C:\Windows\System32\ADVAPI32.dll
+[libraries] ext-ms-win-rtcore-ntuser-window-ansi-l1-1-0.dll: loaded from C:\Windows\System32\USER32.dll
+[libraries] ext-ms-win-rtcore-ntuser-window-l1-1-0.dll: loaded from C:\Windows\System32\USER32.dll
+[libraries] ext-ms-win-rtcore-ntuser-message-ansi-l1-1-0.dll: loaded from C:\Windows\System32\USER32.dll
+[libraries] ext-ms-win-rtcore-ntuser-message-l1-1-0.dll: loaded from C:\Windows\System32\USER32.dll
+[libraries] WS2_32.dll: loaded from C:\Windows\System32\WS2_32.dll
+[libraries] api-ms-win-core-string-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-timezone-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-sysinfo-l1-2-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-com-l1-1-0.dll: loaded from C:\Windows\System32\combase.dll
+[libraries] MFPlat.DLL: loaded from C:\Windows\SYSTEM32\MFPlat.DLL
+[libraries] MFReadWrite.dll: loaded from C:\Windows\SYSTEM32\MFReadWrite.dll
+[libraries] WINHTTP.dll: loaded from C:\Windows\SYSTEM32\WINHTTP.dll
+[libraries] api-ms-win-core-rtlsupport-l1-1-0.dll: loaded from C:\Windows\SYSTEM32\ntdll.dll
+[libraries] api-ms-win-core-synch-l1-2-1.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-libraryloader-l1-2-1.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] GameInput.dll: loaded from C:\Windows\SYSTEM32\GameInputRedist.dll
+[libraries] api-ms-win-core-string-obsolete-l1-1-0.dll: loaded from C:\Windows\System32\KERNEL32.DLL
+[libraries] chad.dll: loaded from C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\night\run_plain\work\chad.dll
+[libraries] xg_xs.dll: loaded from C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\night\run_plain\work\xg_xs.dll
+[libraries] XboxBvhBuilder.dll: loaded from C:\XboxGames\GTA6.Xbox.v1.0.2.1\XboxBvhBuilder.dll
+[libraries] XCRDAPI.dll: loaded from C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\night\run_plain\work\XCRDAPI.dll
+[libraries] amd_fidelityfx_loader_xbox.dll: loaded from C:\Windows\SYSTEM32\amd_fidelityfx_dx12.dll
+[libraries] libHttpClient.GDK.dll: loaded from C:\XboxGames\GTA6.Xbox.v1.0.2.1\libHttpClient.GDK.dll
+[libraries] api-ms-win-core-namedpipe-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] xapu.dll: loaded from C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\night\run_plain\work\xapu.dll
+[libraries] AcpHal.dll: loaded from C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\night\run_plain\work\AcpHal.dll
+[libraries] Bink2Scarlett.dll: loaded from C:\XboxGames\GTA6.Xbox.v1.0.2.1\Bink2Scarlett.dll
+[libraries] api-ms-win-core-datetime-l1-1-1.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] bcrypt.dll: loaded from C:\Windows\SYSTEM32\bcrypt.dll
+[libraries] api-ms-win-core-heap-l2-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] api-ms-win-core-interlocked-l1-1-0.dll: loaded from C:\Windows\System32\KERNELBASE.dll
+[libraries] VCRUNTIME140.dll: loaded from C:\XboxGames\GTA6.Xbox.v1.0.2.1\VCRUNTIME140.dll
+[libraries] VCRUNTIME140_1.dll: loaded from C:\XboxGames\GTA6.Xbox.v1.0.2.1\VCRUNTIME140_1.dll
+[libraries] api-ms-win-crt-stdio-l1-1-0.dll: loaded from C:\Windows\System32\ucrtbase.dll
+[libraries] api-ms-win-crt-runtime-l1-1-0.dll: loaded from C:\Windows\System32\ucrtbase.dll
+[libraries] api-ms-win-crt-locale-l1-1-0.dll: loaded from C:\Windows\System32\ucrtbase.dll
+[libraries] api-ms-win-crt-time-l1-1-0.dll: loaded from C:\Windows\System32\ucrtbase.dll
+[libraries] api-ms-win-crt-math-l1-1-0.dll: loaded from C:\Windows\System32\ucrtbase.dll
+[libraries] api-ms-win-crt-convert-l1-1-0.dll: loaded from C:\Windows\System32\ucrtbase.dll
+[libraries] api-ms-win-crt-filesystem-l1-1-0.dll: loaded from C:\Windows\System32\ucrtbase.dll
+[libraries] api-ms-win-crt-string-l1-1-0.dll: loaded from C:\Windows\System32\ucrtbase.dll
+[libraries] api-ms-win-crt-utility-l1-1-0.dll: loaded from C:\Windows\System32\ucrtbase.dll
+[libraries] api-ms-win-crt-heap-l1-1-0.dll: loaded from C:\Windows\System32\ucrtbase.dll
+[console] the image's allocation routines (image+0x4deb420, image+0x4e38ec0) now answer XMemAlloc and XMemFree
+[boot] running the image's thread-storage callbacks
+[boot] thread-storage callbacks done
+[boot] entry thread resumed
+[boot] watchdog state at the start at 0.0 s (read only): pause 0, kick 0, open watch scopes 0, stop 0, crash callback none; gate byte 0xa9438f4 = 0, slot-49 taken 0x765a6d9 = 0
+[boot] entry point entered (raw)
+[boot] entry point entered at 0x1456a1ec8
+[d3d12_xs] D3D12ConfigureVirtualMemoryX: block dwords 0x0 0x4 (on a PC the driver manages virtual memory; answered success)
+[xgameruntime] Windows' own runtime: loaded (C:\Windows\System32\xgameruntime.dll)
+[xgameruntime] InitializeApiImplEx2: the image's flag word is 0xa (it says: a packaged app); Windows' own runtime is woken with 0x2 (as an ordinary PC program, which is what the process is for Windows)
+[boot] debug text: Runtime Service struct SErrorImpl Created
+
+[boot] debug text: Runtime Service struct SUsersImpl Created
+
+[boot] debug text: Runtime Service struct SGameImpl Created
+
+[boot] debug text: Runtime Service struct SUserDeviceAssociationsImpl Created
+
+[boot] debug text: Runtime Service struct SMultiplayerNetworkingImpl Created
+
+[boot] debug text: Runtime Service struct SSystemImpl Created
+
+[boot] debug text: Runtime Service struct SFeatureImpl Created
+
+[xgameruntime] InitializeApiImplEx2: Windows' own runtime answered 0x00000000
+[boot] debug text: Runtime Service struct SAsyncImpl Created
+
+[xgameruntime] QueryApiImpl, the runtime's base object (1. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the runtime's base object (2. time): Windows' own runtime answered 0x00000000
+[xgameruntime] the network part: Windows' own runtime gave its object; the weave's object stands in front of it (the connection and the local port are Windows' answers, the questions about a server stay with the weave)
+[xgameruntime] QueryApiImpl: provider {37e56907-2f10-41e8-b72f-36edb185331a} interface {bf2346b2-39af-4658-b5ea-44713c7e83b3} - XNetworking: the weave's own object in front of Windows' own (the connection and the local port from Windows; questions about a server kept by the weave)
+[xgameruntime] the network part: method +0x78, what the connection is (ask 1), a new answer: Windows answered 0x00000000; its numbers 3, 1, 6; the byte read as 'ready' 1 (the other three bytes 0 0 0)
+[xgameruntime] QueryApiImpl, the runtime's base object (3. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl: provider {01acd177-91f9-4763-a38e-ccbb55ce32e0} interface {01acd177-91f9-4763-a38e-ccbb55ce32e0} - XUser: the weave's own object, answering as Windows does on an account with no Xbox user
+[xgameruntime] XUser, method +0x108: be told when a user changes - taken, a token given (no user changes, so no call back)
+[boot] watchdog state changed at 0.1 s (read only): pause 0, kick 0, open watch scopes 0, stop 0, crash callback image+0x4380; gate byte 0xa9438f4 = 0, slot-49 taken 0x765a6d9 = 0
+[xcrdapi] DStorageGetFactory: riid {62959d11-d45f-4884-a0a3-f7862ea243ae} (the console factory IID the image asks for) - answering with our own factory (console vtable layout)
+[xcrdapi] SetStagingBufferSize: 33554432 bytes - no staging buffer on a PC (reads go straight into the destination); answered success
+[xcrdapi] OpenFile: "G:\appdata0.rpf" -> "C:\XboxGames\GTA6.Xbox.v1.0.2.1\appdata0.rpf" (found)
+[boot] debug text: Runtime Service struct SPackageImpl Created
+
+[xgameruntime] QueryApiImpl, the package interface (1. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the package interface (2. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the runtime's base object (4. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the package interface (3. time): Windows' own runtime answered 0x00000000
+[xcrdapi] OpenFile: "G:\common.rpf" -> "C:\XboxGames\GTA6.Xbox.v1.0.2.1\common.rpf" (found)
+[xcrdapi] OpenFile: "G:\movies.rpf" -> "C:\XboxGames\GTA6.Xbox.v1.0.2.1\movies.rpf" (found)
+[xcrdapi] OpenFile: "G:\shaders.rpf" -> "C:\XboxGames\GTA6.Xbox.v1.0.2.1\shaders.rpf" (found)
+[xcrdapi] OpenFile: "G:\anim.rpf" -> "C:\XboxGames\GTA6.Xbox.v1.0.2.1\anim.rpf" (found)
+[xgameruntime] QueryApiImpl, the runtime's base object (5. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl: provider {f4faf4d4-2d04-4fce-b3e0-474a713a3e84} interface {41a4e10c-5a7e-41d9-8c37-37bde62a07d6} - permanent local storage: the weave's own object, the PC's answer (a folder in the user's local application data)
+[xgameruntime] the title's own number: read from the installation's identity file (MicrosoftGame.Config); the weave gives it, Windows' runtime is not asked for it
+[xgameruntime] permanent local storage: the place is C:\Users\<user>\AppData\Local\whiwhi\permanent\7952987a\ (there)
+[xgameruntime] permanent local storage: method +0x20: where it is (room 256) - the place given
+[xgameruntime] QueryApiImpl, the runtime's base object (6. time): Windows' own runtime answered 0x00000000
+[boot] debug text: Runtime Service struct SDisplayModeImpl Created
+
+[xgameruntime] QueryApiImpl, the display mode interface {03f0fe74-...} (1. time): Windows' own runtime answered 0x00000000
+[window] the program's window (asked: style 0xcf0000, 3840 x 2160) made as on the console: no frame (style 0x80000000), over the main screen \\.\DISPLAY1 at 0,0, 3840 x 2160 -> made
+[d3d12_xs] the program's image: 0x140000000 to 0x14b06d000 (184995840 bytes); the device was asked from image+0x24785bc; the file Windows knows there: none
+[d3d12_xs] D3D12XboxCreateDevice: adapter 0x0, parameters block dwords 0x20004 0x0 0x100000 0x0, riid {5405c344-d457-444e}
+[d3d12_xs] vkd3d's pipeline cache: C:\Users\<user>\AppData\Local\whiwhi\vkd3d-cache
+[d3d12_xs] vkd3d's configuration: no_default_heap_robustness (the slots of a heap start at its memory)
+[d3d12_xs] using the vkd3d-built d3d12.dll at C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\night\run_plain\work\d3d12_vk.dll (D3D12 on Vulkan)
+9d88:info:vkd3d_instance_apply_application_workarounds: Application DB JSON hash: 3685efe98f0227c6ec24fc81801d85adcd8db2bc
+9d88:info:vkd3d_get_engine_version_from_static_db: Parsing static application database hash: 4f8a35a295dd60b6f8291dbfe9d23c054f3dd6a0
+9d88:info:vkd3d_instance_deduce_config_flags_from_environment: shader_cache is used, global_pipeline_cache is enforced.
+9d88:info:vkd3d_config_flags_init_once: VKD3D_CONFIG='no_default_heap_robustness'.
+9d88:info:vkd3d_get_vk_version: vkd3d-proton - applicationVersion: 3.2.0.
+9d88:info:vkd3d_instance_init: vkd3d-proton - build: 0b0f8611b3911e5+.
+9d88:info:vkd3d_physical_device_info_init_maint9: Implementation does not support eliding QFOT for non-compressed optimal images.
+9d88:info:vkd3d_physical_device_info_init_maint10: Implementation can copy depth aspect on compute queue.
+9d88:info:vkd3d_physical_device_info_init_maint10: Implementation can copy depth aspect on transfer queue.
+9d88:info:vkd3d_physical_device_info_init_maint10: Implementation can copy stencil aspect on compute queue.
+9d88:info:vkd3d_physical_device_info_init_maint10: Implementation can copy stencil aspect on transfer queue.
+[boot] debug text: [OBS] 
+[boot] debug text: graphics-hook.dll loaded against process: boot_image.exe
+[boot] debug text: 
+
+[boot] debug text: [OBS] 
+[boot] debug text: (half life scientist) everything..  seems to be in order
+[boot] debug text: 
+
+9d88:info:d3d12_device_init_workarounds: Broken NULL PRT with SMEM detected, per-game workarounds may apply.
+9d88:info:d3d12_device_init_workarounds: Nooping SV_ShadingRate on RDNA4 due to unknown HW quirk causing hangs.
+9d88:info:vkd3d_memory_info_decide_hvv_usage: Topology: No more than 1 device local heap, HVV access is viable.
+9d88:info:vkd3d_memory_info_upload_hvv_memory_properties: Topology: HVV usage is allowed, using DEVICE_LOCAL | HOST_COHERENT for UPLOAD.
+9d88:info:vkd3d_memory_info_init_budgets: Applying resizable BAR budget to memory types: 0x4444.
+9d88:info:vkd3d_bindless_state_init_heap: VK_EXT_descriptor_heap enabled (32 / 16 size, raw uav counter off).
+9d88:info:d3d12_device_caps_init_shader_model: Enabling support for SM 6.6.
+9d88:info:d3d12_device_caps_init_shader_model: Enabling support for SM 6.7.
+9d88:info:d3d12_device_caps_init_shader_model: Enabling support for SM 6.8.
+9d88:fixme:d3d12_device_caps_init_feature_options1: TotalLaneCount = 4096, may be inaccurate.
+9d88:info:d3d12_device_determine_ray_tracing_tier: DXR support enabled.
+9d88:info:d3d12_device_determine_ray_tracing_tier: DXR 1.1 support enabled.
+9d88:info:vkd3d_compute_shader_interface_key: Disabling heap redzone.
+9d88:info:vkd3d_pipeline_library_init_disk_cache: Remapping VKD3D_SHADER_CACHE to: C:\Users\<user>\AppData\Local\whiwhi\vkd3d-cache\vkd3d-proton.boot_image.exe.cache.
+9d88:info:vkd3d_pipeline_library_init_disk_cache: Attempting to load disk cache from: C:\Users\<user>\AppData\Local\whiwhi\vkd3d-cache\vkd3d-proton.boot_image.exe.cache.
+9d88:info:vkd3d_xbox_set_heap_memory: vkd3d-xbox: descriptor heaps are made on the memory library's memory.
+[d3d12_xs] descriptor heap memory: handed to the graphics library: 0x0 - heaps of types 0 and 1 are made on the memory library's memory (one memory)
+32e0:info:vkd3d_pipeline_library_disk_thread_main: Performing async setup of stream archive ...
+[d3d12_xs] D3D12XboxCreateDevice: PC device created, wrapper returned
+[d3d12_xs] device: structure-returning slot 26 (20 bytes) was called with the place first, the object second
+32e0:info:vkd3d_pipeline_library_disk_cache_merge: No write cache exists. No need to merge any disk caches.
+[d3d12_xs] device slot 8: a real PC queue was created and wrapped
+9d88:fixme:d3d12_device_CreateFence: Shared fences not supported by Vulkan host, returning regular fence.
+32e0:info:vkd3d_pipeline_library_disk_cache_initial_setup: Merging pipeline libraries took 0.665 ms.
+9d88:fixme:d3d12_fence_init: Ignoring flags 0x1.
+32e0:info:vkd3d_pipeline_library_disk_cache_initial_setup: [d3d12_xs] device slot 36: a real PC fence was created and wrapped
+Mapping read-only cache took 0.110 ms.
+[d3d12_xs] device slot 48: description {2, 0, 1, 0} -> a PC queue of type 2, priority 0, wrapped (the third and fourth numbers are not understood and not applied)
+[d3d12_xs] device slot 48: description {2, 0, 2, 0} -> a PC queue of type 2, priority 0, wrapped (the third and fourth numbers are not understood and not applied)
+[d3d12_xs] device slot 48: description {2, 0, 3, 0} -> a PC queue of type 2, priority 0, wrapped (the third and fourth numbers are not understood and not applied)
+[d3d12_xs] device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wrapped (the third and fourth numbers are not understood and not applied)
+9d88:fixme:d3d12_device_CreateFence: Shared fences not supported by Vulkan host, returning regular fence.
+9d88:fixme:d3d12_fence_init: Ignoring flags 0x1.
+9d88:fixme:d3d12_device_CreateFence: Shared fences not supported by Vulkan host, returning regular fence.
+9d88:fixme:d3d12_fence_init: Ignoring flags 0x1.
+9d88:fixme:d3d12_device_CreateFence: Shared fences not supported by Vulkan host, returning regular fence.
+9d88:fixme:d3d12_fence_init: Ignoring flags 0x1.
+9d88:fixme:d3d12_device_CreateFence: Shared fences not supported by Vulkan host, returning regular fence.
+9d88:fixme:d3d12_fence_init: Ignoring flags 0x1.
+[d3d12_xs] device slot 9: a real PC command allocator was created and wrapped
+[d3d12_xs] device slot 73: description {0, 2, 1, 0} -> a PC command list of type 0, wrapped (the other three numbers are not understood and not applied)
+[d3d12_xs] command list: method slot 132 (offset 0x420) called - not provided yet, answered not implemented (returns to 0000000142478BA4; arguments 0000000000700000 0000000000000000 0000000000000000 0000FFFFFFFFFF00 000000CBE6CFF340 00007FF800000F00)
+[d3d12_xs] command list: method slot 131 (offset 0x418) called - not provided yet, answered not implemented (returns to 0000000142478BC5; arguments 000000000000C3C0 0000000080020000 0000000000000000 0000FFFFFFFFFF00 000000CBE6CFF340 00007FF800000F00)
+[d3d12_xs] device slot 73: description {2, 2, 1, 0} -> a PC command list of type 2, wrapped (the other three numbers are not understood and not applied)
+[d3d12_xs] device slot 73: description {2, 2, 1, 0} -> a PC command list of type 2, wrapped (the other three numbers are not understood and not applied)
+[d3d12_xs] device slot 73: description {2, 2, 1, 0} -> a PC command list of type 2, wrapped (the other three numbers are not understood and not applied)
+[d3d12_xs] device slot 73: description {2, 2, 1, 0} -> a PC command list of type 2, wrapped (the other three numbers are not understood and not applied)
+[d3d12_xs] device slot 73: description {0, 6, 1, 0} -> a PC command list of type 0, wrapped (the other three numbers are not understood and not applied)
+32e0:info:vkd3d_pipeline_library_disk_cache_initial_setup: Parsing stream archive took 20.734 ms.
+32e0:info:vkd3d_pipeline_library_disk_thread_main: Done performing async setup of stream archive.
+[d3d12_xs] device: asked for IDXGIDevice - the weave's object for the display, answered from Windows' adapter and output
+[d3d12_xs] IDXGIDevice (the weave's, for the display): GetAdapter - Windows' adapter of LUID 00000000:00016d30, 0x00000000
+[d3d12_xs] IDXGIAdapter (the weave's, for the display): EnumOutputs(0) - Windows answered 0x00000000, \\.\DISPLAY1
+[xgameruntime] QueryApiImpl, the runtime's base object (7. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the display mode interface {03f0fe74-...} (2. time): Windows' own runtime answered 0x00000000
+[d3d12_xs] IDXGIOutput (the weave's, for the display): GetDisplayModeListX(format 0 -> asked Windows in format 28, flags 0x0, the count) - 47 modes, 0 written, 0x00000000; refresh rates: 60/1
+[d3d12_xs] IDXGIOutput (the weave's, for the display): GetDisplayModeListX(format 0 -> asked Windows in format 28, flags 0x0, the list) - 47 modes, 47 written, 0x00000000; refresh rates: 60/1
+[d3d12_xs] SetFrameIntervalX: output 0x0, interval 33333 microseconds, period 3, flags 0x0 - the weave's frame clock runs at this interval
+[d3d12_xs] ScheduleFrameEventX: event type 0 at 0 microseconds into the interval, fence 0x0, flags 0x0
+[d3d12_xs] ScheduleFrameEventX: event type 2 at 0 microseconds into the interval, fence 0x0, flags 0x0
+[d3d12_xs] device slot 133: a resource at the image's address 0x2b386e90000: dimension 1, width 182452224, height 1, depth 1, mips 1, format 0, flags 0x20004, state 0xffffffff, clear value 0x0, identifier {696442be-...}
+[d3d12_xs] device slot 133: resource flag bits 0x20000 are console-only; they are not understood and not applied
+[d3d12_xs] device slot 133: a PC buffer of 182452224 bytes now lies over the image's memory at 0x2b386e90000 (no copy; it starts 0x0 bytes earlier, on a 64 KiB boundary)
+9d88:fixme:d3d12_device_get_descriptor_handle_increment_size: Unhandled type 0x4.
+[d3d12_xs] descriptor heap memory: the graphics library asked the memory library for 39845888 bytes (heap type 0, flags 0x1) and got 0x2b386390000
+9d88:info:d3d12_descriptor_heap_create_on_library_memory: vkd3d-xbox: descriptor heap type 0 (1245184 descriptors, flags 0x1) on the memory library's memory 000002B386390000, 39845888 bytes, taken over as the GPU's descriptor heap.
+[d3d12_xs] device slot 14: descriptor heap type 0, 1245184 descriptors of 32 bytes, flags 0x1 - the image sees it at 0x2b386390000 (from the memory library), the PC heap is at 0x2b386390000
+[d3d12_xs] device slot 14: the heap's address 0x2b386390000 is Windows memory type 0x40000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in no region
+[d3d12_xs] descriptor heap memory: the graphics library asked the memory library for 2048 bytes (heap type 1, flags 0x1) and got 0x266497c0000
+9d88:info:d3d12_descriptor_heap_create_on_library_memory: vkd3d-xbox: descriptor heap type 1 (128 descriptors, flags 0x1) on the memory library's memory 00000266497C0000, 2048 bytes, taken over as the GPU's descriptor heap.
+[d3d12_xs] device slot 14: descriptor heap type 1, 128 descriptors of 16 bytes, flags 0x1 - the image sees it at 0x266497c0000 (from the memory library), the PC heap is at 0x266497c0000
+[d3d12_xs] device slot 14: the heap's address 0x266497c0000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x1000 bytes from 0x266497c0000, type 0x0, attributes 0x800004]
+[d3d12_xs] device slot 14: descriptor heap type 1, 128 descriptors of 16 bytes, flags 0x0 - the image sees it at 0x266497d0000 (from the memory library), the PC heap is at 0x2664830a400
+[d3d12_xs] device slot 14: the heap's address 0x266497d0000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x1000 bytes from 0x266497d0000, type 0x0, attributes 0x800004]
+[d3d12_xs] device slot 14: descriptor heap type 2, 4096 descriptors of 32 bytes, flags 0x0 - the image sees it at 0x2664a3a0000 (from the memory library), the PC heap is at 0x2664bbefea0
+[d3d12_xs] device slot 14: the heap's address 0x2664a3a0000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x20000 bytes from 0x2664a3a0000, type 0x0, attributes 0x800004]
+[d3d12_xs] device slot 14: descriptor heap type 3, 2048 descriptors of 32 bytes, flags 0x0 - the image sees it at 0x26649910000 (from the memory library), the PC heap is at 0x2664b188be0
+[d3d12_xs] device slot 14: the heap's address 0x26649910000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x10000 bytes from 0x26649910000, type 0x0, attributes 0x800004]
+[d3d12_xs] device slot 17: a constant-buffer view handed on as given (time 1): 0 bytes, written at in a heap of type 0 (shader-visible), as the program sees it
+[d3d12_xs] device slot 70: a buffer view of the image's memory at 0x2b386e90000 (182452224 bytes, format 39, first element 0, 45613056 elements) made on the PC device (no copy)
+[d3d12_xs] device slot 25: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 28, layout number 0x0, flags 0x300005 takes 33177600 bytes in the weave's untiled layout (alignment 0x10000)
+[d3d12_xs] device slot 127: committed resource - heap type 1, heap flags 0x8; dimension 3, 3840 x 2160 x 1, mips 1, format 28, samples 1, layout order 0, flags 0x300005; initial layout 0x3, clear value 000000CBE6CFEFF8, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
+[d3d12_xs] device slot 127: resource flag bits 0x300000 are console-only; they are not understood and not applied
+[d3d12_xs] device slot 127: a real PC surface was created and wrapped; 33177600 bytes were asked of XMemAlloc for it as the console's library does (answered 0x2b392c60000) - the pixels are in the PC device's memory, nothing is stored in that block
+[d3d12_xs] view written into the image's heap memory: yes
+[d3d12_xs] device slot 25: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 28, layout number 0x0, flags 0x300005 takes 33177600 bytes in the weave's untiled layout (alignment 0x10000)
+[d3d12_xs] device slot 127: committed resource - heap type 1, heap flags 0x8; dimension 3, 3840 x 2160 x 1, mips 1, format 28, samples 1, layout order 0, flags 0x300005; initial layout 0x3, clear value 000000CBE6CFEFF8, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
+[d3d12_xs] device slot 127: a real PC surface was created and wrapped; 33177600 bytes were asked of XMemAlloc for it as the console's library does (answered 0x2b394c10000) - the pixels are in the PC device's memory, nothing is stored in that block
+[d3d12_xs] view written into the image's heap memory: yes
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 16: a real PC root signature was created and wrapped
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5136 bytes, checksum f4e06d9b778a4adc) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5136 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (7876 bytes, checksum 631c735093eeb6e8) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (7876 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5504 bytes, checksum 2c7c9a472836c1ea) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5504 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (18748 bytes, checksum 0f71dc9ca0fe5b6f) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (18748 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (29996 bytes, checksum b71ffb209eef1c50) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (29996 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4376 bytes, checksum 51988a3f33420cb4) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4376 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4072 bytes, checksum 365034b63d8a135d) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4072 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5256 bytes, checksum 6066eb2e749ccc58) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5256 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4716 bytes, checksum fe892cb66f39a960) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4716 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4100 bytes, checksum 47d6af6fdccceb9f) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4100 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4328 bytes, checksum 087a6b8bae7680e8) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4328 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (13216 bytes, checksum c16aa618e6cbf9b1) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (13216 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (13308 bytes, checksum 7988a57f5b67f193) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (13308 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (8392 bytes, checksum 30282e68b0562e7d) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (8392 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5224 bytes, checksum aa4f9f6bc2b5273b) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5224 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (8028 bytes, checksum cbc97c4cf3f28439) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (8028 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (8708 bytes, checksum 77ded8d9142f4d87) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (8708 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5460 bytes, checksum 1add60ff34e8a5da) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5460 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (8340 bytes, checksum 7e2247bced1255ea) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (8340 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4076 bytes, checksum d6332307c83038f5) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4076 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (8188 bytes, checksum 2770c0bd4d903b45) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (8188 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4960 bytes, checksum b1b8ed20e48c878f) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4960 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4992 bytes, checksum 305f00e0a3b1c9a7) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4992 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5072 bytes, checksum 2c2e6e38d11ebc13) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5072 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5204 bytes, checksum d7cd8e27a4c61086) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5204 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5700 bytes, checksum 6cfa9cebc923c173) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5700 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5700 bytes, checksum 0bf90533042411f8) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5700 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5836 bytes, checksum 8ed27709914be562) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5836 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (16184 bytes, checksum 8813de431e86decf) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (16184 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (7296 bytes, checksum 5814381c0c5bdd11) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (7296 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (6036 bytes, checksum 59c287067be60080) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (6036 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (74508 bytes, checksum 063de5af685b02ed) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (74508 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (35060 bytes, checksum b5100b3a8f34e4f9) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (35060 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (41732 bytes, checksum 0b480ea76ce66ea3) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (41732 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (8628 bytes, checksum 0695f3e1979df8ee) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (8628 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (45540 bytes, checksum 6b76ef0ae1424a76) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (45540 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (7112 bytes, checksum b0d32d8a4f819a16) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (7112 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (24160 bytes, checksum 75670aa7b42e77a2) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (24160 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (29024 bytes, checksum 30be44943329082b) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (29024 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (34020 bytes, checksum 7c90d7176d992d40) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (34020 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (7784 bytes, checksum 0cd65c881066ce55) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (7784 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (8340 bytes, checksum 9813328f6ff2f6c5) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (8340 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (19928 bytes, checksum 6d1719c53043eb74) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (19928 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4304 bytes, checksum 61914af013c5a6e1) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4304 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (7516 bytes, checksum 27211725c9f23ff9) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (7516 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (7392 bytes, checksum b40dd4d7b5c8e425) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (7392 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5284 bytes, checksum d1fde8c221a2049c) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5284 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4500 bytes, checksum 6f662a1f18332f79) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4500 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (38248 bytes, checksum 9344c2f0fc9e8a79) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (38248 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (11840 bytes, checksum 8eff15dff63b35d6) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (11840 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (11052 bytes, checksum 4c418de2385530ba) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (11052 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (4404 bytes, checksum 0e19cedb2530f439) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (4404 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+9d88:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
+[d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5284 bytes, checksum d1fde8c221a2049c) to the PC device
+[d3d12_xs] device slot 62 (returns to 00007FF8F018C4E4): a compute pipeline of a PC shader (5284 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
+[d3d12_xs] device slot 39: a real PC query heap was created and wrapped
+[d3d12_xs] device slot 27: a real PC resource was created and wrapped
+[d3d12_xs] device slot 14: descriptor heap type 0, 3128 descriptors of 32 bytes, flags 0x0 - the image sees it at 0x26648980000 (from the memory library), the PC heap is at 0x2b391e74811
+[d3d12_xs] device slot 14: the heap's address 0x26648980000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x19000 bytes from 0x26648980000, type 0x0, attributes 0x800004]
+[d3d12_xs] device slot 70: a buffer view of the image's memory at 0x272aaa00000 (6144 bytes, format 57, first element 0, 3072 elements) made on the PC device (no copy)
+[d3d12_xs] device slot 70: a buffer view of the image's memory at 0x272aaa01800 (768 bytes, format 57, first element 3072, 378 elements) made on the PC device (no copy)
+[d3d12_xs] device slot 41: a real PC command signature (stride 16, 1 arguments, first type 0) was created and wrapped
+[d3d12_xs] device slot 41: a real PC command signature (stride 20, 1 arguments, first type 1) was created and wrapped
+[d3d12_xs] device slot 41: command signature with argument type 105 (stride 12, 1 arguments) - a type the PC device does not have. Kept as a description only: executing it draws nothing until the type is understood, and says so
+[d3d12_xs] device slot 41: a real PC command signature (stride 12, 1 arguments, first type 2) was created and wrapped
+[d3d12_xs] device slot 41: a real PC command signature (stride 12, 1 arguments, first type 10) was created and wrapped
+[d3d12_xs] device slot 16: the program's root signature (92 bytes) made with its parameters as register spaces (92 bytes), 0x00000000
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] device slot 74: the image registers its page pool, address 0x2b397e50000, 99776 pages (6236 MiB), result place 0x1471bfcc8
+9d88:fixme:vkd3d_create_buffer: Buffer size 6538919936 exceeds maxBufferSize of 2147483648.
+[d3d12_xs] device slot 74: the pool's own memory is open as a heap on the PC device (no copy)
+[d3d12_xs] device slot 86: a new reason a pipeline was not made: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16)
+[d3d12_xs] device slot 86 #1: 688 bytes, subobject types 0 1, 0 shader(s) written -> 0x80070057: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16); 0 made, 1 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #2: 688 bytes, subobject types 0 1, 0 shader(s) written -> 0x80070057: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16); 0 made, 2 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #3: 688 bytes, subobject types 0 1, 0 shader(s) written -> 0x80070057: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16); 0 made, 3 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #4: 688 bytes, subobject types 0 1, 0 shader(s) written -> 0x80070057: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16); 0 made, 4 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #5: 688 bytes, subobject types 0 1, 0 shader(s) written -> 0x80070057: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16); 0 made, 5 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #6: 688 bytes, subobject types 0 1, 0 shader(s) written -> 0x80070057: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16); 0 made, 6 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 1): 256 bytes, written at in a heap of type 0 (shader-visible), as the program sees it
+[d3d12_xs] device slot 16: the program's root signature (116 bytes) made with its parameters as register spaces (160 bytes), 0x00000000
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x0, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] device slot 25: a texture of dimension 3, 256 x 128 x 1, 1 mips, format 61, layout number 0x0, flags 0x300000 takes 32768 bytes in the weave's untiled layout (alignment 0x1000)
+[xg_xs] XGSuggestSwizzleMode (returns to 0000000144ECCCA7): type 3, 256 x 128 x 1, 1 mips, format code 61, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 1)
+[d3d12_xs] device slot 25: a texture of dimension 3, 256 x 128 x 1, 1 mips, format 61, layout number 0x100, flags 0x300000 takes 32768 bytes in the weave's untiled layout (alignment 0x1000)
+[xg_xs] XGCreateTextureComputer (returns to 00000001416F7146): type 3, 256 x 128 x 1, 1 mips, format code 61, 1 samples, layout number 0x100, flags 0x300000 - answered with the untiled layout: 32768 bytes per slice, 1 slice(s)
+[xg_xs] copied subresource 0 (32768 bytes) from 0000027265ED74F0 into texture memory 00000272AAA02000 + 0x0 [texture 256 x 128, format code 61]
+[d3d12_xs] [file textures] view 1 answered, a texture the image made itself: type 3, 256 x 128 x 1, 1 level(s), format 61, layout number 0x100, flags 0x300000, 32768 bytes in rows in ordinary memory at 0x272aaa02000 - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 61) written where the image named
+[xcrdapi] CreateStatusArray: capacity 1 (an entry has no result until the queue writes it)
+[xcrdapi] request #1: 17812 bytes at offset 0x1057d7c0 decoded to 65536 bytes at 0x27265ffd960 (room 65536, 17812 of the source used)
+[xcrdapi] request #2: 18288 bytes at offset 0x10581d60 decoded to 65536 bytes at 0x2726600d960 (room 65536, 18288 of the source used)
+[xcrdapi] request #3: 17891 bytes at offset 0x105864d0 decoded to 65536 bytes at 0x2726601d960 (room 65536, 17891 of the source used)
+[xcrdapi] queue method +0x20: status entry 0 written: 0x00000000 (42 requests carried out, 0 not, on this queue)
+[xcrdapi] queue method +0x30 called with (0x120, 0x7ffffffffffffffc, 0x0), returns to 00000001400E8950 - not recognised, answered not implemented
+[xcrdapi] status array IsComplete(0) -> 0x1
+[xcrdapi] queue method +0x20: status entry 0 written: 0x00000000 (48 requests carried out, 0 not, on this queue)
+[xcrdapi] queue method +0x30 called with (0x120, 0x7ffffffffffffffc, 0x0), returns to 00000001400E8950 - not recognised, answered not implemented
+[xcrdapi] status array IsComplete(0) -> 0x1
+[xcrdapi] queue method +0x20: status entry 0 written: 0x00000000 (49 requests carried out, 0 not, on this queue)
+[xcrdapi] queue method +0x30 called with (0x120, 0x7ffffffffffffffc, 0x0), returns to 00000001400E8950 - not recognised, answered not implemented
+[xcrdapi] status array IsComplete(0) -> 0x1
+[xcrdapi] 64 requests carried out on this queue so far
+[xcrdapi] 128 requests carried out on this queue so far
+[boot] watchdog state changed at 5.1 s (read only): pause 0, kick 0, open watch scopes 1, stop 0, crash callback image+0x4380; gate byte 0xa9438f4 = 0, slot-49 taken 0x765a6d9 = 0
+[xcrdapi] 256 requests carried out on this queue so far
+[xcrdapi] 512 requests carried out on this queue so far
+[xcrdapi] queue method +0x20: status entry 0 written: 0x00000000 (523 requests carried out, 0 not, on this queue)
+[xcrdapi] queue method +0x30 called with (0x120, 0x7ffffffffffffffc, 0x0), returns to 00000001400E8950 - not recognised, answered not implemented
+[xcrdapi] status array IsComplete(0) -> 0x1
+[xcrdapi] 1024 requests carried out on this queue so far
+[xcrdapi] 2048 requests carried out on this queue so far
+[xcrdapi] 4096 requests carried out on this queue so far
+[xcrdapi] queue method +0x20: status entry 0 written: 0x00000000 (4199 requests carried out, 0 not, on this queue)
+[xcrdapi] queue method +0x30 called with (0x120, 0x7ffffffffffffffc, 0x0), returns to 00000001400E8950 - not recognised, answered not implemented
+[xcrdapi] status array IsComplete(0) -> 0x1
+[d3d12_xs] device slot 16: the program's root signature (1304 bytes) made with its parameters as register spaces (1304 bytes), 0x00000000
+[d3d12_xs] device: method slot 67 (offset 0x218) called - not provided yet, answered not implemented (returns to 00000001424800DB; arguments 00000272655B46B8 00000001461E06B8 000000CBE52CDC18 0000000000000010 0000026650E1BA40 E532998F1D8B35F4)
+[d3d12_xs] device slot 67 call 1 (thread 38856, returns to 00000001424800DB):
+[d3d12_xs]   argument 1 00000272655B46B8: 96d99fe0 000002b3 6634a840 00000272 0000001c 00000000 6634a85c 00000272
+[d3d12_xs]     00000014 00000000 aaa0a000 00000272 00000180 00000000 6634a870 00000272
+[d3d12_xs]     00000118 00000000 68ad26e0 00000272 68aa1de0 00000272 2f0c3802 d7e7b1a2
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 67 call 2 (thread 2040, returns to 00000001424800DB):
+[d3d12_xs]   argument 1 00000272655B4718: 96d99fe0 000002b3 6634a840 00000272 0000001c 00000000 6634a988 00000272
+[d3d12_xs]     00000014 00000000 aaa0a200 00000272 00000200 00000000 6634a99c 00000272
+[d3d12_xs]     00000158 00000000 68ab7880 00000272 68acf7c0 00000272 5297a20b 1a7e4b68
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 67 call 3 (thread 37024, returns to 00000001424800DB):
+[d3d12_xs]   argument 1 00000272655B4778: 96d99fe0 000002b3 6634a840 00000272 0000001c 00000000 6634aaf4 00000272
+[d3d12_xs]     00000014 00000000 aaa0a400 00000272 00000240 00000000 6634ab08 00000272
+[d3d12_xs]     00000198 00000000 655b4820 00000272 68ab03a0 00000272 2ff9e8a8 497efa3b
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 67 call 4 (thread 35368, returns to 00000001424800DB):
+[d3d12_xs]   argument 1 00000272655B4898: 96d99fe0 000002b3 6634a840 00000272 0000001c 00000000 6634afd4 00000272
+[d3d12_xs]     00000014 00000000 aaa0ac00 00000272 00000200 00000000 6634afe8 00000272
+[d3d12_xs]     00000158 00000000 68ac5120 00000272 655b4880 00000272 3e0a5c61 bf4d893c
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 67 call 5 (thread 22552, returns to 00000001424800DB):
+[d3d12_xs]   argument 1 00000272655B47D8: 96d99fe0 000002b3 6634aca0 00000272 0000001c 00000000 6634acbc 00000272
+[d3d12_xs]     00000014 00000000 aaa0a700 00000272 000002c0 00000000 6634acd0 00000272
+[d3d12_xs]     000001d8 00000000 655b5540 00000272 655b47c0 00000272 f99e6117 6c3948d3
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 67 call 6 (thread 31036, returns to 00000001424800DB):
+[d3d12_xs]   argument 1 00000272655B4838: 96d99fe0 000002b3 6634a840 00000272 0000001c 00000000 6634aea8 00000272
+[d3d12_xs]     00000014 00000000 aaa0aa00 00000272 00000180 00000000 6634aebc 00000272
+[d3d12_xs]     00000118 00000000 655b48e0 00000272 655b5540 00000272 9ec562c5 9d7ebdd3
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 62: the console compute shader of 1264 bytes, directory {kind 0x12, 16 bytes} {kind 0xd, 549 bytes} {kind 0x7, 28 bytes}; packed 525 -> unpacked 1435 bytes; module: number at +0x70, code 384 bytes, program 196 bytes, 35 instructions
+[d3d12_xs] device slot 62: the console compute shader of 1356 bytes, directory {kind 0x12, 16 bytes} {kind 0xd, 617 bytes} {kind 0x7, 28 bytes}; packed 593 -> unpacked 1555 bytes; module: number at +0x70, code 448 bytes, program 280 bytes, 49 instructions
+[boot] watchdog state changed at 7.0 s (read only): pause 0, kick 0, open watch scopes 0, stop 0, crash callback image+0x4380; gate byte 0xa9438f4 = 0, slot-49 taken 0x765a6d9 = 0
+[d3d12_xs] device slot 62: the console compute shader of 1460 bytes, directory {kind 0x12, 16 bytes} {kind 0xd, 698 bytes} {kind 0x7, 28 bytes}; packed 674 -> unpacked 1675 bytes; module: number at +0x70, code 512 bytes, program 380 bytes, 66 instructions
+[d3d12_xs] device slot 62: a console compute shader of 1376 bytes carries the parts SFI0,ISG1,OSG1,PSV0,HASH,DXIL,PRIV: SFI0 8 ISG1 8 OSG1 8 PSV0 240 HASH 20 DXIL 756 (kind 5, version 6.6, no LLVM bitcode where stated) [header: 189 words, magic 0x4c495844, DXIL version 0x106, code offset 744, code 4 bytes, first word there 0x43424f4e] PRIV 220
+[d3d12_xs] device slot 62 (returns to 000000014247FE6D = a place in no loaded library +0x0): a compute pipeline of a console shader (1564 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) - not covered yet, answered not implemented
+[d3d12_xs] device slot 62: 10 console compute shaders so far carry the parts SFI0,ISG1,OSG1,PSV0,HASH,DXIL,PRIV
+[d3d12_xs] device slot 62: a console compute shader (1356 bytes) handed unchanged to the PC device, as a test only: answered 0x80004005, no object
+[d3d12_xs] device slot 62: a console compute shader (1376 bytes) handed unchanged to the PC device, as a test only: answered 0x80004005, no object
+[d3d12_xs] device slot 16: the program's root signature (1280 bytes) made with its parameters as register spaces (1328 bytes), 0x00000000
+[d3d12_xs] device slot 62: a console compute shader (1460 bytes) handed unchanged to the PC device, as a test only: answered 0x80004005, no object
+[d3d12_xs] device: method slot 57 (offset 0x1c8) called - not provided yet, answered not implemented (returns to 000000014247757E; arguments 0000027265F3C270 00000001461E06B8 000000CBE52FFCB8 00000272656D1A50 00000000002E45BB 00000272656D1D10)
+[d3d12_xs] device slot 57 call 1 (thread 38856, returns to 000000014247757E):
+[d3d12_xs]   argument 1 0000027265F3C270: 96da1e50 000002b3 6634e774 00000272 00000184 00000000 6634e8f8 00000272
+[d3d12_xs]     000000bc 00000000 aaa11300 00000272 00000200 00000000 6634e9b4 00000272
+[d3d12_xs]     000000d0 00000000 aaa11500 00000272 00000200 00000000 6634ea84 00000272
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 57 call 2 (thread 2040, returns to 000000014247757E):
+[d3d12_xs]   argument 1 000002726850A3B0: 96d9b1f0 000002b3 66569ea8 00000272 00000184 00000000 6656a02c 00000272
+[d3d12_xs]     000000bc 00000000 aaa9d400 00000272 000001c0 00000000 6656a0e8 00000272
+[d3d12_xs]     000000d0 00000000 aaa9d600 00000272 00000180 00000000 6656a1b8 00000272
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 57 call 3 (thread 37024, returns to 000000014247757E):
+[d3d12_xs]   argument 1 000002726863F2D0: 96da3060 000002b3 66dbe9dc 00000272 0000017c 00000000 66dbeb58 00000272
+[d3d12_xs]     000000bc 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+[d3d12_xs]     00000000 00000000 b13c9a00 00000272 00000140 00000000 66dbec14 00000272
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 57 call 4 (thread 38856, returns to 000000014247757E):
+[d3d12_xs]   argument 1 000002726850A510: 96d9b1f0 000002b3 6656a4a8 00000272 00000184 00000000 6656a62c 00000272
+[d3d12_xs]     000000bc 00000000 aaa9d800 00000272 00000300 00000000 6656a6e8 00000272
+[d3d12_xs]     000000d0 00000000 aaa9db00 00000272 00000140 00000000 6656a7b8 00000272
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 57 call 5 (thread 38856, returns to 000000014247757E):
+[d3d12_xs]   argument 1 0000027268635B90: 96d9b1f0 000002b3 66d8dfbc 00000272 0000017c 00000000 66d8e138 00000272
+[d3d12_xs]     00000078 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+[d3d12_xs]     00000000 00000000 b1245900 00000272 00000180 00000000 66d8e1b0 00000272
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 57 call 6 (thread 37024, returns to 000000014247757E):
+[d3d12_xs]   argument 1 0000027268508410: 96d9b1f0 000002b3 665667a8 00000272 00000184 00000000 6656692c 00000272
+[d3d12_xs]     000000bc 00000000 aaa99c00 00000272 00000180 00000000 665669e8 00000272
+[d3d12_xs]     00000070 00000000 aaa99e00 00000272 00000140 00000000 66566a58 00000272
+[d3d12_xs]   argument 2 00000001461E06B8: 765a30f3 4c6ff624 e9ac28a8 45246248 c54a6b66 4ee872df 46a9e58b 149242a1
+[d3d12_xs]     47016943 4594fca8 25afea93 6d34558b de5fa827 4f269bf9 f5d7ff89 6038de6f
+[d3d12_xs]     0d9658ae 469eed45 0e971da6 b4ca83c5 00000003 00000000 00000000 00000001
+[d3d12_xs] device slot 70: a buffer view of the image's memory at 0x272aaa01b80 (160 bytes, format 39, first element 1760, 38 elements) made on the PC device (no copy)
+[d3d12_xs] device slot 25: a texture of dimension 3, 1 x 1 x 1, 1 mips, format 28, layout number 0x0, flags 0x300000 takes 4 bytes in the weave's untiled layout (alignment 0x1000)
+[xg_xs] XGSuggestSwizzleMode (returns to 0000000144ECCCA7): type 3, 1 x 1 x 1, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 3)
+[d3d12_xs] device slot 25: a texture of dimension 3, 1 x 1 x 1, 1 mips, format 28, layout number 0x100, flags 0x300000 takes 4 bytes in the weave's untiled layout (alignment 0x1000)
+[xg_xs] XGCreateTextureComputer (returns to 00000001416F7146): type 3, 1 x 1 x 1, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered with the untiled layout: 4 bytes per slice, 1 slice(s)
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEFB4 into texture memory 00000272B8FC7000 + 0x0 [texture 1 x 1, format code 28]
+[d3d12_xs] [file textures] view 2 answered, a texture the image made itself: type 3, 1 x 1 x 1, 1 level(s), format 28, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fc7000 - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 28) written where the image named
+[d3d12_xs] device slot 25: a texture of dimension 3, 1 x 1 x 1, 1 mips, format 28, layout number 0x0, flags 0x300000 takes 4 bytes in the weave's untiled layout (alignment 0x1000)
+[d3d12_xs] device slot 25: a texture of dimension 3, 1 x 1 x 1, 1 mips, format 28, layout number 0x100, flags 0x300000 takes 4 bytes in the weave's untiled layout (alignment 0x1000)
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEFB0 into texture memory 00000272B8FC8000 + 0x0 [texture 1 x 1, format code 28]
+[d3d12_xs] [file textures] view 3 answered, a texture the image made itself: type 3, 1 x 1 x 1, 1 level(s), format 28, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fc8000 - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 28) written where the image named
+[d3d12_xs] device slot 25: a texture of dimension 3, 1 x 1 x 1, 1 mips, format 28, layout number 0x0, flags 0x300000 takes 4 bytes in the weave's untiled layout (alignment 0x1000)
+[d3d12_xs] device slot 25: a texture of dimension 3, 1 x 1 x 1, 1 mips, format 28, layout number 0x100, flags 0x300000 takes 4 bytes in the weave's untiled layout (alignment 0x1000)
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEFAC into texture memory 00000272B8FC9000 + 0x0 [texture 1 x 1, format code 28]
+[d3d12_xs] [file textures] view 4 answered, a texture the image made itself: type 3, 1 x 1 x 1, 1 level(s), format 28, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fc9000 - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 28) written where the image named
+[d3d12_xs] device slot 25: a texture of dimension 3, 1 x 1 x 1, 1 mips, format 30, layout number 0x0, flags 0x300000 takes 4 bytes in the weave's untiled layout (alignment 0x1000)
+[xg_xs] XGSuggestSwizzleMode (returns to 0000000144ECCCA7): type 3, 1 x 1 x 1, 1 mips, format code 30, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 9)
+[d3d12_xs] device slot 25: a texture of dimension 3, 1 x 1 x 1, 1 mips, format 30, layout number 0x100, flags 0x300000 takes 4 bytes in the weave's untiled layout (alignment 0x1000)
+[xg_xs] XGCreateTextureComputer (returns to 00000001416F7146): type 3, 1 x 1 x 1, 1 mips, format code 30, 1 samples, layout number 0x100, flags 0x300000 - answered with the untiled layout: 4 bytes per slice, 1 slice(s)
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEFAC into texture memory 00000272B8FCA000 + 0x0 [texture 1 x 1, format code 30]
+[d3d12_xs] [file textures] view 5 answered, a texture the image made itself: type 3, 1 x 1 x 1, 1 level(s), format 30, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fca000 - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 30) written where the image named
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEFA8 into texture memory 00000272B8FCB000 + 0x0 [texture 1 x 1, format code 28]
+[d3d12_xs] [file textures] view 6 answered, a texture the image made itself: type 3, 1 x 1 x 1, 1 level(s), format 28, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fcb000 (all zero now) - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 28) written where the image named
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEFA0 into texture memory 00000272B8FCC000 + 0x0 [texture 1 x 1, format code 28]
+[d3d12_xs] [file textures] view 7 answered, a texture the image made itself: type 3, 1 x 1 x 1, 1 level(s), format 28, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fcc000 - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 28) written where the image named
+[xg_xs] XGSuggestSwizzleMode (returns to 0000000144ECCCA7): type 3, 1 x 1 x 1, 1 mips, format code 41, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 15)
+[xg_xs] XGCreateTextureComputer (returns to 00000001416F7146): type 3, 1 x 1 x 1, 1 mips, format code 41, 1 samples, layout number 0x100, flags 0x300000 - answered with the untiled layout: 4 bytes per slice, 1 slice(s)
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEF9C into texture memory 00000272B8FCD000 + 0x0 [texture 1 x 1, format code 41]
+[d3d12_xs] [file textures] view 8 answered, a texture the image made itself: type 3, 1 x 1 x 1, 1 level(s), format 41, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fcd000 (all zero now) - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 41) written where the image named
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEF98 into texture memory 00000272B8FCE000 + 0x0 [texture 1 x 1, format code 41]
+[d3d12_xs] [file textures] view 9 answered, a texture the image made itself: type 3, 1 x 1 x 1, 1 level(s), format 41, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fce000 - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 41) written where the image named
+[xg_xs] XGSuggestSwizzleMode (returns to 0000000144ECCCA7): type 4, 1 x 1 x 1, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 19)
+[xg_xs] XGCreateTextureComputer (returns to 00000001416F7146): type 4, 1 x 1 x 1, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered with the untiled layout: 4 bytes per slice, 1 slice(s)
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEFB4 into texture memory 00000272B8FCF000 + 0x0 [texture 1 x 1, format code 28]
+[d3d12_xs] [file textures] view 10 answered, a texture the image made itself: type 4, 1 x 1 x 1, 1 level(s), format 28, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fcf000 - a PC texture made and filled, nothing rearranged; the view (dimension 8, format 28) written where the image named
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEFAC into texture memory 00000272B8FD0000 + 0x0 [texture 1 x 1, format code 28]
+[d3d12_xs] [file textures] view 11 answered, a texture the image made itself: type 4, 1 x 1 x 1, 1 level(s), format 28, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fd0000 - a PC texture made and filled, nothing rearranged; the view (dimension 8, format 28) written where the image named
+[xg_xs] copied subresource 0 (4 bytes) from 000000CBE6CFEFA8 into texture memory 00000272B8FD1000 + 0x0 [texture 1 x 1, format code 28]
+[d3d12_xs] [file textures] view 12 answered, a texture the image made itself: type 4, 1 x 1 x 1, 1 level(s), format 28, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fd1000 (all zero now) - a PC texture made and filled, nothing rearranged; the view (dimension 8, format 28) written where the image named
+[d3d12_xs] [file textures] view 13 answered, a texture the image made itself: type 3, 1 x 1 x 1, 1 level(s), format 28, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fd2000 - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 28) written where the image named
+[d3d12_xs] [file textures] view 14 answered, a texture the image made itself: type 3, 1 x 1 x 1, 1 level(s), format 41, layout number 0x100, flags 0x300000, 4 bytes in rows in ordinary memory at 0x272b8fd3000 - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 41) written where the image named
+[d3d12_xs] device slot 133: a resource at the image's address 0x272b8fe0000: dimension 3, width 1, height 1, depth 1, mips 1, format 28, flags 0x1, state 0x6, clear value 0xcbe6cfedc8, identifier {696442be-...}
+[d3d12_xs] device slot 133: the texture at 0x272b8fe0000 (dimension 3, 1 x 1 x 1, 1 mips, format 28, 4 samples, flags 0x1) does not lie in the program's memory: it is not a two-dimensional texture of one level, one slice and one sample - a PC texture of its own instead
+[d3d12_xs] device slot 133: a real PC texture stands for the one the image placed at 0x272b8fe0000; its pixels are in the PC device's memory, not at that address
+[d3d12_xs] device slot 133: a resource at the image's address 0x272b8ff0000: dimension 3, width 1, height 1, depth 1, mips 1, format 19, flags 0x2, state 0x6, clear value 0xcbe6cfedc8, identifier {696442be-...}
+[d3d12_xs] device slot 133: the texture at 0x272b8ff0000 (dimension 3, 1 x 1 x 1, 1 mips, format 19, 4 samples, flags 0x2) does not lie in the program's memory: it is not a two-dimensional texture of one level, one slice and one sample - a PC texture of its own instead
+[d3d12_xs] device slot 133: a real PC texture stands for the one the image placed at 0x272b8ff0000; its pixels are in the PC device's memory, not at that address
+[d3d12_xs] view written into the image's heap memory: yes
+[d3d12_xs] view written into the image's heap memory: yes
+[xg_xs] XGSuggestSwizzleMode (returns to 0000000144ECCCA7): type 3, 1 x 1 x 6, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 29)
+[xg_xs] XGCreateTextureComputer (returns to 00000001416F7146): type 3, 1 x 1 x 6, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered with the untiled layout: 4 bytes per slice, 6 slice(s)
+[d3d12_xs] [file textures] view 15 answered, a texture the image made itself: type 3, 1 x 1 x 6, 1 level(s), format 28, layout number 0x100, flags 0x300000, 24 bytes in rows in ordinary memory at 0x272b8fd4000 (all zero now) - a PC texture made and filled, nothing rearranged; the view (dimension 9, format 28) written where the image named
+[d3d12_xs] [file textures] view 16 answered, a texture the image made itself: type 3, 1 x 1 x 6, 1 level(s), format 28, layout number 0x100, flags 0x300000, 24 bytes in rows in ordinary memory at 0x272b8fd5000 (all zero now) - a PC texture made and filled, nothing rearranged; the view (dimension 5, format 28) written where the image named
+[d3d12_xs] [file textures] so far: 16 texture view(s) asked, 16 answered (16 PC texture(s) made, 0 taken again), 37948 bytes in rows on the PC's card; finding the bytes 0.000 s, putting them into rows 0.000 s, the PC's card 0.092 s; pages the image took away under a texture made here 0, pages shown anew under one 0; of the answered, 16 were views of textures the image made itself (16 PC texture(s), 5 of them all zero when asked); 0 named the texture the program placed at their address (0 at such an address did not fit it; 0 at such an address that also lies behind a page record, answered from the page record)
+[d3d12_xs] [file textures] view 17 answered, a texture the image made itself: type 3, 1 x 1 x 6, 1 level(s), format 28, layout number 0x100, flags 0x300000, 24 bytes in rows in ordinary memory at 0x272b8fd6000 - a PC texture made and filled, nothing rearranged; the view (dimension 9, format 28) written where the image named
+[d3d12_xs] [file textures] view 18 answered, a texture the image made itself: type 3, 1 x 1 x 6, 1 level(s), format 28, layout number 0x100, flags 0x300000, 24 bytes in rows in ordinary memory at 0x272b8fd7000 - a PC texture made and filled, nothing rearranged; the view (dimension 5, format 28) written where the image named
+[xg_xs] XGSuggestSwizzleMode (returns to 0000000144ECCCA7): type 3, 1 x 1 x 12, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 37)
+[xg_xs] XGCreateTextureComputer (returns to 00000001416F7146): type 3, 1 x 1 x 12, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered with the untiled layout: 4 bytes per slice, 12 slice(s)
+[d3d12_xs] [file textures] view 19 answered, a texture the image made itself: type 3, 1 x 1 x 12, 1 level(s), format 28, layout number 0x100, flags 0x300000, 48 bytes in rows in ordinary memory at 0x272b8fd8000 - a PC texture made and filled, nothing rearranged; the view (dimension 10, format 28) written where the image named
+[d3d12_xs] [file textures] view 20 answered, a texture the image made itself: type 3, 1 x 1 x 12, 1 level(s), format 28, layout number 0x100, flags 0x300000, 48 bytes in rows in ordinary memory at 0x272b8fd9000 (all zero now) - a PC texture made and filled, nothing rearranged; the view (dimension 10, format 28) written where the image named
+[xg_xs] XGSuggestSwizzleMode (returns to 0000000144ECCCA7): type 3, 1 x 1 x 2, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 41)
+[xg_xs] XGCreateTextureComputer (returns to 00000001416F7146): type 3, 1 x 1 x 2, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered with the untiled layout: 4 bytes per slice, 2 slice(s)
+[d3d12_xs] [file textures] view 21 answered, a texture the image made itself: type 3, 1 x 1 x 2, 1 level(s), format 28, layout number 0x100, flags 0x300000, 8 bytes in rows in ordinary memory at 0x272b8fda000 - a PC texture made and filled, nothing rearranged; the view (dimension 5, format 28) written where the image named
+[xg_xs] XGSuggestSwizzleMode (returns to 0000000144ECCCA7): type 2, 256 x 1 x 1, 1 mips, format code 29, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 43)
+[xg_xs] XGCreateTextureComputer (returns to 00000001416F7146): type 2, 256 x 1 x 1, 1 mips, format code 29, 1 samples, layout number 0x100, flags 0x300000 - answered with the untiled layout: 1024 bytes per slice, 1 slice(s)
+[d3d12_xs] [file textures] view 22 answered, a texture the image made itself: type 2, 256 x 1 x 1, 1 level(s), format 29, layout number 0x100, flags 0x300000, 1024 bytes in rows in ordinary memory at 0x272b8fdb000 - a PC texture made and filled, nothing rearranged; the view (dimension 2, format 29) written where the image named
+[d3d12_xs] device slot 70: the buffer at 0x272b8fc6200 lies 0x6200 bytes after a 64 KiB boundary, not a whole number of elements (2048 bytes) - no view made
+[d3d12_xs] device slot 70: a buffer view of the image's memory at 0x272b8fdc000 (2048 bytes, format 0, first element 24, 1 elements) made on the PC device (no copy)
+[d3d12_xs] device slot 70: the buffer at 0x272aaa01c80 lies 0x1c80 bytes after a 64 KiB boundary, not a whole number of elements (320 bytes) - no view made
+[d3d12_xs] device slot 70: a buffer view of the image's memory at 0x272aaa01e00 (320 bytes, format 0, first element 24, 1 elements) made on the PC device (no copy)
+[d3d12_xs] queue slot 18: timestamp frequency asked - the PC queue answered 0x0, 100000000 ticks per second
+[d3d12_xs] command allocator slot 9: the image names its function 000000014555DF10 (context 00000272657E4C00) for command-buffer memory - kept on record and never called: commands are recorded by the PC list in the PC device's memory
+[d3d12_xs] command list slot 139: list 00000266482C62B0 starts recording with allocator 000002664AE47330 - the PC list's Reset answered 0x0
+[d3d12_xs] command list slot 32: 2 descriptor heap(s) set on the PC list
+[d3d12_xs] command list: method slot 71 (offset 0x238) called - not provided yet, answered not implemented (returns to 0000000144ED46AA; arguments 0000026645860008 0000000000000000 0000000000000000 0000000100000000 00000272657E4C00 0000000000000000)
+[d3d12_xs] command list slot 32: 2 descriptor heap(s) set on the PC list
+[d3d12_xs] command list: method slot 72 (offset 0x240) called - not provided yet, answered not implemented (returns to 0000000142482B37; arguments 0000027265796AA8 0000000000000000 0000000000000000 0000027200000001 000000014A9437A8 0000000000000001)
+[d3d12_xs] WaitFrameEventX: event type 0, timeout 0 ms, fence 0x0, flags 0x2, token in 0x0 -> frame 162, -4575 microseconds from now
+[d3d12_xs] command list: method slot 74 (offset 0x250) called - not provided yet, answered not implemented (returns to 0000000142484B12; arguments 0000026645860000 0000000000000007 0000000000000001 000000CB00000001 000000CBE6CFF82C 000000009AF42101)
+[d3d12_xs] queue slot 35: 1 command list(s) submitted to the PC queue (0 of them closed here first); frame token 163 and last argument 0 not used
+[d3d12_xs] command list: method slot 146 (offset 0x490) called - not provided yet, answered not implemented (returns to 0000000140032113; arguments 0000000000000001 00000272657F7420 000002B3836163E0 00000272657E4C00 00000001450A624F 0000000000000000)
+[d3d12_xs] command list slot 52: render target cleared on the PC list to (0, 0, 0, 0)
+[d3d12_xs] queue slot 35: 1 command list(s) submitted to the PC queue (0 of them closed here first); frame token 163 and last argument 3 not used
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x0, address 1 1 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] queue slot 16: fence 0000026647EBCA80 to be signalled with 1 - the PC queue answered 0x0
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 1 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x0, address 3 3 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 3 3 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x0, address 2 2 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] IDXGIDevice (the weave's, for the display): GetAdapter - Windows' adapter of LUID 00000000:00016d30, 0x00000000
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 2 2 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] IDXGIAdapter (the weave's, for the display): EnumOutputs(0) - Windows answered 0x00000000, \\.\DISPLAY1
+[d3d12_xs] [xgameruntime] QueryApiImpl, the runtime's base object (8. time): Windows' own runtime answered 0x00000000
+device slot 133: a resource at the image's address 0x272b9000000: dimension 3, width 3840, height 2160, depth 1, mips 1, format 65, flags 0x300001, state 0x6, clear value 0xcbe6cff268, identifier {696442be-...}
+[xgameruntime] QueryApiImpl, the display mode interface {03f0fe74-...} (3. time): Windows' own runtime answered 0x00000000
+[d3d12_xs] device slot 133: the texture at 0x272b9000000 (dimension 3, 3840 x 2160 x 1, 1 mips, format 65, 1 samples, flags 0x1) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] IDXGIOutput (the weave's, for the display): GetDisplayModeListX(format 0 -> asked Windows in format 28, flags 0x0, the count) - 47 modes, 0 written, 0x00000000; refresh rates: 60/1
+[d3d12_xs] IDXGIOutput (the weave's, for the display): GetDisplayModeListX(format 0 -> asked Windows in format 28, flags 0x0, the list) - 47 modes, 47 written, 0x00000000; refresh rates: 60/1
+[d3d12_xs] device slot 133: a real PC texture stands for the one the image placed at 0x272b9000000; its pixels are in the PC device's memory, not at that address
+[d3d12_xs] SetFrameIntervalX: output 0x0, interval 33333 microseconds, period 3, flags 0x0 - the weave's frame clock runs at this interval
+[d3d12_xs] ScheduleFrameEventX: event type 0 at 0 microseconds into the interval, fence 0x0, flags 0x0
+[d3d12_xs] device slot 133: a resource at the image's address 0x272b97f0000: dimension 3, width 2048, height 2048, depth 1, mips 1, format 87, flags 0x300001, state 0x6, clear value 0xcbe6cff268, identifier {696442be-...}
+[d3d12_xs] device slot 133: the texture at 0x272b97f0000 (dimension 3, 2048 x 2048 x 1, 1 mips, format 87, 1 samples, flags 0x1) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] PresentX: the image's window is 0000000000A61012 (class "sgaWindowClass", client area 3840 x 2160, visible)
+95b4:info:dxgi_vk_swap_chain_init: Creating swapchain (3840 x 2160), BufferCount = 3.
+[d3d12_xs] device slot 133: a real PC texture stands for the one the image placed at 0x272b97f0000; its pixels are in the PC device's memory, not at that address
+[d3d12_xs] device slot 133: a resource at the image's address 0x272ba7f0000: dimension 3, width 2048, height 2048, depth 1, mips 1, format 87, flags 0x300001, state 0x6, clear value 0xcbe6cff268, identifier {696442be-...}
+[d3d12_xs] device slot 133: a real PC texture stands for the one the image placed at 0x272ba7f0000; its pixels are in the PC device's memory, not at that address
+95b4:info:dxgi_vk_swap_chain_init_sync_objects: Ensure maximum latency of 3 frames with KHR_present_wait.
+95b4:info:dxgi_vk_swap_chain_init_sleep_state: Timer interval is 0.5 ms.
+[d3d12_xs] PresentX: a swap chain of 3840 x 2160, format 28, is on the image's window; the image's surface is copied into it at every present
+[d3d12_xs] PresentX: the swap chain reports its frame statistics (when a present was shown)
+[d3d12_xs] PresentX: frame token 163 - the image's surface (3840 x 2160) copied and presented to the window when the program presented it, 0x0; 1 frame(s) presented so far; the window is visible (its thread 40328, this thread 38324)
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\XboxGames\GTA6.Xbox.v1.0.2.1\MSVCP140.dll
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\XboxGames\GTA6.Xbox.v1.0.2.1\VCRUNTIME140_1.dll
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\XboxGames\GTA6.Xbox.v1.0.2.1\VCRUNTIME140.dll
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\XboxGames\GTA6.Xbox.v1.0.2.1\XboxBvhBuilder.dll
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\XboxGames\GTA6.Xbox.v1.0.2.1\libHttpClient.GDK.dll
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\XboxGames\GTA6.Xbox.v1.0.2.1\Bink2Scarlett.dll
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\Windows\System32\DriverStore\FileRepository\u0206089.inf_amd64_5593d468e2fdf941\B026794\amdvlk64.dll
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\Windows\System32\DriverStore\FileRepository\amdvlk.inf_amd64_1d6da6c2496b97d2\amdvlk64.dll
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\ProgramData\obs-studio-hook\graphics-hook64.dll
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\Windows\System32\DriverStore\FileRepository\u0206089.inf_amd64_5593d468e2fdf941\B026794\amdenc64.dll
+[d3d12_xs] [xcrdapi] queue method +0x20: status entry 0 written: 0x00000000 (4200 requests carried out, 0 not, on this queue)
+[d3d12_xs] [xcrdapi] queue method +0x30 called with (0x120, 0x7ffffffffffffffc, 0x0), returns to 00000001400E8950 - not recognised, answered not implemented
+[xcrdapi] status array IsComplete(0) -> 0x1
+device slot 86 #11: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 1 made, 6 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #8: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 2 made, 6 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #7: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 4 made, 6 not so far (returns to 0000000142479A8D)
+[d3d12_xs] [attached] picture 1: in the process, not Windows' own and not the weave's: C:\Windows\System32\DriverStore\FileRepository\u0206168.inf_amd64_1fdbc918cb04eef5\B026806\amdenc64.dll
+[d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type
+[d3d12_xs] device slot 86 #15: 688 bytes, subobject types 0 1 2, 1 shader(s) written -> 0x80070057: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type; 4 made, 8 not so far (returns to 0000000142479A8D)
+[d3d12_xs] [attached] picture 1: 114 libraries in the process, 12 of them new on this list (12 on it so far)
+[d3d12_xs] [attached] picture 1: the program's window is not in front, over its whole screen; in front is another window (class CASCADIA_HOSTING_WINDOW_CLASS, process 12084); style 0x94000000, extended style 0x0
+[d3d12_xs] queue slot 16: fence 0000026647EBCA80 to be signalled with 2 - the PC queue answered 0x0
+[boot] watchdog state changed at 7.1 s (read only): pause 0, kick 0, open watch scopes 1, stop 0, crash callback image+0x4380; gate byte 0xa9438f4 = 0, slot-49 taken 0x765a6d9 = 0
+[boot] progress stamp: new report 1 at 7.1 s (the report itself at 8.480 s of the process)
+[d3d12_xs] device slot 86 #22: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 8 made, 12 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #27: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 16 made, 12 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 133: a resource at the image's address 0x272bb7f0000: dimension 3, width 2560, height 1440, depth 1, mips 1, format 10, flags 0x300005, state 0x3, clear value 0xcbe49ff288, identifier {696442be-...}
+[d3d12_xs] device slot 133: the texture at 0x272bb7f0000 (dimension 3, 2560 x 1440 x 1, 1 mips, format 10, 1 samples, flags 0x5) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] device slot 133: a real PC texture stands for the one the image placed at 0x272bb7f0000; its pixels are in the PC device's memory, not at that address
+[d3d12_xs] device slot 133: a resource at the image's address 0x272bd410000: dimension 3, width 1280, height 720, depth 1, mips 1, format 42, flags 0x300004, state 0x3, clear value 0x0, identifier {696442be-...}
+[d3d12_xs] device slot 133: texture layout number 0x102 is a console tiling number; the PC texture gets the PC device's own layout
+[d3d12_xs] device slot 133: the texture at 0x272bd410000 (dimension 3, 1280 x 720 x 1, 1 mips, format 42, 1 samples, flags 0x4) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] device slot 133: a real PC texture stands for the one the image placed at 0x272bd410000; its pixels are in the PC device's memory, not at that address
+[d3d12_xs] resource slot 10 (description): called with the resource first, the place second (returns to 000000014501F80E)
+[d3d12_xs] [file textures] view 23 names the texture the program placed at its address 0x272bd410000: the PC texture (dimension 3, 1280 x 720 x 1, 1 level(s), format 42, flags 0x4), the view (dimension 4, format 67) written where the program named - nothing copied
+[d3d12_xs] device slot 133: the texture at 0x272bdb30000 (dimension 3, 1280 x 720 x 1, 5 mips, format 26, 1 samples, flags 0x4) does not lie in the program's memory: it is not a two-dimensional texture of one level, one slice and one sample - a PC texture of its own instead
+[d3d12_xs] device slot 133: resource flag bits 0xc00000 are console-only; they are not understood and not applied
+[d3d12_xs] device slot 133: the texture at 0x272bdfe0000 (dimension 3, 640 x 360 x 1, 1 mips, format 62, 1 samples, flags 0x5) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] device slot 133: resource flag bits 0x4800000 are console-only; they are not understood and not applied
+[d3d12_xs] device slot 133: the texture at 0x2b578c00000 (dimension 3, 2560 x 1440 x 1, 1 mips, format 19, 1 samples, flags 0x2) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] device slot 133: the texture at 0x272be120000 (dimension 3, 256 x 256 x 1, 1 mips, format 26, 1 samples, flags 0x1) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] device slot 133: the texture at 0x272be160000 (dimension 3, 256 x 256 x 1, 1 mips, format 34, 1 samples, flags 0x1) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] device slot 133: the texture at 0x272be1b0000 (dimension 3, 127 x 128 x 1, 1 mips, format 35, 1 samples, flags 0x1) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] device slot 133: the texture at 0x272be1d0000 (dimension 3, 160 x 90 x 1, 1 mips, format 16, 1 samples, flags 0x4) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] device slot 133: the texture at 0x272be091000 (dimension 3, 160 x 90 x 1, 1 mips, format 41, 1 samples, flags 0x4) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] device slot 133: the texture at 0x272be200000 (dimension 3, 3840 x 2160 x 1, 1 mips, format 28, 1 samples, flags 0x1) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
+[d3d12_xs] device slot 86 #46: 688 bytes, subobject types 0 1 2, 1 shader(s) written -> 0x80070057: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type; 26 made, 16 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 2 2 2, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
+[d3d12_xs] device slot 86 #52: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 32 made, 18 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #86: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 64 made, 24 not so far (returns to 0000000142479A8D)
+9d04:info:dxgi_vk_swap_chain_recreate_swapchain_in_present_task: Got 3 swapchain images.
+[d3d12_xs] device slot 86 #160: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 128 made, 30 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #286: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 256 made, 30 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #541: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 512 made, 30 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #1055: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 1024 made, 30 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: not written: MIMG 32, a sampler the pass cannot tell
+[d3d12_xs] device slot 86 #2011: 688 bytes, subobject types 0 1 2, 1 shader(s) written -> 0x80070057: pixel shader: not written: MIMG 32, a sampler the pass cannot tell; 1978 made, 32 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #2091: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 2048 made, 42 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: not written: a resource taken from the descriptor heap by number
+[d3d12_xs] device slot 86 #2992: 688 bytes, subobject types 0 1 2, 1 shader(s) written -> 0x80070057: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type; 2924 made, 64 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #3272: 688 bytes, subobject types 0 1 2, 1 shader(s) written -> 0x80070057: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type; 3140 made, 128 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #4228: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 4096 made, 133 not so far (returns to 0000000142479A8D)
+[boot] progress stamp: unchanged for 10 s at 17.2 s
+[d3d12_xs] device slot 86 #8324: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 8192 made, 133 not so far (returns to 0000000142479A8D)
+[boot] progress stamp: unchanged for 20 s at 27.1 s
+[d3d12_xs] device slot 86 #13894: 688 bytes, subobject types 0 1 2, 1 shader(s) written -> 0x80070057: pixel shader: not written: MIMG 32, a sampler the pass cannot tell; 13634 made, 256 not so far (returns to 0000000142479A8D)
+[boot] progress stamp: unchanged for 25 s at 32.2 s
+[d3d12_xs] device slot 86 #16730: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 16384 made, 350 not so far (returns to 0000000142479A8D)
+[boot] progress stamp: unchanged for 29 s at 36.2 s
+[d3d12_xs] device slot 86 #26744: 688 bytes, subobject types 0 1 2, 1 shader(s) written -> 0x80070057: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type; 26228 made, 512 not so far (returns to 0000000142479A8D)
+[d3d12_xs] device slot 86 #33370: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 32768 made, 604 not so far (returns to 0000000142479A8D)
+[boot] the watchdog's progress stamp (read only): 1 new reports, longest unchanged 52.9 s (the image stops itself after about 30 s, or 300 s inside a watch scope)
+[boot] watchdog state at the end at 60.0 s (read only): pause 0, kick 0, open watch scopes 1, stop 0, crash callback image+0x4380; gate byte 0xa9438f4 = 0, slot-49 taken 0x765a6d9 = 0
+[boot] watchdog state: most open watch scopes seen 1, 4 change line(s) logged
+[boot] still running after 60s - the image is alive; ending the boot
+[boot] the watchdog's last 10 s (read only): 5 lines in all, the newest at 8.480 s of the process
+[boot] watchdog, the last 10 s: 1.482 s state: pause 0, kick 0, open watch scopes 0, stop 0, crash callback image+0x4380
+[boot] watchdog, the last 10 s: 6.517 s state: pause 0, kick 0, open watch scopes 1, stop 0, crash callback image+0x4380
+[boot] watchdog, the last 10 s: 8.322 s state: pause 0, kick 0, open watch scopes 0, stop 0, crash callback image+0x4380
+[boot] watchdog, the last 10 s: 8.510 s state: pause 0, kick 0, open watch scopes 1, stop 0, crash callback image+0x4380
+[boot] watchdog, the last 10 s: 8.480 s progress report 1 (0.000 s after the one before)
+[boot] call ledger: 134 of 587 imports called (1015389 calls), 0 of them not provided; written to C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\night\run_plain\run-20261130-045749\calls.tsv
+[d3d12_xs] memory the image holds: kind 2, type 0x20402000, protect 0x4 (graphics bits 0x0), attributes 0x21: 1 regions, 25769803776 bytes, 6720 pages mapped
+[d3d12_xs] memory the image holds: kind 2, type 0x20402000, protect 0x801 (graphics bits 0x800), attributes 0x3: 1 regions, 25769803776 bytes, 0 pages mapped
+[d3d12_xs] memory the image holds: kind 2, type 0x20402000, protect 0x2004 (graphics bits 0x2000), attributes 0x23: 1 regions, 6538919936 bytes, 99776 pages mapped
+[d3d12_xs] memory the image holds: kind 2, type 0x20406000, protect 0x1004 (graphics bits 0x1000), attributes 0x27: 1 regions, 10485760 bytes, 160 pages mapped
+[d3d12_xs] memory the image holds: kind 2, type 0x20406000, protect 0x1404 (graphics bits 0x1400), attributes 0x27: 1 regions, 1048576 bytes, 16 pages mapped
+[d3d12_xs] memory the image holds: kind 2, type 0x20406000, protect 0x2004 (graphics bits 0x2000), attributes 0x27: 1 regions, 104857600 bytes, 1600 pages mapped
+[d3d12_xs] memory the image holds: kind 2, type 0x20406000, protect 0x2404 (graphics bits 0x2400), attributes 0x27: 1 regions, 49283072 bytes, 752 pages mapped
+[d3d12_xs] memory the image holds: kind 2, type 0x20406000, protect 0x8404 (graphics bits 0x8400), attributes 0x27: 1 regions, 28311552 bytes, 432 pages mapped
+[d3d12_xs] memory the image holds: kind 3, type 0x20003000, protect 0x2004 (graphics bits 0x2000), attributes 0x283: 1 regions, 31457280 bytes, 0 pages mapped
+[d3d12_xs] memory the image holds: kind 3, type 0x20003000, protect 0x2404 (graphics bits 0x2400), attributes 0x283: 1 regions, 2306867200 bytes, 0 pages mapped
+[d3d12_xs] memory the image holds: kind 3, type 0x20003000, protect 0x22004 (graphics bits 0x22000), attributes 0x183: 3 regions, 2445279232 bytes, 0 pages mapped
+[d3d12_xs] memory the image holds: kind 3, type 0x20401000, protect 0x42404 (graphics bits 0x42400), attributes 0x283: 1 regions, 65536 bytes, 0 pages mapped
+[d3d12_xs] memory the image holds: kind 3, type 0x20403000, protect 0x4 (graphics bits 0x0), attributes 0x181: 1 regions, 20971520 bytes, 0 pages mapped
+[d3d12_xs] memory the image holds: kind 4, type 0x0, protect 0x4 (graphics bits 0x0), attributes 0x800004: 5 regions, 307200 bytes, 0 pages mapped
+[d3d12_xs] memory the image holds: kind 4, type 0x0, protect 0x4 (graphics bits 0x0), attributes 0x808000: 1 regions, 67108864 bytes, 0 pages mapped
+[d3d12_xs] device slot 86 (whole run): shader translations 0 written, 68072 taken from memory; 4 reason(s) a pipeline was not made
+[d3d12_xs] device slot 86 (whole run): 288 x  pixel shader: not written: a texel read whose values go to an instruction the pass cannot type
+[d3d12_xs] device slot 86 (whole run): 162 x  pixel shader: not written: a resource taken from the descriptor heap by number
+[d3d12_xs] device slot 86 (whole run): 144 x  pixel shader: not written: MIMG 32, a sampler the pass cannot tell
+[d3d12_xs] device slot 86 (whole run): 10 x  vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16)
+[d3d12_xs] [ray census] after 0 pipeline requests of slot 86 (0 different shaders read):
+[d3d12_xs] the image has written nothing into the objects it was given
+[d3d12_xs] render-target and depth views in the image's heap memory: 21 filled, 0 empty
