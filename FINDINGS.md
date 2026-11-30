@@ -102,12 +102,15 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   with among them. The program's own compute shaders are not made in either way; only the builder library's PC
   compute shaders are. Since the game test of 2026-11-30 14:49 each of the program's own is handed back to it
   unchanged, as an object with nothing behind it, and a dispatch that runs one is held: nothing runs (ExCorvus's
-  decision, AGENTS.md rule 4). The boot runs end before the program runs one; only a port start reaches it. In the
+  decision of the afternoon, withdrawn by her the same evening: AGENTS.md rule 9, every shader goes through to the
+  graphics card; entry "the shaders: one road"). The boot runs end before the program runs one; only a port start reaches it. In the
   port start of 15:03 the program set them on its command lists and ran them: every such dispatch was held (8,192
   in about five minutes), and nothing else in its log changed.
-- **What is on screen:** every picture is black, and that is what the program draws at this stage: one draw with
-  the colour (0,0,0,0) into a layer, one draw laying that layer onto the picture. The video decoder has been
-  handed its functions and has never been asked to open a video. The weave's frame clock is its own; since the
+- **What is on screen:** every picture is black. The frame shows one draw with the colour (0,0,0,0) into a layer
+  and one draw laying that layer onto the picture. That this black is what the program means at this stage was an
+  inference; by ExCorvus's reading (2026-11-30 evening) the frame is missing the shaders that never reach the
+  graphics card (entry "the shaders: one road"). The video decoder was first asked for the video's pictures in the
+  port start of 16:50. The weave's frame clock is its own; since the
   game test of 2026-11-30 13:39 it hands each "now" a new frame, and the program shows one picture in each frame, 30 a
   second, as its pacer asks (before: three in each frame).
 - **Older state:** the block of 2026-11-29 night (game test 22:26 / 22:27) is replaced by this one; the dated
@@ -5375,3 +5378,33 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
 - The files of the start of 20:15:57 are in runs/2026-11-30-2016-port. The reading's scripts are in
   workbench/storage/ (scan_refs_range.py, table_writers.py, read_size_path.py, dump_texture_entry.py; they print
   instructions of the program file or numbers from its crash dumps, and their output is not committed).
+## 2026-11-30 - the shaders: one road, through to the graphics card; the afternoon decision withdrawn (ExCorvus's direction; read in the log of 20:15, no new run)
+
+ExCorvus, 2026-11-30 evening: "the first frame is meant to be drawn by shaders, but these shaders are not all of
+them"; "I think I might have gone wrong with the shaders, with the direction we took with them. We split shaders
+into two parts, but really they are only one. The thousands of tiny shaders are those that are in the frame in this
+very moment, and the normal ones get thrown into the game, which then spits out these thousands of tiny ones with
+every single frame it produces"; "that is why no frame appears... none of them are touching the game code, but are
+pushed outside of it through the CPU into the GPU"; "the shaders get pumped into the game. The game decodes them and
+throws the little calculating shaders at the frame, where they 'vanish' into a picture. It is a constant rotation of
+that, following the beat of the heart".
+
+- Her decision of the same afternoon is withdrawn: the calculating shaders the weave cannot make yet no longer
+  "belong unchanged into the game logic". AGENTS.md now has rule 9, "Every shader goes through to the graphics card",
+  and safety rule 4 no longer has that exception. Until the road is built, the weave still hands them back, and its
+  log says so.
+- Read in the log of her start of 20:15 (runs/2026-11-30-2015-port; no new run). The program asked device slots 57
+  and 67, its first road, and was told "not implemented". On its second road it asked slot 86 57,760 times in about
+  19 s: six times before the first picture (none made), about 33,000 times in one wave between the first picture and
+  the first rectangle draw, and then a few dozen times in each frame until the end. Of those last ones nearly all were
+  not made: the count of made pipelines went from 49,555 to 49,568 while the count of not made ones went from 2,048
+  to 8,192. The shader store holds 1,944 different shaders of the program, 1,075 of them refusals, so the many
+  requests are combinations of far fewer shaders. Every dispatch of a calculating shader was held; the first came
+  between the 64th and the 128th rectangle draw.
+- The record's reading that the black frame "is what the program draws at this stage" (Current state; 2026-11-29
+  "the black frame is the program's own") was an inference and never measured. By ExCorvus's reading the frame is
+  missing the shaders that never reach the graphics card.
+- The flow for the one road is written for her to check, not built: the program's shaders go unchanged through the
+  weave to vkd3d-xbox, where dxil-spirv-xbox rewrites the Windows console chip's code in the card's own words (the plan
+  of 2026-11-28, "plan (not a finding)", agreed then and never built); the first road (57, 67, 55) is answered; the
+  dispatches and draws run.
