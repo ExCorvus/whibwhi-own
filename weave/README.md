@@ -100,7 +100,9 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   places, the 64 KiB tiles the program asks for, and copies in and out through the arrangement; for rows, the
   untiled layout of the program's own arithmetic. Formats in the public format list; everything else is refused.
   When the program leaves the choice of a texture's arrangement to the library, it answers "rows" (the program's
-  own number 0x100).
+  own number 0x100). The device's own choice for a description that leaves it open (`whiwhi_xg_device_layout`):
+  AMD's chooser, asked through `whiwhi_addr.dll`; the graphics library answers "how much memory does this texture
+  need" with that arrangement's size.
 - Texture views in `d3d12_xs.cpp` (`file_textures`): a view of a texture from the archives (any block mode) is
   answered with the bytes found by the program's page record, put into rows by AMD's rule (`whiwhi_addr.dll`,
   which therefore has to stand beside the weave); a view of a texture the program made itself is answered with its
@@ -128,7 +130,8 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   each one is. What the card holds for a texture the program draws into is not shown.
 - `addr_bridge.h` / `addr_bridge.cpp` — `whiwhi_addr.dll`, the weave's own small interface to AMD's public address
   library (where each element of a texture lies in a given arrangement, the arrangement as a whole with its tail and
-  blocks, a texture put into rows and rows put into a texture). Not built by
+  blocks, a texture put into rows and rows put into a texture, and the arrangement the library's own chooser picks
+  for a texture whose description leaves it open). Not built by
   `build.cmd`: `scripts\setup_addrlib.ps1` builds it together with AMD's library from a checkout you get yourself.
 - `vkhost_probe` — checks that the GPU can read ordinary host memory without a copy. Built only when the Vulkan
   SDK is installed.
