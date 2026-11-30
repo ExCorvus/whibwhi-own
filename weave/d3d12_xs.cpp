@@ -12661,9 +12661,10 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
 
 // Resource slots 8 and 9, Map and Unmap (the public argument lists). A buffer placed over the image's own
 // memory IS that memory, so its data pointer is the image's address and nothing has to be done to make it
-// readable or to write it back. Every other resource goes to the PC device. A texture the image placed at an
-// address is refused here: its pixels are in the PC device's memory in the device's own layout, and the rows the
-// image would expect at the pointer are not there.
+// readable or to write it back. A texture on the pool's own pages is those pages: its data pointer is where its
+// bytes lie. Every other resource goes to the PC device. Any other texture the image placed at an address is
+// refused here: its pixels are in the PC device's memory in the device's own layout, and the rows the image would
+// expect at the pointer are not there.
 HRESULT __stdcall w_resource_map(Wrap* self, unsigned int subresource, const D3D12_RANGE* range, void** data) {
     if (self->over_image_memory && !self->pool_bytes_at) {
         if (data) {
@@ -12672,19 +12673,32 @@ HRESULT __stdcall w_resource_map(Wrap* self, unsigned int subresource, const D3D
         return 0;
     }
     if (self->pool_bytes_at) {
-        // A texture on the pool's own pages, placed at an address the page record maps onto the pool: the processor has
-        // no memory at that address. What the Windows console answers here is not measured; refused, as such a texture
-        // was before it lay on the pool.
+        // A texture on the pool's own pages, placed at an address the page record maps onto the pool. The fork made it
+        // there in the program's own rows (texture_in_program_memory: one level, one slice, rows as the program laid
+        // them), so the pool's pages at pool_bytes_at are the texture: the processor writes the pixels there and the
+        // graphics card reads the same bytes (ExCorvus, 2026-11-30: "the cpu doing all the job anyways"). Such a
+        // texture has only subresource 0.
         static std::atomic<int> shown{0};
+        if (subresource != 0) {
+            if (shown.fetch_add(1) < 8) {
+                logf("resource: Map asked for subresource %u of the texture the image placed at 0x%llx, which lies on "
+                     "the pool's own pages at 0x%llx and has only subresource 0 (returns to %p) - refused\n",
+                     subresource, self->title_address, self->pool_bytes_at, _ReturnAddress());
+            }
+            if (data) {
+                *data = nullptr;
+            }
+            return 0x80070057L;  // E_INVALIDARG
+        }
         if (shown.fetch_add(1) < 8) {
-            logf("resource: Map asked for the texture the image placed at 0x%llx, which lies on the pool's own pages at "
-                 "0x%llx (subresource %u, returns to %p) - refused, as before\n",
-                 self->title_address, self->pool_bytes_at, subresource, _ReturnAddress());
+            logf("resource: Map asked for the texture the image placed at 0x%llx (returns to %p) - answered with its "
+                 "bytes on the pool's own pages at 0x%llx\n",
+                 self->title_address, _ReturnAddress(), self->pool_bytes_at);
         }
         if (data) {
-            *data = nullptr;
+            *data = reinterpret_cast<void*>(self->pool_bytes_at);
         }
-        return 0x80004001L;
+        return 0;
     }
     if (self->title_address) {
         static std::atomic<int> shown{0};
@@ -14171,6 +14185,8 @@ extern "C" __declspec(dllexport) long __stdcall D3D12CreateRootSignatureDeserial
 // type of each description in its chain (the public header {u64 type; next}), for an upscaler's create description
 // its flags and its two sizes (the public fields right after the header), the answer, and how often. The objects
 // handed over are not looked at (ExCorvus: "they are pc object in pc shape. it is ok").
+// Not connected since 2026-11-30 (ExCorvus: the game's own pieces do their own work): the image's FidelityFX calls
+// go to the installation's own loader, and nothing hands them here any more.
 namespace ffx_border {
 
 HMODULE windows_library() {
