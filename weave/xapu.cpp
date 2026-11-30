@@ -1,18 +1,22 @@
 // xapu.dll implementation. See xapu.h and docs/console-libs/acp-xapu.md.
 //
 // The stream channel as the program uses it (read in the executable, docs/console-libs/acp-xapu.md section 5 and
-// FINDINGS 2026-11-27): it connects once, hands in commands {opcode at +0, stream id at +4, payload after}, and
-// drives its own per-stream state from the results it collects:
+// FINDINGS 2026-11-27, 2026-11-30): it connects once, and XApuConnect gives it the sound area: the program copies
+// each packet into it (at index x 640) and reads the decoded floats back from it (at 0x14000 + index x 0x1e00); its
+// size comes from the descriptor's fourth word, its memory from Windows. The program hands in commands {opcode at
+// +0, stream id at +4, payload after} and drives its own per-stream state from the results it collects:
 //   - 1 open   -> result type 1 (the program moves the stream from state 1 to 4);
 //   - 2 close  -> result type 2 (the program frees the stream id);
 //   - 5 reset  -> result type 5 (the program moves the stream from state 2 to 4);
 //   - 3 submit -> result type 3 with the number of BYTES of decoded float samples written to the output the
-//                 command names (+0x38, room for +0x34 bytes). The program reads that count at +0x34 of the result,
-//                 takes count / 4 floats when the count is a non-zero multiple of 32, and copies them as 16-bit
-//                 samples into its own ring. A count of 0 is skipped by the program.
-// Submit block (64 bytes): +0x1c a float and +0x20 a dword from the program's packet list (meaning not read),
-// +0x24 960 (samples per packet), +0x28 packet bytes, +0x2c packet address, +0x34 output room (channels x 0xf00),
-// +0x38 output address.
+//                 command names (+0x38, room for +0x34 bytes). The program reads that count at +0x34 of the result
+//                 and copies count / 4 floats as 16-bit samples into its own ring (a fast copy when the count is a
+//                 non-zero multiple of 32, another copy otherwise). A count of 0 copies nothing; the program still
+//                 moves the stream on and frees its index (FINDINGS 2026-11-30 "the sound area").
+// Submit block (64 bytes): +0x1c a float from the program's packet entry (48000.0 in the fault of 2026-11-30 16:50;
+// inference: the sample rate) and +0x20 a dword from its packet list (meaning not read), +0x24 960 (samples per
+// packet), +0x28 packet bytes, +0x2c packet address (in the sound area), +0x34 output room (channels x 0xf00),
+// +0x38 output address (in the sound area).
 //
 // The packets are decoded with libopus (built separately by scripts/setup_opus.ps1, loaded from beside this
 // library). That they are Opus is inferred (960 samples a packet = 20 ms at 48 kHz); every packet is checked
@@ -239,23 +243,48 @@ unsigned submit(Stream& stream, const unsigned char* block, unsigned id) {
 
 extern "C" {
 
+// The program connects once, with three pointers (read in the executable, FINDINGS 2026-11-30 "the sound area"):
+// its descriptor (six dwords; the first four copied from its own constants, the fourth 0x104000), a slot it
+// zeroed at start-up and afterwards only reads, and a slot for the client handle. It copies each packet into
+// [slot] + index x 640 and reads the decoded floats from [slot] + 0x14000 + index x 0x1e00 (index 0 to 127), so the
+// slot receives the address of an area that is the library's. Its size is the descriptor's fourth word (inference:
+// the program's own numbers end exactly there). The area is memory from Windows, zeroed; it stays until the process
+// ends (nothing in the program clears the slot). Only the slot's eight bytes are written.
 long XApuConnect(void* config, void* buffers, void** client) {
     static long once = 0;
-    if (!client) {
-        report(once, true, "XApuConnect(config=%p, buffers=%p, client=null): no slot for the client handle, "
-                           "answering E_INVALIDARG", config, buffers);
+    if (!client || !config || !buffers) {
+        report(once, true, "XApuConnect(config=%p, area slot=%p, client=%p): %s - answering E_INVALIDARG, nothing "
+                           "written", config, buffers, static_cast<void*>(client),
+               !client ? "no slot for the client handle" : !config ? "no descriptor" : "no slot for the area");
         return static_cast<long>(0x80070057);
     }
     unsigned words[6] = {};
-    if (config) {
-        std::memcpy(words, config, sizeof(words));
+    std::memcpy(words, config, sizeof(words));
+    const SIZE_T area_bytes = words[3];
+    if (area_bytes == 0) {
+        report(once, true, "XApuConnect(config=%p {0x%x 0x%x 0x%x 0x%x 0x%x 0x%x}, area slot=%p, client=%p): the "
+                           "descriptor names an area of 0 bytes - there is no area to give, answering E_INVALIDARG, "
+                           "nothing written",
+               config, words[0], words[1], words[2], words[3], words[4], words[5], buffers,
+               static_cast<void*>(client));
+        return static_cast<long>(0x80070057);
     }
+    void* const area = VirtualAlloc(nullptr, area_bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (!area) {
+        const DWORD error = GetLastError();
+        report(once, true, "XApuConnect(config=%p, area slot=%p, client=%p): Windows gave no memory for the sound "
+                           "area of %zu bytes (error %lu) - answering E_OUTOFMEMORY, nothing written",
+               config, buffers, static_cast<void*>(client), static_cast<size_t>(area_bytes), error);
+        return static_cast<long>(0x8007000E);
+    }
+    std::memcpy(buffers, &area, sizeof(area));
     *client = &g_client;
     report(once, trace_enabled(),
-           "XApuConnect(config=%p {0x%x 0x%x 0x%x 0x%x 0x%x 0x%x}, buffers=%p, client=%p): connected, client "
-           "handle %p written",
+           "XApuConnect(config=%p {0x%x 0x%x 0x%x 0x%x 0x%x 0x%x}, area slot=%p, client=%p): connected, client "
+           "handle %p written; the sound area: %zu bytes from Windows, zeroed, at %p (the size the descriptor's "
+           "fourth word names), its address written into the program's slot",
            config, words[0], words[1], words[2], words[3], words[4], words[5], buffers,
-           static_cast<void*>(client), static_cast<void*>(&g_client));
+           static_cast<void*>(client), static_cast<void*>(&g_client), static_cast<size_t>(area_bytes), area);
     return 0;
 }
 
