@@ -55,6 +55,7 @@ struct Region {
 struct State {
     SRWLOCK lock = SRWLOCK_INIT;
     std::vector<HANDLE> slabs;
+    std::vector<void*> windows; // per slab: its whole memory mapped once, for writes by entry (whiwhi_xmem_write_pages)
     std::vector<PhysicalPage> pages; // index = page number - 1
     std::vector<std::uint32_t> free_pages;
     std::map<std::uint64_t, Region> regions; // by base address
@@ -160,6 +161,22 @@ bool add_slab() {
     }
     s.stats.pages_capacity = s.pages.size();
     return true;
+}
+
+// Under the lock: where a page's own memory can be written, through its slab's window (mapped on first use).
+unsigned char* page_memory(std::uint32_t number) {
+    State& s = state();
+    const std::size_t slab = (number - 1) / kSlabPages;
+    if (s.windows.size() < s.slabs.size()) {
+        s.windows.resize(s.slabs.size(), nullptr);
+    }
+    if (!s.windows[slab]) {
+        s.windows[slab] = MapViewOfFile(s.slabs[slab], FILE_MAP_WRITE, 0, 0, static_cast<SIZE_T>(kSlabPages) * kPage);
+        if (!s.windows[slab]) {
+            return nullptr;
+        }
+    }
+    return static_cast<unsigned char*>(s.windows[slab]) + offset_of(number);
 }
 
 bool zero_page(std::uint32_t number) {
@@ -1000,6 +1017,55 @@ void whiwhi_xmem_statistics(WhiwhiXmemStatistics* out) {
     if (out) {
         *out = s.stats;
     }
+}
+
+int __stdcall whiwhi_xmem_write_pages(const unsigned long long* entries, unsigned long long place, const void* bytes,
+                                      unsigned long long count) {
+    if (!entries || (count && !bytes) || place >= kPage) {
+        return 0;
+    }
+    if (count == 0) {
+        return 1;
+    }
+    const std::uint64_t pages = (place + count + kPage - 1) / kPage;
+    std::vector<unsigned char*> memory(static_cast<std::size_t>(pages), nullptr);
+    {
+        Guard guard;
+        State& s = state();
+        for (std::uint64_t i = 0; i < pages; ++i) {
+            std::uint32_t number = 0;
+            if (!page_of_entry(entries[i], number) ||
+                (!s.pages[number - 1].allocated && s.pages[number - 1].views == 0)) {
+                ++s.stats.refused;
+                note("a write by page-table entries: entry %llu (0x%llx) names no page that is handed out; nothing "
+                     "written",
+                     i, entries[i]);
+                return 0;
+            }
+            memory[static_cast<std::size_t>(i)] = page_memory(number);
+            if (!memory[static_cast<std::size_t>(i)]) {
+                ++s.stats.host_failures;
+                note("a write by page-table entries: Windows gave no view of the page's memory (error %lu)",
+                     GetLastError());
+                return 0;
+            }
+        }
+        for (std::uint64_t i = 0; i < pages; ++i) {
+            std::uint32_t number = 0;
+            page_of_entry(entries[i], number);
+            s.pages[number - 1].dirty = true;
+        }
+    }
+    const auto* from = static_cast<const unsigned char*>(bytes);
+    unsigned long long left = count;
+    for (std::uint64_t i = 0; i < pages; ++i) {
+        const unsigned long long start = i == 0 ? place : 0;
+        const unsigned long long n = left < kPage - start ? left : kPage - start;
+        std::memcpy(memory[static_cast<std::size_t>(i)] + start, from, static_cast<std::size_t>(n));
+        from += n;
+        left -= n;
+    }
+    return 1;
 }
 
 } // extern "C"
