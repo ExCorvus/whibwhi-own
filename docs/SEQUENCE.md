@@ -296,7 +296,10 @@ Several strands arrive here in the same second, on different threads.
   (rule 6). FINDINGS 2026-11-27 "the frame rhythm and the frame pacer"; 2026-11-28 "the watchdog's whole state",
   "the watchdog's and the frame pacer's last 10 s".
 - **T, the weave's side.** The frame clock is the weave's own, on Windows' timer and not on the screen: OWN. The
-  program's depth is stored and not used; the program gets round its frame loop three times in each frame. The
+  program's depth is stored and not used. Until 2026-11-30 the program got round its frame loop three times in each
+  frame (90 pictures a second); since the game test of 13:39 / 13:40 each "now" it asks hands out a frame not handed
+  out yet, its own wait holds it to one round in each frame, and it shows 30 pictures a second, as its pacer asks
+  (FINDINGS 2026-11-30 "the frame clock hands each 'now' a new frame"). The
   picture is handed over at once; its frame token, its rectangle and its colour-space number (0 in the runs
   looked at) are not used, and the swap chain is given no colour space: OWN. The frame statistics: a shown time
   only for some frames, and one kind never answered: NO. "Still missing: the frame statistics" (FINDINGS
