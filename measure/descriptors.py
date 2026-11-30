@@ -1,4 +1,4 @@
-"""Repeats docs/exe-map/DESCRIPTORS.md section C (its measured parts): the descriptor record size the program keeps,
+"""Reads from the executable: the descriptor record size the program keeps,
 the places where the program copies 32-byte descriptors itself (and the device byte +0x18 that sends those copies to
 device slot 24 instead), the canned null descriptors, and the check that the type-0 heap starts where the program
 asked.
@@ -76,10 +76,9 @@ for function, null_table in COPIES.items():
            [loads_device, device_byte, len(method_calls(body, SLOT_24)), stores >= 2], [True, True, 1, True])
     if null_table is not None:
         tables = sorted({exe.rip_target(ins) for ins in body if exe.rip_target(ins) in (0x75E7540, 0x75E7570, 0x75E7598)})
-        # DESCRIPTORS.md said until 2026-11-27 that all three record functions use the table at 0x75e7540.
         c.same(f"fn {function:#x}: the null descriptor it falls back to", tables, [null_table])
 for function in (0x4FD2B50, 0x4FD2BF0, 0x4FD2C60):
-    # DESCRIPTORS.md said "bits 4..11 of *record" until 2026-11-27; bextr control 0xa10 = 10 bits from bit 16.
+    # bextr control 0xa10 = 10 bits from bit 16.
     c.same(f"fn {function:#x}: the place is bits 16..25 of the record (bextr control 0xa10)",
            0xA10 in immediates(body_of(function), "mov"), True)
 for function in (0x4FD2B50, 0x4FD2C60):
