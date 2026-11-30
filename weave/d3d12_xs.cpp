@@ -9263,7 +9263,14 @@ HRESULT __stdcall w_device_slot73(Wrap* self, const unsigned int* desc, void* al
 //   - a wait hands out the newest event that has already passed and was not handed out yet, else it sleeps
 //     until the next one;
 //   - flag bit 2 (the image passes it together with a zero timeout and treats a failure as fatal) answers at
-//     once with the current frame's token;
+//     once with the next frame not handed out yet - the first rule without its sleep - or with the current frame
+//     when the program has fallen behind the clock. So no token is handed out twice, and the frame handed out may
+//     not have begun yet: that is the weave's own choice (what the console answers here is not public). Changed
+//     2026-11-30 (ExCorvus: "we need to apply the clock"): with the current frame's token three rounds of the
+//     program got the same token, and it showed three pictures in each frame. Measured in the frame ledger: a round
+//     asks event 0 with flag 2, the statistics of the token four rounds back, hands its lists over, waits for
+//     event 2 of the token it got two rounds earlier, then presents - so the program's own wait holds it to one
+//     round per frame;
 //   - a token passed in with an event type other than 0 names the frame to wait for: token t is waited for until
 //     frame t has come (changed 2026-11-27 after the frame ledger: with t - 1 every such wait had long passed and the
 //     program ran its frame loop about 900 times a second instead of at the interval it set);
@@ -9544,7 +9551,8 @@ HRESULT __stdcall w_wait_frame_event(Wrap*, void* type_arg, void* timeout_arg, v
     const unsigned long long token_in = *token;
     unsigned long long frame;  // the frame whose event is handed out
     if (flags & 2u) {
-        frame = current;
+        frame = (std::max)(current, g_clock.handed_out[type]);
+        g_clock.handed_out[type] = frame + 1;
     } else if (type != 0 && token_in != 0 && token_in <= current + 64) {
         // The token the program holds came from the frame start it asked for (frame k, token k + 1); its wait
         // for another event of that token returns when that frame has actually come on the clock, not at once.
