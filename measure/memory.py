@@ -1,17 +1,17 @@
-"""Repeats docs/exe-map/MAP.md sections 1.1 and 1.2 (their verified parts): the program's memory start-up - the
+"""Reads from the executable the program's memory start-up - the
 two 24 GiB views, the call to D3D12ConfigureVirtualMemoryX, the nine fixed pools - and the streaming page pool.
 
     python measure/memory.py "<your game folder>\\game_scarlett_master.exe"
 
 Reads the executable read-only; nothing is written. Only the shape of the code is checked (which functions are
-called, with which fixed numbers, where results are kept); what the values mean stays as MAP.md marks it.
+called, with which fixed numbers, where results are kept); what the values mean is not read here.
 """
 from capstone.x86 import X86_OP_IMM, X86_OP_MEM
 
 from pe_image import Checks, open_from_arguments
 
 exe = open_from_arguments(__doc__)
-c = Checks("memory: the start-up views, the fixed pools and the streaming page pool (MAP.md 1.1, 1.2)")
+c = Checks("memory: the start-up views, the fixed pools and the streaming page pool")
 
 START_UP = 0x1E1CF60
 PAGE_POOL = 0x1E6C110
