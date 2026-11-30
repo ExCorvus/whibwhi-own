@@ -39,7 +39,7 @@ Windows and the weave meet. It was checked against the record by a second reader
 | T | time | the program's own pacer, run loop and watchdog; the weave's frame clock |
 | A | sound | the weave's sound parts; Windows' sound output, which the program opens itself |
 | P | the player | Windows' GameInput; the weave's user and saves |
-| N | network | sending is refused by the weave (rule 3), and by a firewall rule on the installation that is started directly; the question "what is my connection" is Windows' to answer |
+| N | network | Windows answers, and the installation's own web library (since 2026-11-30 evening; the weave's refusals are no longer connected); what the program sends is stopped by Windows' firewall rule on the installation that is started directly; the question "what is my connection" is Windows' to answer |
 | U | the user interface | the program's own |
 | V | the video decoder | the installation's own library |
 | O | what comes from outside | the system, the player's hands |
@@ -155,7 +155,9 @@ counts, and inside a beat it can change from run to run.
   FINDINGS 2026-11-29 "the loading minute is gone at its source".
 - **G** The display surfaces (3840 x 2160, format 28), the swap chain on the window in the same format with no
   colour space set, the two one-channel row textures on the program's memory.
-  FINDINGS 2026-11-28 "the video's layers lie in the program's memory, through the fork".
+  FINDINGS 2026-11-28 "the video's layers lie in the program's memory, through the fork". Since 2026-11-30 evening
+  the program's Map of a texture on the pool's own pages is answered with the address of its bytes there (until then
+  refused; the video library then wrote at 0 in the port start of 16:50).
 
 ### Beat 3: "I am loading", second time (about 6 to 8 s)
 
@@ -205,7 +207,8 @@ counts, and inside a beat it can change from run to run.
 - **S** Page mappings and streaming requests begin. The page record is kept exactly; the PC's graphics side does
   not follow it by itself, the weave reads it when a texture is asked for, for a buffer named in the view for
   the graphics side only, and for a texture in rows placed at an address it maps onto the pool. The program also reads the beginning of every archive with plain Windows reads.
-- **N** Name look-up and the http library's start: refused by the weave.
+- **N** Name look-up and the http library's start: Windows' own and the installation's own web library's since
+  2026-11-30 evening (until then refused by the weave).
 - **P, O** Windows reports the controller to the program by its call-back, two to four seconds in. It lies in
   nobody's list. Keyboards and mice are registered later. FINDINGS 2026-11-29 afternoon "the controller border".
 
@@ -341,8 +344,9 @@ Several strands arrive here in the same second, on different threads.
 
 ## Ready and idle
 
-Sound (data loaded, nothing started), the video decoder (never asked to open), the upscaler (answered by the
-driver's own library, never called), the builder library's pipelines (made, never run).
+Sound (data loaded, nothing started), the video decoder (never asked to open), the upscaler (the installation's own
+loader since 2026-11-30 evening; until then the driver's own library; never called), the builder library's
+pipelines (made, never run).
 
 ## Not known
 
