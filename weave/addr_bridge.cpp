@@ -240,6 +240,52 @@ extern "C" __declspec(dllexport) int whiwhi_addr_put_rows(const WhiwhiAddrSurfac
     return static_cast<int>(Addr2CopyMemToSurface(library(), &in, &region, 1));
 }
 
+extern "C" __declspec(dllexport) int whiwhi_addr_choose(const WhiwhiAddrChoice* choice, std::uint32_t* mode) {
+    if (!choice || !mode || choice->kind > 2 || !choice->width || !choice->height || !choice->slices ||
+        !choice->levels || choice->levels > 16 ||
+        (choice->compressed ? (choice->element_bits != 64 && choice->element_bits != 128)
+                            : (choice->element_bits != 8 && choice->element_bits != 16 && choice->element_bits != 32 &&
+                               choice->element_bits != 64 && choice->element_bits != 128))) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> hold(g_lock);
+    ADDR_HANDLE lib = library();
+    if (!lib) {
+        return -1;
+    }
+    ADDR2_GET_PREFERRED_SURF_SETTING_INPUT in = {};
+    ADDR2_GET_PREFERRED_SURF_SETTING_OUTPUT out = {};
+    in.size = sizeof(in);
+    out.size = sizeof(out);
+    in.flags.texture = (choice->usage & 8) ? 0 : 1;
+    in.flags.color = (choice->usage & 1) ? 1 : 0;
+    in.flags.depth = (choice->usage & 2) ? 1 : 0;
+    in.flags.unordered = (choice->usage & 4) ? 1 : 0;
+    in.resourceType = static_cast<AddrResourceType>(choice->kind);
+    // A block-compressed format is named to the library as one of the two block sizes, so that it counts the
+    // texture in blocks and chooses as it does for such formats; every other format by its element's bits.
+    in.format = choice->compressed ? (choice->element_bits == 64 ? ADDR_FMT_BC1 : ADDR_FMT_BC3) : ADDR_FMT_INVALID;
+    in.bpp = choice->compressed ? 0 : choice->element_bits;
+    in.width = choice->width;
+    in.height = choice->height;
+    in.numSlices = choice->slices;
+    in.numMipLevels = choice->levels;
+    in.numSamples = choice->samples ? choice->samples : 1;
+    in.numFrags = in.numSamples;
+    // The 256-byte blocks and the blocks of variable size are left out, as AMD's open driver for this GPU family
+    // leaves them out when it asks the same chooser (Mesa, src/amd/common/ac_surface.c: "don't allow the 256B swizzle
+    // modes", "don't allow the variable-sized swizzle modes"). The variable block's size depends on the GPU's number
+    // of pipes, which is not known for the Windows console. Not measured on the Windows console itself.
+    in.forbiddenBlock.micro = 1;
+    in.forbiddenBlock.var = 1;
+    const ADDR_E_RETURNCODE r = Addr2GetPreferredSurfaceSetting(lib, &in, &out);
+    if (r != ADDR_OK) {
+        return static_cast<int>(r);
+    }
+    *mode = static_cast<std::uint32_t>(out.swizzleMode);
+    return 0;
+}
+
 extern "C" __declspec(dllexport) int whiwhi_addr_self_check() {
     // A made-up texture of 32 x 32 elements of 8 bytes with 3 levels, in mode 5: every element of its memory holds
     // its own number. Each level is copied into rows, and each element of the rows must be the number of the place
