@@ -136,6 +136,16 @@ typedef struct WhiwhiXmemStatistics {
 
 WHIWHI_XMEM_API void whiwhi_xmem_statistics(WhiwhiXmemStatistics* out);
 
+// Writes `count` bytes into physical pages as the console's storage engine does when a request names its
+// destination by the program's page-table entries (xcrdapi.dll; docs/console-libs/xcrdapi-dstorage.md): `entries`
+// are consecutive entries in the form XMemAllocatePhysicalPages hands out (the program keeps them in its own page
+// table), the first page is written from `place` on, and the bytes go on into the next page at its start. The
+// pages are written through their own memory, so every range they are mapped into shows the bytes. All or
+// nothing: returns 1, or 0 with nothing written when an entry names no page that is handed out or `place` is not
+// inside a page.
+WHIWHI_XMEM_API int __stdcall whiwhi_xmem_write_pages(const unsigned long long* entries, unsigned long long place,
+                                                      const void* bytes, unsigned long long count);
+
 #ifdef __cplusplus
 }
 #endif
