@@ -25,8 +25,13 @@ repository; they are kept because the ideas were ExCorvus's, not because they de
    outside and hosting the environment it expects. The project is a shell that hosts the game, not an emulator.
    "When you guys inspect code you fix it instead of keeping the scope." (Corrected by item 14: outward is not
    the answer either.)
-3. **The Xbox APU / unified-memory insight.** The Xbox shares RAM and VRAM; some addresses the game uses belong to
-   system RAM, which a discrete PC GPU cannot see unless they are shared.
+3. **The memory insight (corrected by ExCorvus, 2026-11-30).** "what i realized was not that they share a memory
+   pool, but that it doesn't matter that they don't share one, due to the cpu doing all the job anyways"
+   (ExCorvus, 2026-11-30). The processor does all the work: "a pc graphics card can't draw anything. the cpu
+   pushes it into it" (ExCorvus, the same day). So whether the processor and the graphics chip share one memory or
+   not is not what counts. Until 2026-11-30 this item was called "the Xbox APU / unified-memory insight" and said:
+   "The Xbox shares RAM and VRAM; some addresses the game uses belong to system RAM, which a discrete PC GPU cannot
+   see unless they are shared." That was the agents' reading of her point, not what she had realized.
 4. **The game's own code adjusts the heaps.** The cleaner path is to host the game's own heap-adjusting code rather
    than paper over it: provide the environment, let the game's own logic run.
 5. **Rendering + pipeline timing + the fps cap are one system.** The frame-event cadence is the fps cap, and the
