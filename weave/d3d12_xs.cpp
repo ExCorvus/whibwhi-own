@@ -12435,11 +12435,17 @@ void* xg_function(const char* name) {
 // So for a texture the answer has to be the size of the texture's bytes in the layout those bytes will have in
 // the image's memory, which is the texture library's layout for the description (xg_xs.h): for a description in
 // one of AMD's block modes (layout number 0x101 to 0x11f) the Windows console's own arrangement and size, since
-// 2026-11-30; for rows (0 or 0x100) the library's untiled layout. The answer is that library's total for the
-// description, rounded up to the alignment: 0x1000 when the image asks for it, 64 KiB otherwise, and never less
-// than the arrangement's own (64 KiB for a 64 KiB block mode). It is not what the PC device would need for a
-// texture of its own. A description the texture library does not answer gets the public failure value (a size of
-// all ones). A buffer has no layout; its description goes to the PC device, without the console-only flag bits.
+// 2026-11-30; for rows (0x100) the library's untiled layout. A description whose layout field is 0 (the public
+// "layout unknown": the device chooses) gets, since 2026-11-30 evening (ExCorvus: "let's do the textures, yes"),
+// the arrangement the Windows console's device chooses - AMD's public address library's own chooser, asked through
+// the texture library (whiwhi_xg_device_layout) - and the size of that arrangement. Until then it was answered with
+// rows, the PC's answer, and the image then asked its archive for a quarter of a packed piece and stopped itself at
+// its own check (FINDINGS 2026-11-30, "where the length of the range at the stop comes from"). The answer is that
+// library's total for the description, rounded up to the alignment: 0x1000 when the image asks for it, 64 KiB
+// otherwise, and never less than the arrangement's own (64 KiB for a 64 KiB block mode). It is not what the PC device
+// would need for a texture of its own. A description the texture library does not answer gets the public failure
+// value (a size of all ones). A buffer has no layout; its description goes to the PC device, without the console-only
+// flag bits.
 D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int visible_mask, unsigned int count,
                                                      const void* descs, std::size_t stride,
                                                      D3D12_RESOURCE_ALLOCATION_INFO1* each, const char* where) {
@@ -12448,6 +12454,9 @@ D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int vi
         reinterpret_cast<unsigned long long (*)(const WhiwhiXgDescription*)>(xg_function("whiwhi_xg_total_bytes"));
     const auto own_alignment =
         reinterpret_cast<unsigned long long (*)(const WhiwhiXgDescription*)>(xg_function("whiwhi_xg_alignment"));
+    const auto device_layout =
+        reinterpret_cast<unsigned (*)(const WhiwhiXgDescription*)>(xg_function("whiwhi_xg_device_layout"));
+    static std::atomic<int> chosen_shown{0};
     D3D12_RESOURCE_ALLOCATION_INFO info{};
     info.Alignment = 1;
     bool failed = !descs || count == 0;
@@ -12468,6 +12477,25 @@ D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int vi
         } else {
             WhiwhiXgDescription asked;
             std::memcpy(&asked, &d, sizeof(asked));
+            if (asked.layout == 0) {
+                // The device chooses the arrangement (see above).
+                const unsigned chosen = device_layout ? device_layout(&asked) : 0;
+                const unsigned long long in_rows = total_bytes ? total_bytes(&asked) : 0;
+                if (chosen) {
+                    asked.layout = chosen;
+                }
+                const int nth = chosen_shown.fetch_add(1);
+                if (nth < 40 || (nth & (nth + 1)) == 0) {
+                    logf("%s: a texture of dimension %d, %llu x %u x %u, %u mips, format %d, flags 0x%x leaves the "
+                         "arrangement to the device: %s 0x%x; in rows it would take %llu bytes (%d so far)\n",
+                         where, static_cast<int>(d.Dimension), static_cast<unsigned long long>(d.Width), d.Height,
+                         static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels),
+                         static_cast<int>(d.Format), static_cast<unsigned>(d.Flags),
+                         chosen ? "the Windows console's device chooses layout number"
+                                : "AMD's chooser could not be asked for it, so it stays in rows, layout number",
+                         chosen ? chosen : 0x100u, in_rows, nth + 1);
+                }
+            }
             bytes = total_bytes ? total_bytes(&asked) : 0;
             alignment = d.Alignment == 0x1000 ? 0x1000 : 0x10000;
             const unsigned long long arrangement = own_alignment ? own_alignment(&asked) : 0;
@@ -12481,15 +12509,13 @@ D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int vi
                      "answered the failure value\n",
                      where, static_cast<int>(d.Dimension), static_cast<unsigned long long>(d.Width), d.Height,
                      static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels),
-                     static_cast<int>(d.Format), d.SampleDesc.Count, static_cast<unsigned>(d.Layout),
-                     static_cast<unsigned>(d.Flags));
+                     static_cast<int>(d.Format), d.SampleDesc.Count, asked.layout, static_cast<unsigned>(d.Flags));
             } else if (shown.fetch_add(1) < 12) {
                 logf("%s: a texture of dimension %d, %llu x %u x %u, %u mips, format %d, layout number 0x%x, flags "
                      "0x%x takes %llu bytes in the texture library's layout for it (alignment 0x%llx)\n",
                      where, static_cast<int>(d.Dimension), static_cast<unsigned long long>(d.Width), d.Height,
                      static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels),
-                     static_cast<int>(d.Format), static_cast<unsigned>(d.Layout), static_cast<unsigned>(d.Flags),
-                     bytes, alignment);
+                     static_cast<int>(d.Format), asked.layout, static_cast<unsigned>(d.Flags), bytes, alignment);
             }
         }
         if (!failed) {
