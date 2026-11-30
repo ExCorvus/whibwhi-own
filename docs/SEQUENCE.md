@@ -194,8 +194,11 @@ counts, and inside a beat it can change from run to run.
 
 - **S** Streaming in full flow, on several queues.
 - **G** Texture views (device slot 70): flat archive textures (copied to the PC's card by AMD's rule) and the
-  program's own row textures (handed on as they lie): WHOLE. Views of textures the program placed itself, volumes
-  and stacks from the archives: NO, by name. FINDINGS 2026-11-29 "file textures answered on the PC's card".
+  program's own row textures (handed on as they lie): WHOLE. Volumes and stacks from the archives: NO, by name.
+  A view by address of a texture the program placed itself: the weave copies the program's memory at that moment
+  into a texture of its own; for one it made as a PC texture of its own (drawn into) that memory is empty, so the
+  view does not show what was drawn (port start 2026-11-30 01:35): NO. FINDINGS 2026-11-29 "file textures answered
+  on the PC's card"; 2026-11-30 "a texture the program places lies in its memory".
 - **T** Frames run, reports flow.
 
 ### Beat 5: from loading to the running front end (about 10 to 13 s)
@@ -225,6 +228,13 @@ Several strands arrive here in the same second, on different threads.
   2026-11-29 21:25, which the game test's runs do not reach. Since 2026-11-29 night the vkd3d fork knows the three
   numbers and hands the texture to the card as it is asked: WHOLE as far as a hand-made probe shows, NOT yet seen
   with the program. FINDINGS 2026-11-29 "format 118 gets its name in the fork".
+- **G** A small texture the program places and then opens for writing (256 x 1, four 32-bit floats a pixel). In
+  the port start of 2026-11-30 01:35 the weave had made it a PC texture of its own, Map was refused, and the
+  program's window thread fell right after at image+0x13360a3 (the link is not shown); the game test's runs do not
+  reach it. Since 2026-11-30 a placed texture lies in the program's memory whatever its plain format, and the
+  placement says why when one does not: NOT yet seen with the program. In the same step the driver refused three
+  3840 x 2160 one-channel textures in rows (0x8007000e): NO, not read. FINDINGS 2026-11-30 "a texture the program
+  places lies in its memory".
 - **U** The host movie of the user interface was made and stepped once. It is asked for its root once and answers
   "nothing". The first piece built under it falls: **the fault at image+0x161b994, where the game test's runs
   end.** Not every run has it: with the first way on, one run of 110 s had none.
