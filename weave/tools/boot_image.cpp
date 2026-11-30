@@ -515,16 +515,8 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        // The shader store (ExCorvus, 2026-11-28: "we need to pretranslate shaders"): the PC shaders written in
-        // earlier runs are loaded before the program's clock starts, not while it already counts.
-        if (const HMODULE graphics = GetModuleHandleA("d3d12_xs.dll")) {
-            if (const auto load = reinterpret_cast<unsigned long long(__stdcall*)(void)>(
-                    GetProcAddress(graphics, "whiwhi_d3d12_load_shader_store"))) {
-                load();
-            }
-        } else {
-            std::fprintf(stderr, "[boot] the graphics library is not loaded yet - no shader store before the start\n");
-        }
+        // The shader store is not loaded here: the graphics library loads it itself when it starts (d3d12_xs.cpp,
+        // DllMain), so that the program file started by Windows itself has it too.
         ResumeThread(thread);
         std::fprintf(stderr, "[boot] entry thread resumed\n");
         std::fflush(stderr);
