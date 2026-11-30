@@ -68,12 +68,6 @@ WHIWHI_D3D12_XS_API unsigned long long __stdcall whiwhi_d3d12_report_image_write
 // The frame pacer's last 10 s: every frame call of that time, with the process time (called at a fault).
 WHIWHI_D3D12_XS_API void __stdcall whiwhi_d3d12_report_last_frames(void);
 
-// The shader store (ExCorvus, 2026-11-28: "we need to pretranslate shaders. it is the CURRENT PROBLEM"): every PC
-// shader the library writes is kept on this PC (%LOCALAPPDATA%\whiwhi\shader-store, never in the repository), one
-// file per build of this library. Called before the program's entry thread starts, this loads the store into
-// memory, so that a shader the program asks for later is already written. Returns how many were loaded.
-WHIWHI_D3D12_XS_API unsigned long long __stdcall whiwhi_d3d12_load_shader_store(void);
-
 // The layout the library gives its objects: where the game's area ends, the two command-list fields the game
 // compares before writing a command record itself, and the device byte that decides who copies descriptors.
 WHIWHI_D3D12_XS_API int __stdcall whiwhi_d3d12_object_layout(unsigned long long* image_area_end,
