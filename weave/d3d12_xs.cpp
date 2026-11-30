@@ -934,6 +934,14 @@ struct Wrap {
     std::atomic<bool> unchanged_set{false};
     // For a pipeline: a compute shader of the program's handed back unchanged (device slot 62), nothing behind it.
     bool handed_back = false;
+    // For a pipeline of a calculating shader of the program's own (device slot 62): the door's fingerprint of its
+    // container (FNV-1a over its bytes) and its size, to name the frame's calculating jobs (see "the frame's
+    // calculating jobs").
+    unsigned long long shader_print = 0;
+    unsigned long long shader_bytes = 0;
+    // For a command list: the calculating shader of the program's last set on it (made through the door or handed
+    // back), or nullptr.
+    std::atomic<const Wrap*> program_compute{nullptr};
     // For a command list with the first way on (the drawing step): the graphics root signature object the program
     // set last and the PC root signature set on the PC list for graphics right now; the graphics root arguments the
     // program set since its root signature, as they were handed to the PC list (handed on again when a kept
@@ -4096,6 +4104,8 @@ Wrap* hand_back(const void* container, unsigned long long bytes, bool& copied, u
     Wrap* made = wrap_object(nullptr, kPipeline, "pipeline state (a compute shader of the program's, handed back unchanged)",
                              2, {{7, reinterpret_cast<void*>(&w_get_device)}});
     made->handed_back = true;
+    made->shader_print = hash;
+    made->shader_bytes = bytes;
     AcquireSRWLockExclusive(&g_lock);
     std::vector<std::weak_ptr<const std::vector<std::uint8_t>>>& same = g_same[hash];
     same.erase(std::remove_if(same.begin(), same.end(), [](const auto& w) { return w.expired(); }), same.end());
@@ -4141,6 +4151,45 @@ void note_held(const char* what) {
 
 }  // namespace unchanged
 
+// ---- the frame's calculating jobs ----------------------------------------------------------------------------------
+//
+// ExCorvus, 2026-12-01: "i think that not all of the shaders are utilized for the frames". Which of the program's own
+// calculating shaders its command lists run: each different shader is named once, by the door's fingerprint of its
+// container and its size, with whether its job went to the graphics card or was held and the size of its first job
+// (groups in x, y and z; an indirect execution's size lies in a buffer on the card), and again at every power of two
+// of its jobs from 64 on. Up to 128 different shaders are named; the door's own notes on the PC (analysis-<process
+// number>.txt) say what each one's code does, under the same fingerprint.
+namespace frame_jobs {
+SRWLOCK g_lock = SRWLOCK_INIT;  // a leaf lock
+std::unordered_map<unsigned long long, unsigned long long> g_jobs;
+
+void note(const Wrap* pipeline, bool ran, bool indirect, unsigned long long x, unsigned long long y,
+          unsigned long long z) {
+    if (!pipeline || !pipeline->shader_print) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    const unsigned long long n = ++g_jobs[pipeline->shader_print];
+    const std::size_t different = g_jobs.size();
+    ReleaseSRWLockExclusive(&g_lock);
+    const char* const how = ran ? "ran on the graphics card" : "held (the door cannot read it yet)";
+    if (n == 1 && different <= 128) {
+        if (indirect) {
+            logf("the frame's calculating jobs: shader %016llx (%llu bytes), %s; its first job an indirect execution "
+                 "(its size lies in a buffer on the card); %zu different so far\n",
+                 pipeline->shader_print, pipeline->shader_bytes, how, different);
+        } else {
+            logf("the frame's calculating jobs: shader %016llx (%llu bytes), %s; its first job %llu x %llu x %llu "
+                 "groups; %zu different so far\n",
+                 pipeline->shader_print, pipeline->shader_bytes, how, x, y, z, different);
+        }
+    } else if (n >= 64 && (n & (n - 1)) == 0) {
+        logf("the frame's calculating jobs: shader %016llx (%llu bytes): %llu jobs so far, %s\n", pipeline->shader_print,
+             pipeline->shader_bytes, n, how);
+    }
+}
+}  // namespace frame_jobs
+
 // List slot 25, SetPipelineState(pipeline state), in the part of the order shared with the public list. Kept
 // track of because the PC library draws with whatever is set without checking that anything is.
 void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
@@ -4165,9 +4214,15 @@ void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
         self->pipeline_pc.store(has_pc ? drawn.pc : nullptr);
         self->kept_pipeline.store(static_cast<const Wrap*>(state));
         self->unchanged_set.store(false);
+        self->program_compute.store(nullptr);
         first_way::note_set(static_cast<const Wrap*>(state));
         return;
     }
+    // The calculating shader of the program's set now, if it is one (named at its jobs: "the frame's calculating
+    // jobs").
+    self->program_compute.store(kind_of(state) == kPipeline && static_cast<const Wrap*>(state)->shader_print
+                                    ? static_cast<const Wrap*>(state)
+                                    : nullptr);
     if (kind_of(state) == kPipeline && static_cast<const Wrap*>(state)->handed_back) {
         // A compute shader of the program's handed back unchanged (see "handed back unchanged"): nothing stands
         // behind it, so nothing is set on the PC list, and what the list is asked to run while it is set is held.
@@ -4771,8 +4826,13 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
                 reinterpret_cast<unsigned long long>(a1), reinterpret_cast<unsigned long long>(a2),
                 reinterpret_cast<unsigned long long>(a3), reinterpret_cast<unsigned long long>(a4),
                 reinterpret_cast<unsigned long long>(a5));
-    if (!pipeline_ready(self, Slot == 14 ? "a dispatch" : Slot == 13 ? "an indexed draw" : "a draw",
-                        _ReturnAddress())) {
+    const bool ready = pipeline_ready(self, Slot == 14 ? "a dispatch" : Slot == 13 ? "an indexed draw" : "a draw",
+                                      _ReturnAddress());
+    if (Slot == 14) {
+        frame_jobs::note(self->program_compute.load(), ready, false, reinterpret_cast<unsigned long long>(a1),
+                         reinterpret_cast<unsigned long long>(a2), reinterpret_cast<unsigned long long>(a3));
+    }
+    if (!ready) {
         if (measuring()) {
             ++(Slot == 14 ? rhythm::dispatches_held : rhythm::draws_held);
         }
@@ -5052,7 +5112,9 @@ void __stdcall w_list_execute_indirect(Wrap* self, void* signature, unsigned int
         }
         return;
     }
-    if (!pipeline_ready(self, "an indirect execution", _ReturnAddress())) {
+    const bool ready = pipeline_ready(self, "an indirect execution", _ReturnAddress());
+    frame_jobs::note(self->program_compute.load(), ready, true, 0, 0, 0);
+    if (!ready) {
         return;
     }
     if (self->rectangles.load()) {
@@ -6205,7 +6267,15 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
         flow::device_us += static_cast<unsigned long long>(flow::microseconds_since(inside));
         static std::atomic<unsigned long long> reached{0}, waiting{0};
         if (hr == 0 && made) {
-            *out = wrap_kind(made, kPipeline);
+            // The door's own fingerprint of the container (FNV-1a over its bytes), to name the frame's jobs with it.
+            Wrap* const wrapped = wrap_kind(made, kPipeline);
+            unsigned long long print = 1469598103934665603ull;
+            for (unsigned long long i = 0; i < bytes; ++i) {
+                print = (print ^ static_cast<const unsigned char*>(pc.CS.pShaderBytecode)[i]) * 1099511628211ull;
+            }
+            wrapped->shader_print = print;
+            wrapped->shader_bytes = bytes;
+            *out = wrapped;
             const unsigned long long n = ++reached;
             if (n <= 8 || (n & (n - 1)) == 0) {
                 logf("device slot 62: a calculating shader of the program's (%llu bytes) reached the graphics card "
