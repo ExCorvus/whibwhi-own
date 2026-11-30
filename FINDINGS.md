@@ -4,11 +4,18 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30 evening: the rules rewritten, the weave attached, the textures streamed in tiles answered, the program's sound heard; game test 18:26 / 18:28; port starts 15:03 to 20:16)
+## Current state (2026-11-30 evening: the rules rewritten, the weave attached, the textures streamed in tiles answered, the program's sound heard, the first start without a stop; game test 18:26 / 18:28; port starts 15:03 to 22:30)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
 
+- **The first start that does not stop (port start of 2026-11-30 22:30).** With the texture answer of that evening
+  (a texture whose arrangement the graphics device chooses gets the Windows console's arrangement's size) the
+  program no longer stops itself at its check image+0x4ffd879: it ran until ExCorvus closed it, about two minutes,
+  and presented more than 2,048 frames. ExCorvus: "it doesn't crash anymore. no picture, but the game keeps running
+  with empty heaps, which is ok. that is what the next step will solve." Nothing of its picture is on the screen:
+  its shaders do not reach the graphics card yet (AGENTS.md rule 9; the door, being built). Entry "the first start
+  that does not stop".
 - **The goal and the rules, since 2026-11-30 evening** (ExCorvus: "rewrite the entire rules"; "the goal is to port
   the game with the weave applied and commit our findings what we already did"): every call of the program is
   attached to its correct answer, the weave never refuses and never does the game's job, and the proof is the port
@@ -25,7 +32,8 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   you choose the arrangement", which the weave gave as plain rows (entry "where the length of the range at the
   stop comes from"). Since the evening in the port (ExCorvus: "let's do the textures, yes"): the weave answers it
   with the arrangement the Windows console's device chooses, asked of AMD's public chooser, and that arrangement's
-  size (entry "the size of a texture whose arrangement the device chooses"). Not started yet.
+  size (entry "the size of a texture whose arrangement the device chooses"). Her start at 22:30 with it did not stop
+  (the first bullet).
 - **The program's sound, heard (port start of 2026-11-30 20:15).** ExCorvus: "the sound i heard was clicking the A
   button and the intro music starting!"; "there is still not really a picture". The run stopped after 19 seconds
   at the same check as before (image+0x4ffd879), right after the first request by page-table entry was carried
@@ -5443,3 +5451,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   the PC's views of them read rows - for the picture, later.
 - Built: weave\build.cmd, 27 of 27 sample tests (test_xg checks four choices and sizes). In the port:
   d3d12_xs.dll, xg_xs.dll, whiwhi_addr.dll (14 of 14 libraries equal to the build).
+## 2026-11-30 - the first start that does not stop (port start 22:30:56, ExCorvus; and her start of 21:25)
+
+- 21:25:57, the build before the texture answer (commit 0a24453): stopped at the program's own check image+0x4ffd879
+  at 20.0 s of the process, frame 171, like the starts of 20:15 (runs/2026-11-30-2125-port).
+- 22:30:56, the build with the texture answer (commit a110c4f; entry "the size of a texture whose arrangement the
+  device chooses"): the program did not stop. It ran until ExCorvus closed it (log written at 22:33:08) and
+  presented more than 2,048 frames to its window (frame token 2,241); no crash note (runs/2026-11-30-2230-port).
+  ExCorvus: "it doesn't crash anymore. no picture, but the game keeps running with empy heaps, which is ok. that is
+  what the next step will solve."
+- The device's choices (46 of them logged; the program asked more than 2,048 times): render targets at the screen's
+  size (3840 x 2160, four 8-bit channels, flags 0x300005) 0x11b (64 KiB render type); 2048 x 2048 targets 0x11b; a
+  depth-stencil target (format 19) 0x118 (64 KiB depth type); small block-compressed textures with mips (128 x 64
+  BC7, 64 x 128 BC1) 0x116 (one or a few 4 KiB blocks); 512 x 128 BC7 0x11a (64 KiB display type); 1 x 1 textures
+  rows (0x100).
+- As before: the sound chip started and stream 0 opened and closed; the program's calculating shaders were handed
+  back (more than 2,048). Windows answered the network part's question what the connection is with "ready" (asked
+  8,192 times).
+- Next knot in the storage strand (not read further): 27 storage requests by page-table entry were not carried out
+  (option bits 0x20000e: packing kind 7, which the storage library does not decode; it decodes plain and zlib
+  pieces). That is a refusal (AGENTS.md rule 2): the storage library has to carry them out.
+- ExCorvus on the logs (AGENTS.md rule 10, added at her word): "at each start the crashlogs showed thousands of heap
+  errors which cluttered your contextes with nothing but numbers and fixes. they are the heaps that the game wants to
+  throw at you when it rnders a frame. all multiple thousand of them. even tho reading them was never necessary. you
+  were fixing the game frame by frame".
