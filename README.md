@@ -156,9 +156,10 @@ The measurements behind each point are in [FINDINGS.md](FINDINGS.md).
 
 ### What earlier attempts got wrong
 
-Before this weave there was an attempt built on top of another project's runtime (Leonida, by NotRexed). None of
-that code is here. The attempt failed, and the reasons are why this project is shaped the way it is. The mistakes
-described are our own.
+The earlier attempts are attempts by others to port Xbox games or to emulate them, with Leonida, by NotRexed, as
+one of them. None of their code is here. The first work here began inside Leonida and followed its way at first
+([docs/EARLY-HISTORY.md](docs/EARLY-HISTORY.md)); it did not reach the game's world, and the reasons are why this
+project is shaped the way it is.
 
 1. **It turned failures into successes.** When a memory request of the game could not be met, the runtime was
    patched so that the request came back as "done". Each patch moved the run further: a crash went away, the
@@ -169,9 +170,11 @@ described are our own.
    Fixing the inside hides that. (Corrected later: working from outside was not the answer
    either. The program and its surroundings are one fabric; see "What the weave is" above.)
 3. **It gave the game's memory to the graphics card piece by piece.** Single regions were imported, copies were
-   kept, single addresses were corrected one at a time. The game has no table for that: it expects one memory
-   that both chips see. Every piece that was missed became an address the graphics card could not reach, and the
-   crash at the start of the game world was exactly such an address.
+   kept, single addresses were corrected one at a time. The game has no table for that, and the point is not one
+   shared memory: "what i realized was not that they share a memory pool, but that it doesn't matter that they
+   don't share one, due to the cpu doing all the job anyways" (ExCorvus, 2026-11-30). Every piece that was missed
+   became an address the graphics card could not reach, and the crash at the start of the game world was exactly
+   such an address.
 4. **It measured progress by how far a run got.** A run that gets further looks like progress whether or not
    the answers behind it are right.
 
