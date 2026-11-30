@@ -170,7 +170,8 @@ Not all shaders come the same way. Do not treat them all the same.
 - **Samplers:** taken by number, through Windows' sampler heap; device slot 61 answered. FINDINGS 2026-11-28
   "samplers taken by number", "the second part of the sampler", "device slot 61 answered".
 - **Shader store and vkd3d cache:** on the PC only. AGENTS.md rule 5; FINDINGS 2026-11-28 "the shader store",
-  "vkd3d's pipeline cache".
+  "vkd3d's pipeline cache". The graphics library loads its store itself when it starts, in both ways of starting:
+  FINDINGS 2026-11-30 "the shader store in both ways of starting".
 - **The rectangle list** (topology 0x11): drawn through a geometry shader that adds the fourth corner.
   FINDINGS 2026-11-28 "the console's rectangle list answered".
 - **Windows' own D3D12 as a check:** FINDINGS 2026-11-28 "Windows' own Direct3D 12 accepts", "which root
