@@ -174,7 +174,9 @@ counts, and inside a beat it can change from run to run.
   handed back, and the runs went on as before. When the program sets one on a command list and runs it, the weave
   holds that dispatch and says so: nothing runs. The program's setter copies two 16-byte blocks of the object into
   the command list (measure/compute_objects.py); the weave's object holds zeros there: OWN. The boot runs end
-  before the program runs one; only a port start reaches it. The plan for making them (2026-11-28: handed on
+  before the program runs one; only a port start reaches it. In the port start of 2026-11-30 15:03 the program
+  set them on its command lists and ran them: every such dispatch held (8,192 in about five minutes), nothing else
+  new in its log, the screen not seen. The plan for making them (2026-11-28: handed on
   unchanged, read in the dxil-spirv fork) was agreed and never built.
   FINDINGS 2026-11-29 "the first way, step by step", 2026-11-28 "plan (not a finding): the program's own shaders
   unchanged to vkd3d-xbox", 2026-11-30 "the program's own compute shaders are handed back unchanged".
