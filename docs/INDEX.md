@@ -232,9 +232,10 @@ Not all shaders come the same way. Do not treat them all the same.
   account. FINDINGS 2026-11-28 "the user", "the user answered by Windows itself", "the user is there".
 - **Saves** are the weave's own too (Windows' save service needs an Xbox user and the cloud): kept on the T:
   drive. The program opens a save provider and asks for its container 'Player'. FINDINGS 2026-11-28 "saves".
-- **FidelityFX** goes to Windows' own AMD library (amd_fidelityfx_dx12.dll from the driver). FINDINGS
-  2026-11-28 "the FidelityFX import answered by Windows' own AMD library". The program does not call it before the fault
-  (FINDINGS 2026-11-28 "the program does not call FidelityFX before the fault").
+- **FidelityFX** goes to the installation's own loader since 2026-11-30 evening (FINDINGS 2026-11-30 "the rules
+  rewritten; the weave attached instead of refusing"). Until then Windows' own AMD library (amd_fidelityfx_dx12.dll
+  from the driver): FINDINGS 2026-11-28 "the FidelityFX import answered by Windows' own AMD library". The program
+  does not call it before the fault (FINDINGS 2026-11-28 "the program does not call FidelityFX before the fault").
 - **GameInput** goes to Windows' current GameInput (4.0). FINDINGS 2026-11-27 "the import GameInput.dll".
   Windows' in-box library hands on to the installed 4.0 by itself; Windows reports the controller to the program
   2.4 s after start and no input method is left unanswered (a listener, measuring runs).
