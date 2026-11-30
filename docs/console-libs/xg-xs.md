@@ -398,3 +398,18 @@ its own layout) and without a proven reading of +0x48's fourth argument, which i
   with ten levels: 3 tiles, level 0 from tile 1, the levels from 1 on in the tail. A description the address library
   does not lay keeps the rows of section 8, and the log says why. The answer to "you choose the arrangement"
   (section 2) stays 0x100.
+
+## The device's own choice (2026-11-30 evening, ExCorvus: "let's do the textures, yes")
+
+The graphics device's "how much memory does this texture need" (device slot 25, and 108) is asked by the program
+with this same description; when its layout field is 0 (the public "layout unknown") the device chooses the
+arrangement. The texture layout library now has that choice as its own function, whiwhi_xg_device_layout: AMD's
+public address library's chooser (Addr2GetPreferredSurfaceSetting, in whiwhi_addr.dll as whiwhi_addr_choose), asked
+with the description's shape, its format (block-compressed or not, the element's bits) and its use (the public flag
+bits: render target, depth, unordered access, never read by shaders), without the 256-byte blocks and the blocks of
+variable size (as AMD's open driver asks it: Mesa, src/amd/common/ac_surface.c). The answer is a layout number
+0x100 + the swizzle mode; three 32-bit channels get 0x100 (rows: the library allows nothing else); a format this
+library has no size for, or several samples per pixel, gets 0 (not asked). The graphics library answers slot 25 and
+108 with the size of that arrangement. XGSuggestSwizzleMode (section 2) still answers 0x100: it asks the same
+question through this library, and it is the next place for the same answer once a start has shown that the size
+answer is the Windows console's. FINDINGS 2026-11-30 "the size of a texture whose arrangement the device chooses".
