@@ -22,3 +22,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-11-30-2125-port` | ExCorvus's port start at 21:25, before the texture answer: stopped at the same check (frame 171) |
 | `2026-11-30-2230-port` | ExCorvus's port start with the texture answer: no stop; more than 2,048 frames until she closed it; no picture |
 | `2026-12-01-0002-port` | ExCorvus's port start with the door: more than 2,048 calculating shaders asked, none made yet (the door's reasons in the log); no picture |
+| `2026-12-01-0013-port` | ExCorvus's second start with the same build: the same count; opened and closed again |
