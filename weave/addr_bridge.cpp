@@ -102,6 +102,72 @@ int layout(const WhiwhiAddrSurface* s, std::uint64_t* whole, std::uint32_t* alig
     return 0;
 }
 
+// Under g_lock.
+int tiling(const WhiwhiAddrSurface* s, WhiwhiAddrTiling* t, WhiwhiAddrLevel* levels) {
+    ADDR_HANDLE lib = library();
+    if (!lib) {
+        return -1;
+    }
+    ADDR2_COMPUTE_SURFACE_INFO_INPUT in = {};
+    ADDR2_COMPUTE_SURFACE_INFO_OUTPUT out = {};
+    ADDR2_MIP_INFO mip[16] = {};
+    fill(s, in);
+    out.size = sizeof(out);
+    out.pMipInfo = mip;
+    const ADDR_E_RETURNCODE r = Addr2ComputeSurfaceInfo(lib, &in, &out);
+    if (r != ADDR_OK) {
+        return static_cast<int>(r);
+    }
+    t->whole_bytes = out.surfSize;
+    t->slice_bytes = out.sliceSize;
+    t->alignment = out.baseAlign;
+    t->block_width = out.blockWidth;
+    t->block_height = out.blockHeight;
+    t->block_depth = out.blockSlices ? out.blockSlices : 1;
+    t->block_bytes = static_cast<std::uint32_t>(static_cast<std::uint64_t>(out.blockWidth) * out.blockHeight *
+                                                t->block_depth * (s->element_bits / 8));
+    // With one level the library lays no tail at all (and leaves its field unwritten).
+    t->first_level_in_tail = s->levels == 1 ? 1 : out.firstMipIdInTail;
+    if (levels) {
+        for (std::uint32_t m = 0; m < s->levels; ++m) {
+            levels[m].offset = mip[m].offset;
+            levels[m].pitch = mip[m].pitch;
+            levels[m].height = mip[m].height;
+            levels[m].width_elements = (s->width >> m) ? (s->width >> m) : 1;
+            levels[m].height_elements = (s->height >> m) ? (s->height >> m) : 1;
+        }
+    }
+    return 0;
+}
+
+void fill_copy(const WhiwhiAddrSurface* s, std::uint32_t level, std::uint32_t slice, void* memory, void* rows,
+               std::uint64_t row_bytes, ADDR2_COPY_MEMSURFACE_INPUT& in, ADDR2_COPY_MEMSURFACE_REGION& region) {
+    const std::uint32_t width = (s->width >> level) ? (s->width >> level) : 1;
+    const std::uint32_t height = (s->height >> level) ? (s->height >> level) : 1;
+    in.size = sizeof(in);
+    in.swizzleMode = static_cast<AddrSwizzleMode>(s->mode);
+    in.format = ADDR_FMT_INVALID;
+    in.flags.texture = 1;
+    in.resourceType = static_cast<AddrResourceType>(s->kind);
+    in.bpp = s->element_bits;
+    in.unAlignedDims.width = s->width;
+    in.unAlignedDims.height = s->height;
+    in.unAlignedDims.depth = s->slices;
+    in.numMipLevels = s->levels;
+    in.numSamples = 1;
+    in.pMappedSurface = memory;
+    in.singleSubres = FALSE;
+    region.size = sizeof(region);
+    region.slice = slice;
+    region.mipId = level;
+    region.copyDims.width = width;
+    region.copyDims.height = height;
+    region.copyDims.depth = 1;
+    region.pMem = rows;
+    region.memRowPitch = row_bytes;
+    region.memSlicePitch = row_bytes * height;
+}
+
 }  // namespace
 
 extern "C" __declspec(dllexport) int whiwhi_addr_layout(const WhiwhiAddrSurface* surface, std::uint64_t* whole_bytes,
@@ -121,7 +187,6 @@ extern "C" __declspec(dllexport) int whiwhi_addr_rows(const WhiwhiAddrSurface* s
         return -1;
     }
     const std::uint32_t width = (surface->width >> level) ? (surface->width >> level) : 1;
-    const std::uint32_t height = (surface->height >> level) ? (surface->height >> level) : 1;
     if (row_bytes < static_cast<std::uint64_t>(width) * (surface->element_bits / 8)) {
         return -1;
     }
@@ -136,29 +201,43 @@ extern "C" __declspec(dllexport) int whiwhi_addr_rows(const WhiwhiAddrSurface* s
     }
     ADDR2_COPY_MEMSURFACE_INPUT in = {};
     ADDR2_COPY_MEMSURFACE_REGION region = {};
-    in.size = sizeof(in);
-    in.swizzleMode = static_cast<AddrSwizzleMode>(surface->mode);
-    in.format = ADDR_FMT_INVALID;
-    in.flags.texture = 1;
-    in.resourceType = static_cast<AddrResourceType>(surface->kind);
-    in.bpp = surface->element_bits;
-    in.unAlignedDims.width = surface->width;
-    in.unAlignedDims.height = surface->height;
-    in.unAlignedDims.depth = surface->slices;
-    in.numMipLevels = surface->levels;
-    in.numSamples = 1;
-    in.pMappedSurface = const_cast<void*>(memory);
-    in.singleSubres = FALSE;
-    region.size = sizeof(region);
-    region.slice = slice;
-    region.mipId = level;
-    region.copyDims.width = width;
-    region.copyDims.height = height;
-    region.copyDims.depth = 1;
-    region.pMem = rows;
-    region.memRowPitch = row_bytes;
-    region.memSlicePitch = row_bytes * height;
+    fill_copy(surface, level, slice, const_cast<void*>(memory), rows, row_bytes, in, region);
     return static_cast<int>(Addr2CopySurfaceToMem(library(), &in, &region, 1));
+}
+
+extern "C" __declspec(dllexport) int whiwhi_addr_tiling(const WhiwhiAddrSurface* surface, WhiwhiAddrTiling* tiling_out,
+                                                         WhiwhiAddrLevel* levels) {
+    if (!good(surface) || !tiling_out || surface->mode == 0) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> hold(g_lock);
+    return tiling(surface, tiling_out, levels);
+}
+
+extern "C" __declspec(dllexport) int whiwhi_addr_put_rows(const WhiwhiAddrSurface* surface, std::uint32_t level,
+                                                           std::uint32_t slice, void* memory,
+                                                           std::uint64_t memory_bytes, const void* rows,
+                                                           std::uint64_t row_bytes) {
+    if (!good(surface) || level >= surface->levels || !memory || !rows) {
+        return -1;
+    }
+    const std::uint32_t width = (surface->width >> level) ? (surface->width >> level) : 1;
+    if (row_bytes < static_cast<std::uint64_t>(width) * (surface->element_bits / 8)) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> hold(g_lock);
+    std::uint64_t whole = 0;
+    const int known = layout(surface, &whole, nullptr, nullptr);
+    if (known != 0) {
+        return known;
+    }
+    if (memory_bytes < whole) {
+        return -2;
+    }
+    ADDR2_COPY_MEMSURFACE_INPUT in = {};
+    ADDR2_COPY_MEMSURFACE_REGION region = {};
+    fill_copy(surface, level, slice, memory, const_cast<void*>(rows), row_bytes, in, region);
+    return static_cast<int>(Addr2CopyMemToSurface(library(), &in, &region, 1));
 }
 
 extern "C" __declspec(dllexport) int whiwhi_addr_self_check() {
@@ -206,6 +285,49 @@ extern "C" __declspec(dllexport) int whiwhi_addr_self_check() {
                     return 1002;
                 }
                 if (rows[static_cast<std::size_t>(y) * w + x] != out.addr / 8) {
+                    ++wrong;
+                }
+            }
+        }
+    }
+    if (wrong) {
+        return wrong;
+    }
+
+    // Rows put into a texture in a 64 KiB mode (10) and read out again are the same rows, for a level of its own
+    // and for levels in the tail; the tail starts the slice and level 0 comes last.
+    const WhiwhiAddrSurface tiled = {10, 1, 64, 128, 128, 2, 4};
+    WhiwhiAddrTiling t = {};
+    WhiwhiAddrLevel tiled_levels[4] = {};
+    if (whiwhi_addr_tiling(&tiled, &t, tiled_levels) != 0 || t.block_bytes != 65536 || !t.slice_bytes ||
+        t.whole_bytes != 2 * t.slice_bytes || t.first_level_in_tail == 0 || t.first_level_in_tail > 4 ||
+        tiled_levels[0].offset + 65536 > t.slice_bytes) {
+        return 1003;
+    }
+    std::vector<std::uint64_t> texture(t.whole_bytes / 8, 0);
+    for (std::uint32_t slice = 0; slice < 2; ++slice) {
+        for (std::uint32_t m = 0; m < tiled.levels; ++m) {
+            const std::uint32_t w = tiled_levels[m].width_elements, h = tiled_levels[m].height_elements;
+            std::vector<std::uint64_t> rows(static_cast<std::size_t>(w) * h);
+            for (std::size_t i = 0; i < rows.size(); ++i) {
+                rows[i] = (static_cast<std::uint64_t>(slice) << 40) | (static_cast<std::uint64_t>(m) << 32) | i;
+            }
+            if (whiwhi_addr_put_rows(&tiled, m, slice, texture.data(), t.whole_bytes, rows.data(),
+                                     static_cast<std::uint64_t>(w) * 8) != 0) {
+                return 1004;
+            }
+        }
+    }
+    for (std::uint32_t slice = 0; slice < 2; ++slice) {
+        for (std::uint32_t m = 0; m < tiled.levels; ++m) {
+            const std::uint32_t w = tiled_levels[m].width_elements, h = tiled_levels[m].height_elements;
+            std::vector<std::uint64_t> rows(static_cast<std::size_t>(w) * h, ~0ull);
+            if (whiwhi_addr_rows(&tiled, m, slice, texture.data(), t.whole_bytes, rows.data(),
+                                 static_cast<std::uint64_t>(w) * 8) != 0) {
+                return 1005;
+            }
+            for (std::size_t i = 0; i < rows.size(); ++i) {
+                if (rows[i] != ((static_cast<std::uint64_t>(slice) << 40) | (static_cast<std::uint64_t>(m) << 32) | i)) {
                     ++wrong;
                 }
             }
