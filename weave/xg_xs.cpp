@@ -146,6 +146,7 @@ namespace address_library {
 WhiwhiAddrTilingFn g_tiling = nullptr;
 WhiwhiAddrRowsFn g_rows = nullptr;
 WhiwhiAddrPutRowsFn g_put_rows = nullptr;
+WhiwhiAddrChooseFn g_choose = nullptr;  // since 2026-11-30; an older whiwhi_addr.dll has none
 
 // whiwhi_addr.dll beside this library (the graphics library loads the same file the same way).
 bool there() {
@@ -166,6 +167,7 @@ bool there() {
         g_tiling = reinterpret_cast<WhiwhiAddrTilingFn>(GetProcAddress(library, "whiwhi_addr_tiling"));
         g_rows = reinterpret_cast<WhiwhiAddrRowsFn>(GetProcAddress(library, "whiwhi_addr_rows"));
         g_put_rows = reinterpret_cast<WhiwhiAddrPutRowsFn>(GetProcAddress(library, "whiwhi_addr_put_rows"));
+        g_choose = reinterpret_cast<WhiwhiAddrChooseFn>(GetProcAddress(library, "whiwhi_addr_choose"));
         return g_tiling && g_rows && g_put_rows;
     }();
     return loaded;
@@ -807,6 +809,52 @@ unsigned long long whiwhi_xg_alignment(const WhiwhiXgDescription* description) {
         return 0;
     }
     return plan.alignment;
+}
+
+unsigned whiwhi_xg_device_layout(const WhiwhiXgDescription* description) {
+    if (!description || description->type < 2 || description->type > 4) {
+        return 0;
+    }
+    const WhiwhiXgDescription& d = *description;
+    const unsigned bits = bits_per_pixel(d.format);
+    if (bits == 96) {
+        return 0x100;  // three 32-bit channels lie only in rows on this GPU generation (AMD's library allows no other)
+    }
+    const bool block = is_block_format(d.format);
+    const unsigned element_bits = block ? bits * 16 : bits;
+    if (bits == 0 || (d.samples > 1) || !address_library::there() || !address_library::g_choose) {
+        return 0;
+    }
+    WhiwhiAddrChoice choice{};
+    choice.kind = d.type - 2;
+    choice.element_bits = element_bits;
+    choice.compressed = block ? 1 : 0;
+    choice.width = static_cast<std::uint32_t>(d.width);
+    choice.height = d.type == 2 ? 1 : d.height;
+    choice.slices = d.depth_or_array ? d.depth_or_array : 1;
+    unsigned levels = d.mips;
+    if (levels == 0) {
+        // The public meaning of 0: every level down to one pixel.
+        unsigned long long side = d.width;
+        if (d.type != 2 && d.height > side) {
+            side = d.height;
+        }
+        if (d.type == 4 && d.depth_or_array > side) {
+            side = d.depth_or_array;
+        }
+        while (side) {
+            ++levels;
+            side >>= 1;
+        }
+    }
+    choice.levels = levels;
+    choice.samples = 1;
+    choice.usage = d.flags & 0xFu;
+    std::uint32_t mode = 0;
+    if (address_library::g_choose(&choice, &mode) != 0 || mode >= 0x20) {
+        return 0;
+    }
+    return 0x100u | mode;
 }
 
 } // extern "C"
