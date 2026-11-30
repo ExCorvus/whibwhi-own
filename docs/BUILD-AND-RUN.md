@@ -177,8 +177,10 @@ The game also reads the registry value `ForceUseLocalServices` (a DWORD) under
 
 What `boot_image` does, in order: reads the game executable, places it in memory at its own preferred address
 (applying relocations if that address was taken), connects its imports (the weave's own console libraries
-beside the tool; otherwise the PC's library of the same name), gives it thread-local storage, runs its
-thread-storage callbacks, then calls its entry point on a new thread. A call to an import nothing provides is
+beside the tool; otherwise the PC's library of the same name), gives it thread-local storage, calls its
+thread-storage callbacks for the process start and from then on hands Windows' calls for each thread's start and
+end on to them, as Windows' loader does for a module it loaded (the program's first thread only its end; its start
+is built by the program's own start code), then calls its entry point on a new thread. A call to an import nothing provides is
 logged and answered with failure, so the game's own error handling decides what happens next. Faults are logged
 with a backtrace. The game folder is never written.
 
