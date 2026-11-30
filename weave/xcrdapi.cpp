@@ -480,7 +480,40 @@ constexpr long kNotImplemented = static_cast<long>(0x80004001L);
 constexpr long kFail = static_cast<long>(0x80004005L);
 constexpr long kInvalidArgument = static_cast<long>(0x80070057L);
 constexpr unsigned long long kOptionInflate = 1;        // the source bytes are one zlib stream
+constexpr unsigned long long kOptionPageEntry = 0x200000;  // the destination is named by page-table entries
+constexpr unsigned long long kPageBytes = 0x10000;      // one page a page-table entry names
 constexpr unsigned long kLargestPiece = 0x10000000ul;   // 256 MiB: more than that in one request is refused
+
+// Whether every page of [address, address + bytes) is committed and may be read.
+bool can_read(unsigned long long address, unsigned long long bytes) {
+    unsigned long long at = address;
+    const unsigned long long end = address + bytes;
+    if (!address || end < address) {
+        return false;
+    }
+    while (at < end) {
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (VirtualQuery(reinterpret_cast<void*>(at), &mbi, sizeof(mbi)) != sizeof(mbi) || mbi.State != MEM_COMMIT ||
+            (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS))) {
+            return false;
+        }
+        at = reinterpret_cast<unsigned long long>(mbi.BaseAddress) + mbi.RegionSize;
+    }
+    return true;
+}
+
+// xmem.dll's writer into physical pages named by their entries (xmem.h), found in the process when first needed.
+using WritePagesFn = int(__stdcall*)(const unsigned long long*, unsigned long long, const void*, unsigned long long);
+WritePagesFn write_pages() {
+    static std::atomic<WritePagesFn> found{nullptr};
+    WritePagesFn known = found.load();
+    if (!known) {
+        const HMODULE xmem = GetModuleHandleW(L"xmem.dll");
+        known = xmem ? reinterpret_cast<WritePagesFn>(GetProcAddress(xmem, "whiwhi_xmem_write_pages")) : nullptr;
+        found.store(known);
+    }
+    return known;
+}
 
 // Whether every page of [address, address + bytes) is committed and may be written.
 bool can_write(unsigned long long address, unsigned long long bytes) {
@@ -653,11 +686,83 @@ void left(unsigned long long entered_at) {
 
 } // namespace spent
 
+// A request whose destination is named by the program's page-table entries (see the layout below): the file
+// bytes, decoded when they are one zlib stream, are put together in this library's memory and written into the
+// physical pages the entries name. Nothing is written into the pages when the read or the decoding fails.
+long carry_out_into_pages(const unsigned char* r, unsigned long long number, const unsigned long long* entries,
+                          unsigned long long place, const File* file, unsigned long long coding,
+                          unsigned long long offset, unsigned long source_bytes, unsigned long destination_bytes) {
+    const OpenRead open_read(const_cast<File*>(file), number);
+    static thread_local std::vector<std::uint8_t> packed;
+    static thread_local std::vector<std::uint8_t> plain;
+    if (plain.size() < destination_bytes) {
+        plain.resize(destination_bytes);
+    }
+    unsigned long error = 0;
+    std::size_t produced = destination_bytes;
+    if (coding == 0) {
+        if (!read_exactly(file->handle, offset, plain.data(), source_bytes, error)) {
+            log_read_failure(number, file, coding | kOptionPageEntry, offset, source_bytes, destination_bytes, error,
+                             open_read.open_at_start);
+            return kFail;
+        }
+    } else {
+        if (packed.size() < source_bytes) {
+            packed.resize(source_bytes);
+        }
+        if (!read_exactly(file->handle, offset, packed.data(), source_bytes, error)) {
+            log_read_failure(number, file, coding | kOptionPageEntry, offset, source_bytes, destination_bytes, error,
+                             open_read.open_at_start);
+            return kFail;
+        }
+        const whiwhi::weave::InflateOutcome o =
+            whiwhi::weave::inflate_zlib(packed.data(), source_bytes, plain.data(), destination_bytes);
+        if (o.result != whiwhi::weave::InflateResult::ok) {
+            logf("request #%llu: the %lu bytes at offset 0x%llx did not decode (%s; %zu bytes used, %zu of %lu "
+                 "made); nothing was written into the pages\n",
+                 number, source_bytes, offset, whiwhi::weave::inflate_result_name(o.result), o.consumed, o.produced,
+                 destination_bytes);
+            return kFail;
+        }
+        produced = o.produced;
+    }
+    if (!write_pages()(entries, place, plain.data(), produced)) {
+        static std::atomic<int> refused{0};
+        if (refused.fetch_add(1) < 24) {
+            logf("request #%llu NOT carried out (the page-table entries name no physical page that is handed out; "
+                 "xmem.dll says which): %016llx %016llx %016llx %016llx %016llx %016llx %016llx %016llx\n",
+                 number, rd64(r), rd64(r + 8), rd64(r + 0x10), rd64(r + 0x18), rd64(r + 0x20), rd64(r + 0x28),
+                 rd64(r + 0x30), rd64(r + 0x38));
+        }
+        return kFail;
+    }
+    if (measuring()) {
+        ++spent::g_plain;
+        spent::g_bytes_read += source_bytes;
+        spent::g_bytes_written += produced;
+    }
+    static std::atomic<unsigned long long> shown{0};
+    const unsigned long long n = shown.fetch_add(1) + 1;
+    if (n <= 8 || (n & (n - 1)) == 0) {
+        logf("request #%llu: %lu bytes at offset 0x%llx %s %zu bytes into the physical page(s) the program's "
+             "page-table entries name (the first entry 0x%llx at 0x%llx, from place 0x%llx) - %llu such request(s) "
+             "so far\n",
+             number, source_bytes, offset, coding ? "decoded to" : "read as", produced, entries[0],
+             static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(entries)), place, n);
+    }
+    return 0;
+}
+
 // A request is eight 64-bit words. Layout as the image fills it, read off a run (every request the image made
-// for its shader package had this shape) - see docs/console-libs/xcrdapi-dstorage.md:
-//   +0x00 options      0 = copy the file bytes; 1 = the file bytes are one zlib stream to be decoded
-//   +0x08 destination  an address in the image's own memory
-//   +0x10 (zero in every request seen)
+// for its shader package had this shape) and off its third builder, fn 0x4ffd520 - see
+// docs/console-libs/xcrdapi-dstorage.md:
+//   +0x00 options      0 = copy the file bytes; 1 = the file bytes are one zlib stream to be decoded;
+//                      0x200000 (with or without 1) = the destination is named by the program's page-table entries
+//   +0x08 destination  an address in the image's own memory; with 0x200000 the address of the program's page-table
+//                      entry for the first page (fn 0x4ffd8c0: one entry per 64 KiB page of the graphics-only view,
+//                      in a table the program keeps beside its page record; the program writes each entry as the
+//                      entry of the physical page it maps there, fn at 0x55aa6a0)
+//   +0x10 with 0x200000: the place in that first page (16 bits, the destination's low bits); otherwise zero
 //   +0x18 destination bytes (32 bits; the 32 bits above were zero)
 //   +0x20 the file object OpenFile returned
 //   +0x28 offset in the file
@@ -665,7 +770,11 @@ void left(unsigned long long entered_at) {
 //   +0x38 (zero in every request seen)
 // Anything else - other option bits, a non-zero word where zero was seen, a file object that is not one of
 // ours - is logged in full and not carried out. The read goes straight into the destination; for a zlib piece
-// the compressed bytes pass through a temporary buffer and are decoded into the destination.
+// the compressed bytes pass through a temporary buffer and are decoded into the destination. A destination named
+// by page-table entries is the physical pages themselves, as on the console, where the storage engine writes into
+// the memory the entries name: the bytes are put together in this library's memory and written into the pages by
+// xmem.dll (whiwhi_xmem_write_pages), page after page, from the place in the first. Carried out since 2026-11-30
+// (ExCorvus: "it will carry them out"); until then it was refused.
 long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
     const unsigned long long options = rd64(r + 0x00);
     const unsigned long long destination = rd64(r + 0x08);
@@ -677,6 +786,9 @@ long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
     const unsigned long source_bytes = rd32(r + 0x30);
     const unsigned long word6_high = rd32(r + 0x34);
     const unsigned long long word7 = rd64(r + 0x38);
+    const bool by_entries = (options & kOptionPageEntry) != 0;
+    const unsigned long long coding = options & ~kOptionPageEntry;
+    const unsigned long long place = by_entries ? (word2 & 0xFFFF) : 0;
     (void)q;
 
     const auto refuse = [&](const char* why, long code) {
@@ -690,10 +802,10 @@ long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
         return code;
     };
 
-    if (options != 0 && options != kOptionInflate) {
+    if (coding != 0 && coding != kOptionInflate) {
         return refuse("option bits this library does not carry out", kNotImplemented);
     }
-    if (word2 || word3_high || word6_high || word7) {
+    if ((by_entries ? (word2 >> 16) != 0 : word2 != 0) || word3_high || word6_high || word7) {
         return refuse("a field that was zero in every request seen is not zero", kNotImplemented);
     }
     const auto* file = reinterpret_cast<const File*>(file_word);
@@ -703,8 +815,19 @@ long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
     if (!source_bytes || !destination_bytes || source_bytes > kLargestPiece || destination_bytes > kLargestPiece) {
         return refuse("an empty or oversized piece", kInvalidArgument);
     }
-    if (options == 0 && source_bytes != destination_bytes) {
+    if (coding == 0 && source_bytes != destination_bytes) {
         return refuse("a plain copy whose two sizes differ", kNotImplemented);
+    }
+    if (by_entries) {
+        const unsigned long long entries = (place + destination_bytes + kPageBytes - 1) / kPageBytes;
+        if (!can_read(destination, entries * 8)) {
+            return refuse("the page-table entries named are not memory that can be read", kInvalidArgument);
+        }
+        if (!write_pages()) {
+            return refuse("the physical pages cannot be reached (xmem.dll is not in the process)", kFail);
+        }
+        return carry_out_into_pages(r, number, reinterpret_cast<const unsigned long long*>(destination), place, file,
+                                    coding, offset, source_bytes, destination_bytes);
     }
     if (!can_write(destination, destination_bytes)) {
         return refuse("the destination is not memory that can be written", kInvalidArgument);
