@@ -91,9 +91,11 @@ What works today, and where a run currently stops, is in the **Current state** b
   [FINDINGS.md](FINDINGS.md) (a dated entry; the Current state block when the state changes) and into
   [docs/SEQUENCE.md](docs/SEQUENCE.md), the start-up as one sequence with its strands side by side.
 - **Every file the work creates is committed** (ExCorvus, 2026-11-30: "you can commit every file we create, just not
-  the illegal ones"): notes, readings, scripts and the files of a run (a port start's log goes into
+  the illegal ones"): readings, flows, scripts, results and the files of a run (a port start's log goes into
   [`runs/`](runs/), one folder per start). Never: what safety rule 2 forbids (game data, disassembly listings, dumps
   of the game's memory) and the exe map (safety rule 10). The PC account's name in paths is replaced by `<user>`.
+  An agent's own running notes may stay with it, and personal things are not committed (ExCorvus: "personal stuff is
+  irrelevant for the git, but can be included in the essay at the end").
 - **Runs:** one game run at a time. ExCorvus starts the port; she is the player. An agent starts the program only
   when she says so, with its window on her screen.
 - **Subagents** never start the game, never use the GPU and never push.
