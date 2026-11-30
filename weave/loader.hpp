@@ -68,17 +68,18 @@ void set_unprovided_handler(UnprovidedHandler handler);
 // Loads the image at its preferred base when that address range is free, otherwise elsewhere with its
 // relocations applied. Returns false with `reason` and leaves nothing mapped on failure.
 //
-// An image with thread-local storage is given the per-thread block of whiwhi_tls.dll (thread_block.h): the
-// calling thread and every thread that starts afterwards get the image's initial data. Only one loaded image
-// can hold that block at a time.
+// An image with thread-local storage is given the per-thread block in the exe's own thread-local section
+// (thread_block.h, tls_seat.cpp): the calling thread and every thread that starts afterwards get the image's
+// initial data. Only one loaded image can hold that block at a time.
 bool load_image(const Image& image, const ImportResolver& resolve, LoadedImage& out, std::string& reason);
 
 // For a thread that already existed when the image was loaded and is about to run its code: gives that thread
 // the image's initial thread-local data.
 void prepare_thread_storage();
 
-// Calls the image's thread-storage callbacks as a process start on the calling thread, and from then on for
-// every thread that starts or ends. This runs the image's own code.
+// Calls the image's thread-storage callbacks as a process start on the calling thread; from then on the exe's
+// own thread-storage callback hands Windows' loader's calls for every thread that starts or ends on to them
+// (tls_seat.cpp). This runs the image's own code.
 void start_thread_callbacks(const LoadedImage& loaded);
 
 void unload_image(LoadedImage& loaded);
