@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 08:10 / 08:10)
+## Current state (2026-11-30, game test 08:10 / 08:10; port start 10:14)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -31,7 +31,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   pipelines from streams: it knew the program only when the boot tool placed it. Changed 2026-11-30 (the graphics
   library notes the program's own image), and the texture of the Map now lies in the program's memory. The port
   start of 03:59 (both fixes): about 49,500 pipelines made, no stop, no fault, the window in front for minutes; on
-  the screen nothing of the program (ExCorvus: "no game, no first frame with the A button, nothing").
+  the screen nothing of the program (ExCorvus: "no game, no first frame with the A button, nothing"). The port start
+  of 10:14 (with the night's fixes) ran for almost two hours without a stop, and ExCorvus saw the first piece of the
+  program's own picture: "it showed the background of the spot where the A button sits at the start".
 - **A run that is watched is started by the player's own hand.** Only then does Windows let the window come to
   the front. What is on the screen is confirmed by eyes, not by log lines.
 - **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
@@ -4923,3 +4925,30 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   known.
 - Written down, not patched: at the very end of a run, a thread still inside its end call can be running the program's
   code when the image is given back (weave/loader.cpp 604-611).
+
+## 2026-11-30 - the port start of 10:14 with the night's fixes: it runs for almost two hours, and ExCorvus sees the first piece of the program's own picture (by ExCorvus's hand, measured)
+
+- Started by ExCorvus's hand at 10:14 from the installation, with the weave at 99cae2d and the fork at 2f0934f2 (the
+  build of game test 07:48). The weave's log (1,490 lines) ends at about 12:06 with ordinary lines: no fault, no
+  breakpoint, no crash note on T:. How the run ended is not in the log.
+- On the screen (ExCorvus's eyes, the only confirmation): "it showed the background of the spot where the A button
+  sits at the start". The start of 03:59 showed nothing of the program.
+- In the log: the program's image noted when its device is made; its four root signatures made with their parameters
+  as register spaces; pipelines from streams 49,568 made and 8,192 not; the two buffers named in the view for the
+  graphics side only placed on the pool's own pages (pool pages 14351 and 14353), the first time this road ran in the
+  port; the 256 x 1 texture of four 32-bit floats in the program's memory; views by address naming textures the
+  program placed (the 1280 x 720 one, a 128 x 72 one of seven levels, and eleven more of format 42 read as format 67),
+  six refused (format 67 on a render target of format 42); 512 texture views from the archives asked, 362 answered;
+  at least 524,288 pictures presented; to the end, dispatches "with no pipeline state set - NOT DRAWN" (the program's
+  own compute shaders are not made).
+- Nine textures in rows of one channel, three times one 3840 x 2160 and two 1920 x 1080 (by their shapes the video's
+  frames: inference), placed at addresses in the program's view for the graphics side only (the memory library's
+  region of 24 GiB, reserved, no access for the processor): the driver refused every memory type with -1000072003,
+  and the weave made PC textures of their own instead, which nothing fills. Since 05:30 the 1920 x 1080 ones reach
+  the driver as the 3840 x 2160 one does.
+- Which change since 03:59 brought the piece of picture is not measured. New in the port since then: views by
+  address name the placed textures (04:38), buffers named in the view lie on the pool's own pages (07:20), and the
+  review's two fixes (07:48).
+- Next, planned and being checked by a second reader: a texture placed in the view for the graphics side only takes
+  the road the buffers take - the page record names the pool pages behind it, and the texture is made on the pool's
+  own pages.
