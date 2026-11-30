@@ -4,10 +4,18 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 18:26 / 18:28; port starts 15:03 to 16:50)
+## Current state (2026-11-30 evening: the rules rewritten, the weave attached; game test 18:26 / 18:28; port starts 15:03 to 16:50)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
+
+- **The goal and the rules, since 2026-11-30 evening** (ExCorvus: "rewrite the entire rules"; "the goal is to port
+  the game with the weave applied and commit our findings what we already did"): every call of the program is
+  attached to its correct answer, the weave never refuses and never does the game's job, and the proof is the port
+  that ExCorvus starts and sees ([AGENTS.md](AGENTS.md)). In the port since then: the program's network imports go to
+  Windows and to the installation's own web library (Windows' firewall rule stops what it sends), its FidelityFX
+  calls to the installation's own loader, and its Map of a texture on the pool's own pages is answered with the
+  address of the texture's bytes. Not started yet: her start shows what it does.
 
 - **Two ways of running.** The port: the installation's own program file, started by itself, with the weave's
   libraries beside it (the weave attaches itself in its memory library's start-up moment and writes its own log
@@ -5220,3 +5228,30 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   Whether a stream plays now can only be seen in a port start.
 - A mistake of the work, left standing: measure/README.md was edited 90 s after the game test began. The test saw a
   file it measures change while it measured, said so, and measured again before it judged the runs.
+## 2026-11-30 - the rules rewritten; the weave attached instead of refusing (ExCorvus's word)
+
+- ExCorvus: "yes, it is the game's pieces, yes. it is the entire game that we want to port, can we stop with all this
+  stupid measuring and INSTALL THE ENTIRE GAME. i want to make it playable. i don't want to test if it is, i want to
+  see it", then: "why do you REFUSE to attach it correctly, why do you talk me into building things that do the game's
+  job ... rewrite the entire rules. the goal is to port the game with the weave applied and commit our findings what we
+  already did but you refuse to actually implement it in a way that it has merit, measure measure i am so fed up".
+- AGENTS.md and CONTRIBUTING.md rewritten around that goal: attach every call to its correct answer (Windows', the
+  installation's own libraries', the weave's only where the Windows console alone has one); never refuse; never do the
+  game's job; implement with merit; install the entire game; seeing is the proof. The safety rules stayed. The game
+  test is no longer a condition for a commit; docs/HOW-AGENTS-ARE-USED.md has the new order of a step.
+- The port holds every file of the installation (109 of 109, 208.6 GB) and the weave's libraries.
+- Three places where the weave stood in front of the game's own pieces or refused, attached (weave/console.cpp,
+  own_process.cpp, host_libraries.cpp, d3d12_xs.cpp; the sample tests pass, 27 of 27):
+  1. The network: the program's imports from Windows' socket library (17), Windows' web library (8) and the
+     installation's own web library libHttpClient.GDK.dll (23) are no longer answered by the weave's refusals
+     (offline.cpp, kept unconnected). Windows and the installation answer them. What the program sends is stopped by
+     Windows itself: the firewall rule on the port's program file (in and out), which stays on. ExCorvus's words for
+     it, 2026-11-29: "saying it's offline is a no"; "ok, we need to make windows answer yes". Names the program looks
+     up are asked by Windows' own name service, which is not the program's process.
+  2. FidelityFX: the program's four imports of the installation's own loader (amd_fidelityfx_loader_xbox.dll) are no
+     longer re-pointed to the AMD driver's PC library; the installation's own loader answers them.
+  3. Map of a texture on the pool's own pages (the video's layers, 2048 x 2048 and 1024 x 1024 in rows): answered with
+     the address of the texture's bytes on those pages, which are the texture (the fork made it there in the program's
+     own rows). Until now refused, and the installation's own video library then wrote at address 0 (port start 16:50).
+- In the port (C:\whiwhi-alpha\game): d3d12_xs.dll and xmem.dll copied; 14 of 14 of the weave's libraries equal the
+  build; the four firewall rules on. Not started yet.
