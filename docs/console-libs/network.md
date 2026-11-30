@@ -1,6 +1,11 @@
 # The game's network imports, and the weave's refusal
 
-Project rule 3: **nothing online** (no Xbox Live, no Rockstar services). This document lists every function the
+**Since 2026-11-30 evening the refusal described here is no longer connected** (ExCorvus: "saying it's offline is a
+no"; "ok, we need to make windows answer yes"). The program's network imports go to Windows' own libraries and to
+the installation's own web library, and what the program sends is stopped by Windows itself: the firewall rule on
+the port's program file. This document stays as the record of what the program imports and of the old refusal.
+
+Project rule 3 as it stood until then: **nothing online** (no Xbox Live, no Rockstar services). This document lists every function the
 original executable imports from a network library, what the game does when such a call fails, and what the weave
 answers instead — the code is [`weave/offline.cpp`](../../weave/offline.cpp), the test is
 [`weave/tests/test_offline.cpp`](../../weave/tests/test_offline.cpp).
