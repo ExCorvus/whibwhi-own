@@ -1,0 +1,57 @@
+# Where in the weave's code (and in the fork) each refusal's line is written. Read only. Local tool in WORK.
+$frag = [ordered]@{
+  'N1-N4'  = @('the weave does not go online')
+  'R1'     = @("not measured with Windows' runtime yet")
+  'R2'     = @('asked for - not there')
+  'R3'     = @('blob not found')
+  'R4'     = @('XNetworking: the weave')
+  'C/V'    = @('called - not provided yet')
+  'V62'    = @('not covered yet')
+  'V62t'   = @('as a test only')
+  'VNOPSO' = @('a dispatch asked with no pipeline state set')
+  'V41'    = @('a type the PC device does not have')
+  'V70b'   = @('not a whole number of elements')
+  'V48'    = @('the third and fourth numbers are not understood')
+  'V73'    = @('the other three numbers are not understood')
+  'V133f'  = @('are console-only; they are not understood')
+  'A9'     = @('kept on record and never called')
+  'Q35'    = @('and last argument')
+  'Q31'    = @('Nothing reads this record yet')
+  'VCVM'   = @('the driver manages virtual memory')
+  'V14'    = @('in no region')
+  'V25'    = @("in the weave's untiled layout")
+  'V127'   = @("as the console's library does")
+  'PRES'   = @('copied into it at every present', 'copied and presented to the window')
+  'FRAME'  = @("the weave's frame clock runs")
+  'S30'    = @('not recognised, answered not implemented')
+  'SSTG'   = @('no staging buffer on a PC')
+  'SFAC'   = @('answering with our own factory')
+  'TSWZ'   = @('XGSuggestSwizzleMode')
+  'TX50'   = @("the texture object's method at offset")
+  'TF4'    = @('were proven)')
+  'TFARR'  = @('arrays and cubes were not proven')
+  'TFLEV'  = @('count differently')
+  'TFCOPY' = @('PC texture(s) made')
+  'TDUAV'  = @('a PC has no such texture')
+  'TUAV0'  = @('A WRITABLE VIEW IS ASKED')
+  'TIMP'   = @('the PC device refused the texture in rows', 'did not take over memory')
+  'TSTAND' = @('a real PC texture stands for')
+  'TLAY'   = @('is a console tiling number')
+  'TMAP'   = @('not in memory the image can read')
+  'PTOPO'  = @('names primitive topology type')
+  'PIPE'   = @('a new reason a pipeline was not made')
+  'K1'     = @('Shared fences not supported', 'Ignoring flags %#x')
+  'K2'     = @('Unhandled type %#x')
+  'K3'     = @('Ignoring root signature flags')
+  'K4'     = @('exceeds maxBufferSize')
+  'WIN'    = @('made as on the console')
+}
+$files = @(Get-ChildItem E:\whiwhi\weave -Recurse -Include *.cpp,*.h,*.hpp | Where-Object { $_.FullName -notmatch '\\build|\\tests\\' }) +
+         @(Get-ChildItem E:\vkd3d-fork\libs -Recurse -Include *.c,*.h -ErrorAction SilentlyContinue)
+$out = foreach ($k in $frag.Keys) {
+  $hits = foreach ($f in $frag[$k]) { Select-String -Path $files.FullName -SimpleMatch -Pattern $f | Select-Object -First 4 }
+  if (-not $hits) { "$k : NOT FOUND in the code ($($frag[$k] -join ' | '))" }
+  else { foreach ($h in $hits) { "$k : $($h.Path.Replace('E:\whiwhi\','').Replace('E:\vkd3d-fork\','fork\')):$($h.LineNumber)" } }
+}
+[IO.File]::WriteAllLines('C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\refusals\code_places.txt', [string[]]$out)
+$out
