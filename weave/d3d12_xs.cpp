@@ -9876,19 +9876,32 @@ ID3D12Device13* pc_device13(Wrap* self);
 // memory. The bytes at the image's address are NOT the texture's pixels and nothing copies between the two here;
 // code of the image that read or wrote those bytes directly would not see or change the picture.
 // Dropped from the description: the console layout number and the console-only flag bits.
-// Bytes per pixel of the plain (not block-compressed, not depth) formats a texture in rows can have; 0 otherwise.
+void* xg_function(const char* name);  // a function of the weave's texture layout library, defined further down
+
+// Bytes per pixel of a texture that can lie in plain rows: the texture layout library's own number, the one that
+// told the program its rows (whiwhi_xg_bits_per_pixel), so the two cannot differ. 0 for the formats whose rows are
+// not plain colour rows: block formats (rows of blocks), depth formats (the fork makes them as depth targets, not in
+// rows), and the numbers from 116 on (the console's own depth formats and ones not measured). 0 also, for now, for
+// the 12-byte formats (5 to 8): whether the driver takes them in rows has not been asked yet.
 unsigned row_texture_pixel_bytes(DXGI_FORMAT f) {
     const unsigned n = static_cast<unsigned>(f);
-    if (n >= 60 && n <= 65) {
-        return 1;  // R8 family, A8
+    const bool blocks = (n >= 70 && n <= 84) || (n >= 94 && n <= 99);
+    const bool depth = (n >= 19 && n <= 22) || n == 40 || (n >= 44 && n <= 47) || n == 55;
+    if (blocks || depth || n >= 116 || (n >= 5 && n <= 8)) {
+        return 0;
     }
-    if ((n >= 48 && n <= 54) || (n >= 56 && n <= 59)) {
-        return 2;  // R8G8 family, R16 family without D16
+    using Bits = unsigned (*)(unsigned);
+    static const auto bits = reinterpret_cast<Bits>(xg_function("whiwhi_xg_bits_per_pixel"));
+    if (!bits) {
+        static std::atomic<bool> said{false};
+        if (!said.exchange(true)) {
+            logf("device slot 133: the texture layout library gives no bits per pixel (whiwhi_xg_bits_per_pixel) - no "
+                 "placed texture can lie in the program's memory\n");
+        }
+        return 0;
     }
-    if ((n >= 23 && n <= 39) || (n >= 41 && n <= 43) || (n >= 87 && n <= 93)) {
-        return 4;  // R10G10B10A2, R11G11B10, R8G8B8A8, R16G16, R32 without D32, B8G8R8A8 / X8
-    }
-    return 0;
+    const unsigned b = bits(n);
+    return b % 8 == 0 ? b / 8 : 0;
 }
 
 // A texture the program reads or writes in rows lies IN the program's memory, as on the console (ExCorvus,
@@ -9898,7 +9911,8 @@ unsigned row_texture_pixel_bytes(DXGI_FORMAT f) {
 // memory the driver imports, with exactly those rows. So the program's memory at that address is opened as a heap
 // (as for buffers) and the PC texture is placed in it in the public row-major layout. Only for a two-dimensional
 // texture of one level and one slice, not drawn into, whose rows the PC lays out the same way (a row a multiple of
-// 256 bytes) and that starts on a 64 KiB boundary of the opened memory; any other texture is answered as before.
+// 256 bytes) and that starts on a 4 KiB boundary; any other texture is answered as before, and the placement says
+// why (once for each reason and format).
 // The lens (defined after the texture proof, further down): in a measuring run with the texture proof on, every
 // picture the weave has in rows is also shown to the helper's window. It only looks.
 namespace lens {
@@ -9915,15 +9929,46 @@ void rows(const char* who, unsigned width, unsigned height, unsigned format, uns
 std::mutex g_in_memory_lock;
 std::vector<std::pair<unsigned long long, unsigned long long>> g_in_memory;
 
+// Whether this is the first time `what` is said for this format (each reason, and each format that lies in the
+// program's memory, is written once with the texture's description).
+bool first_for_format(const std::string& what, unsigned format) {
+    static std::mutex lock;
+    static std::set<std::pair<std::string, unsigned>> seen;
+    std::lock_guard<std::mutex> hold(lock);
+    return seen.emplace(what, format).second;
+}
+
+void not_in_program_memory(unsigned long long address, const D3D12_RESOURCE_DESC1& d, const char* why) {
+    if (first_for_format(why, static_cast<unsigned>(d.Format))) {
+        logf("device slot 133: the texture at 0x%llx (dimension %d, %llu x %u x %u, %u mips, format %d, %u samples, "
+             "flags 0x%x) does not lie in the program's memory: %s - a PC texture of its own instead\n",
+             address, static_cast<int>(d.Dimension), static_cast<unsigned long long>(d.Width), d.Height,
+             static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels), static_cast<int>(d.Format),
+             d.SampleDesc.Count, static_cast<unsigned>(d.Flags), why);
+    }
+}
+
 HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned long long address,
                                   const D3D12_RESOURCE_DESC1& pc_desc, unsigned layout, const D3D12_CLEAR_VALUE* clear,
                                   void** out, bool show) {
-    const unsigned pixel = row_texture_pixel_bytes(pc_desc.Format);
     const unsigned drawn = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL |
                            D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     if (pc_desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || pc_desc.MipLevels != 1 ||
-        pc_desc.DepthOrArraySize != 1 || pc_desc.SampleDesc.Count != 1 || !pixel ||
-        (static_cast<unsigned>(pc_desc.Flags) & drawn) || (pc_desc.Width * pixel) % 256 != 0) {
+        pc_desc.DepthOrArraySize != 1 || pc_desc.SampleDesc.Count != 1) {
+        not_in_program_memory(address, pc_desc, "it is not a two-dimensional texture of one level, one slice and one sample");
+        return S_FALSE;
+    }
+    if (static_cast<unsigned>(pc_desc.Flags) & drawn) {
+        not_in_program_memory(address, pc_desc, "it is drawn into (a render target, a depth target or writable)");
+        return S_FALSE;
+    }
+    const unsigned pixel = row_texture_pixel_bytes(pc_desc.Format);
+    if (!pixel) {
+        not_in_program_memory(address, pc_desc, "its format has no plain colour rows here");
+        return S_FALSE;
+    }
+    if ((pc_desc.Width * pixel) % 256 != 0) {
+        not_in_program_memory(address, pc_desc, "its rows are not a multiple of 256 bytes");
         return S_FALSE;
     }
     const unsigned long long bytes = pc_desc.Width * pixel * pc_desc.Height;
@@ -9935,13 +9980,12 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
         const HMODULE core = GetModuleHandleA("d3d12core.dll");
         return core ? reinterpret_cast<OnMemory>(GetProcAddress(core, "vkd3d_xbox_texture_on_memory")) : nullptr;
     }();
-    if (!on_memory || (address & 0xFFFull)) {
-        static std::atomic<int> told{0};
-        if (told.fetch_add(1) < 4) {
-            logf("device slot 133: the texture at 0x%llx could not lie in the program's memory (%s) - a PC texture of "
-                 "its own instead\n",
-                 address, on_memory ? "not on a 4 KiB boundary" : "the graphics library has no texture on memory");
-        }
+    if (!on_memory) {
+        not_in_program_memory(address, pc_desc, "the graphics library has no texture on memory");
+        return S_FALSE;
+    }
+    if (address & 0xFFFull) {
+        not_in_program_memory(address, pc_desc, "it does not start on a 4 KiB boundary");
         return S_FALSE;
     }
     (void)clear;
@@ -9962,7 +10006,7 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
     (void)device;
     if (hr != 0 || !resource) {
         static std::atomic<int> told{0};
-        if (told.fetch_add(1) < 4) {
+        if (told.fetch_add(1) < 4 || first_for_format("refused in rows", static_cast<unsigned>(rows.Format))) {
             logf("device slot 133: the PC device refused the texture in rows at 0x%llx (%llu x %u, format %d, initial "
                  "layout 0x%x): 0x%lx - a PC texture of its own instead\n",
                  address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
@@ -9984,7 +10028,7 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
                         static_cast<unsigned>(rows.Width * pixel));
     }
     static std::atomic<int> told{0};
-    if (show || told.fetch_add(1) < 8) {
+    if (show || told.fetch_add(1) < 8 || first_for_format("lies in the program's memory", static_cast<unsigned>(rows.Format))) {
         logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d) lies in the program's memory, in rows of "
              "%llu bytes, as on the console - what the program writes there is the texture\n",
              address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
@@ -11950,7 +11994,9 @@ void __stdcall w_resource_unmap(Wrap* self, unsigned int subresource, const D3D1
 
 // Resource slot 10, GetDesc: the 56-byte description, in either argument order (see struct_return_thunk; the
 // image was seen calling it with the resource first and the place second). For a buffer over the image's memory
-// the width told is the one the image asked for, not the longer PC buffer's.
+// the width told is the one the image asked for, not the longer PC buffer's. A texture keeps its own width: read
+// in the program at its call (image+0x501f80e, in fn 0x501f530), it takes the answer as the texture's description
+// for a view of it (device slot 70), with only the format and two flag bits changed.
 void* __stdcall w_resource_desc(void* first, void* second) {
     Wrap* self = is_wrap(first) ? static_cast<Wrap*>(first) : is_wrap(second) ? static_cast<Wrap*>(second) : nullptr;
     void* const place = self == first ? second : first;
@@ -11966,7 +12012,7 @@ void* __stdcall w_resource_desc(void* first, void* second) {
         return nullptr;
     }
     D3D12_RESOURCE_DESC desc = static_cast<ID3D12Resource*>(self->pc)->GetDesc();
-    if (self->over_image_memory) {
+    if (self->over_image_memory && desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER) {
         desc.Width = self->title_bytes;
     }
     std::memcpy(place, &desc, sizeof(desc));
