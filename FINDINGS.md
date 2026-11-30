@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 03:33 / 03:33)
+## Current state (2026-11-30, game test 03:53 / 03:53)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -24,7 +24,8 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   four 32-bit floats a pixel). The starts of 01:06 and 01:35 had the start's packaged word kept (Windows gave the
   four parts there too); 01:35 also had the shader store. In every port start the weave made none of the program's
   pipelines from streams: it knew the program only when the boot tool placed it. Changed 2026-11-30 (the graphics
-  library notes the program's own image); not yet seen in a port start.
+  library notes the program's own image), and the texture of the Map now lies in the program's memory; neither is
+  seen in a port start yet.
 - **A run that is watched is started by the player's own hand.** Only then does Windows let the window come to
   the front. What is on the screen is confirmed by eyes, not by log lines.
 - **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
@@ -4597,3 +4598,32 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   build can only be told by her eyes, in a start by her hand.
 - Open, ExCorvus's decision: whether the range is taken only when the image carries the program's own mark
   (__XMemAllocationHooks__, the mark the memory library already uses to know the program).
+
+## 2026-11-30 - a texture the program places lies in its memory whatever its plain format; GetDesc keeps a texture's width (game test 03:53 / 03:53, PASS, measured)
+
+- Port start 01:35: the run fell right after the weave refused Map for a texture the program had placed (256 x 1,
+  format 2 = four 32-bit floats a pixel, no drawing marks; port log line 1117), with the fault image+0x13360a3 on the
+  same thread (line 1118). The link between the two is not shown. The boot tool's runs never ask for this Map.
+- Why it was refused (read in weave/d3d12_xs.cpp): a placed texture lies in the program's memory only when the weave's
+  table knows its bytes per pixel, and that table knew only formats of one, two and four bytes. Format 2 got 0, so the
+  texture became a PC texture of its own without a word in the log, and Map then refused it.
+- Changed, at the placement: the bytes per pixel come from the texture layout library's own table, the one that told
+  the program its rows, so the two cannot differ. 0 for block formats, depth formats and the numbers from 116 on; held
+  back for now, the 12-byte formats (5 to 8), which the driver has not been asked to take in rows. When a placed
+  texture does not lie in the program's memory, the placement says why, once for each reason and format.
+- GetDesc (resource slot 10), read in the program at its call (image+0x501f80e, in fn 0x501f530): the program takes
+  the answer as the texture's description for a view of it (device slot 70, through fn 0x4ecc800), and changes only
+  the format and two flag bits. The weave told every resource over the program's memory its byte count as its width.
+  That is right for a buffer; for a texture in rows it was a wrong width (the 2048 x 2048 video layer: 4,194,304). Now
+  only a buffer is told its byte count. A second reader checked the plan against the code and the logs first.
+- Game test 03:53 (both starts, the program's window shown): PASS. The same textures lie in the program's memory as
+  before (the two video layers and three small tables); every other placed texture now says why it does not (most are
+  drawn into; the others have levels, slices, several samples, or a third dimension). The 256 x 1 texture is not asked
+  for in the boot tool's runs: whether Map now succeeds, and what the program does after it, needs a port start.
+- Same step, not changed: in the port start of 01:35 the driver refused three 3840 x 2160 one-channel textures in rows
+  (0x8007000e, lines 1107-1112), seen on 2026-11-29 night and not followed. Why: not read.
+- Read in the port log, not changed yet: a view by address (device slot 70) of a texture the weave made as a PC texture
+  of its own (one that is drawn into) copies the program's memory at that address into yet another PC texture, and
+  that memory is empty (line 571: the 1280 x 720 texture placed at line 567, "all zero now"). GetDesc also tells such a
+  texture the PC layout 0 instead of the program's 0x102 (line 568), and that answer comes back as the view's
+  description. On the Windows console that view reads the texture the picture was drawn into.
