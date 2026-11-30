@@ -4675,3 +4675,23 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   shows the right texture; what is pushed into it is the next strand.
 - Open: a texture drawn into as a target and viewed in another family (format 42 as 67) needs the castable formats of
   the public creation call; the weave passes none.
+## 2026-11-30 - three night runs: vkd3d took the program's memory over, the user-interface stop follows the end of the loading, the refused 4K textures will say what memory they are (game test 05:02 / 05:03, PASS)
+
+- Read in the fork (libs/vkd3d/memory.c, vkd3d_import_host_memory): where the weave opens the program's memory as a
+  heap (the page pool of device slot 74, each span of device slot 133), vkd3d falls back to memory of its own when the
+  driver does not take the memory over, and says so only at its warning level, which is not printed by default. One
+  plain run with that level on (04:55): no fallback. The page pool (6,236 MiB, more than the driver's largest single
+  allocation of 2 GiB, which vkd3d warned about) and the 182,452,224-byte buffer were taken over. Nothing changed.
+- Two plain runs started by scripts/run_program.ps1 alone (04:55, 04:57): alive after 60 s, still inside "I am
+  loading". A third of 300 s (05:00): the loading ran from 7.7 s to 92.9 s (and once more 94.3-95.1 s), and at
+  98.7 s the program stopped at image+0x161b994. The game tests' runs stop there a few seconds after their much
+  shorter loading too (for example loading ended at 25.1 s, stop at 26.9 s). So in the boot runs looked at, the stop
+  at the user interface follows the end of the loading; how long the loading takes varies from 3 s to 85 s, and why
+  is not measured. The port start of 03:59 ran for minutes without that stop; whether its loading had ended is not
+  known.
+- The three 3840 x 2160 textures of format 61 that the PC device refused in the port start of 03:59 (0x8007000e)
+  are not reached in boot runs. weave/d3d12_xs.cpp now adds a line to that refusal: what Windows answers for the
+  memory (state, type, protection, the size of the piece, whether the texture goes on past it) and which region of
+  the memory library holds the address, with the program's own words for it. Only read; nothing else changed.
+- Game test 05:02 / 05:03: PASS on build 9BF869B6116C6891AD0FBDDADAB06DA31AB14A05A4A550EF8D57200A309B1F54; both
+  runs end at image+0x161b994 (the plain one after 19 s, the measuring one after 54 s).
