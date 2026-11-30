@@ -21,8 +21,12 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   ExCorvus's start of 2026-12-01 00:02 ("it started but still no picture"): none made yet, because where a shader
   states its hardware settings (wave size, the registers filled at its start, its shared memory) is not known.
   Since 00:20 in the port: the door makes the shaders that need none of those settings, and writes its readings of
-  the first 64 shaders on the PC, to find where the settings are. Entries "the door for the program's calculating
-  shaders", 2026-12-01 "the door's first start" and "the door reads no settings where a shader does not keep them".
+  the first 64 shaders on the PC, to find where the settings are. Her start of 00:24: sixteen calculating shaders
+  reached the graphics card, the first ever; no picture. The readings showed the settings: COMPUTE_PGM_RSRC2 and the
+  thread counts, kept before the code. Since 00:34 in the port the door reads them (the group number, the wave count
+  and place, the thread numbers, the group memory). Not known yet: where the lane count is kept. Entries "the door
+  for the program's calculating shaders", 2026-12-01 "the door's first start", "the door reads no settings where a
+  shader does not keep them" and "the shader's setup words".
 - **The goal and the rules, since 2026-11-30 evening** (ExCorvus: "rewrite the entire rules"; "the goal is to port
   the game with the weave applied and commit our findings what we already did"): every call of the program is
   attached to its correct answer, the weave never refuses and never does the game's job, and the proof is the port
@@ -5582,3 +5586,34 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   because it reads its group's number, one refused for s_sendmsg. Among the made: a program made for 32 lanes that
   keeps a value in vcc_hi.
 - In the port: d3d12core.dll (vkd3d-xbox 0cd837e9, dxil-spirv-xbox 68963507); the weave's libraries unchanged.
+## 2026-12-01 - the shader's setup words (port start 00:24:08, ExCorvus; built 00:34)
+
+- ExCorvus's start at 00:24:08 with the door of 00:20: "no picture". The program ran about nine minutes (closed at
+  00:33:28), presented more than 8,192 frames and wrote no crash note (runs/2026-12-01-0024-port). Sixteen of its
+  calculating shaders reached the graphics card through the door, the first ever. Of the first 2,048 asked, 15 were
+  made; 1,693 waited only because they read a register the hardware fills from the shader's settings (their group's
+  number among them), 132 because nothing said how many lanes their wave has, 105 for showing both lane forms, 69
+  because the module reader stops after an end word, 12 for s_setpc, a few for single instructions.
+- The door's readings of 64 shaders (kept on her PC) were lined up with what each shader's code shows
+  (workbench/shaders/door_readings.py):
+  - Right after the record (0x70 bytes) and an eight-byte place, before the code, every shader holds four words:
+    COMPUTE_PGM_RSRC2 in AMD's public layout, then the thread counts X, Y and Z, in all 64 equal to the ones 'PSV0'
+    declares.
+  - RSRC2's number of user registers equals the record's word at +0x14 (upper half) in all 64. Its group memory (in
+    512-byte steps) agrees with the record's word at +0x4C, the bytes the shader uses: zero exactly for the shaders
+    that use none. The registers the hardware fills after the user registers (the group number's x, y and z as
+    switched on, then the group's wave count and place) are exactly the ones the code reads at its start beyond the
+    table's: groups of 8 x 8 read x and y, some also z; groups of 64 x 1 read x.
+  - The record's word at +0x40 is 0x00020306 and at +0x54 is 1 in all 64; +0x50 differs from shader to shader
+    (perhaps register counts; not read). Where the lane count is kept is not seen yet: none of the 64 showed a
+    32-lane form.
+- Built (dxil-spirv-xbox 484e3bcf, vkd3d-xbox 69a8067c; in the port at 00:34): the door reads those setup words after
+  three checks (the thread counts equal 'PSV0's, the user registers equal the record's, the group memory agrees). It
+  puts the group number's parts, the group's wave count and place (bits 0-5 the number of waves in the group, bits
+  6-11 the wave's place, the waves formed from the threads in their order) and the thread numbers where the chip puts
+  them, and reserves the group memory the setup words name. It refuses a shader that reads a user register its table
+  does not name, or its scratch offset, or whose setup words do not hold up. Its readings now keep up to sixteen
+  shaders of each kind of lane work (none, only 32-lane forms, only 64-lane forms, both, lane work without either),
+  with the instructions that showed the lane count, to find where the lane count is kept.
+- Checked offline (xbox/door_test.cpp): eight shaders made by hand; five made (spirv-val accepts each), three refused
+  with their reasons (a user register the table does not name, setup words whose thread counts differ, s_sendmsg).
