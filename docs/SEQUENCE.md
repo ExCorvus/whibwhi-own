@@ -73,8 +73,11 @@ around, the program. Each is a layer of the same sequence.
 - **The weave's own preparation.** Its libraries are connected and carry their own C++ runtime, so the program
   keeps the one the installation ships. Thread storage index 0 belongs to the program. The program's exported
   allocation routines are connected to the memory library. The fault report is attached. The shader store is
-  loaded, so that this time is not on the program's clock.
-  FINDINGS 2026-11-26 "TLS slot 0"; 2026-11-28 "the shader store"; 2026-11-29 02:29, 02:56.
+  loaded, so that this time is not on the program's clock: by the graphics library itself when it starts, in both
+  ways of starting. Until 2026-11-30 only the boot tool loaded it, and the program file started by Windows itself
+  wrote every shader again on its own clock.
+  FINDINGS 2026-11-26 "TLS slot 0"; 2026-11-28 "the shader store"; 2026-11-29 02:29, 02:56; 2026-11-30 "the shader
+  store in both ways of starting".
 - **Two ways of starting.** The boot tool, which places the program file in its own process (tests and
   measuring). And the program file itself, started by Windows from an installation that holds the weave's
   libraries beside it; there the weave writes its answers into the program's import table at its own start-up
