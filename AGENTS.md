@@ -37,9 +37,8 @@ What works today, and where a run currently stops, is in the **Current state** b
    written falls on time the game's own clock already counts. The store holds the written PC shaders and, of each
    game shader, only a fingerprint (hash, length, stage), never its bytes. vkd3d's own pipeline cache is kept on
    the PC the same way (`%LOCALAPPDATA%\whiwhi\vkd3d-cache`). The game's memory is not copied to disk.
-6. **Leave the game's hang watchdog alone.** The game runs its own watchdog thread (described in
-   [docs/exe-map/MAP.md](docs/exe-map/MAP.md) section 4). Do not disable it and do not report progress to it that
-   did not happen.
+6. **Leave the game's hang watchdog alone.** The game runs its own watchdog thread (read from the executable by
+   `measure/watchdog.py`). Do not disable it and do not report progress to it that did not happen.
 7. **One Vulkan path is banned** because it crashed the graphics driver and the whole machine (AMD RX 9070 XT,
    measured during the earlier attempt): sparse buffers created with
    `VK_BUFFER_CREATE_DEVICE_ADDRESS_CAPTURE_REPLAY_BIT`. The earlier ban on building pipelines on another thread
@@ -65,14 +64,11 @@ What works today, and where a run currently stops, is in the **Current state** b
 12. **No leaked development kits or other confidential material, not even as a reference** (ExCorvus,
     2026-11-28). Everything comes from the program itself, from Windows on the user's PC and from public
     documentation. Do not download, open or read such material, and do not take anything from texts that quote it.
-13. **`docs/exe-map/` is the map of the original executable and nothing else, and it is locked** (ExCorvus,
-    2026-11-29: "it is meant to be a map of the original executable"; "we need to redo the exe map. completely. and
-    write protect the folder"). A page there holds only what the executable itself does, read from the file, and
-    each statement has a script in `measure/` that repeats it. What the weave answers, what a run showed and what
-    anyone plans do not belong there: they go to FINDINGS.md and the other pages of `docs/`. Nobody changes a file
-    in that folder without ExCorvus's word for that change. The pages that are there now are being replaced: the
-    main map came in with the repository's first commits, carried over from the time of the earlier attempt (rule
-    9), and was patched afterwards. Until a page has been redone, read it as a list of questions, not as answers.
+13. **`docs/exe-map/` is the wrong place** (ExCorvus, 2026-11-30: "all you should find is that it is the wrong
+    place"; "it's not meant to be the playground for you to 'correct' things into"). Its pages were deleted on
+    2026-11-30 by her decision. It holds one file, `THIS-IS-THE-WRONG-PLACE`, and on the PC nobody can read or write
+    it. Do not look for answers there, and not in its old pages in the history. What the executable does is read
+    from the executable itself (rule 10), and a result read from it gets a script in `measure/` that repeats it.
 
 ## How work is done
 
@@ -105,8 +101,7 @@ What works today, and where a run currently stops, is in the **Current state** b
 
 - [`weave/`](weave/) — the runtime, its tools and tests; [weave/README.md](weave/README.md) lists every file.
 - [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md) — how to build, test and run.
-- [docs/exe-map/](docs/exe-map/) — what the executable does: memory model, watchdog, graphics calls. Locked and
-  being redone (rule 13).
+- `docs/exe-map/` — the wrong place (rule 13).
 - [docs/console-libs/](docs/console-libs/) — what the executable asks of each console-only library.
 - [docs/SHADER-TRANSLATOR.md](docs/SHADER-TRANSLATOR.md) — the shader translation plan.
 - [docs/SEQUENCE.md](docs/SEQUENCE.md) — the one start-up sequence, strand by strand: the first page to read.
