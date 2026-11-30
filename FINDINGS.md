@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 01:31 / 01:31)
+## Current state (2026-11-30, game test 03:33 / 03:33)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -18,11 +18,13 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
 - **Where a run ends.** Boot-tool runs (both PASS): the program loads in about six seconds, shows its first
   pictures at about eleven, runs its frame rhythm and falls at image+0x161b994 in its user interface: the
   interface's host movie was made and stepped once, and answers "nothing" when asked for its root. Its watchdog
-  and frame pacer run normally up to that moment. The port (starts of 2026-11-29 22:44 and 2026-11-30 01:06): about
-  fourteen seconds, the program's own crash note says "Game Running", frame 44 and frame 39; both fell at
+  and frame pacer run normally up to that moment. The port (starts of 2026-11-29 22:44, 2026-11-30 01:06 and 01:35):
+  about fourteen seconds, the program's own crash note says "Game Running", frame 44, 39 and 40; all fell at
   image+0x13360a3 on the window thread, right after the weave refused Map for a texture the program placed (256 x 1,
-  four 32-bit floats a pixel). The start of 01:06 had the start's packaged word kept (Windows gave the four parts
-  there too) and no shader store: it wrote every shader again on its own clock. Not yet run with the store.
+  four 32-bit floats a pixel). The starts of 01:06 and 01:35 had the start's packaged word kept (Windows gave the
+  four parts there too); 01:35 also had the shader store. In every port start the weave made none of the program's
+  pipelines from streams: it knew the program only when the boot tool placed it. Changed 2026-11-30 (the graphics
+  library notes the program's own image); not yet seen in a port start.
 - **A run that is watched is started by the player's own hand.** Only then does Windows let the window come to
   the front. What is on the screen is confirmed by eyes, not by log lines.
 - **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
@@ -48,7 +50,8 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   are not done.
 - **Shaders:** the program asks for finished code first (device slots 57, 67, then 55) and falls back to
   containers (slots 86, 62). The weave translates the graphics containers of slot 86 (about 49,500 pipelines
-  made; a late group refused, each with its reason). Behind a switch (`WHIWHI_FIRST_WAY=1`) it accepts the
+  made in the boot tool's runs, none in the port starts so far, see above; a late group refused, each with its
+  reason). Behind a switch (`WHIWHI_FIRST_WAY=1`) it accepts the
   finished code and makes PC pipelines from it for the shapes read so far, the two the program draws its frames
   with among them. The program's own compute shaders are not made in either way; only the builder library's PC
   compute shaders are.
@@ -4561,3 +4564,36 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   docs/INDEX.md that rested only on an old page (device slot 55) is marked "not yet read again from the executable".
   The comments in weave/ and scripts/game_test.ps1 follow with the next tested build. Older entries of this diary
   still name the old pages: they are history, not a place to look.
+
+## 2026-11-30 - the program's own root signatures in the port: the weave knew the program only when the boot tool placed it (game test 03:33 / 03:33, PASS, measured)
+
+- Every port start that left a log (2026-11-29 21:25 and 22:44, 2026-11-30 01:06 and 01:35, all by ExCorvus's hand)
+  made not one of the program's pipelines from streams: "device slot 86 #32768 ... the stream's root signature was not
+  created by the program's own code; 0 made, 32768 not so far". The start of 01:35 had the shader store loaded before
+  the program started (8,509 records), so the store is not the cause. The boot tool's runs of the same build (game test
+  01:31) made the program's four root signatures with their parameters as register spaces and 49,560 pipelines. Both
+  ways ask for these pipelines from the same place in the program (image+0x2479a8d); Windows placed the port's image at
+  another address.
+- Why (read in weave/d3d12_xs.cpp): device slot 16 took a root signature as the program's when the call returned to a
+  place in no loaded module ("the image, placed by the weave"). That is true only when the boot tool places the image
+  itself. In the port Windows loads the program as the process's own module, so every root signature of the program was
+  made as a library's, without the layout the weave keeps for it, and every stream naming one was refused. The same
+  empty layout also changed the sampler heap's table on the lists and the first way's roots in the port.
+- Changed, at the source (how the weave knows the program): the graphics library notes the program's image when the
+  program asks for its device (the allocation that holds the caller, its size from the image's header; once, a second
+  request changes nothing), and slot 16 asks whether the call returns into that image. One line names the image's
+  range, the caller's place in it and the file Windows knows there. A second reader checked the plan against the code
+  and the logs first.
+- Game test 03:33 (boot tool, both starts): "the program's image: 0x140000000 to 0x14b06d000 (184995840 bytes); the
+  device was asked from image+0x24785bc; the file Windows knows there: none"; the four root signatures made as before;
+  49,560 made and 4,096 not in both runs; the same key moments as 01:31 (the fault image+0x161b994 at about 14 s in the
+  plain run). The measuring run still has the few pipelines refused for this reason that were seen on 2026-11-29 and
+  not read.
+- Not seen yet: the port way. It needs a port start.
+- Also in this build: the comments in weave/ and scripts/game_test.ps1 no longer point to docs/exe-map (the wrong
+  place); the game test compares a run only with docs/console-libs.
+- The game test starts the program hidden unless it is given -Show; this one was started by the agent without it, so
+  ExCorvus saw only a black window that did not come to the front, and no Radeon logo. Whether the logo is there in this
+  build can only be told by her eyes, in a start by her hand.
+- Open, ExCorvus's decision: whether the range is taken only when the image carries the program's own mark
+  (__XMemAllocationHooks__, the mark the memory library already uses to know the program).
