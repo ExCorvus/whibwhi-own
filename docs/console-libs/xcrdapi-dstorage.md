@@ -244,3 +244,25 @@ show. The program's design expects the work to go on in the background after Sub
 request out when it is enqueued, which is the same result for a caller that waits, and could change the order
 in which separately requested files become ready for a caller that only asks (the streaming worker,
 fn 0x2a8bfc0): not measured.
+
+## 10. The third shape carried out (2026-11-30 evening)
+
+- **Where the program stopped.** The six port starts of 2026-11-30 from 19:19 to 19:40 ended at the breakpoint of
+  the resource-range builder fn 0x4ffd520 at image+0x4ffd879. The builder walks the archive's table of pieces
+  (8-byte entries: start in 4 KiB units in bits 30 to 51, the kind of packing in bits 26 to 29, the place in the
+  file in the low 24 bits times 256, the padding at the end in the top 12 bits) and stops the program itself when
+  the range asked does not fit: at 0x4ffd879 when a packed piece is asked for less than its whole. In every start: a
+  range of 8 KiB whose first 4 KiB were a whole packed piece and whose rest ended inside the next packed piece of
+  16 KiB. The stop comes before the next request; the result of the request before (refused) is not looked at there.
+- **The destination by page-table entry.** When the destination lies in the graphics-only view and its page is
+  mapped, fn 0x4ffd8c0 gives the address of the program's own entry for that 64 KiB page (a table of one entry per
+  page of the view, beside the table of the page record's state), and the request carries option 0x200000, that
+  address at +0x08 and the destination's low 16 bits (the place in the page) at +0x10. The program writes each entry
+  (code at image+0x55aa6a0, and the same in its page mapper fn 0xf2c470) as the number of the physical page it maps
+  there times 16: the form in which the memory library hands out physical pages (XMemAllocatePhysicalPages). On the
+  console the storage engine writes into the memory the entries name.
+- **Since 2026-11-30 evening** the weave carries such requests out, plain or zlib (options 0x200000 and 0x200001):
+  the storage library reads (and decodes) the bytes and the memory library writes them into the physical pages the
+  entries name, from the place in the first page on into the next (whiwhi_xmem_write_pages); every range the pages
+  are mapped into shows them. The other kinds of packing (option bits from the kinds 1 to 7 and 9 to 13) stay
+  refused: how they are coded is not known.
