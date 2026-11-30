@@ -370,3 +370,31 @@ its own layout) and without a proven reading of +0x48's fourth argument, which i
   textures; thirteen 33 x 33 x 33 volumes are created empty (fn 0x1ca1d60) and filled later on the graphics side.
   Each of them is made through the program's texture maker fn 0x34beb0, which stops at a breakpoint of its own
   (0x34c0bd) when its view-making step fn 0x501f530 gives back nothing.
+## Corrections of 2026-11-30 (read again in the executable and in the port starts of 19:19 to 19:40)
+
+- **What +0x50 is (sections 4.1, 5 and 10.6).** The one caller, fn 0x3441f0 (for the textures the program streams in
+  64 KiB tiles), passes exactly the seven arguments of the public ID3D12Device::GetResourceTiling without the
+  resource: a place for the tiles in all (set to 0 first); a 12-byte packed-mip record (D3D12_PACKED_MIP_INFO); a
+  12-byte tile shape (D3D12_TILE_SHAPE); the number of records it has room for (16, in and out); the first
+  subresource (0); the 12-byte records (D3D12_SUBRESOURCE_TILING). It does not look at the result. Then it reads
+  the tiles in all, the two mip counts of the packed-mip record, and for each level with tiles of its own its width
+  and height in tiles and its first tile, which it packs into 4 bytes a level (first tile in the low 16 bits, width
+  and height in the two high bytes). The levels in the tail get one entry more: its tiles in byte 2, reckoned as the
+  slice's tiles less the other levels', and 1 in byte 3; its first tile is 0. With seven or more entries the function
+  gives up and returns 0.
+- **What the program asked (log of the start of 19:40).** 73 descriptions at that call, all with layout number
+  0x10a (which the program writes itself, the special case of section 2: AMD's mode 10, an arrangement in 64 KiB
+  blocks), one level each, flags 0x300000; e.g. 512 x 512 and 2048 x 1024 in BC1, 1024 x 512 in BC7, 1024 x 128 in
+  BC3. The weave answered +0x50 with "not implemented" and wrote nothing, so every count the program read was 0.
+  Right after these, all six starts stopped at the program's own check in its storage request builder (the entry of
+  2026-11-30 in FINDINGS, "the textures streamed in tiles").
+- **What the library answers since 2026-11-30 evening.** For a description in one of AMD's block modes (layout
+  number 0x101 to 0x11f) the Windows console's own arrangement, from AMD's public address library for the console
+  GPU's generation (whiwhi_addr.dll): +0x50 with the tiles; +0x10, the copies +0x40 and +0x48 and the size the
+  graphics library answers for such a description (device slot 25, with the block's alignment) in the same
+  arrangement. On that generation a slice starts with one block that holds all its small levels (the tail) and the
+  larger levels follow it, the smallest first and level 0 last, which is what the program's own packing assumes (the
+  tail's entry starts at tile 0). Example: 512 x 512 in BC1, one level: 2 tiles, 1 across and 2 down, from tile 0;
+  with ten levels: 3 tiles, level 0 from tile 1, the levels from 1 on in the tail. A description the address library
+  does not lay keeps the rows of section 8, and the log says why. The answer to "you choose the arrangement"
+  (section 2) stays 0x100.
