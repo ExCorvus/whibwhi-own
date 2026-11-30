@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-29 night, game test 22:26 / 22:27)
+## Current state (2026-11-30, game test 00:04 / 00:05)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -16,23 +16,26 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
 - **Where a run ends.** Boot-tool runs (both PASS): the program loads in about six seconds, shows its first
   pictures at about eleven, runs its frame rhythm and falls at image+0x161b994 in its user interface: the
   interface's host movie was made and stepped once, and answers "nothing" when asked for its root. Its watchdog
-  and frame pacer run normally up to that moment. The port (start of 2026-11-29 21:25): twelve seconds, the
-  program's own crash note says "Game Running", frame 6; it stopped at its own breakpoint after a depth texture
-  in format 118 was refused. That format is known in the vkd3d fork since tonight; not yet seen with the program.
+  and frame pacer run normally up to that moment. The port (start of 2026-11-29 22:44): about fourteen seconds, the
+  program's own crash note says "Game Running", frame 44; it fell at image+0x13360a3 on the window thread, right
+  after the weave refused Map for a texture the program placed (256 x 1, four 32-bit floats a pixel). The port has
+  not run with the weave keeping the start's packaged word yet.
 - **A run that is watched is started by the player's own hand.** Only then does Windows let the window come to
   the front. What is on the screen is confirmed by eyes, not by log lines.
 - **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
   only when something changed, then makes the two runs and judges each.
 - **Loading:** the shader database (about 4,200 pieces) is unpacked in about three seconds. Until 2026-11-29 it
   took 55 s: the weave's unpacker read back from memory the program asks as write-combined.
-- **Windows answers where it has the same thing:** the runtime's base object and task queues, IDXGIDevice,
-  GameInput (the installed 4.0), FidelityFX (the AMD driver's library; not called before the runs end).
+- **Windows answers where it has the same thing:** the runtime's base object and task queues; since 2026-11-30
+  also its package, display mode, speech and network parts, because the weave keeps the start's word "this
+  process is a packaged app" and wakes Windows' runtime as an ordinary PC program (the weave's choice);
+  IDXGIDevice, GameInput (the installed 4.0), FidelityFX (the AMD driver's library; not called before the runs end).
 - **The weave's own answers on the player's side:** the user is the one signed in to Windows on this PC, an
   ordinary adult who may, answered the same on every question; the saves are kept on the T: drive (its name,
   "Player", is the save box the program asks for); permanent local storage is a folder of the PC; the title's
   number is read from the installation's identity file. Nothing of this reaches Windows' Xbox part.
-- **Not answered by anyone yet:** three interfaces Windows' runtime refuses inside the program's process (the
-  package, the display mode, the speech synthesizer). XNetworking stays held; the network stays refused.
+- **Still refused:** the network's sending: the weave refuses the program's socket, name and web calls (rule 3).
+  Windows' runtime refuses permanent local storage in either start; the weave answers it (above).
 - **The window** is made at the program's one call: no frame, over the whole main screen.
 - **Graphics:** a Direct3D 12 device on Vulkan through the vkd3d fork. The heaps the shaders see share one memory
   with the program. Textures from the archives are found by the program's page record, rearranged by AMD's public
@@ -50,7 +53,8 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   the colour (0,0,0,0) into a layer, one draw laying that layer onto the picture. The video decoder has been
   handed its functions and has never been asked to open a video. The weave's frame clock is its own and lets the
   program show three pictures in each frame.
-- **Older state:** the block of 2026-11-28 22:52 is replaced by this one; the dated entries below keep it.
+- **Older state:** the block of 2026-11-29 night (game test 22:26 / 22:27) is replaced by this one; the dated
+  entries below keep it.
 
 ## 2026-11-25 - the project restarts as its own shell
 
@@ -4469,3 +4473,34 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
     differences decides is still not measured ("What 0x8924010d means was not found", 2026-11-27).
 - Both runs of this game test were started by ExCorvus's own hand through a start file (the weave's log cannot
   say what came to the front; that is hers to say).
+
+## 2026-11-30 - the start's packaged word: Windows' runtime gives four parts in the program's process (game test 00:04 / 00:05, started by ExCorvus's hand)
+
+- **What decides it** (measured without the program: a test program on the PC that wakes Windows' runtime in one
+  way per process and asks it only for its parts, calling none of their methods; nothing of the game). The
+  program's start passes the flag word 0xa to `InitializeApiImplEx2`: 0x2, and 0x8, the bit its load step sets
+  when it decided that the process is a packaged app (docs/console-libs/xgameruntime.md section 5). Woken with
+  0xa, Windows' runtime refuses every part that hangs on a package: package, display mode, speech, permanent local
+  storage and network (0x8924010d). Woken with 0x2, as an ordinary PC program, it gives package, display mode,
+  speech and network, and refuses permanent local storage (0x80004005). For Windows the process is no package (the
+  registration of 2026-11-29 22:56 was undone). This answers the open question of the entry before ("which of the
+  differences decides").
+- ExCorvus's word before it was built: "yes, build it please".
+- **Built** (weave/xgameruntime.cpp, `InitializeApiImplEx2`): the weave keeps the program's bit 0x8 and wakes
+  Windows' runtime with the rest of the word: the weave's choice (OWN). `WHIWHI_START_AS_PACKAGED=1` hands the
+  word on as given. Each part Windows gives is logged under its own name, with its own count. Read by a second
+  reader before the game test ("go with changes"; all taken: the per-part log, corrected comments, the header of
+  weave/xgameruntime.h). Checked through the weave's new library with the same test program: the word 0xa wakes
+  Windows with 0x2, the four parts are given, permanent local storage is refused with 0x80004005; with the switch,
+  all five are refused with 0x8924010d as before.
+- **Result (game test 00:04 / 00:05, both PASS on this build, both runs started by ExCorvus's own hand; the same
+  in both runs):** the start line "the image's flag word is 0xa ... woken with 0x2"; Windows' runtime answered
+  0x00000000. The package part was given at each of its three asks, the display mode part at four, the speech part
+  at two; the network part was given, and Windows answered "what is my connection": internet (first number 3,
+  then 1 and 6), the byte read as "ready" set. No question about a server was asked. The weave still refused the
+  program's own network calls: getaddrinfo and HCInitialize in both runs, socket in the second. No import was
+  missing. The same user-interface fault at image+0x161b994 (12.8 s in the plain run, 26.9 s in the measuring
+  run). What Windows answers inside the parts is not logged; only the connection is.
+- ExCorvus, asked whether anything looked different on her screen during the two starts: "no nothing looked
+  different".
+- Not run with this yet: the port (the program file started by Windows itself).
