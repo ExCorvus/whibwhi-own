@@ -19,3 +19,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-11-30-1919-port` | ExCorvus's port start with the rules rewritten and the weave attached: stopped at image+0x4ffd879 |
 | `2026-11-30-2015-port` | ExCorvus's port start: she heard the A button and the intro music; stopped at the same check |
 | `2026-11-30-2016-port` | ExCorvus's second start of that evening (20:15:57), the same build: the same stop and the same request |
+| `2026-11-30-2125-port` | ExCorvus's port start at 21:25, before the texture answer: stopped at the same check (frame 171) |
+| `2026-11-30-2230-port` | ExCorvus's port start with the texture answer: no stop; more than 2,048 frames until she closed it; no picture |
