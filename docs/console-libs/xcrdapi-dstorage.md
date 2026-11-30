@@ -252,8 +252,12 @@ fn 0x2a8bfc0): not measured.
   (8-byte entries: start in 4 KiB units in bits 30 to 51, the kind of packing in bits 26 to 29, the place in the
   file in the low 24 bits times 256, the padding at the end in the top 12 bits) and stops the program itself when
   the range asked does not fit: at 0x4ffd879 when a packed piece is asked for less than its whole. In every start: a
-  range of 8 KiB whose first 4 KiB were a whole packed piece and whose rest ended inside the next packed piece of
-  16 KiB. The stop comes before the next request; the result of the request before (refused) is not looked at there.
+  range of 4 KiB from the start of a packed piece of 16 KiB (first misread here as 8 KiB together with the whole
+  packed piece of 4 KiB before it, which was a request of its own; corrected from the program's own crash dumps,
+  FINDINGS 2026-11-30 "where the length of the range at the stop comes from"). The stop comes before any request for
+  that range; the result of the request before is not looked at there. The range's length is the graphics device's
+  answer to "how much memory does this texture need" with the arrangement left to the device, which the weave gives
+  as plain rows (same entry).
 - **The destination by page-table entry.** When the destination lies in the graphics-only view and its page is
   mapped, fn 0x4ffd8c0 gives the address of the program's own entry for that 64 KiB page (a table of one entry per
   page of the view, beside the table of the page record's state), and the request carries option 0x200000, that
