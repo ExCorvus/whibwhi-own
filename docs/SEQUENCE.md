@@ -322,10 +322,12 @@ Several strands arrive here in the same second, on different threads.
   texture's own description words not read). In that start ExCorvus heard the A button's sound and the intro's
   music. Since the build of the same evening (ExCorvus: "let's do the textures, yes") the weave answers it with
   the arrangement the Windows console's device chooses - AMD's public chooser, without the 256-byte and variable
-  blocks as AMD's open driver asks it - and that arrangement's size: OWN, the device's place taken by AMD's chooser;
-  that the Windows console chooses the same is not measured, the next start shows it. FINDINGS 2026-11-30 "the
-  textures streamed in tiles", "ExCorvus hears the program", "where the length of the range at the stop comes
-  from", "the size of a texture whose arrangement the device chooses";
+  blocks as AMD's open driver asks it - and that arrangement's size: OWN, the device's place taken by AMD's chooser.
+  Her start of 22:30 with it did not stop: more than 2,048 frames until she closed it, no picture. In that start 27
+  storage requests by page-table entry were not carried out (packing kind 7, which the storage library does not
+  decode): REFUSED, the next knot of this strand. FINDINGS 2026-11-30 "the textures streamed in tiles", "ExCorvus
+  hears the program", "where the length of the range at the stop comes from", "the size of a texture whose
+  arrangement the device chooses", "the first start that does not stop";
   [console-libs/xg-xs.md](console-libs/xg-xs.md), corrections of 2026-11-30;
   [console-libs/xcrdapi-dstorage.md](console-libs/xcrdapi-dstorage.md) section 10.
 
