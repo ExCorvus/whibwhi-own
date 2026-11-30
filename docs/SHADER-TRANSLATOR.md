@@ -16,7 +16,7 @@ shader.** A shader we cannot translate yet is refused with a precise reason, not
 ## 2. Where it plugs in
 
 The image never asks for a shader compiler directly. It builds a pipeline state and hands it to the device
-(see `docs/exe-map/GRAPHICS-CALLS.md`, device slots 62 and 67). That description carries a pointer to the
+(device slots 62 and 67). That description carries a pointer to the
 shader blob the game loaded from its own data. So the translator's home is behind those device slots:
 
 ```
@@ -53,8 +53,8 @@ which stage, the workgroup size) stay in the device wrapper.
 
 ## 4. The memory model (why this fits the flat-out footing)
 
-The game's shaders address memory with the game's own flat addresses. There is no conversion table (MAP.md
-§1.4): a graphics address is a raw title address, and the console hardware reads it directly. Our hosting
+The game's shaders address memory with the game's own flat addresses. There is no conversion table: a
+graphics address is a raw title address, and the console hardware reads it directly. Our hosting
 model already solves this with one flat backing and a uniform shift
 (`device_address = heap_base + (game_va - flat_base)`, `weave/hosting.hpp`).
 
@@ -88,7 +88,7 @@ Two ways out, and the choice:
 - **Chosen:** keep the game's texture memory as it is, and make the *shader* read it the way the console's
   sampler would. That means the translated fetch must apply the console's tiling arithmetic. This is real work
   and it is staged: the texture description and the 0x6c8-byte layout block the game itself computes
-  (GRAPHICS-CALLS.md §3) are the sources for the arithmetic. A tiling mode we have not implemented is a
+  are the sources for the arithmetic. A tiling mode we have not implemented is a
   refusal for that shader, not a silently wrong fetch.
 
 Until that stage is done, translated **compute** shaders that do not sample textures are useful and testable
