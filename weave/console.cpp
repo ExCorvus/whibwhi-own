@@ -3,7 +3,6 @@
 
 #include "decoder_border.hpp"
 #include "input_border.hpp"
-#include "offline.hpp"
 
 #include <cctype>
 #include <cstdint>
@@ -428,14 +427,6 @@ HWND WINAPI shim_CreateWindowExA(DWORD ex_style, LPCSTR class_name, LPCSTR title
     return window;
 }
 
-// WSAStartup, by name or by its ordinal in the PC's socket library.
-bool is_socket_library_start(const std::string& lower_library, const ImportedFunction& fn) {
-    if (lower_library != "ws2_32.dll") {
-        return false;
-    }
-    return fn.by_ordinal ? fn.ordinal == 115 : fn.name == "WSAStartup";
-}
-
 // The memory library's answer to VirtualFree: through `host` when a tool connects the image, else from the memory
 // library that is already in the process.
 void* memory_library_virtual_free(HostLibraries* host) {
@@ -451,16 +442,11 @@ void* memory_library_virtual_free(HostLibraries* host) {
 // The one list of what the weave answers itself although Windows has a function of that name.
 void* own_answer(HostLibraries* host, const std::string& library, const ImportedFunction& fn) {
     const std::string name = lower(library);
-    // The network boundary (offline.hpp): every import that could open a socket, resolve a name or make an HTTP
-    // request is connected to a refusal instead of the real library. One exception, decided here: WSAStartup
-    // goes to the real library. It initialises the socket library inside this process and sends nothing, and
-    // the image stops in its own check when it fails; refusing it would say the system is not ready when it is.
-    // No socket can exist afterwards all the same, because creating one is refused.
-    if (!is_socket_library_start(name, fn)) {
-        if (void* refusal = offline_replacement(library, fn)) {
-            return refusal;
-        }
-    }
+    // The network (ExCorvus, 2026-11-29: "saying it's offline is a no"; "ok, we need to make windows answer yes";
+    // 2026-11-30: the game's own pieces do their own work). The program's imports from Windows' socket and web
+    // libraries and from the installation's own web library are not answered here: Windows and the installation
+    // answer them. What the program sends is stopped by Windows itself, by the firewall rule on the port's
+    // program file. The weave's old refusals (offline.cpp) are no longer connected.
     // Measuring runs only (input_border.hpp), when a tool hosts the image: a listener in front of Windows' input
     // object. Every call goes on to Windows unchanged.
     if (host && input_border_on() && name == "gameinput.dll" && fn.by_ordinal && fn.ordinal == 1) {
