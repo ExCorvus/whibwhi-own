@@ -195,10 +195,14 @@ counts, and inside a beat it can change from run to run.
 - **S** Streaming in full flow, on several queues.
 - **G** Texture views (device slot 70): flat archive textures (copied to the PC's card by AMD's rule) and the
   program's own row textures (handed on as they lie): WHOLE. Volumes and stacks from the archives: NO, by name.
-  A view by address of a texture the program placed itself: the weave copies the program's memory at that moment
-  into a texture of its own; for one it made as a PC texture of its own (drawn into) that memory is empty, so the
-  view does not show what was drawn (port start 2026-11-30 01:35): NO. FINDINGS 2026-11-29 "file textures answered
-  on the PC's card"; 2026-11-30 "a texture the program places lies in its memory".
+  A view by address of a texture the program placed itself: names that very texture, with the program's own view
+  description, nothing copied: WHOLE for a texture not drawn into as a target (read in any plain format of its
+  size, as the PC library makes it). A texture drawn into as a target is viewed in a format of another family
+  (format 42 viewed as 67): the PC texture allows only its own family, so that view is refused by name: NO (six in
+  the measuring run of the game test of 2026-11-30 04:38). Whether anything was pushed into those textures is
+  another strand: the program's own compute shaders are not made (beat 3). FINDINGS 2026-11-29 "file textures
+  answered on the PC's card"; 2026-11-30 "a texture the program places lies in its memory" and "a view by address
+  names the texture the program placed there".
 - **T** Frames run, reports flow.
 
 ### Beat 5: from loading to the running front end (about 10 to 13 s)
