@@ -38,7 +38,8 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 ## The console libraries (one DLL each, named as the game imports them)
 
 - `xmem.h` / `xmem.cpp` → `xmem.dll`. The console's memory library: 64 KiB physical pages, address ranges the
-  pages are mapped into, committed memory. Keeps a record of every region with the flags the game asked for.
+  pages are mapped into, committed memory. Keeps a record of every region with the flags the game asked for. Writes
+  bytes into physical pages named by their entries, for the storage library (`whiwhi_xmem_write_pages`).
 - `xmem_start.cpp` (in `xmem.dll`) — the memory library's start-up moment, which Windows runs before the program's
   first instruction when the program is the process's own program. For a program made for the Windows console (it
   exports its allocation routines) it attaches the fault report and the weave's own answers there; in the boot
@@ -69,7 +70,8 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   implemented". Draws are held while no pipeline state exists.
 - `xcrdapi.h` / `xcrdapi.cpp` → `XCRDAPI.dll`. The console's file-read library: our own factory, file, status
   array and queue; a read goes straight from the file into the address the game names, and a piece the game
-  marks as compressed is decoded on the way. Each request is carried out when it is asked, on the asking thread;
+  marks as compressed is decoded on the way. A request that names its destination by the program's page-table
+  entries is written into the physical pages they name. Each request is carried out when it is asked, on the asking thread;
   a measuring run counts where that time goes (reading, decoding, the program's own time between two requests).
 - `inflate.hpp` / `inflate.cpp` — our own zlib decoder (written from the public format description), built into
   `XCRDAPI.dll`.
@@ -93,13 +95,16 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   program expects, and decodes submitted packets with libopus (loaded from beside it) when libopus reads them as
   exactly the samples asked for.
 - `chad.h` / `chad.cpp` → `chad.dll`. A console audio library: a skeleton that logs and answers failure.
-- `xg_xs.h` / `xg_xs.cpp` → `xg_xs.dll`. The texture layout library: answers with the weave's own untiled layout
-  for formats in the public format list, copies rows in and out, refuses everything else. When the program leaves
-  the choice of a texture's arrangement to the library, it answers "rows" (the program's own number 0x100).
-- Texture views in `d3d12_xs.cpp` (`file_textures`): a view of a texture from the archives is answered with the
-  bytes found by the program's page record, put into rows by AMD's rule (`whiwhi_addr.dll`, which therefore has to
-  stand beside the weave); a view of a texture the program made itself is answered with its rows as they lie,
-  nothing rearranged. Both become a PC texture filled over a queue of the weave's own.
+- `xg_xs.h` / `xg_xs.cpp` → `xg_xs.dll`. The texture layout library: for a description in one of AMD's block
+  modes, the Windows console's own arrangement from AMD's address library (`whiwhi_addr.dll` beside it): sizes,
+  places, the 64 KiB tiles the program asks for, and copies in and out through the arrangement; for rows, the
+  untiled layout of the program's own arithmetic. Formats in the public format list; everything else is refused.
+  When the program leaves the choice of a texture's arrangement to the library, it answers "rows" (the program's
+  own number 0x100).
+- Texture views in `d3d12_xs.cpp` (`file_textures`): a view of a texture from the archives (any block mode) is
+  answered with the bytes found by the program's page record, put into rows by AMD's rule (`whiwhi_addr.dll`,
+  which therefore has to stand beside the weave); a view of a texture the program made itself is answered with its
+  rows as they lie, nothing rearranged. Both become a PC texture filled over a queue of the weave's own.
 
 ## Tools
 
@@ -122,7 +127,8 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   writes in its own memory is shown as a tile with a line saying who made it and how, so that eyes can say what
   each one is. What the card holds for a texture the program draws into is not shown.
 - `addr_bridge.h` / `addr_bridge.cpp` — `whiwhi_addr.dll`, the weave's own small interface to AMD's public address
-  library (where each element of a texture lies in a given arrangement, and a texture put into rows). Not built by
+  library (where each element of a texture lies in a given arrangement, the arrangement as a whole with its tail and
+  blocks, a texture put into rows and rows put into a texture). Not built by
   `build.cmd`: `scripts\setup_addrlib.ps1` builds it together with AMD's library from a checkout you get yourself.
 - `vkhost_probe` — checks that the GPU can read ordinary host memory without a copy. Built only when the Vulkan
   SDK is installed.
