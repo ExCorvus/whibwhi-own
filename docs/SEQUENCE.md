@@ -60,7 +60,8 @@ around, the program. Each is a layer of the same sequence.
      itself. WHOLE. FINDINGS 2026-11-26 "install path and the Game Runtime", "the install folder and xgameruntime".
   2. Its archives come from drive G:, given by the weave from the installation for every file call, read only;
      the program's own package check passes. WHOLE. FINDINGS 2026-11-26 "runtime version, the package drive".
-  3. The package interface of Windows' runtime: refused inside the program's process. NO (see beat 1).
+  3. The package interface of Windows' runtime: given inside the program's process since 2026-11-30, once the
+     weave keeps the start's packaged word (see beat 1).
 - **Who the title is (R).** The title's number, read from the installation's identity file and given by the weave.
   WHOLE. Without the weave in front, Windows answers 1 when the file is not beside the program.
   FINDINGS 2026-11-29 afternoon "the title's own number".
@@ -87,19 +88,26 @@ counts, and inside a beat it can change from run to run.
 
 ### Beat 1: the first tenth of a second
 
-- **R** The runtime is started with the program's own start values and hands out its base object, which most
-  runtime calls touch first. Windows' own: WHOLE. The system interface (the sandbox name the program compares) is
-  Windows' own too. FINDINGS 2026-11-27 "the runtime's start and base object", "every runtime interface".
-- **R** The package interface (Windows' own name for it: package and install monitor) is asked for four times
-  while the archives open. Windows' runtime refuses to hand it out in this process (0x8924010d), so none of its
-  methods is called. NO. Read once: its first questions are "am I a packaged program" and "which package", and on
-  a refusal the program leaves out a part-by-part check of what is installed.
+- **R** The runtime is started with the program's own start values except one bit: the program's flag word 0xa
+  says, with its bit 0x8, "this process is a packaged app". The weave keeps that bit and wakes Windows' runtime as
+  an ordinary PC program (0x2), which is what the process is for Windows: OWN, the weave's choice
+  (`WHIWHI_START_AS_PACKAGED=1` hands the word on as given). Windows' runtime then hands out its base object, which
+  most runtime calls touch first: Windows' own. The system interface (the sandbox name the program compares) is
+  Windows' own too. FINDINGS 2026-11-27 "the runtime's start and base object", "every runtime interface";
+  2026-11-30 "the start's packaged word".
+- **R** The package interface (Windows' own name for it: package and install monitor) is asked for while the
+  archives open (three times in each run of the game test of 2026-11-30). Until 2026-11-30 Windows' runtime refused
+  to hand it out in this process (0x8924010d). Since the weave keeps the start's packaged word, Windows gives it
+  every time: Windows' own. What it answers inside is not logged. Read once: its first questions are "am I a
+  packaged program" and "which package", and on a refusal the program leaves out a part-by-part check of what is
+  installed.
 - **R, N** The network part (the program's name: XNetworking) is asked for before the device, and then again for
   every single question, thousands of times in a run. Until 2026-11-29 the weave said "no such thing" itself. Now
   it asks Windows' runtime, to put one object of its own in front of Windows' (the connection and the local port
-  from Windows, questions about a server kept by the weave). Windows' runtime refuses to hand its object out in
-  this process (0x8924010d), as with the package interface, and the program is told the same. NO. A small test
-  program gets the object and a full answer ("internet, ready") from the same runtime.
+  from Windows, questions about a server kept by the weave: OWN). Until 2026-11-30 Windows' runtime refused to
+  hand its object out in this process (0x8924010d), as with the package interface. Since the weave keeps the
+  start's packaged word, Windows gives it and answers "what is my connection": internet, ready. Windows' own. No
+  question about a server was asked in the game test of 2026-11-30.
 - **S, G** Memory start-up: the two large views and the fixed pools, through the weave's memory library; the
   page pool is opened as a heap on the PC device, nothing copied. The program's own stops in this part are not
   reached. FINDINGS 2026-11-26 entries on the memory start-up and device slot 74.
@@ -120,8 +128,10 @@ counts, and inside a beat it can change from run to run.
 - **T** The watchdog thread is alive from the first tenth; its crash callback is an empty function.
 - **G, R, T - one step, done three times in a run.** The program's display function asks the runtime's
   display-mode interface, then the screen's list of modes, then sets the frame clock.
-  - The display-mode interface: refused by Windows' runtime in this process. NO. The program passes (0, 0) there
-    and does not look at the result. Read once: by its shape it is the public "try to switch on HDR mode".
+  - The display-mode interface: given by Windows' runtime since 2026-11-30, once the weave keeps the start's
+    packaged word (four times in each run); until then refused in this process. Windows' own. The program passes
+    (0, 0) there and does not look at the result. Read once: by its shape it is the public "try to switch on HDR
+    mode". ExCorvus saw nothing different on her screen in either run.
   - The list of modes: from Windows' adapter and screen. The program asks in format 0; the weave asks Windows in
     format 28, the picture's own format: OWN. FINDINGS 2026-11-27 "the display's refresh rate is asked through the
     device", "the device's IDXGIDevice".
@@ -158,7 +168,9 @@ counts, and inside a beat it can change from run to run.
 - **T** The first "yes, I am running" comes here, then many times a second. It stops while a wave of pipeline
   requests is answered and comes again right after. For some seconds after the window comes the program is below
   its frame clock. FINDINGS 2026-11-28 "the progress reports stop while the pipelines are asked".
-- **R** The accessibility interface: refused by Windows' runtime in this process. NO.
+- **R** The speech interface (named accessibility here before): given by Windows' runtime since 2026-11-30, once
+  the weave keeps the start's packaged word (twice in each run); until then refused in this process. Windows' own.
+  What it answers inside is not logged.
 - **A** The sound chip, the stream channel and the fourth sound part are set up. What they answer at set-up is
   what the program was read to expect; that results come at once, the rate and the test answer of the fourth part
   are the weave's: OWN. Windows' spatial sound is opened by the program itself. Sound data is loaded; no voice,
@@ -237,14 +249,15 @@ Several strands arrive here in the same second, on different threads.
   controller report and the player's button presses. Three call-backs the program registered for never come:
   "held / woken" and "made small / made full" (registered with Windows' runtime), and "a user changed" (registered
   with the weave's own user object, which never calls back: OWN). NEVER.
-- **R, the five interfaces Windows' runtime refuses in this process.** Package, display mode, accessibility,
-  permanent local storage, and the network part (measured 2026-11-29 night, when the weave first asked Windows
-  for it). Permanent local storage is answered by the weave since 2026-11-29. The other four stand. A small
-  test program asking Windows' runtime for the same interfaces gets them. Why the program's process does not is
-  not measured ("What 0x8924010d means was not found", FINDINGS 2026-11-27). ExCorvus's reading: these are
-  earlier layers of the same sequence that were never laid in front of Windows, so it has nothing to say yes
-  about. One thing in the record that touches it: the program tells the runtime at its start whether it is a
-  packaged program (inferred from its start flags, not measured in a run).
+- **R, the five interfaces Windows' runtime refused in this process, and why.** Package, display mode, speech,
+  permanent local storage, and the network part. Found 2026-11-30 with a test program on the PC: the start's flag
+  word decides. Woken with the program's 0xa, whose bit 0x8 says "this process is a packaged app", Windows'
+  runtime refuses every one of them (0x8924010d); woken with 0x2, as an ordinary PC program, it gives four and
+  refuses permanent local storage (0x80004005). The program's runs log the flag word 0xa. Since 2026-11-30 the
+  weave keeps the bit (OWN, beat 1), and the four come from Windows in the program's process too. Permanent local
+  storage stays answered by the weave. ExCorvus's reading of these refusals: earlier layers of the same sequence
+  that were never laid in front of Windows, so it has nothing to say yes about. The start's word fits it: the
+  program said "packaged", and no package was laid in front of Windows.
 - **G, what has happened twice and is not explained.** The PC's graphics device was lost in the first frames of
   two runs (2026-11-28 20:44, 2026-11-29 00:52); the program stopped itself as it should, the process stayed
   stuck. Not reproduced on a clean PC. Written down first each time (rule 7).
@@ -259,6 +272,5 @@ driver's own library, never called), the builder library's pipelines (made, neve
 - Whether the late shaders, the refused depth texture, the player and the fault in beat 5 depend on each other
   or only happen together.
 - Whether one of the things that never come is what the user interface's first step needs.
-- What the road looks like on which Windows' runtime hands out the three refused interfaces.
-- Whether those three are still refused when the program file is started by Windows itself with its identity file
-  beside it.
+- Whether the four parts Windows' runtime now gives come the same way when the program file is started by Windows
+  itself (the port), which has not run with the weave keeping the start's packaged word yet.
