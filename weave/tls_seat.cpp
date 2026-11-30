@@ -1,6 +1,6 @@
 // The weave's per-thread storage block, living in the EXE's own thread-local section.
 //
-// Windows gives the main module's thread-local storage index 0 - the same slot the console gives the game.
+// Windows gives the main module's thread-local storage index 0 - the same slot the Windows console gives the program.
 // The game reads its storage both through its index variable and through hardcoded array entry 0 (measured:
 // the pool object pointer is read from entry0+0x13a8). With the block in the exe, both hit the SAME block and
 // kernelbase takes index 1 instead - no redirect, no clobbering of another module's slot.
@@ -8,6 +8,14 @@
 // The template (the exe's .tls raw data) is rewritten with the image's initial data at claim time, so every
 // thread Windows starts afterwards gets the image's initial data copied automatically; the calling thread's
 // block is filled directly. Implements the thread_block.h interface.
+//
+// Windows' loader calls the thread-storage callbacks of the modules it loaded for every thread that starts or ends
+// (public PE documentation, "TLS callback functions"). It does not know the image the weave placed, so the exe's own
+// callback (seat_thread_callback below) hands those calls on to the image's callbacks. Measured in the program
+// (2026-11-30): its first callback builds 15 per-thread objects when a thread starts (reason 2 only), its second
+// runs their destructors when a thread or the process ends (reason 3 or 0); its own start code builds them for its
+// first thread itself, after its global constructors. Until 2026-11-30 nothing handed these calls on (the first
+// block library did, commit 7a4eed3; the move into the exe, f1f46af, lost it).
 #include "thread_block.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -34,6 +42,8 @@ void seat_log(const char* msg) {
 WhiwhiThreadImage g_image{};
 volatile long g_state = 0;  // 0 = free, 2 = held
 volatile long g_started = 0;
+// The image's first thread (whiwhi_thread_block_first_thread): its start is not handed on, its end is; 0 = none.
+volatile long g_first_thread = 0;
 
 unsigned char* current_block() {
     void** blocks = reinterpret_cast<void**>(__readgsqword(0x58));
@@ -74,7 +84,42 @@ void write_template() {
     }
 }
 
+void call_callbacks(unsigned long reason) {
+    for (const WhiwhiThreadCallback* cb = g_image.callbacks; *cb; ++cb) {
+        (*cb)(g_image.image_base, reason, nullptr);
+    }
+}
+
+// The exe's own thread-storage callback: Windows' loader calls it for every thread that starts or ends, under its
+// loader lock, as it calls a loaded module's. While an image holds the block and was started (g_started is set
+// after g_image is filled), the same call is handed on to the image's callbacks. The image's first thread is a new
+// thread here (the tool makes it for the entry point), but in a process Windows started it is the process's first
+// thread, which Windows' loader gives only the process start: the image's own start code builds that thread's
+// objects itself, after its global constructors. So that thread's start is not handed on; its end is, and then its
+// id is forgotten, because Windows gives the same id to later threads. The process end (reason 0) is not handed on.
+void NTAPI seat_thread_callback(PVOID, DWORD reason, PVOID) {
+    if (reason != DLL_THREAD_ATTACH && reason != DLL_THREAD_DETACH) {
+        return;
+    }
+    if (g_state != 2 || g_started != 1 || !g_image.callbacks) {
+        return;
+    }
+    const long me = static_cast<long>(GetCurrentThreadId());
+    if (me == g_first_thread) {
+        if (reason == DLL_THREAD_DETACH) {
+            call_callbacks(DLL_THREAD_DETACH);
+            InterlockedCompareExchange(&g_first_thread, 0, me);
+        }
+        return;
+    }
+    call_callbacks(reason);
+}
+
 } // namespace
+
+#pragma section(".CRT$XLB", long, read)
+extern "C" __declspec(allocate(".CRT$XLB")) const PIMAGE_TLS_CALLBACK whiwhi_seat_thread_callback = seat_thread_callback;
+#pragma comment(linker, "/INCLUDE:whiwhi_seat_thread_callback")
 
 extern "C" {
 
@@ -108,14 +153,17 @@ void whiwhi_thread_block_prepare(void) {
 
 void whiwhi_thread_block_start(void) {
     if (g_state == 2 && InterlockedCompareExchange(&g_started, 1, 0) == 0 && g_image.callbacks) {
-        for (const WhiwhiThreadCallback* cb = g_image.callbacks; *cb; ++cb) {
-            (*cb)(g_image.image_base, 1, nullptr);
-        }
+        call_callbacks(DLL_PROCESS_ATTACH);
     }
+}
+
+void whiwhi_thread_block_first_thread(unsigned long thread_id) {
+    InterlockedExchange(&g_first_thread, static_cast<long>(thread_id));
 }
 
 void whiwhi_thread_block_release(void) {
     InterlockedExchange(&g_started, 0);
+    InterlockedExchange(&g_first_thread, 0);
     InterlockedExchange(&g_state, 0);
 }
 
