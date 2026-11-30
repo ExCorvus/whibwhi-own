@@ -304,6 +304,17 @@ Several strands arrive here in the same second, on different threads.
   marker for part of each frame; the fault came while it was armed.
 - **N, R** After a stop the program's own crash reporting runs: it asks one more runtime interface and tries to
   go online, which is refused.
+- **S, G** The textures the program streams in 64 KiB tiles (port starts of 2026-11-30 from 19:19 on, at about
+  18 s). For each, it asks the texture layout library for its tiles (method +0x50, in the shape of the public
+  GetResourceTiling; layout number 0x10a, which it writes itself), and then hands the storage library requests whose
+  destination is named by its own page-table entries. Until 2026-11-30 evening the layout library answered "not
+  implemented" and wrote nothing, and the storage library refused those requests: all six port starts from 19:19 to
+  19:40 stopped at the program's own check in its request builder (image+0x4ffd879: a packed piece asked for less
+  than its whole). Since the build of that evening: the tiles, sizes and places are the Windows console's own
+  arrangement from AMD's address library, and the requests are carried out into the physical pages the entries name:
+  NOT yet seen with the program. FINDINGS 2026-11-30 "the textures streamed in tiles";
+  [console-libs/xg-xs.md](console-libs/xg-xs.md), corrections of 2026-11-30;
+  [console-libs/xcrdapi-dstorage.md](console-libs/xcrdapi-dstorage.md) section 10.
 
 ## Across the whole sequence
 
