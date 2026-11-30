@@ -5153,3 +5153,18 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   number, so if the program hands over its two display surfaces in turn they may all have been the same one; the program's
   window was not in front and nobody pressed anything, unlike ExCorvus's starts; a measuring start runs with other timing.
   The port start of 10:14, in which ExCorvus saw the piece, had no measuring.
+
+## 2026-11-30 - the memory insight, corrected by ExCorvus: it does not matter whether the two chips share one memory, because the processor does all the work (ExCorvus, no run)
+
+- ExCorvus: "the unified memory insight needs to be updated, because what i realized was not that they share a memory
+  pool, but that it doesn't matter that they don't share one, due to the cpu doing all the job anyways". Earlier the
+  same day: "a pc graphics card can't draw anything. the cpu pushes it into it".
+- ATTRIBUTION.md item 3 said, since the earlier attempt: "The Xbox shares RAM and VRAM; some addresses the game uses
+  belong to system RAM, which a discrete PC GPU cannot see unless they are shared." It now holds her words, and the
+  old text as what it said before.
+- Entries of this file that rest on the older reading stay as they were written: 2026-11-26 "loader stub patch" ("APU
+  side, per ExCorvus's point that a PC's memory is already unified") and 2026-11-26 "which memory the program holds
+  for the graphics side" ("free on the console's shared memory, a property of the memory on a PC"). The comments of
+  weave/acp_hal.h, weave/acp_hal.cpp and weave/tests/test_acpxapu.cpp say the same ("A PC already has the unified
+  memory the console's APU shares"); they follow with the next tested build. README.md, "What earlier attempts got
+  wrong", point 3 ("it expects one memory that both chips see"), is ExCorvus's to decide.
