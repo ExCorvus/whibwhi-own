@@ -10531,7 +10531,13 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
         pc_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(static_cast<unsigned>(pc_desc.Flags) &
                                                           ~static_cast<unsigned>(D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS));
     }
-    if (texture_in_program_memory(self, device, address, pc_desc, layout, clear, out, show) == 0) {
+    // A description in one of AMD's block modes lies in the Windows console's arrangement (the texture library lays it
+    // so since 2026-11-30, and the archives hold it so), not in the rows this road reads.
+    const unsigned console_layout = static_cast<unsigned>(desc->Layout);
+    const bool arranged = console_layout > 0x100 && console_layout < 0x120;
+    if (arranged) {
+        not_in_program_memory(address, pc_desc, "its bytes lie in the Windows console's arrangement, not in rows");
+    } else if (texture_in_program_memory(self, device, address, pc_desc, layout, clear, out, show) == 0) {
         return 0;
     }
     D3D12_HEAP_PROPERTIES heap{};
@@ -11320,8 +11326,10 @@ void* xg_function(const char* name);  // a function of the weave's texture layou
 // them where they lie. A PC graphics card takes a texture in rows, so the same answer in the PC's language is:
 // the bytes found by the page record, each level put into rows by AMD's rule (whiwhi_addr.dll, built on the PC by
 // scripts\setup_addrlib.ps1), a PC texture of the same description filled with those rows, and the view the image
-// described written at the descriptor it named. Only for what was proven by the picture: two-dimensional textures
-// with layout number 0x105. Everything else is refused by its name and counted, and stays unanswered as before.
+// described written at the descriptor it named. For two-dimensional textures in any of AMD's block modes: 0x105 was
+// proven by the picture (2026-11-29); since 2026-11-30 the other modes take the same rule, among them 0x10a, the
+// textures the program streams in 64 KiB tiles. Everything else is refused by its name and counted, and stays
+// unanswered as before.
 // What is not the same as on the console: the texture's bytes exist a second time, in rows, on the PC's card.
 // Nothing is let go in this first form; pages the image takes away under a texture made here are counted.
 namespace file_textures {
@@ -12015,8 +12023,8 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         return refuse("a two-dimensional texture of %u slices (arrays and cubes were not proven)",
                       static_cast<unsigned>(depth));
     }
-    if (mode != 0x105) {
-        return refuse("layout number 0x%x (only 0x105 was proven)", mode);
+    if (mode <= 0x100 || mode >= 0x120) {
+        return refuse("layout number 0x%x (not one of AMD's block modes)", mode);
     }
     if (view.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D) {
         return refuse("a view of dimension %u on a two-dimensional texture", static_cast<unsigned>(view.ViewDimension));
@@ -12425,18 +12433,21 @@ void* xg_function(const char* name) {
 // 32 bits.
 //
 // So for a texture the answer has to be the size of the texture's bytes in the layout those bytes will have in
-// the image's memory - and in this weave that layout is the texture library's own untiled one (xg_xs.h). The
-// answer is that library's total for the description, rounded up to the alignment: 0x1000 when the image asks
-// for it, 64 KiB otherwise. This is the weave's number: not the console's tiled size, and not what the PC device
-// would need for a texture of its own. A description the texture library does not answer gets the public
-// failure value (a size of all ones). The console layout number in the description is not used.
-// A buffer has no layout; its description goes to the PC device, without the console-only flag bits.
+// the image's memory, which is the texture library's layout for the description (xg_xs.h): for a description in
+// one of AMD's block modes (layout number 0x101 to 0x11f) the Windows console's own arrangement and size, since
+// 2026-11-30; for rows (0 or 0x100) the library's untiled layout. The answer is that library's total for the
+// description, rounded up to the alignment: 0x1000 when the image asks for it, 64 KiB otherwise, and never less
+// than the arrangement's own (64 KiB for a 64 KiB block mode). It is not what the PC device would need for a
+// texture of its own. A description the texture library does not answer gets the public failure value (a size of
+// all ones). A buffer has no layout; its description goes to the PC device, without the console-only flag bits.
 D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int visible_mask, unsigned int count,
                                                      const void* descs, std::size_t stride,
                                                      D3D12_RESOURCE_ALLOCATION_INFO1* each, const char* where) {
     static_assert(sizeof(D3D12_RESOURCE_DESC) == sizeof(WhiwhiXgDescription), "one description, two names");
     const auto total_bytes =
         reinterpret_cast<unsigned long long (*)(const WhiwhiXgDescription*)>(xg_function("whiwhi_xg_total_bytes"));
+    const auto own_alignment =
+        reinterpret_cast<unsigned long long (*)(const WhiwhiXgDescription*)>(xg_function("whiwhi_xg_alignment"));
     D3D12_RESOURCE_ALLOCATION_INFO info{};
     info.Alignment = 1;
     bool failed = !descs || count == 0;
@@ -12459,6 +12470,10 @@ D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int vi
             std::memcpy(&asked, &d, sizeof(asked));
             bytes = total_bytes ? total_bytes(&asked) : 0;
             alignment = d.Alignment == 0x1000 ? 0x1000 : 0x10000;
+            const unsigned long long arrangement = own_alignment ? own_alignment(&asked) : 0;
+            if (arrangement > alignment) {
+                alignment = arrangement;
+            }
             if (bytes == 0) {
                 failed = true;
                 logf("%s: no size for a texture of dimension %d, %llu x %u x %u, %u mips, format %d, %u samples, "
@@ -12470,7 +12485,7 @@ D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int vi
                      static_cast<unsigned>(d.Flags));
             } else if (shown.fetch_add(1) < 12) {
                 logf("%s: a texture of dimension %d, %llu x %u x %u, %u mips, format %d, layout number 0x%x, flags "
-                     "0x%x takes %llu bytes in the weave's untiled layout (alignment 0x%llx)\n",
+                     "0x%x takes %llu bytes in the texture library's layout for it (alignment 0x%llx)\n",
                      where, static_cast<int>(d.Dimension), static_cast<unsigned long long>(d.Width), d.Height,
                      static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels),
                      static_cast<int>(d.Format), static_cast<unsigned>(d.Layout), static_cast<unsigned>(d.Flags),
