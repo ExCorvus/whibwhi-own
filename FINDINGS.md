@@ -22,8 +22,10 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   name their destination by the program's page-table entries (entry "the textures streamed in tiles"). Her two
   starts at 20:15 stopped at the same check, with the same request: 4 KiB from the start of a packed piece of 16 KiB
   (first misread as 8 KiB). Its length is the graphics device's answer to "how much memory does this texture need,
-  you choose the arrangement", which the weave gives as plain rows (entry "where the length of the range at the
-  stop comes from").
+  you choose the arrangement", which the weave gave as plain rows (entry "where the length of the range at the
+  stop comes from"). Since the evening in the port (ExCorvus: "let's do the textures, yes"): the weave answers it
+  with the arrangement the Windows console's device chooses, asked of AMD's public chooser, and that arrangement's
+  size (entry "the size of a texture whose arrangement the device chooses"). Not started yet.
 - **The program's sound, heard (port start of 2026-11-30 20:15).** ExCorvus: "the sound i heard was clicking the A
   button and the intro music starting!"; "there is still not really a picture". The run stopped after 19 seconds
   at the same check as before (image+0x4ffd879), right after the first request by page-table entry was carried
@@ -5408,3 +5410,36 @@ that, following the beat of the heart".
   weave to vkd3d-xbox, where dxil-spirv-xbox rewrites the Windows console chip's code in the card's own words (the plan
   of 2026-11-28, "plan (not a finding)", agreed then and never built); the first road (57, 67, 55) is answered; the
   dispatches and draws run.
+
+## 2026-11-30 - the size of a texture whose arrangement the device chooses (ExCorvus's word; built, in the port, not started yet)
+
+ExCorvus: "let's do the textures, yes" - after the proposal: when the program asks how much memory a texture needs
+and leaves the arrangement to the device, the weave answers the way the Windows console's own graphics device does.
+
+- What the program asks: device slot 25 (and its twin 108) with a description whose layout field is 0, the public
+  "layout unknown", in which the device chooses the arrangement (fn 0x4ecc940 leaves it 0 when its fourth argument
+  is 0; the entry "where the length of the range at the stop comes from"). Texture 609, at which both starts of
+  20:15 stopped, takes that way; its length in the archive is the answer's size in pages.
+- What the weave answered until now: plain rows (the texture layout library's untiled layout), the PC's answer.
+- What it answers now: the arrangement the Windows console's device chooses, asked of AMD's public address
+  library's own chooser (Addr2GetPreferredSurfaceSetting), with the texture's shape, format (block-compressed or
+  not) and use (render target, depth, unordered access, read by shaders) from the description, and the size of that
+  arrangement as the texture layout library lays it (AMD's library again). New: whiwhi_addr.dll whiwhi_addr_choose,
+  xg_xs.dll whiwhi_xg_device_layout; device slot 25/108 call it for layout 0. The chooser is asked without the
+  256-byte blocks and without the blocks of variable size, as AMD's open driver for this GPU family asks it (Mesa,
+  src/amd/common/ac_surface.c); the variable block's size depends on the GPU's number of pipes, which is not known
+  for the Windows console. That the Windows console's device chooses the same is not measured: a start shows it.
+- What the chooser picks, on made-up shapes (workbench/storage/choose_probe.py): one 4 KiB block for small textures
+  (16 x 16 to 64 x 64 compressed with all mips: 4 KiB; 32 x 32 four-channel 8-bit with mips: 8 KiB); several 4 KiB
+  blocks for larger small ones (128 x 128 BC1 with mips: 12 KiB); 64 KiB blocks from 256 x 256 on (512 x 512 BC1
+  with 10 mips: 192 KiB, in rows 174,776 bytes; BC1 and BC7 the display type, uncompressed the render type), render
+  targets and unordered-access textures 64 KiB render type, depth 64 KiB depth type. Three 32-bit channels stay in
+  rows (the library allows nothing else).
+- What a start shows: whether the stop at the program's own check (image+0x4ffd879) moves past texture 609. The log
+  names the first 40 choices ("leaves the arrangement to the device: the Windows console's device chooses layout
+  number ...; in rows it would take ... bytes").
+- Not changed: the texture layout library's XGSuggestSwizzleMode, the same question asked of the library (about
+  10 times a run), still answers rows (0x100). The bytes of such textures arrive in the console's arrangement while
+  the PC's views of them read rows - for the picture, later.
+- Built: weave\build.cmd, 27 of 27 sample tests (test_xg checks four choices and sizes). In the port:
+  d3d12_xs.dll, xg_xs.dll, whiwhi_addr.dll (14 of 14 libraries equal to the build).
