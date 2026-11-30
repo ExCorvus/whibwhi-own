@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 05:54 / 05:55)
+## Current state (2026-11-30, game test 06:17 / 06:18)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -48,9 +48,10 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   with the program. Textures from the archives are found by the program's page record, rearranged by AMD's public
   rule and given to the card; textures the program lays itself are handed on as they lie; a view by address of a
   texture the program placed names that texture (not yet in another family for one drawn into as a target). Where
-  the driver will not take the program's memory over, the fork says so with the driver's own answer; two small
-  pieces in the measuring run of 05:55 were refused and silently held twice until then (entry of that test). Constants are found in
-  the program's memory. Rectangles are drawn through a geometry shader. The shadow textures (depth targets the
+  the driver will not take the program's memory over, the fork says so with the driver's own answer and what Windows
+  says about the pages; two small pieces, refused in the measuring runs of 05:55 and 06:18 and silently held twice
+  until then, lie in memory that is only reserved, with nothing behind it for the processor (entries of those
+  tests). Constants are found in the program's memory. Rectangles are drawn through a geometry shader. The shadow textures (depth targets the
   program also marks "writable by compute") are made as depth targets; the writes through their writable views
   are not done.
 - **Shaders:** the program asks for finished code first (device slots 57, 67, then 55) and falls back to
@@ -4739,8 +4740,9 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
 - Game test 05:54 / 05:55 (run-20261130-055405 / -055515, shown on the screen) PASS on build
   300E95398CCFA59DAF28A67795C0944363E4B26610DDDCDEEDD5C92176C701E3.
   - Plain run: no such line. Loading 5.7-52.2 s and 52.2-55.4 s, the fault at image+0x161b994 at 58.8 s.
-  - Measuring run: the fault at image+0x161b994 at 39.5 s; the program's other threads go on. At about 45 s, on one
-    of its worker threads, two pieces of the program's memory, 65,536 bytes at 0x1f78c420000 and 131,072 bytes at
+  - Measuring run: the fault at image+0x161b994 at 39.5 s; the program's other threads go on. At about 45 s, on
+    thread 0x1234 (vkd3d's number for it; which thread of the program that is, is not known), two pieces of the
+    program's memory, 65,536 bytes at 0x1f78c420000 and 131,072 bytes at
     0x1f78c430000, were each refused by the driver for memory types 3 and 7 with -1000072003
     (VK_ERROR_INVALID_EXTERNAL_HANDLE in the public Vulkan header), and vkd3d gave them memory of its own: two
     memories. They were opened through the weave's span_heap (weave/d3d12_xs.cpp, a buffer the program places at
@@ -4748,3 +4750,33 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
     Which of these it was, and what memory it is, is not measured. Until this run nothing said it.
 - The driver's result is its word, not the cause.
 - Only the port start reaches the three 3840 x 2160 textures; their refusal now also gives the driver's word.
+## 2026-11-30 - what Windows says about memory the driver refused: the two small pieces are reserved memory with nothing behind it (game test 06:17 / 06:18, PASS)
+
+- vkd3d fork 2f0934f2 (libs/vkd3d/memory.c, vkd3d_xbox_log_host_memory_pieces): after the driver refused to take
+  over the program's memory (vkd3d's own memory instead for a span, the descriptor heap's memory, a texture in rows),
+  one line says what Windows (VirtualQuery) reports for the pages of that range, piece by piece: how many pieces
+  (counted up to 4,096), and for the first four and the last their start, length, state, type, protection, and the
+  allocation they belong to with its protection, as raw numbers. A measurement only: no answer changes. For free
+  pages the allocation, its protection, the protection and the type mean nothing, for reserved pages the protection
+  (public documentation of MEMORY_BASIC_INFORMATION); they are printed as Windows gives them. The line cannot show
+  whether the driver had taken some of these pages over before. Plan WORK night FLOW-7, second reader CHECK-7 (GO
+  WITH CHANGES, all taken).
+- Game test 06:17 / 06:18 (run-20261130-061747 / -061858, started by the agent in a visible window, -Show): PASS on
+  build 6C6BBCDA9672E3BC6A2784C823FC50151077B7FA8C21B194055153BE3591CE7C.
+  - Plain run: no such line. Loading until 53.1 s and 53.2-56.1 s, the fault at image+0x161b994 at 60.0-60.5 s.
+  - Measuring run: loading until 33.7 s, the fault at image+0x161b994 at about 35 s. Between 40.1 s and 41.3 s, on
+    thread 0x9bb8 (vkd3d's number for it), the same two sizes as at 05:55, side by side again: 131,072 bytes at
+    0x14521b70000 and 65,536 bytes at 0x14521b60000, each refused for memory types 3 and 7 with -1000072003, and
+    vkd3d gave them memory of its own (two memories).
+  - What Windows says about both: one piece each, state 0x2000 (reserved), type 0x20000, running on to
+    0x146e1990000, in an allocation that starts at 0x140e1990000 with protection 0x1 (no access): 24 GiB from the
+    allocation's start to the piece's end. There is no memory behind those addresses for the processor.
+- Read with the record (2026-11-29 "the first textures"): the program looks at its pool of pages through a view for
+  the graphics side only, several GiB, in which the processor never has memory; its page record says which pool
+  page shows at each page of that view. INFERENCE: the two pieces are a buffer or a view the program placed in that
+  view. The weave's span_heap asked vkd3d to take over the processor's range there, which has nothing behind it; the
+  driver refused, and the graphics side got memory of vkd3d's own instead of the pool pages the record names. Which
+  call placed them is not measured (span_heap prints nothing).
+- Corrected with this entry: the entry of game test 05:54 / 05:55 and docs/SEQUENCE.md said "one of its worker
+  threads" for vkd3d's thread 1234; that is vkd3d's number for a thread (0x1234), and which thread of the program it
+  is was not measured.
