@@ -898,6 +898,10 @@ struct Wrap {
     // A depth texture the program also marked 'writable by compute' (device slot 133): the PC has no such texture,
     // so it was made as a depth target and the other mark is remembered here.
     bool wanted_writable = false;
+    // A texture in rows the program placed at an address of its view for the graphics side only, made by the fork on
+    // the pool's own pages (device slot 133, record_road): the pool's address of its bytes - where the processor can
+    // read them. 0 for every other resource.
+    unsigned long long pool_bytes_at = 0;
     // A texture the program placed at an address of its own (device slot 133): listed by that address, so that a
     // view the program asks for by the address names this texture (see "placed textures").
     bool placed_texture = false;
@@ -2278,7 +2282,8 @@ void tell_shown_resource(void* program_resource, const void* view) {
                       in_program ? "its bytes lie in the program's memory" : "its bytes lie in the PC library's memory",
                       w->title_address);
         if (in_program && w->title_bytes <= (64ull << 20)) {
-            address = w->title_address;
+            // A texture on the pool's own pages is read where the processor has its bytes: at the pool.
+            address = w->pool_bytes_at ? w->pool_bytes_at : w->title_address;
             bytes = w->title_bytes;
         }
     }
@@ -9728,10 +9733,13 @@ void note_new_part(unsigned long long address, unsigned long long bytes, unsigne
 }
 
 // The page record as the answer for bytes named in the view for the graphics side only (defined with the record,
-// at queue slot 31 below).
+// at queue slot 31 below). place() marks the pages as lying under something placed through the record unless
+// `marking` is false; then mark() does it once the thing really lies there (a texture, after the fork has made it).
 namespace record_road {
 enum class Road { kNone, kOnPool, kRefused };
-Road place(unsigned long long address, unsigned long long bytes, unsigned long long& pool_address, const char*& why);
+Road place(unsigned long long address, unsigned long long bytes, unsigned long long& pool_address, const char*& why,
+           bool marking = true);
+void mark(unsigned long long address, unsigned long long bytes);
 void say(unsigned long long address, unsigned long long bytes, unsigned long long pool_address, Road road,
          const char* why);
 }  // namespace record_road
@@ -10048,6 +10056,11 @@ unsigned row_texture_pixel_bytes(DXGI_FORMAT f) {
 // the texture when they are not the program's rows. Only for a two-dimensional texture of one level and one slice,
 // not drawn into, that starts on a 4 KiB boundary; any other texture is answered as before, and the placement says
 // why (once for each reason and format).
+// An address whose pages the page record maps onto the pool (queue slot 31, record_road) has no memory of its own:
+// the bytes there are the pool's. Such a texture is made by the fork on the pool heap's own memory, at the pool pages
+// the record names (vkd3d_xbox_texture_on_heap): one memory, and the empty address range is not offered to the driver.
+// When the record names only some of its pages, or pages that do not follow each other, that is said and the texture
+// is a PC texture of its own, as before.
 // The lens (defined after the texture proof, further down): in a measuring run with the texture proof on, every
 // picture the weave has in rows is also shown to the helper's window. It only looks.
 namespace lens {
@@ -10234,18 +10247,95 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
                                         : layout == D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS
                                             ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS
                                             : D3D12_RESOURCE_STATE_COMMON;
+    // The page record first: an address whose pages it maps onto the pool is the pool's bytes. The pages are marked as
+    // lying under the texture only once the fork has made it there.
+    unsigned long long pool_address = 0;
+    const char* why = nullptr;
+    const record_road::Road road = record_road::place(address, bytes, pool_address, why, false);
+    if (road == record_road::Road::kRefused) {
+        if (first_for_format(why, static_cast<unsigned>(rows.Format))) {
+            logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d), at an address the page record maps onto "
+                 "the pool, is not placed on those pool pages: %s - a PC texture of its own instead (said once for this "
+                 "reason and format)\n",
+                 address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format), why);
+        }
+        return S_FALSE;
+    }
+    if (road == record_road::Road::kOnPool) {
+        using OnHeap = HRESULT(__stdcall*)(ID3D12Device*, const D3D12_RESOURCE_DESC1*, ID3D12Heap*, UINT64,
+                                           D3D12_RESOURCE_STATES, REFIID, void**);
+        static const auto on_heap = [] {
+            const HMODULE core = GetModuleHandleA("d3d12core.dll");
+            return core ? reinterpret_cast<OnHeap>(GetProcAddress(core, "vkd3d_xbox_texture_on_heap")) : nullptr;
+        }();
+        const unsigned long long pool_offset = pool_address - reinterpret_cast<std::uintptr_t>(g_pool_address);
+        if (on_heap) {
+            ID3D12Resource* on_pool = nullptr;
+            const HRESULT made = on_heap(static_cast<ID3D12Device*>(self->pc), &rows, g_pool_heap, pool_offset, state,
+                                         __uuidof(ID3D12Resource), reinterpret_cast<void**>(&on_pool));
+            if (made != 0 || !on_pool) {
+                // Not the old road: the driver would only be offered the empty address range again.
+                static std::atomic<int> told{0};
+                if (told.fetch_add(1) < 8 || first_for_format("not made on the pool's pages", static_cast<unsigned>(rows.Format))) {
+                    logf("device slot 133: the fork did not make the texture at 0x%llx (%llu x %u, format %d) on the "
+                         "pool's own pages at 0x%llx (pool page %llu): 0x%lx - a PC texture of its own instead\n",
+                         address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
+                         pool_address, pool_offset >> 16, static_cast<unsigned long>(made));
+                }
+                return S_FALSE;
+            }
+            record_road::mark(address, bytes);
+            Wrap* wrapped = wrap_kind(on_pool, kResource);
+            wrapped->title_address = address;
+            wrapped->title_bytes = bytes;
+            wrapped->over_image_memory = true;
+            wrapped->pool_bytes_at = pool_address;
+            placed_textures::note(wrapped);
+            *out = wrapped;
+            if (measuring()) {
+                std::lock_guard<std::mutex> hold(g_in_memory_lock);
+                g_in_memory.emplace_back(pool_address, bytes);
+            }
+            if (lens::on()) {
+                lens::in_memory(pool_address, static_cast<unsigned>(rows.Width), rows.Height,
+                                static_cast<unsigned>(rows.Format), pixel, static_cast<unsigned>(rows.Width * pixel));
+            }
+            static std::atomic<int> told{0};
+            if (show || told.fetch_add(1) < 8 || first_for_format("lies on the pool's pages", static_cast<unsigned>(rows.Format))) {
+                logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d), at an address the page record maps "
+                     "onto the pool, lies on the pool's own pages at 0x%llx (pool page %llu, %llu bytes into it): made "
+                     "there in rows of %llu bytes - one memory, nothing copied\n",
+                     address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
+                     pool_address, pool_offset >> 16, pool_offset & 0xFFFFull,
+                     static_cast<unsigned long long>(rows.Width * pixel));
+            }
+            return 0;
+        }
+        static std::atomic<bool> said{false};
+        if (!said.exchange(true)) {
+            logf("device slot 133: the graphics library has no texture on a heap (an older d3d12core.dll); a texture at "
+                 "an address the page record maps onto the pool is answered as before\n");
+        }
+    }
     ID3D12Resource* resource = nullptr;
     HRESULT hr = on_memory(static_cast<ID3D12Device*>(self->pc), &rows, reinterpret_cast<void*>(address), state,
                            __uuidof(ID3D12Resource), reinterpret_cast<void**>(&resource));
     (void)device;
     if (hr != 0 || !resource) {
+        // A refusal where the page record names none of the texture's pages is said up to 32 times: whether the record
+        // names them later than the texture is placed is what those lines show.
         static std::atomic<int> told{0};
-        if (told.fetch_add(1) < 4 || first_for_format("refused in rows", static_cast<unsigned>(rows.Format))) {
+        const int n = told.fetch_add(1);
+        if (n < 4 || first_for_format("refused in rows", static_cast<unsigned>(rows.Format)) ||
+            (road == record_road::Road::kNone && n < 32)) {
             logf("device slot 133: the PC device refused the texture in rows at 0x%llx (%llu x %u, format %d, initial "
                  "layout 0x%x): 0x%lx - a PC texture of its own instead\n",
                  address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
                  layout, static_cast<unsigned long>(hr));
-            logf("device slot 133:   the memory it was refused for: %s\n", memory_at(address, bytes).c_str());
+            logf("device slot 133:   the memory it was refused for: %s%s\n", memory_at(address, bytes).c_str(),
+                 road == record_road::Road::kNone
+                     ? "; the page record names none of its 64 KiB pages"
+                     : "; the page record maps its pages onto the pool, but the graphics library has no texture on a heap");
         }
         return S_FALSE;
     }
@@ -12436,11 +12526,26 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
 // address is refused here: its pixels are in the PC device's memory in the device's own layout, and the rows the
 // image would expect at the pointer are not there.
 HRESULT __stdcall w_resource_map(Wrap* self, unsigned int subresource, const D3D12_RANGE* range, void** data) {
-    if (self->over_image_memory) {
+    if (self->over_image_memory && !self->pool_bytes_at) {
         if (data) {
             *data = reinterpret_cast<void*>(self->title_address);
         }
         return 0;
+    }
+    if (self->pool_bytes_at) {
+        // A texture on the pool's own pages, placed at an address the page record maps onto the pool: the processor has
+        // no memory at that address. What the Windows console answers here is not measured; refused, as such a texture
+        // was before it lay on the pool.
+        static std::atomic<int> shown{0};
+        if (shown.fetch_add(1) < 8) {
+            logf("resource: Map asked for the texture the image placed at 0x%llx, which lies on the pool's own pages at "
+                 "0x%llx (subresource %u, returns to %p) - refused, as before\n",
+                 self->title_address, self->pool_bytes_at, subresource, _ReturnAddress());
+        }
+        if (data) {
+            *data = nullptr;
+        }
+        return 0x80004001L;
     }
     if (self->title_address) {
         static std::atomic<int> shown{0};
@@ -12538,6 +12643,10 @@ std::atomic<unsigned long long> g_view_removed{0};  // pages no longer shown, co
 // (run 07:04): two buffer views of the program's at slot 70 named such addresses; until then the weave asked the
 // driver to take the empty reserved range of the view over, the driver refused, and vkd3d used memory of its own.
 // Slot 17, slot 133 and list slot 48 take the same road; no run has shown any of them at such an address.
+// A texture in rows that the program places at such an address (slot 133, texture_in_program_memory) takes the same
+// look-up: on the pool's pages the fork makes it on the pool heap's own memory at that place (vkd3d_xbox_texture_on_heap);
+// refused, it is said with its own line and gets a PC texture of its own, as before (measured 2026-11-30, the port start
+// of 10:14: nine one-channel textures in rows were placed at addresses in this view).
 // Not followed, but said: a later call of slot 31 that changes a page under a buffer placed here. The PC buffer stays
 // on the pool pages it was placed on; such a change is counted (page_taken_away, page_shown) and written.
 namespace record_road {
@@ -12560,7 +12669,8 @@ void widen(unsigned long long view_page) {
     }
 }
 
-Road place(unsigned long long address, unsigned long long bytes, unsigned long long& pool_address, const char*& why) {
+Road place(unsigned long long address, unsigned long long bytes, unsigned long long& pool_address, const char*& why,
+           bool marking) {
     why = nullptr;
     pool_address = 0;
     const unsigned long long span = bytes ? bytes : 1;
@@ -12614,9 +12724,11 @@ Road place(unsigned long long address, unsigned long long bytes, unsigned long l
             why = "it would run past the end of the program's page pool";
         } else {
             road = Road::kOnPool;
-            std::lock_guard<std::mutex> hold(g_under_lock);
-            for (unsigned long long i = 0; i < pages; ++i) {
-                g_under.insert(first + i);
+            if (marking) {
+                std::lock_guard<std::mutex> hold(g_under_lock);
+                for (unsigned long long i = 0; i < pages; ++i) {
+                    g_under.insert(first + i);
+                }
             }
         }
     }
@@ -12625,6 +12737,23 @@ Road place(unsigned long long address, unsigned long long bytes, unsigned long l
         pool_address = reinterpret_cast<std::uintptr_t>(g_pool_address) + offset;
     }
     return road;
+}
+
+// The pages of [address, address + bytes) now lie under something placed through the record (a texture the fork has
+// made on the pool's pages). Taken in the same order as place() and apply_page_mappings: the record's lock, then the
+// leaf.
+void mark(unsigned long long address, unsigned long long bytes) {
+    const unsigned long long span = bytes ? bytes : 1;
+    const unsigned long long first = address >> 16;
+    const unsigned long long last = address > ~0ull - (span - 1) ? (~0ull >> 16) : (address + span - 1) >> 16;
+    AcquireSRWLockShared(&g_view_pages_lock);
+    {
+        std::lock_guard<std::mutex> hold(g_under_lock);
+        for (unsigned long long page = first; page <= last && page - first < (1ull << 20); ++page) {
+            g_under.insert(page);
+        }
+    }
+    ReleaseSRWLockShared(&g_view_pages_lock);
 }
 
 void say(unsigned long long address, unsigned long long bytes, unsigned long long pool_address, Road road,
