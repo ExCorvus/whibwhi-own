@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 08:10 / 08:10; port start 10:14)
+## Current state (2026-11-30, game test 13:24 / 13:25; port start 10:14)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -4952,3 +4952,35 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
 - Next, planned and being checked by a second reader: a texture placed in the view for the graphics side only takes
   the road the buffers take - the page record names the pool pages behind it, and the texture is made on the pool's
   own pages.
+
+## 2026-11-30 - a texture in rows at an address the page record maps onto the pool is made on the pool's own pages (game test 13:24 / 13:25, PASS)
+
+- What was there: in ExCorvus's port start of 10:14 nine one-channel textures in rows (three times one 3840 x 2160
+  and two 1920 x 1080; by their shapes the video's pictures, an inference) lay at addresses in a 24 GiB range the
+  program had reserved with no memory behind it (the memory library's region: kind 2, type 0x20402000, protect
+  0x801, attributes 0x3, no pages mapped there by the memory library). The fork asked the driver to take that empty
+  reservation over; the driver refused every memory type ("invalid external handle"), and the weave made PC
+  textures of their own, which nothing fills. The program's page record maps the pages of that range onto its page
+  pool, which the PC device already holds as one memory (device slot 74).
+- Built in the vkd3d fork (vkd3d-xbox): a heap made on host memory marks when the driver took that memory over as it
+  is; vkd3d_xbox_texture_on_heap makes a texture in rows on such a heap at an offset (linear, the rows as the
+  program was told, refused with the driver's numbers when the driver lays them out otherwise, needs memory of its
+  own, or the texture would run past the heap), and the texture holds a reference on the heap. Exported from
+  d3d12core.dll.
+- Built in weave/d3d12_xs.cpp, device slot 133: for a texture in rows the weave first asks the page record (the same
+  look-up the buffers take since 07:20). When the record names its pages in a row on the pool, the texture is made on
+  the pool's own pages at that place: one memory, nothing copied. When it names only some, or not in a row, the
+  texture is refused by name and a PC texture of its own is made, as before. When the record names none of its pages,
+  the earlier road is taken, and its refusal line now also says that the record names none. Map on a texture made on
+  the pool's pages is refused, as before. A later change of the record under such a texture is said and counted, not
+  followed.
+- A hand-made probe (raw Vulkan on this PC, local only, not proof for the program by rule 11): the driver takes 64
+  MiB of ordinary memory over, binds a 3840 x 2160 and a 1920 x 1080 one-channel texture in rows inside it at page
+  offsets (alignment 256, no memory of their own needed), and a copy by the card lands in that same memory.
+- Game test 13:24 / 13:25: PASS on that build. Both runs as before: the user-interface stop at image+0x161b994 (the
+  plain run at 61 s, after a loading that ended at 57.7 s); no line of the fork's at the error level; no texture took
+  the new road, because the boot runs do not reach those textures. So the new road is NOT yet seen with the program;
+  only a port start can show it. Its page record may name the pages of such a texture not in a row (in the start of
+  10:14 two neighbouring pages of the view were named in descending order); then it is refused by name, and what would
+  follow is a placement page by page (reserved resources on the PC side), which has never run on this driver and is
+  ExCorvus's decision.
