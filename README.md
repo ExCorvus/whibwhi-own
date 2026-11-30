@@ -109,7 +109,8 @@ Everything above is the short version. This part is for readers who want the rea
 
 **A weave, not a web.** The web is the whole software: the program, the console libraries it asks for, the
 libraries the installation ships beside it, its shaders and its memory. Everything in it hangs together. The
-program file is the key that sets it going. The weave is the active process, what happens while the executable
+program file is the weaver (ExCorvus, 2026-11-30): an elaborate runtime of its own, which weaves its memory, its
+timing, its shaders and its textures itself. The weave is the active process, what happens while the executable
 runs: call by call, the program and the weave work through each other. The name refers to that process, to how
 the software behaves when it runs, not to a structure that sits still.
 
