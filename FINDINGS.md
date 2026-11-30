@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30, game test 13:24 / 13:25; port start 10:14)
+## Current state (2026-11-30, game test 13:39 / 13:40; port start 10:14)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -72,8 +72,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   compute shaders are.
 - **What is on screen:** every picture is black, and that is what the program draws at this stage: one draw with
   the colour (0,0,0,0) into a layer, one draw laying that layer onto the picture. The video decoder has been
-  handed its functions and has never been asked to open a video. The weave's frame clock is its own and lets the
-  program show three pictures in each frame.
+  handed its functions and has never been asked to open a video. The weave's frame clock is its own; since the
+  game test of 2026-11-30 13:39 it hands each "now" a new frame, and the program shows one picture in each frame, 30 a
+  second, as its pacer asks (before: three in each frame).
 - **Older state:** the block of 2026-11-29 night (game test 22:26 / 22:27) is replaced by this one; the dated
   entries below keep it.
 
@@ -4984,3 +4985,30 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   10:14 two neighbouring pages of the view were named in descending order); then it is refused by name, and what would
   follow is a placement page by page (reserved resources on the PC side), which has never run on this driver and is
   ExCorvus's decision.
+
+## 2026-11-30 - the frame clock hands each "now" a new frame: the program goes round once in each frame, 30 pictures a second as its pacer asks (game test 13:39 / 13:40, PASS)
+
+- ExCorvus: "we need to apply the clock" - the change proposed on 2026-11-29 after the time strand was read, and
+  put on hold by her then.
+- Measured first, in the frame ledger of the measuring runs of 2026-11-30 00:05, 05:03, 08:10 and 13:25 (497 of 497
+  rounds each, read by a second reader): one thread makes every frame call, and a round goes: "which frame is now"
+  (event 0, flag 2, no waiting) -> the frame statistics of the token four rounds back -> its lists to the queue with
+  its own token -> a wait for event 2 of the token it got two rounds earlier -> the picture handed over with its own
+  token. Until now the weave's clock answered "now" with the frame the clock was in, so three rounds in one frame got
+  the same token: per frame of the clock 3 pictures, 6 frame waits, 6 submissions, 9 command lists (2026-11-28,
+  "a steady 30-frame rhythm").
+- Changed in weave/d3d12_xs.cpp (w_wait_frame_event): "now" hands out the next frame not handed out yet, or the
+  current one when the program has fallen behind the clock (the rule the other waits already had, without their
+  sleep). No token is handed out twice; the frame handed out may not have begun yet, which is the weave's own choice
+  (what the Windows console answers there is not public). Nothing else changed: the event-2 rule of 2026-11-27, the
+  hand-over of the picture, vkd3d.
+- Game test 13:39 / 13:40: PASS. In the measuring run, once the frame loop runs steadily (from about 20 s): 30
+  pictures, 60 frame waits (about 983 ms of each second spent waiting), 60 submissions and 90 command lists a second
+  - one round in each frame, where it was three. 275 of 275 "now" answers in the ledger are different tokens, about
+  three frames ahead of the clock; each event-2 wait holds about 33 ms. SetFrameIntervalX three times, as in every
+  run before (the program did not set its interval again). No line at the error level. The loading (12.5-36.2 s) and
+  the user-interface stop of the boot runs (13.0 s plain, 38.7 s measuring) as before.
+- What this does not show: that the program meant exactly this (one round in each frame follows for any distance of
+  its event-2 wait; the ledger order above is the evidence); the display time in the frame statistics (still the
+  GPU copy finishing, not the screen). The "token advanced 171 per 512 presents" measure of 2026-11-28 means
+  something else from now on: there is one token per picture.
