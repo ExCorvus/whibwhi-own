@@ -4,7 +4,7 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30 evening: the rules rewritten, the weave attached; game test 18:26 / 18:28; port starts 15:03 to 16:50)
+## Current state (2026-11-30 evening: the rules rewritten, the weave attached, the textures streamed in tiles answered; game test 18:26 / 18:28; port starts 15:03 to 19:40)
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -15,7 +15,12 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   that ExCorvus starts and sees ([AGENTS.md](AGENTS.md)). In the port since then: the program's network imports go to
   Windows and to the installation's own web library (Windows' firewall rule stops what it sends), its FidelityFX
   calls to the installation's own loader, and its Map of a texture on the pool's own pages is answered with the
-  address of the texture's bytes. Not started yet: her start shows what it does.
+  address of the texture's bytes. Her six starts from 19:19 to 19:40 with these all stopped at about 18 s at the
+  program's own check image+0x4ffd879, where it streams textures in 64 KiB tiles. Since about 20:10 also in the
+  port: the texture layout library answers those textures (and every description in one of AMD's block modes)
+  with the Windows console's own arrangement and tiles, and the storage library carries out the requests that
+  name their destination by the program's page-table entries (entry "the textures streamed in tiles"). Not
+  started yet: her start shows what it does.
 
 - **Two ways of running.** The port: the installation's own program file, started by itself, with the weave's
   libraries beside it (the weave attaches itself in its memory library's start-up moment and writes its own log
@@ -5255,3 +5260,54 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
      own rows). Until now refused, and the installation's own video library then wrote at address 0 (port start 16:50).
 - In the port (C:\whiwhi-alpha\game): d3d12_xs.dll and xmem.dll copied; 14 of 14 of the weave's libraries equal the
   build; the four firewall rules on. Not started yet.
+
+## 2026-11-30 - the textures streamed in tiles: the port starts of 19:19 to 19:40, the number Windows answers, and what was built (ExCorvus's word)
+
+- ExCorvus started the port six times (19:19, 19:20, and four times from 19:39 to 19:40, "to build the pipelines and
+  the shadercache, but still nothing"). All six ran about 18 to 19.5 seconds and ended at the same place: the
+  program's own breakpoint at image+0x4ffd879. Before it, in each: 256 pictures handed over, the window in front, the
+  sound area given and one sound stream opened (eight Opus packets decoded), the eight Maps of the video's layers
+  answered with their bytes on the pool's own pages and no fault in the installation's video library.
+- Where they stop (read in the program file): fn 0x4ffd520 builds the storage requests for a range of a resource
+  (the storage device's method +0x228) from the archive's table of packed pieces, and stops the program itself when
+  the range asked does not fit the pieces; at image+0x4ffd879 when a packed piece is asked for less than its whole.
+  In all six starts: a range of 8 KiB whose first 4 KiB were a whole packed piece and whose rest ended inside the
+  next packed piece (16 KiB). The stop comes before the next request.
+- The texture layout library's part: for each texture it streams in 64 KiB tiles the program asks the library
+  (fn 0x3441f0) for the texture's tiles, the object's method +0x50, with exactly the seven arguments of the public
+  ID3D12Device::GetResourceTiling without the resource, and packs what it reads back into 4 bytes a level. In the
+  start of 19:40 it asked this for 73 textures, all described with layout number 0x10a (which it writes itself: AMD's
+  mode 10, an arrangement in 64 KiB blocks), one level each. The weave answered "not implemented" and wrote nothing:
+  every count the program read was 0.
+- The storage library's part: those requests name their destination by the program's own page-table entry when the
+  destination lies in the graphics-only view (option 0x200000; +0x08 the entry's address, +0x10 the place in the
+  page). The program writes each entry (image+0x55aa6a0, and the same in its page mapper fn 0xf2c470) as the number of
+  the physical page it maps there times 16, the form in which the memory library hands out physical pages. The weave
+  refused every such request.
+- ExCorvus: "the number is what tells the game 'yes, i am what you are able to be played on, go ahead'"; "it will
+  carry them out. why is it refusing it."
+- The number Windows answers (ExCorvus's yes): the program asks Windows which device it runs on (fn 0x55deb88: the
+  registry value 'ConsoleMode' under HKLM\Software\Microsoft\Windows NT\CurrentVersion\OEM; 0x64 is the public
+  XSystemDeviceType 7, Xbox Series X; no value means a PC). It was read on 2026-11-26 ("measured on the way") and
+  never answered. ExCorvus put the value 0x64 into her Windows at 19:38 with a file the agent made (and one that takes
+  it out again). The four starts after it stopped at the same place: that number alone did not move the stop. It
+  stays in.
+- Built (ExCorvus: "go ahead"):
+  1. The texture layout library (weave/xg_xs.cpp) answers a description in one of AMD's block modes (layout number
+     0x101 to 0x11f) with the Windows console's own arrangement, from AMD's public address library for the console
+     GPU's generation (whiwhi_addr.dll, two new functions: the arrangement as a whole, and rows put into it). On that
+     generation a slice starts with one block that holds all its small levels and the larger levels follow, the
+     smallest first. Method +0x50 is answered with the tiles; the layout block, the copies in and out, and the size
+     and alignment the graphics library answers for such a description (device slot 25) follow the same
+     arrangement. E.g. 512 x 512 in BC1 with one level: 2 tiles, 1 across and 2 down. A description the address
+     library does not lay keeps rows, and the log says why. The answer to "you choose the arrangement" stays rows.
+  2. The storage library (weave/xcrdapi.cpp) carries out requests whose destination is named by page-table entries,
+     plain or zlib: it reads (and decodes) the bytes, and the memory library writes them into the physical pages the
+     entries name (weave/xmem.cpp, whiwhi_xmem_write_pages), so every range those pages are mapped into shows them.
+     The other kinds of packing stay refused: how they are coded is not known.
+  3. The graphics library takes a flat texture in any of AMD's block modes for a view through the page record (until
+     now only 0x105), and no longer reads a texture in a block mode as rows on the program's memory.
+- The 27 tests pass (new in them: the tiles of a 512 x 512 BC1 texture in mode 10 with ten levels, rows in and out
+  through the arrangement, writes by entry into physical pages, storage requests by entry, plain and zlib).
+- In the port (C:\whiwhi-alpha\game): d3d12_xs.dll, xcrdapi.dll, xg_xs.dll, xmem.dll and whiwhi_addr.dll copied;
+  14 of 14 of the weave's libraries equal the build. Not started yet.
