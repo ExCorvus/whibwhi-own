@@ -1,0 +1,23 @@
+started 16:00:23, process 2032
+log: 20261130-160024-2032.log
+   12 s: running True; log lines 1040; presents 8; handed 16; held 0; notdrawn 0; fault 0; onpool 0
+   22 s: running True; log lines 1325; presents 9; handed 16; held 9; notdrawn 0; fault 0; onpool 9
+   32 s: running True; log lines 1332; presents 10; handed 16; held 10; notdrawn 0; fault 0; onpool 9
+   42 s: running True; log lines 1343; presents 10; handed 16; held 10; notdrawn 0; fault 0; onpool 9
+   52 s: running True; log lines 1348; presents 11; handed 16; held 11; notdrawn 0; fault 0; onpool 9
+   62 s: running True; log lines 1350; presents 11; handed 16; held 11; notdrawn 0; fault 0; onpool 9
+   72 s: running True; log lines 1350; presents 11; handed 16; held 11; notdrawn 0; fault 0; onpool 9
+   82 s: running True; log lines 1353; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+   92 s: running True; log lines 1356; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  102 s: running True; log lines 1356; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  112 s: running True; log lines 1366; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  122 s: running True; log lines 1366; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  132 s: running True; log lines 1366; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  142 s: running True; log lines 1366; presents 12; handed 16; held 12; notdrawn 0; fault 0; onpool 9
+  152 s: running True; log lines 1369; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  162 s: running True; log lines 1369; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  172 s: running True; log lines 1370; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+  182 s: running True; log lines 1372; presents 13; handed 16; held 13; notdrawn 0; fault 0; onpool 9
+ended by the agent at 16:03:28
+T: new or changed: telemetrycache.dat 11/30/2026 16:00:32
+done; folder C:\Users\<user>\AppData\Local\Temp\opencode\whiwhi-work\port_test\agent-20261130-160023-series4
