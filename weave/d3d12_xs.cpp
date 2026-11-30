@@ -30,7 +30,7 @@
 //
 // The slot numbers are the public D3D12 method indices, which is what the image's own calls use (its call sites
 // were read and matched: 8 queue, 9 allocator, 14 descriptor heap, 26 custom heap properties, 41 command
-// signature, and the console-only methods above slot 43). See docs/exe-map/GRAPHICS-CALLS.md.
+// signature, and the console-only methods above slot 43). From the old map (deleted 2026-11-30), not read again.
 #include "d3d12_xs.h"
 #include "addr_bridge.h"         // the weave's own interface of whiwhi_addr.dll (AMD's address library, built on the PC)
 #include "shader_access.hpp"     // what a memory, interpolation or export instruction reaches, for the look
@@ -731,7 +731,7 @@ void log_slot(const char* kind, int kind_id, int slot, const void* caller, void*
                      arguments[4], arguments[5]);
         std::fflush(stderr);
     }
-    // Device slots 57, 61 and 67 (docs/exe-map/SHADER-PATH.md section 7.1, DESCRIPTORS.md section A): what the
+    // Device slots 57, 61 and 67 (the old map, deleted 2026-11-30; not read again): what the
     // program hands them, as words - the first 0x60 bytes behind each of the first two arguments that point at
     // readable memory, and the thread. Slot 61 is the program's only way to make a sampler; its 0x54-byte
     // description is logged for every call up to 64, slots 57 and 67 for their first 6. A measurement only: the
@@ -864,7 +864,7 @@ constexpr int kCommandSignature = 12;
 constexpr int kVtableSlots = 160;
 
 // The console's objects are not opaque to the image: it reads and writes fields inside them. Measured in the
-// image's own code (docs/exe-map/COMMAND-LIST-ORDER.md, docs/exe-map/DESCRIPTORS.md):
+// image's own code (the old map, deleted 2026-11-30; not read again):
 //   - a command list: +0x18 current write position and +0x30 end of its command memory (when position < end the
 //     image writes a command record itself, otherwise it calls a method), bytes +0x140 and +0x141, two tables of
 //     dwords at +0x144 and +0x344 that it only reads, two 16-byte blocks at +0x544 and +0x554 that it writes
@@ -1654,7 +1654,7 @@ unsigned long long handle_to_pc(unsigned long long handle, bool gpu) {
 // heaps and speak them out in cpu code"; "stitch it"). The heaps shaders do not see are still held twice: the PC
 // library writes a view there into its own memory, which keeps its bookkeeping beside the slots (the program's
 // request is exactly the slots, so there is no room for it in the program's memory). The program then copies such
-// a slot itself, raw, from the memory it sees (DESCRIPTORS.md C.2) - and found nothing there: run 18:29, not one
+// a slot itself, raw, from the memory it sees (old map; not re-read) - and found nothing there: run 18:29, not one
 // slot of these heaps changed in the program's memory. So after each call that writes into such a heap, the shell
 // writes the same bytes into the program's memory at the same place: the two hold the same descriptor, and the
 // program's raw copy is a real copy. Heaps that are one memory need nothing; nothing else is touched.
@@ -2127,7 +2127,7 @@ void measure_view_in_image_heap(unsigned long long address) {
     }
 }
 
-// Device slot 61 (docs/exe-map/DESCRIPTORS.md section A): the program's only way to make a sampler, (description,
+// Device slot 61 (old map; not re-read): the program's only way to make a sampler, (description,
 // destination). The program builds the 0x54-byte description from its own sampler record, whose flags word is
 // Windows' own filter number (the default 0x15 is MIN_MAG_MIP_LINEAR; bit 0x40 anisotropic, bits 7 and 8 the
 // reduction), and writes it to a place in its sampler heap (type 1); right after, it copies that place into its
@@ -2413,7 +2413,7 @@ void __stdcall w_device_copy_descriptors(Wrap* self, unsigned int dest_count, co
 // (public 28 to 48). What that rests on: two calls seen in a run with all their arguments - slot 32 with a count
 // of 2 and an array of two descriptor heaps (SetDescriptorHeaps, public 28) and slot 52 with a descriptor handle
 // and a pointer to numbers (ClearRenderTargetView, public 48) - and the argument shapes read at the image's call
-// sites of 33/34, 35/36, 39/40, 43 to 46, 47 and 48 (docs/exe-map/COMMAND-LIST-ORDER.md), which are the shapes of
+// sites of 33/34, 35/36, 39/40, 43 to 46, 47 and 48 (old map; not re-read), which are the shapes of
 // the public methods four lower. It is still an identification by shape, so every method here checks what it is
 // given, passes on only what has that shape, and shows its first calls; anything else is said and not passed on.
 //
@@ -3521,7 +3521,7 @@ HRESULT __stdcall slot67(Wrap*, const void* description, const GUID*, void** out
     return accept(67, description, out, _ReturnAddress());
 }
 
-// Device slot 55: (the stored pipeline, a count, records of 0x14c bytes, identifier, out) - GRAPHICS-CALLS.md.
+// Device slot 55: (the stored pipeline, a count, records of 0x14c bytes, identifier, out) - old map; not re-read.
 HRESULT __stdcall slot55(Wrap*, void* stored, unsigned long long count, const void* records, const GUID*, void** out,
                          void*, void*, void*) {
     static std::atomic<int> shown{0}, refused{0};
@@ -4684,7 +4684,7 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a1, a2, a3, a4, a5);
 }
 
-// Console list slot 48 (answered with the first way on; COMMAND-LIST-ORDER.md: the public IASetVertexBuffers, four
+// Console list slot 48 (answered with the first way on; old map: the public IASetVertexBuffers, four
 // slots lower in the public order): (first slot, count, views). Measured at the program's calls (run 2026-11-29
 // 05:43): a view is the public 16-byte one - the address of the vertices in the program's memory, their size in
 // bytes, the stride. The PC answer is the one buffer views already get (device slot 70): the memory at that address
@@ -5344,7 +5344,7 @@ HRESULT __stdcall w_device_pipeline(Wrap*, void*, void*, void** out, void*, void
 }
 
 // Device slot 62: (device, description, 0, 0, identifier, out), measured at the image's call (+0x247fe66,
-// docs/exe-map/SHADER-PATH.md) and at the call of the installation's XboxBvhBuilder.dll (2026-11-26). The
+// old map; not re-read) and at the call of the installation's XboxBvhBuilder.dll (2026-11-26). The
 // description is the public compute pipeline description (0x38 bytes: root signature +0, shader +8/+0x10, node
 // mask +0x18, cached state +0x20/+0x28, flags +0x30); the console call has two more arguments, both 0. A shader
 // that is a plain PC container (a DXIL part, no console part) is what the PC device takes: the description goes
@@ -6087,7 +6087,7 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
 }
 
 // Device slot 86: (device, {stream size, stream}, identifier, out), the three arguments of the public
-// CreatePipelineState (docs/exe-map/GRAPHICS-CALLS.md section 2.2c). Slot 67 is not this call: from the image's
+// CreatePipelineState (old map; not re-read). Slot 67 is not this call: from the image's
 // call at image+0x24800db its first argument is not a {size, stream} pair (boot b172), so it stays not provided
 // until its shape is read. The stream itself walks by the public
 // subobject shapes (boots b170-b171); its shader stages hold the console's packed programs, which the PC device
@@ -7064,16 +7064,76 @@ std::vector<std::uint8_t> program_layout_signature(const void* blob, std::size_t
     return out;
 }
 
+// The program's own image, noted when the program asks for its device. D3D12XboxCreateDevice is called from the
+// program's own code in both ways of starting: the boot tool places the image itself, and in the port Windows loads
+// it as the process's own module. Either way the whole image is one allocation with its headers at the start, so
+// the allocation that holds the caller is the image, and its header gives the size. console.cpp keeps the same
+// knowledge (the hosted image's base), but in another library, which this one cannot reach. Noted once: a second
+// device request is logged and changes nothing.
+namespace program_image {
+std::atomic<unsigned long long> g_base{0};
+std::atomic<unsigned long long> g_end{0};
+
+void note(const void* caller) {
+    MEMORY_BASIC_INFORMATION info{};
+    if (!caller || !VirtualQuery(caller, &info, sizeof(info)) || !info.AllocationBase) {
+        logf("the program's image: the device was asked from %p, in no memory Windows knows - device slot 16 takes "
+             "every root signature as a library's\n",
+             caller);
+        return;
+    }
+    const auto base = reinterpret_cast<unsigned long long>(info.AllocationBase);
+    unsigned long long bytes = 0;
+    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    if (can_read(dos, sizeof(*dos)) && dos->e_magic == IMAGE_DOS_SIGNATURE && dos->e_lfanew > 0) {
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + static_cast<unsigned long long>(dos->e_lfanew));
+        if (can_read(nt, sizeof(*nt)) && nt->Signature == IMAGE_NT_SIGNATURE &&
+            nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
+            bytes = nt->OptionalHeader.SizeOfImage;
+        }
+    }
+    if (!bytes) {
+        logf("the program's image: the device was asked from %p, and the allocation there (from 0x%llx) starts with "
+             "no image header - device slot 16 takes every root signature as a library's\n",
+             caller, base);
+        return;
+    }
+    unsigned long long none = 0;
+    if (!g_base.compare_exchange_strong(none, base)) {
+        logf("the program's image: the device was asked again, from %p; the image noted first (from 0x%llx) stays\n",
+             caller, g_base.load());
+        return;
+    }
+    g_end.store(base + bytes);
+    const char* name = "none";
+    char file[MAX_PATH] = {};
+    HMODULE module = nullptr;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           static_cast<const char*>(caller), &module) &&
+        module && GetModuleFileNameA(module, file, sizeof(file)) > 0) {
+        const char* slash = std::strrchr(file, '\\');
+        name = slash ? slash + 1 : file;
+    }
+    logf("the program's image: 0x%llx to 0x%llx (%llu bytes); the device was asked from image+0x%llx; the file "
+         "Windows knows there: %s\n",
+         base, base + bytes, bytes, reinterpret_cast<unsigned long long>(caller) - base, name);
+}
+
+bool holds(const void* address) {
+    const auto at = reinterpret_cast<unsigned long long>(address);
+    const unsigned long long base = g_base.load();
+    const unsigned long long end = g_end.load();
+    return base != 0 && at >= base && at < end;
+}
+}  // namespace program_image
+
 // Device slot 16, CreateRootSignature(node mask, blob, size, identifier, out). A root signature the program's own
-// code creates is made in program_layout (the call returns to a place in no loaded library: the image, placed by
-// the weave). One a library creates (the installation's builder, with PC shaders written to the public naming) is
-// made as given. Recorded either way, from the blob as given.
+// code creates (the call returns into the program's image, see program_image) is made in program_layout. One a
+// library creates (the installation's builder, with PC shaders written to the public naming) is made as given.
+// Recorded either way, from the blob as given.
 HRESULT __stdcall w_device_slot16(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, void* a7,
                                   void* a8) {
-    HMODULE caller = nullptr;
-    const bool program = !GetModuleHandleExA(
-        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-        static_cast<const char*>(_ReturnAddress()), &caller);
+    const bool program = program_image::holds(_ReturnAddress());
     HRESULT hr = 0;
     if (program) {
         std::string reason, shape;
@@ -8519,7 +8579,7 @@ std::string try_make(Kept& kept) {
 }
 
 // The settings a slot 55 record carries, checked to be the public structure's before they are handed to the PC
-// device (GRAPHICS-CALLS.md row 55: a kind word, then the public D3D12 structure).
+// device (old map, not re-read: a kind word, then the public D3D12 structure).
 bool public_rasteriser(const D3D12_RASTERIZER_DESC& r) {
     return (r.FillMode == 2 || r.FillMode == 3) && r.CullMode >= 1 && r.CullMode <= 3 &&
            static_cast<unsigned>(r.FrontCounterClockwise) <= 1 && static_cast<unsigned>(r.DepthClipEnable) <= 1 &&
@@ -10093,7 +10153,7 @@ HRESULT __stdcall w_device_slot133(Wrap* self, void* address_arg, const D3D12_RE
 
 // ---- device slot 70: a shader view of the image's own memory ------------------------------------------------
 //
-// Measured in the image (docs/exe-map/DESCRIPTORS.md B): slot 70 is (device, block A, block B, destination).
+// Measured in the image (FINDINGS 2026-11-26): slot 70 is (device, block A, block B, destination).
 // Block A describes the texture or buffer; type code 1 at +0x00 is a buffer, and then +0x10 is its size in bytes.
 // Block B's first 0x28 bytes are the public D3D12_SHADER_RESOURCE_VIEW_DESC, and +0x28 is the resource's GPU
 // address: on the console the view names its memory by address, not by a resource object.
@@ -10287,7 +10347,7 @@ std::size_t readable(unsigned long long address, std::size_t want) {
     return have < want ? have : want;
 }
 
-// The bytes behind `address` by the program's own page record (queue slot 31, docs/exe-map/MAP.md 1.3-1.4): the
+// The bytes behind `address` by the program's own page record (queue slot 31; old map, not re-read): the
 // address lies in the view the CPU never has memory in, each of its 64 KiB pages shows the pool page the program
 // named, and the pool is one committed range (device slot 74). Reads page after page until a page the record does
 // not name; `named` counts the pages it names, `in_a_row` says whether their pool pages follow each other.
@@ -11402,7 +11462,7 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
             }
         }
         // Measuring run: which texture views are asked for - the texture's description (block A, the same
-        // structure the texture layout library is handed, docs/exe-map/DESCRIPTORS.md B.2), the view's dimension,
+        // structure the texture layout library is handed; old map, not re-read), the view's dimension,
         // and whether the texture's address lies on a 4 KiB boundary. Each different one once, with a count at the
         // end of every power of two of requests. Nothing is answered differently.
         if (measuring() && can_read(block_a, 0x38) && can_read(block_b, 0x30)) {
@@ -12833,6 +12893,7 @@ HMODULE pc_d3d12() {
 extern "C" {
 
 long __stdcall D3D12XboxCreateDevice(IUnknown* adapter, const void* parameters, const GUID* riid, void** device) {
+    program_image::note(_ReturnAddress());
     if (parameters) {
         const auto* d = static_cast<const unsigned long*>(parameters);
         logf("D3D12XboxCreateDevice: adapter 0x%llx, parameters block dwords 0x%lx 0x%lx 0x%lx 0x%lx, riid "
