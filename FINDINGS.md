@@ -5012,3 +5012,30 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   its event-2 wait; the ledger order above is the evidence); the display time in the frame statistics (still the
   GPU copy finishing, not the screen). The "token advanced 171 per 512 presents" measure of 2026-11-28 means
   something else from now on: there is one token per picture.
+## 2026-11-30 - the executable is the weaver; the weave is our own version of the system under it (ExCorvus, no run)
+
+- Read together from the record first: the program does by itself what a runtime does. Its own allocation routines
+  answer XMemAlloc; it chooses where its descriptor heaps lie and checks that they lie there; its own page list ties
+  the addresses of its second view to the pages of its pool (queue slot 31); it has its own pacer and its own
+  watchdog; its own shader manager keeps the pipelines it made in a table of its own and carries finished code for
+  the chip; it makes its own stand-in textures and tables and lays their pixels itself; it copies descriptors itself
+  (measure/descriptors.py) and waits on a fence by watching an address.
+- ExCorvus: "is it possible, that the lying exe is really a very elaborate runtime, and we are making our own?" -
+  "the weave theory still stands, i think... you read it, i think this is big.. we have to create our own version of
+  it". Asked which "it" was meant: the layer under the program on the Windows console, the title's own operating
+  system that the installation ships sealed (entry of 2026-11-29 on the real boot; not opened, rule 3), with the weave
+  as our own version of that layer, made only from what the program asks of it and with Windows answering whatever it
+  has. ExCorvus: "i was wrong, the watchdog isn't the weaver. the executable is. and not the key. your deduction is
+  correct. we did build a library, but it was not a wrong one".
+- This corrects the entry of 2026-11-27 ("The watchdog is the weaver") and the decision of 2026-11-29 02:29 ("the
+  executable is the key"); both stay as written, as the diary of their day. README.md ("In more depth") still calls
+  the program file the key; how the public page says it is ExCorvus's decision.
+- What follows from it, stated so that later work is held to it: the program weaves; the weave stands where the
+  system under the program stands, never where the program stands. A place where the weave does a task the program
+  does itself is the weave weaving in the program's place. Candidates from the record, not yet looked at one by one:
+  the weave's own present pacer (removed on 2026-11-27, the program has its own); the boot tool as a loader (the
+  user-interface wall stands only in its way); the device object's byte +0x18, set to 1 by the weave so that the
+  program hands its descriptor copies to the device instead of copying them itself (entry of 2026-11-26 on the
+  game's shaders and textures); a command list's write position kept equal to its end, so that the program hands
+  every command to a method (same entry; that the program otherwise writes the chip's command words itself is an old
+  reading, not read again).
