@@ -172,7 +172,9 @@ counts, and inside a beat it can change from run to run.
   through the dxil-spirv fork); the program's own compute containers, which hold the Windows console chip's
   finished code, are not made: NO as work. Since the game test of 2026-11-30 14:49 each one is handed back to the
   program unchanged, as an object with nothing behind it, by ExCorvus's decision ("the ones we didn't find out yet
-  belong unchanged into the game logic"; AGENTS.md rule 4): OWN by her decision. All 2,689 asked in each run were
+  belong unchanged into the game logic"; AGENTS.md rule 4 then): OWN by her decision, withdrawn by her the same
+  evening (AGENTS.md rule 9: every shader goes through to the graphics card; FINDINGS 2026-11-30 "the shaders: one
+  road"); until that road is built the weave still hands them back. All 2,689 asked in each run were
   handed back, and the runs went on as before. When the program sets one on a command list and runs it, the weave
   holds that dispatch and says so: nothing runs. The program's setter copies two 16-byte blocks of the object into
   the command list (measure/compute_objects.py); the weave's object holds zeros there: OWN. The boot runs end
