@@ -24,8 +24,9 @@ things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
   four 32-bit floats a pixel). The starts of 01:06 and 01:35 had the start's packaged word kept (Windows gave the
   four parts there too); 01:35 also had the shader store. In every port start the weave made none of the program's
   pipelines from streams: it knew the program only when the boot tool placed it. Changed 2026-11-30 (the graphics
-  library notes the program's own image), and the texture of the Map now lies in the program's memory; neither is
-  seen in a port start yet.
+  library notes the program's own image), and the texture of the Map now lies in the program's memory. The port
+  start of 03:59 (both fixes): about 49,500 pipelines made, no stop, no fault, the window in front for minutes; on
+  the screen nothing of the program (ExCorvus: "no game, no first frame with the A button, nothing").
 - **A run that is watched is started by the player's own hand.** Only then does Windows let the window come to
   the front. What is on the screen is confirmed by eyes, not by log lines.
 - **Build and test:** `weave\build.cmd` (27 tests, sample programs only, rule 11). `scripts\game_test.ps1` measures
@@ -4627,3 +4628,19 @@ the player's rights, nor the save box, nor the permanent place moves the fault. 
   that memory is empty (line 571: the 1280 x 720 texture placed at line 567, "all zero now"). GetDesc also tells such a
   texture the PC layout 0 instead of the program's 0x102 (line 568), and that answer comes back as the view's
   description. On the Windows console that view reads the texture the picture was drawn into.
+
+## 2026-11-30 - the port start of 03:59 with both fixes: it runs on for minutes; on the screen nothing of the program yet (by ExCorvus's hand, measured)
+
+- Started by ExCorvus's hand at 03:59 from C:\whiwhi-alpha\game, with the libraries of commit b5a82e8.
+- The program's image: "0x7ff61dc50000 to 0x7ff628cbd000 (184995840 bytes); the device was asked from
+  image+0x24785bc; the file Windows knows there: game_scarlett_master.exe". The program's four root signatures were
+  made with their parameters as register spaces, and its pipelines from streams were made: the last count "49568 made,
+  8192 not" (every earlier port start: 0 made).
+- The 256 x 1 texture of the earlier stop "lies in the program's memory, in rows of 4096 bytes"; no Map was refused,
+  and the program did not fall: no access fault, no crash note on T:. The driver still refused three 3840 x 2160
+  one-channel textures in rows (0x8007000e), as before.
+- The window was in front over its whole screen (pictures 1 to 16 checked by the weave's look). 13,304 pictures were
+  presented in all. ExCorvus closed the window after a few minutes; the process went on presenting with no window
+  ("the window is still hidden", status 0x087a0001) until the agent ended it at 04:04, as she had stopped the run.
+- Her eyes: "it loads and the watchdog doesn't hang it anymore, but there is no actual video"; "no game, no first
+  frame with the A button, nothing".
