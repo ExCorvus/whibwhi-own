@@ -169,21 +169,20 @@ counts, and inside a beat it can change from run to run.
   Since 2026-11-30 the graphics library notes the program's own image when the program asks for its device, in
   both ways; the port start of 2026-11-30 03:59 made 49,568 of them (8,192 refused, each with its reason).
   FINDINGS 2026-11-30 "the program's own root signatures in the port", "the port start of 03:59 with both fixes". Slot 62 (compute) is two kinds: the builder library's own PC shaders are made (53 pipelines,
-  through the dxil-spirv fork); the program's own compute containers, which hold the Windows console chip's
-  finished code, are not made: NO as work. Since the game test of 2026-11-30 14:49 each one is handed back to the
-  program unchanged, as an object with nothing behind it, by ExCorvus's decision ("the ones we didn't find out yet
-  belong unchanged into the game logic"; AGENTS.md rule 4 then): OWN by her decision, withdrawn by her the same
-  evening (AGENTS.md rule 9: every shader goes through to the graphics card; FINDINGS 2026-11-30 "the shaders: one
-  road"); until that road is built the weave still hands them back. All 2,689 asked in each run were
-  handed back, and the runs went on as before. When the program sets one on a command list and runs it, the weave
-  holds that dispatch and says so: nothing runs. The program's setter copies two 16-byte blocks of the object into
-  the command list (measure/compute_objects.py); the weave's object holds zeros there: OWN. The boot runs end
-  before the program runs one; only a port start reaches it. In the port start of 2026-11-30 15:03 the program
-  set them on its command lists and ran them: every such dispatch held (8,192 in about five minutes), nothing else
-  new in its log, the screen not seen. The plan for making them (2026-11-28: handed on
-  unchanged, read in the dxil-spirv fork) was agreed and never built.
+  through the dxil-spirv fork); the program's own compute containers hold the Windows console chip's machine
+  code. Since 2026-11-30 night (ExCorvus: "go ahead", "let's go and enter moria") each one goes to the PC device
+  unchanged, and the fork's dxil-spirv reads the machine code through its door and writes the PC shader: WHOLE
+  where the door reads every instruction of it; a shader the door cannot read yet is handed back unchanged as
+  before (an object with nothing behind it, its dispatches held), and the door's log line names what stopped it:
+  NO for those, by name. Until that night every one was handed back (since the game test of 14:49, by ExCorvus's
+  afternoon decision, withdrawn by her the same evening: AGENTS.md rule 9, every shader goes through to the
+  graphics card): all 2,689 asked in each run, and in the port start of 2026-11-30 15:03 every dispatch that ran
+  one was held (8,192 in about five minutes). The program's setter copies two 16-byte blocks of the object into the
+  command list (measure/compute_objects.py); the weave's handed-back object holds zeros there: OWN. The boot runs
+  end before the program runs one; only a port start reaches it.
   FINDINGS 2026-11-29 "the first way, step by step", 2026-11-28 "plan (not a finding): the program's own shaders
-  unchanged to vkd3d-xbox", 2026-11-30 "the program's own compute shaders are handed back unchanged".
+  unchanged to vkd3d-xbox", 2026-11-30 "the program's own compute shaders are handed back unchanged", 2026-11-30
+  night "the door for the program's calculating shaders".
 - **G** The first clears: WHOLE. Samplers, through Windows' sampler heap: WHOLE. Constants (device slot 17): the
   program's own memory: WHOLE; the size rounded up: OWN.
 - **G** The draws: held while no PC pipeline stands behind them (first way off). NO. The rectangle list is drawn
@@ -226,8 +225,8 @@ counts, and inside a beat it can change from run to run.
   there too, which the fork's texture does not allow; no such view was seen). A texture drawn into as a target is viewed in a format of another family
   (format 42 viewed as 67): the PC texture allows only its own family, so that view is refused by name: NO (six in
   the measuring run of the game test of 2026-11-30 04:38). Whether anything was pushed into those textures is
-  another strand: the program's own compute shaders are not made; since 2026-11-30 14:49 they are handed back
-  unchanged and nothing runs when the program runs one (beat 3). FINDINGS 2026-11-29 "file textures
+  another strand: since 2026-11-30 night the program's own calculating shaders go to the card through the door
+  where it reads them; the rest are still handed back and nothing runs when the program runs one (beat 3). FINDINGS 2026-11-29 "file textures
   answered on the PC's card"; 2026-11-30 "a texture the program places lies in its memory" and "a view by address
   names the texture the program placed there".
 - **T** Frames run, reports flow.
