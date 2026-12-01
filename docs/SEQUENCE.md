@@ -44,6 +44,34 @@ Windows and the weave meet. It was checked against the record by a second reader
 | V | the video decoder | the installation's own library |
 | O | what comes from outside | the system, the player's hands |
 
+## The layers, inside out (2026-12-01 evening)
+
+ExCorvus, 2026-12-01: "you are inside the code and that means what is the first layer to me, needs to come at least
+[read: last] during implementation. we found a lot of new things since the last time, i think we should check if these are still
+the right layers." What she sees first is the outermost layer; inside the code the order is the other way round, and
+a layer can only be right when the layers inside it are. A step starts by naming its layer and checking the layers
+inside it. Agreed with her the same evening ("yes, good recommendation"); the open points as of then:
+
+1. **Memory (R, G).** The installation's ray-tracing library takes only addresses below 1 TiB (40 bits); the
+   program's memory lies above. Every start ends there, at about 90 s. NO. The memory below 1 TiB was built and
+   undone after the driver timeout (FINDINGS 2026-12-01, "DRIVER TIMEOUT at the port start of 15:17").
+2. **Storage: the data coming in (S).** Reads turned down by the weave's storage library while loading: BCPack BC5 and
+   BC7 textures (ttdb_graphics.ttpf), zlib pieces into pages whose page-table entry is still empty (the props, maps,
+   interiors and graphics texture databases), and the queue's method +0x30 ("not implemented"). NO. FINDINGS
+   2026-12-01, "the turned-down reads by file".
+3. **Views: the shaders' windows onto the data (G).** In every start the weave turns away thousands of texture views
+   while loading, most of them "layout number 0x100 (not one of AMD's block modes)": a texture in rows behind the
+   page record; besides them textures only part of whose pages are shown, a layout 0x105 on a texture in ordinary
+   memory, and textures of type 2. NO. The weave's "[file textures] so far" lines.
+4. **Heaps: where the views lie for the shaders (G).** Taken by number in the card's own words: a sample, a write, and
+   constants (the scalar buffer load) are answered; other plain reads of buffers and pictures say "not yet". FINDINGS
+   2026-12-01, "the resource heap taken by number", "constants read through descriptions from the resource heap".
+5. **The shaders (G).** The calculating shaders through the door (setup words, thread numbers, user registers,
+   samplers, the ray test), the drawing shaders through the weave's translator.
+6. **The frame (G, T).** The present's planes, HDR, the screen's beat. WHOLE as far as known.
+7. **Her eyes.** The loading screen with the intro video laid over it (ExCorvus, 2026-12-01: "i think the 'intro
+   video' is really just a loading screen with an intro video laid over"); no picture yet.
+
 ## Layers of the sequence that lie before the program's first instruction
 
 The sequence does not begin in the program file. On the Windows console the system does these things before, or
