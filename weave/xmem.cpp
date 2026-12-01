@@ -6,7 +6,8 @@
 //     it and replaces that with a view of the page; unmapping turns the view back into a placeholder and merges
 //     it with its free neighbours. Each page is its own view, so changing one page never disturbs another.
 //   - Committed regions and XMemAlloc allocations are ordinary committed memory.
-//   - All of it lies below 1 TiB, where the Windows console's memory lies (below_the_line). Built 2026-12-01 15:16
+//   - All of it lies below 1 TiB, where the Windows console's memory lies, and above 4 GiB, which stays for what has
+//     32-bit addresses (below_the_line). Built 2026-12-01 15:16
 //     (27e2d17), taken out after the driver timeout of 15:17 (c13bc5f), and put back the same night: the timeout came
 //     from the graphics library, which took the program's memory over as kinds of memory the driver had not named
 //     for it and, when refused, gave the graphics card a second memory of its own each time (FINDINGS, "the second
@@ -44,10 +45,16 @@ constexpr unsigned kMaxNotes = 64;
 // and XMemAlloc allocation is asked of Windows below 1 TiB (ExCorvus, 2026-12-01: "build it"), with Windows' own
 // address requirement; a resource placed at such an address has it as its graphics address (d3d12_xs.cpp, resource
 // slot 11).
+// And above 4 GiB: the lowest 4 GiB hold what has 32-bit addresses, the audio chip's heap (acp_hal.cpp, ApuCreateHeap,
+// one stretch of 256 MiB below 4 GiB). Windows fills from the bottom, so with only the upper end given the program's
+// memory took that region first: in the port start of 2026-12-01 21:58 the audio heap found no room and the program
+// stopped (FINDINGS, "the audio heap's room").
+constexpr std::uint64_t kLowestAddress = 1ull << 32;
 constexpr std::uint64_t kHighestAddress = (1ull << 40) - 1;
 
 void* below_the_line(std::uint64_t bytes, ULONG type, ULONG protect, std::uint64_t alignment) {
     MEM_ADDRESS_REQUIREMENTS requirements{};
+    requirements.LowestStartingAddress = reinterpret_cast<void*>(kLowestAddress);
     requirements.HighestEndingAddress = reinterpret_cast<void*>(kHighestAddress);
     requirements.Alignment = alignment > kPage ? alignment : 0;
     MEM_EXTENDED_PARAMETER parameter{};
