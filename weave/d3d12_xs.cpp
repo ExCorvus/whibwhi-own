@@ -3893,6 +3893,52 @@ void __stdcall w_list_clear_target(Wrap* self, unsigned long long handle, const 
     }
 }
 
+// Console list slot 53: ClearUnorderedAccessViewUint(the view's place as shaders see it, the same place as the
+// processor sees it, the resource, four numbers, rectangle count, rectangles) - the public method 49, four places on
+// as the other list slots. Seen at the call of the installation's upscaler (amd_fidelityfx_upscaler_xbox.dll), right
+// before its first dispatch (port starts 2026-12-01 23:11 and 23:37, 2026-12-02 00:33): a place 0x120 into a heap as
+// the shaders see it and as the processor sees it, a resource, the numbers on its stack, no rectangles. Until
+// 2026-12-02 it was answered "not provided yet, not implemented" (ExCorvus: "yes, your suggestion is good"). Both places
+// are translated to the PC heap's (cpu_handle_in_heap, gpu_handle_in_heap), the resource to its PC object; where one does
+// not hold, the clear is "not yet" and the log says which.
+void __stdcall w_list_clear_writable_uint(Wrap* self, unsigned long long gpu_handle, unsigned long long cpu_handle,
+                                          void* resource, const unsigned int* values, unsigned int rect_count,
+                                          const D3D12_RECT* rects) {
+    static std::atomic<int> shown{0}, refused{0};
+    trail::note("list %p slot 53, writable clear: gpu 0x%llx, cpu 0x%llx, %u rectangle(s)", static_cast<void*>(self),
+                gpu_handle, cpu_handle, rect_count);
+    unsigned long long pc_gpu = 0, pc_cpu = 0;
+    const char* why = nullptr;
+    if (!gpu_handle_in_heap(gpu_handle, pc_gpu)) {
+        why = "the place as shaders see it lies in no shader-visible heap made through this library";
+    } else if (!cpu_handle_in_heap(cpu_handle, pc_cpu)) {
+        why = "the place as the processor sees it lies in no heap made through this library";
+    } else if (kind_of(resource) != kResource || !to_pc(resource)) {
+        why = "the resource is not one made through this library";
+    } else if (!can_read(values, 4 * sizeof(unsigned int))) {
+        why = "the four numbers cannot be read";
+    } else if (!rects_ok(rect_count, rects)) {
+        why = "the rectangles cannot be read";
+    }
+    if (why) {
+        if (few(refused)) {
+            logf("command list slot 53: clear of a writable view (gpu 0x%llx, cpu 0x%llx, resource %p, %u rectangles) - "
+                 "not yet: %s\n",
+                 gpu_handle, cpu_handle, resource, rect_count, why);
+        }
+        return;
+    }
+    D3D12_GPU_DESCRIPTOR_HANDLE g{pc_gpu};
+    D3D12_CPU_DESCRIPTOR_HANDLE c{static_cast<SIZE_T>(pc_cpu)};
+    static_cast<ID3D12GraphicsCommandList*>(self->pc)->ClearUnorderedAccessViewUint(
+        g, c, static_cast<ID3D12Resource*>(to_pc(resource)), values, rect_count, rect_count ? rects : nullptr);
+    if (few(shown)) {
+        logf("command list slot 53: writable view cleared on the PC list to (%u, %u, %u, %u) (gpu 0x%llx -> 0x%llx, cpu "
+             "0x%llx -> 0x%llx)\n",
+             values[0], values[1], values[2], values[3], gpu_handle, pc_gpu, cpu_handle, pc_cpu);
+    }
+}
+
 // ---- the first way: finished code, kept (a trial, only with WHIWHI_FIRST_WAY=1) ------------------------------------
 //
 // ExCorvus, 2026-11-29: "maybe we don't need to do anything with them, but literally just hand them on unchanged
@@ -6353,6 +6399,7 @@ Wrap* wrap_kind(void* pc, int kind) {
                  {50, reinterpret_cast<void*>(&w_list_set_render_targets)},
                  {51, reinterpret_cast<void*>(&w_list_clear_depth)},
                  {52, reinterpret_cast<void*>(&w_list_clear_target)},
+                 {53, reinterpret_cast<void*>(&w_list_clear_writable_uint)},
                  {61, reinterpret_cast<void*>(&w_list_execute_indirect)},
                  {139, reinterpret_cast<void*>(&w_list_begin)},
                  {148, reinterpret_cast<void*>(&w_list_upload_memory)}});
