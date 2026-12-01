@@ -7408,3 +7408,31 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   so the lowest 4 GiB stay for what has 32-bit addresses, the audio heap. weave/tests/test_xmem.cpp checks every kind
   of memory the library hands out starts at or above 4 GiB and ends below 1 TiB. weave\build.cmd 27 of 27. In the
   port: xmem.dll.
+## 2026-12-01 - the ray-tracing library's upload memory: cut out of the program's own frame memory (built, in the port, not started yet)
+
+- ExCorvus: "yes. but do them one after the other with reporting, before start" (the second of the two steps).
+- **Read in the installation's XboxBvhBuilder.dll** (the port's copy, read-only; loaded at 0x7ffaf0890000 in the start
+  of 21:59, found from its code: the call through slot 148 returns to +0x20ed9, the fault at +0xeec8). It calls the
+  command list's slot 148 in four places (+0x114a2, +0x14af1, +0x1ce97, +0x20ec9), each with (list, a byte count, an
+  alignment of 8 or 16), and checks the result against 0, with a way of its own for 0. At +0x20ea0 it asks for 40
+  bytes for each of its records, writes the records through the pointer (+0xee85..), and names the same number to the
+  list as a graphics address: when its own room in the list's object is used up, through slot 43 (+0x20f99). On the
+  Windows console the processor's pointer and the graphics card's address are one.
+- **In the record:** workbench/WHOLE-PICTURE.md names slot 148 "upload memory"; FINDINGS (the allocator's slot 9)
+  and weave/d3d12_xs.cpp: the program names, on each command allocator, a function of its own (+0x555df10) and its
+  rendering context, "that function cuts memory out of the context's frame memory: on the console the allocator gets
+  its command-buffer memory from the game". The weave had kept it on record and never called it.
+- **Read in the program file** (the port's copy, read-only, for the one missing answer, the function's arguments):
+  +0x555df10 takes the byte count as its fourth argument, the alignment as its fifth (below 16 the power of two, from
+  16 on the bytes themselves; shlx and cmovae at +0x555df27) and its context as its seventh; it cuts the piece with
+  +0x4d9f450 (the context's frame memory at +0x12780), holds the page the piece lies on (+0x4d9f420, a count in a
+  0x58-byte record per page) and lets go of the page of the piece it handed out before (+0x4da9f50), keeping the new
+  one at context+0x12798. Its first three arguments and its sixth it does not read.
+- **Built** (weave/d3d12_xs.cpp): the allocator keeps the function and the context the program names on it (slot 9);
+  a list knows the allocator it records with (device slot 73, list slot 139); list slot 148 asks the program's
+  function, with the byte count, the alignment and the context, and returns what the program's function returns. No
+  memory of the weave's own: the program's memory, cut by the program's own function, kept alive by the program's own
+  frame. A list whose allocator has no function named says "not yet" and answers 0, the library's own way. In the
+  start of 21:59 the program named its function (0x7ff6d932df10, the image at 0x7ff6d3dd0000: +0x555df10).
+- weave\build.cmd 27 of 27; no check of its own for slot 148 (it needs the program's function). In the port:
+  d3d12_xs.dll, with xmem.dll of the step before (memory between 4 GiB and 1 TiB).
