@@ -5856,3 +5856,38 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **The door's test, 20 of 20:** the old door crashed on both loops with two ways in (alone, every time); the new door
   makes them, and the made shader has one structured loop whose head is the front door. spirv-val accepts all 17
   shaders made.
+## 2026-12-01 - the press-A screen and the addresses: the calls that name buffers by their address answered by Windows' library (port starts 02:26 and 02:50; built, in the port, not started yet)
+
+- **The start of 02:26:01** (runs/2026-12-01-0226-port), the same build as at 02:22: the same fall inside the
+  structurizer, after 12 seconds.
+- **The start of 02:50:05 with the front doors** (runs/2026-12-01-0250-port): ExCorvus: "black". No crash: the program
+  came through its start-up, and the cube shader ran in every frame. The door at 2,048 shaders: 126 made.
+- **Two corrections of the agent's own words:**
+  - After the start of 02:22 the agent said that almost no shader was turned away for the four registers any more: it
+    had cut off the first line of the door's list. That reason is still the first: 718 of 2,048 (969 at 00:36). The
+    entry "the tetromino" repeats the wrong reading ("no longer among the first reasons").
+  - The entry "the door's layers" says that only 25 of the 1,240 lighting-like shaders read s0 to s3 before writing
+    them. That count went by the order the code is written in, not by the ways it runs; the door's own layer-aware check
+    is the right count. 718 shaders read s0 to s3 where no way has written them: they expect something there that the
+    Windows console's graphics library puts there before each job and their table does not name. The layers freed
+    about 250.
+- **ExCorvus:** "why doesn't window's graphics library answer them?" - the agent: everything both libraries have
+  already goes to Windows' library; the rest are the Windows console's own calls (its command lists also have a fast
+  lane the program writes into, and about forty methods that write a record when it is full; the weave answers those
+  shaped like the public calls); a few have a counterpart in Windows' library and name addresses in the program's own
+  memory. ExCorvus: "you're fixing forward. the solution is to translate these adresses, isn't it?" - yes: the record
+  had said so (weave/d3d12_xs.cpp, the list's slots 41 to 48 "are not answered until those addresses can be turned into
+  addresses of PC buffers"), and the weave has turned such addresses into the PC's for constant-buffer and buffer views
+  for some time. ExCorvus: "let's test it. hardest frame to draw ever".
+- **ExCorvus:** "i have a kinda dumb question.- we are decoding the intro video right? where is the screen with the A
+  button in it? that comes beforehand". The press-A screen comes before the intro: in the port start of 2026-11-30
+  20:15 she heard the button's sound and then the intro's music, so the program showed that screen, black. It is the
+  program's user interface, drawn with ordinary draws; the start of 02:50 shows three of the calls such draws need
+  answered "not implemented" (list slots 44, 47 and 48: a drawing shader's root buffer, the index buffer, the vertex
+  buffers). Which draws use them is not measured.
+- **Built** (weave/d3d12_xs.cpp): the list's slots 41 to 46 (the root constant, read-only and writable buffers of
+  calculating and drawing shaders, by address) are answered by Windows' library with the PC's address of the same bytes
+  (pc_address_of: the program's memory opened on the graphics card as it is, nothing copied; a constant buffer taken
+  as up to 64 KiB, the others as far as the committed memory there reaches, at most 256 MiB); slot 47 (the index
+  buffer) the same way, with the length its view names; slot 48 (the vertex buffers) is answered always (until now
+  only with the first way switched on). weave\build.cmd 27 of 27.
