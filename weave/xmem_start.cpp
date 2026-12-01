@@ -20,6 +20,7 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <initializer_list>
 #include <mutex>
 #include <set>
 #include <string>
@@ -101,12 +102,66 @@ void own_log_file() {
                             t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
 }
 
+// The crash dumps and crash notes earlier starts of the program left in the root of its save drive (T:, or
+// WHIWHI_SAVE_ROOT as for the saves) are moved to %LOCALAPPDATA%\whiwhi\crash-notes before the program starts
+// (ExCorvus, 2026-12-01: "can you automatically move these dumps after each start"). The drive is about 2 GB; by
+// 2026-12-01 the dumps of a day of starts filled more than half of it, the program was told that little room for its
+// saves, and it fell right after the press-A prompt until the drive was emptied ("i have thought from the start that
+// it scews our results"; FINDINGS "the save drive emptied"). Only those two kinds of file are moved (*.dmp,
+// *.crash.log); the saves and the program's other files stay. The program's own files, not changed: moved whole.
+void crash_files_off_the_save_drive() {
+    wchar_t v[MAX_PATH] = {};
+    std::wstring drive = (GetEnvironmentVariableW(L"WHIWHI_SAVE_ROOT", v, MAX_PATH) && v[0]) ? std::wstring(v)
+                                                                                              : std::wstring(L"T:\\");
+    if (drive.back() != L'\\') {
+        drive.push_back(L'\\');
+    }
+    wchar_t base[MAX_PATH] = {};
+    const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) {
+        return;
+    }
+    std::wstring folder = std::wstring(base) + L"\\whiwhi";
+    CreateDirectoryW(folder.c_str(), nullptr);
+    folder += L"\\crash-notes\\";
+    CreateDirectoryW(folder.c_str(), nullptr);
+    unsigned moved = 0, kept = 0;
+    unsigned long long bytes = 0;
+    for (const wchar_t* pattern : {L"*.dmp", L"*.crash.log"}) {
+        WIN32_FIND_DATAW found{};
+        const HANDLE search = FindFirstFileW((drive + pattern).c_str(), &found);
+        if (search == INVALID_HANDLE_VALUE) {
+            continue;
+        }
+        do {
+            if (found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                continue;
+            }
+            if (MoveFileExW((drive + found.cFileName).c_str(), (folder + found.cFileName).c_str(),
+                            MOVEFILE_COPY_ALLOWED | MOVEFILE_REPLACE_EXISTING)) {
+                ++moved;
+                bytes += (static_cast<unsigned long long>(found.nFileSizeHigh) << 32) | found.nFileSizeLow;
+            } else {
+                ++kept;
+            }
+        } while (FindNextFileW(search, &found));
+        FindClose(search);
+    }
+    if (moved || kept) {
+        whiwhi::weave::log_line("[weave] the save drive %ls: %u crash file(s) of earlier starts (%llu bytes) moved to "
+                                "%ls%s\n",
+                                drive.c_str(), moved, bytes, folder.c_str(),
+                                kept ? " - some could not be moved and stay" : "");
+    }
+}
+
 void attach() {
     const HMODULE program = GetModuleHandleW(nullptr);
     if (!whiwhi::weave::find_image_export(program, "__XMemAllocationHooks__")) {
         return;
     }
     own_log_file();
+    crash_files_off_the_save_drive();
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(program);
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(reinterpret_cast<const unsigned char*>(program) + dos->e_lfanew);
     g_image.base = reinterpret_cast<std::uintptr_t>(program);
