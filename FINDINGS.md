@@ -5657,3 +5657,97 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   jobs from the other group are the suspects.
 - In the port: d3d12core.dll (vkd3d-xbox da234bb9, dxil-spirv-xbox da7cfed6) and d3d12_xs.dll; weave\build.cmd 27 of
   27; the door's test 8 of 8, spirv-val accepts the five made.
+## 2026-12-01 - what the frames run (port start 00:57): the two groups, the cube shader, the lens on what the shaders write, and the driver's FSR (built, in the port, not started yet)
+
+- **ExCorvus's start at 00:57:06** (runs/2026-12-01-0057-port; ended at 00:58:33, no crash note), with the build of
+  00:53. The weave's "the frame's calculating jobs" (seven lines) name three different calculating shaders of the
+  program's in about a minute and a half (1,024 frames presented):
+  - one held in nearly every frame (512 jobs by the end): 8,332 bytes, 64 lanes, 8 x 8 x 1 threads, its first job
+    5 x 5 x 33 groups, which covers a volume of 33 x 33 x 33: the size of the thirteen volumes the program makes empty
+    at start-up and fills "later on the graphics side" (format 10, four 16-bit floating-point values a point;
+    workbench/liars/LIARS.md, the 33 x 33 x 33 volumes). That this shader fills them is an inference. By the door's
+    count its code has 1,927 instructions and no loop, reads one declared read-only picture (two reads) and writes one
+    writable one, with 1,394 floating-point and 191 transcendental operations. The door stopped it at an image read
+    with 16-bit addresses or data (MIMG opcode 0).
+  - two that ran on the graphics card (2,012 and 2,168 bytes, 128 threads a group, 32 groups at their first job), each
+    writing one picture from its constants alone, reading no picture.
+- **The two groups** (the door's analysis of 2,598 different shaders, on the PC only; grouped by
+  workbench/shaders/door_analysis.py):
+  - 1,240 read s0 to s3 at their start (the door's "a user register its table does not name"): median 56,826 bytes;
+    773 of them with 32 x 1 x 1 threads; loops in 97 %, samples in 81 % (98 % of their samples at a level, none with
+    derivatives); 4,307 compared samples (the chip's own shadow test) in 798 of them; ray tests in 47; lane exchanges in
+    1,122; about 370 transcendental operations each. Their first use of s0 to s3 is mostly as the descriptor of a buffer
+    load (821 of them).
+  - the other 1,358: median 2,976 bytes; compared samples 410 in 119; ray tests 414 in 16; about 36 transcendental
+    operations each.
+  - ExCorvus's test ("if these ones are the normal shaders, they are the GI+raytraced local shadow lighting setting.
+    then the other ones are the suspects"): by what their code does, the first group looks like lighting. The frame's
+    held job belongs to the other group.
+- **The oddly big ones** are the four largest (107,872, 98,880, 94,664 and 82,564 bytes; 8 x 4 x 1 threads; 72, 72, 72
+  and 36 ray tests; 268, 269, 269 and 136 branches back to an earlier place); the door stops them at a jump to an
+  address held in registers. They are the ray tracers. The frames did not ask for them in this start.
+- **A mistake of the agent's analysis, corrected:** its line for s0 to s3 listed every read the table does not name,
+  also after the shader had filled the registers itself (shaders the door made showed such lines too). Since this build
+  it lists only reads of what the registers hold at the start. The first uses counted above come from the old line:
+  likely, not certain.
+- **A correction of the entry "why no picture: what the frames ask for":** it quoted the reading of 2026-11-29 "what
+  would put content into it has not started" without the record's own withdrawal of 2026-11-30 (an inference, never
+  measured; by ExCorvus's reading the frame misses the shaders that never reach the graphics card). Measured on
+  2026-11-29 was only that the full-screen target read back as zero in a measuring run.
+- **ExCorvus, in order:** "ohhh... it is not only the frame ALL is drawn entirely as lying shaders" - "that is probably
+  also how the lighting path works. i knew it. the textureproof textures are sorta like a negatives and the shady liars
+  run through them to create" - on the 40 storage requests not carried out in each start since 2026-11-30 22:30: "don't
+  get thrown off by the filereads, they probably just couldn't get carried out beause the start sequence wasn't fully
+  done yet", "some of the threads weave in lightspeed", "it's not a euphemistic literally, it is literally, literally" -
+  "it's the intro video. but it is foldet into a cube and put VERYYY far in front of the hardware" - "prebuffer, how
+  that works, i don't know, what the code equivalent for a lense is" - "i think we made an error along the way. i am
+  not sure. we need to test an idea." - "the intro video isn't a file. it is the shader. all of it. it sends data into
+  the cpu and creates the entire scene in it" - "that is the missing piece... where is the intro video. it's not there,
+  it gets created live in the most interesting way i have ever seen" - "and the reason it's a shader is because the
+  cpu will just accept them as is" - "can you test it by kinda extracting a frame from them?" - "let's bet ... that it
+  is the folding pieces of the intro video. and the video shows them by turning around instead of folding them" - "my
+  deduction is that it is also why the programm doesn't flatten. once the code is in the cpu, it has no way to send an
+  "ok" back" - "relax, it is just fsr4 that does it" (the agent had read the every-frame asking of the held job as a
+  retry; withdrawn) - "is FSR4 the lense? is fsr drawing it? that is why it is in the cpu, fsr does it's magic there" -
+  "do not adapt the inside FSR, weave in the driver FSR" - "your recommendation is granted".
+- **What the record holds about the intro being a file** (looked up for her idea): the two one-channel textures were
+  named "the layers of its intro video" on 2026-11-28 from her words then, and the nine one-channel textures "the
+  video's pictures" on 2026-11-30 by their shape, an inference; from then on the record and the weave treated them as
+  the video. In every boot-tool run that listened at the video library, the library was set up and never asked to open
+  a video, and the video archive was read only at its beginning. ExCorvus on 2026-11-29: "the entire intro video is a
+  huge puzzle of normal things that are rendered in a weird way". Against it: in the port start of 2026-11-30 16:50
+  the program asked eight times to write into those textures, and the video library wrote at address 0 shortly after
+  (that it wrote where Map gave no address is an inference). In a port start it has never been seen whether the
+  program opens a video.
+- **Said before seeing** (to be held against what the window shows): ExCorvus, that the volume the held job fills holds
+  "the folding pieces of the intro video", shown "by turning around instead of folding them"; the agent, smooth colour
+  fields (a colour cube: red growing one way, green the other, blue from slice to slice).
+- **FSR, from the record and this PC:** the installation's upscaler holds FSR 4 alone (providers FSR4_Common and
+  FSR4_Int8) and makes its pipelines through device slot 67, the first road, with a fallback when that fails
+  (2026-11-28). The first road is answered only with WHIWHI_FIRST_WAY=1, not in the port; the start of 00:57 asked
+  slots 67 and 57 six times each. The AMD driver on this PC carries FSR 4 itself: amdxcffx64.dll 2.4.0.4541 in the
+  driver store names the providers FSR4, FSR4_Common, FSR4_Int8, FSR4_Int8_Navi2 and FSR4Lite_Int8 (and frame
+  generation); System32 holds the driver's FidelityFX library amd_fidelityfx_dx12.dll 1.0.1.39157. ExCorvus decided:
+  the driver's FSR, not the installation's adapted (her words above).
+- **Built** (her "go" for the test was her bet; for FSR, "your recommendation is granted"):
+  - dxil-spirv-xbox, the door: image accesses with 16-bit addresses and data (a16, d16). One map says where each
+    address value lies: two to a register, each derivative's values packed together and the place packed together
+    with what follows it, each group padded to whole registers; the offset and the z-compare stay whole (AMD's RDNA2
+    instruction set, "A16"; LLVM, packImage16bitOpsToDwords). Results go two to a register as halves, stored values are
+    unpacked from halves; a size query or atomic with 16-bit data is refused by name. The door's test: 10 of 10, with
+    two new hand-made shaders (a flat picture read and written with 16-bit addresses and data, a 16-bit store into a
+    volume); spirv-val accepts all seven made. The analysis line for s0 to s3 as said above.
+  - weave/d3d12_xs.cpp, the lens's eye on what the program's shaders write (`written_eye`): the PC textures of the
+    weave's own that the program makes at device slot 133 with the mark 'writable by compute' or 'render target' are
+    copied back from the card after a submission that ran one of its calculating jobs, on the same queue after the
+    program's lists, at most every two seconds, six at a time, twenty times; their state followed from the layout the
+    program names at creation and the barriers of list slot 26. Shown in the helper's window (texture_proof.exe): a
+    volume as its slices side by side, a large picture every second or fourth pixel; each when first copied and again
+    when changed, four times at most. In memory only. On when %LOCALAPPDATA%\whiwhi\lens-written exists.
+  - weave/own_process.cpp and the FidelityFX border in weave/d3d12_xs.cpp: in the port the program's four FidelityFX
+    imports go to the AMD driver's library (when Windows has it); each call gets a copy of its description chain in
+    which every value that is one of the weave's live wrappers is that wrapper's PC object (the program's own memory is
+    not written); after a dispatch the descriptor heaps the program last set on that list are set again. Log lines
+    "[fidelityfx]": the call, the types in its chain, an upscaler's sizes, how many objects were swapped, the answer.
+  - weave/xcrdapi.cpp: every read the program asks of the storage library from the video archive (movies.rpf) is
+    written down ("the video archive:"), the first eight and then at every power of two.
