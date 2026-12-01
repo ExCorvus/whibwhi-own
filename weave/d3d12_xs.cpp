@@ -12950,6 +12950,7 @@ struct Texture {
     ID3D12Resource* pc = nullptr;  // the PC texture (g_made keeps it for the whole run)
     bool archive = false;          // behind the page record in AMD's arrangement; else rows in ordinary memory
     bool by_record = false;        // rows (not archive) whose bytes are found through the page record
+    bool in_memory = false;        // AMD's arrangement (archive) whose bytes lie in ordinary memory
     unsigned long long address = 0;
     std::size_t source_bytes = 0;
     WhiwhiAddrSurface surface{};  // an archive texture's arrangement
@@ -13004,7 +13005,7 @@ void stop(const char* why, HRESULT hr) {
 
 // The bytes of a followed texture as they lie now, read the way they were read the first time.
 bool read_now(const Texture& t, std::vector<std::uint8_t>& bytes) {
-    if (t.archive || t.by_record) {
+    if ((t.archive && !t.in_memory) || t.by_record) {
         unsigned named = 0;
         bool in_a_row = true;
         return texture_proof::through_page_record(t.address, t.source_bytes, bytes, named, in_a_row) == t.source_bytes;
@@ -13309,8 +13310,9 @@ void before_execute(ID3D12CommandQueue* queue) {
 // after slice (xg_xs.h). Nothing is rearranged: the rows are handed to a PC texture of the described shape as
 // they lie, and the view is written as the image described it. This is where the one-pixel stand-ins, the curves
 // and the small tables come through, in whatever shape their shader declares (flat, line, volume, stack, cube -
-// a cube exists only in the view). Not answered here, by name: a layout number that says another arrangement
-// than rows. What the image writes into the memory after the view is made (an empty canvas, counted when all its
+// a cube exists only in the view). A layout number of one of AMD's block arrangements does not come here: it takes
+// the archive road with its bytes from ordinary memory (answer, in_memory). Not answered here, by name: any other
+// layout number than rows. What the image writes into the memory after the view is made (an empty canvas, counted when all its
 // bytes are zero) reaches the card through the follow (above), once a second. An address where the program placed a
 // texture (device slot 133) does not come here: the view names that texture (named_placed). With `by_record` the
 // texture lies behind the program's page record (its view for the graphics side) and says rows (layout 0 or 0x100):
@@ -13805,6 +13807,12 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         }
         return true;
     }
+    // Where the bytes are found and how they are laid are two questions: a texture in ordinary memory whose
+    // description names one of AMD's block arrangements takes the archive road below with its bytes read from that
+    // memory (ExCorvus, 2026-12-01: "build it"; the weave's layout library tells the program AMD's arrangement for
+    // such a description, xg_xs.cpp, so the program lays the bytes so). Until then refused, "layout number 0x105 on a
+    // texture in ordinary memory (there the bytes lie in rows)", about 11,000 times in the start of 20:17.
+    bool in_memory = false;
     if (address && !on_page) {
         // A texture the program placed at this address is the texture the view shows (placed_textures); only an
         // address where none was placed is read as a texture the program fills itself.
@@ -13817,7 +13825,10 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
             }
             return made;
         }
-        return own_rows(self, block_a, view, address, destination, asked);
+        if (!(mode > 0x100 && mode < 0x120)) {
+            return own_rows(self, block_a, view, address, destination, asked);
+        }
+        in_memory = true;
     }
     if (on_page && placed_textures::any_at(address)) {
         // A texture in rows the program placed here was made on the pool's own pages (texture_in_program_memory), the
@@ -13946,16 +13957,27 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         }
     }
 
-    // The bytes: by the image's page record.
+    // The bytes: by the image's page record, or, for a texture in ordinary memory, from that memory.
     const long long t0 = ticks();
     std::vector<std::uint8_t> bytes;
     unsigned named = 0;
     bool in_a_row = true;
-    std::size_t have = texture_proof::through_page_record(address, static_cast<std::size_t>(whole), bytes, named,
-                                                          in_a_row);
-    const bool by_record = have != 0;
+    std::size_t have = 0;
+    if (in_memory) {
+        bytes.resize(static_cast<std::size_t>(whole));
+        have = can_read(reinterpret_cast<const void*>(address), bytes.size()) &&
+                       texture_proof::guarded_copy(bytes.data(), reinterpret_cast<const void*>(address), bytes.size())
+                   ? bytes.size()
+                   : 0;
+    } else {
+        have = texture_proof::through_page_record(address, static_cast<std::size_t>(whole), bytes, named, in_a_row);
+    }
+    const bool by_record = !in_memory && have != 0;
     g_read_ticks += ticks() - t0;
     if (have < whole) {
+        if (in_memory) {
+            return refuse("a texture in one of AMD's block arrangements in ordinary memory whose bytes cannot all be read");
+        }
         return refuse(have ? "a texture only part of whose pages the image has shown"
                            : "a texture none of whose bytes can be found (no page shown at its address)");
     }
@@ -13979,8 +14001,8 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         view_pages.push_back(page);
     }
     char key[160];
-    std::snprintf(key, sizeof(key), "%llx|%u|%llu|%u|%u|%u|%u|%llx", address, type, width, height, slices,
-                  static_cast<unsigned>(mips), format, static_cast<unsigned long long>(print));
+    std::snprintf(key, sizeof(key), "%s%llx|%u|%llu|%u|%u|%u|%u|%llx", in_memory ? "mem|" : "", address, type, width,
+                  height, slices, static_cast<unsigned>(mips), format, static_cast<unsigned long long>(print));
     Made& made = g_made[key];
     const bool again = made.pc != nullptr;
     if (!again) {
@@ -14010,7 +14032,8 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         g_row_bytes += rows_bytes;
         if (lens::on() && row_counts[0]) {  // the largest level, as it was handed to the card
             char who[120];
-            std::snprintf(who, sizeof(who), "archive texture, rearranged by AMD's rule (%u level%s)",
+            std::snprintf(who, sizeof(who), "%s, rearranged by AMD's rule (%u level%s)",
+                          in_memory ? "a texture in AMD's arrangement in ordinary memory" : "archive texture",
                           static_cast<unsigned>(mips), mips == 1 ? "" : "s");
             lens::rows(who, static_cast<unsigned>(width), height, format, element_size, places[0].Footprint.RowPitch,
                        rows.data() + places[0].Offset,
@@ -14025,6 +14048,7 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         follow::Texture followed;
         followed.pc = pc;
         followed.archive = true;
+        followed.in_memory = in_memory;
         followed.address = address;
         followed.source_bytes = bytes.size();
         followed.surface = surface;
@@ -14046,10 +14070,28 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
 
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     device->CreateShaderResourceView(made.pc, &view, at);
-    look::note(at.ptr, look::of_resource(1, volume ? "an archive volume" : slices > 1 ? "an archive stack" : "an archive texture",
+    look::note(at.ptr, look::of_resource(1, in_memory ? "a texture in AMD's arrangement in ordinary memory"
+                                            : volume  ? "an archive volume"
+                                            : slices > 1 ? "an archive stack"
+                                                         : "an archive texture",
                                          made.pc, static_cast<unsigned>(view.Format),
                                          static_cast<unsigned>(view.ViewDimension), address));
     speak_slots(destination, 1, 70);
+    if (in_memory) {
+        static std::set<std::string> kinds;
+        char kind[96];
+        std::snprintf(kind, sizeof(kind), "%u|%llu|%u|%u|%u|%u|%x", type, width, height, slices,
+                      static_cast<unsigned>(mips), format, mode);
+        if (kinds.size() < 32 && kinds.insert(kind).second) {
+            logf("[file textures] view %llu answered, a texture in AMD's arrangement in ordinary memory: type %u, %llu x "
+                 "%u x %u, %u level(s), format %u, layout number 0x%x, flags 0x%x, %llu bytes read from the memory at "
+                 "0x%llx - %s; the view (format %u) written where the image named\n",
+                 asked, type, width, height, slices, static_cast<unsigned>(mips), format, mode, flags,
+                 static_cast<unsigned long long>(whole), address,
+                 again ? "the PC texture already made for it is taken again" : "a PC texture made and filled, rearranged by AMD's rule",
+                 view_format);
+        }
+    }
     // Every view's description begins with its first level and its count of levels, whatever its dimension.
     if (++g_answered <= 12) {
         logf("[file textures] view %llu answered: a texture of %llu x %u, %u level(s), format %u, layout number 0x%x, "
