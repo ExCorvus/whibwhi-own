@@ -6226,3 +6226,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
     is called through the object handed on, which the file does not show.
 - **Not known:** whether the program calls kind 6's per-frame upscale in the port's frames, and whether that pass is
   what writes the screen surface.
+## 2026-12-01 - a Series S: the screen surfaces' block, and its size answered as the program was told (port start 07:29; built, in the port, not started yet)
+
+- **ExCorvus:** "series S is fine". Windows' value ConsoleMode = 0x60 (the program's fn 0x55deb88 reads it as device
+  type 6, the Series S), put into Windows by her with WORK\storage\"Windows answers Xbox Series S.reg" (the Series X
+  file stays beside it to go back).
+- **Her start of 07:29:02:** "it crashed straigh away". The program's crash note: "Conole Type: Lockhart", "System
+  Init", frame 0. It stopped itself 2.6 s in at its own breakpoint image+0x247af2d, in fn 0x247ad10, the function that
+  makes the screen surfaces. As a Series S it makes four (two of 3840 x 2160 with console flag bits 0xc00000, two of
+  1920 x 1080), a Series X two. Before each it asks the graphics library for the surface's size (device slot 25,
+  answered with the Windows console's own arrangement: 33,423,360 and 8,847,360 bytes) and sizes one block from it;
+  read at the stop: after making them it adds what stayed unused in that block to a global word and stops when the sum
+  is above 0x1fffff (2 MiB). The weave asked the memory library for each surface's plain pixel size (33,177,600 and
+  8,294,400 bytes); as a Series X the rest stayed under 2 MiB, as a Series S it did not.
+- **Built** (ExCorvus: "build it"; weave/d3d12_xs.cpp, c6ae2a1): device slot 127 asks the memory library for the size
+  it answered for the same description at slot 25 (the surface's rows lie at the block's start); where that answer
+  does not hold the rows, it says so and asks for the rows. weave\build.cmd 27 of 27. In the port (weave_files.txt).
