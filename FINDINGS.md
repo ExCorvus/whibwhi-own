@@ -7128,3 +7128,26 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   too. Up to 64 such lines (until now 24). Nothing carried out differently. weave\build.cmd 27 of 27. In the port
   (xcrdapi.dll built 19:40); C:\whiwhi-alpha\weave_files.txt corrected for d3d12core.dll, d3d12_xs.dll and xcrdapi.dll.
 - Still open and against rule 2: the queue's method +0x30, answered "not implemented" (6 times in each start).
+## 2026-12-01 - the turned-down reads by file; the door names the colour turn (start 19:46; built, in the port, not started yet)
+
+- **ExCorvus's start of 19:46** (runs/2026-12-01-1946-port), with the storage library naming its files: the program
+  opens 66 files through it (its twelve archives, the texture databases under data\ttdb, four packs). Turned down:
+  BCPack BC5 (44 lines) and BC7 (20), all from ttdb_graphics.ttpf; zlib reads into pages whose page-table entry is
+  empty, from ttdb_props (four parts), ttdb_graphics, ttdb_maps and ttdb_interiors. Nothing from movies.rpf or
+  ttdb_ui.ttpf. So these are textures of the world and of general graphics, not the intro's or the menus'. Each kind
+  stops at 64 lines; there may be more.
+- ExCorvus, on a converter for BCPack: "we don't need to replicate it, or so, just weave in the way we're allowed to".
+  Looked at, read-only: the texture converter in her Dalamud installation is DirectXTex (Microsoft's open-source
+  library, through OtterTex); it converts between the PC's formats, BC5 and BC7 among them, and holds no console
+  parts and no BCPack. The card reads BC5 and BC7 itself; what the console's hardware adds is the BCPack unpacking
+  before them.
+- **Built** (ExCorvus: "add the line and commit"; dxil-spirv a98d6803, vkd3d 85741454): the door names a shader that
+  carries two or more of the numbers of the turn from a brightness layer and two colour layers to red, green and blue
+  (BT.601, BT.709 and BT.2020, full and studio range) among the constant words of its code: in its analysis
+  ("brightness and colour to red, green and blue: ...") and in the log ("xbox door: a shader that turns brightness and
+  colour layers into red, green and blue (fingerprint): the numbers; how often it reads and writes pictures; made or
+  why not"), up to sixteen. Nothing about what is made changes. Door test: the pictures shader with 1.402 and 1.772 in
+  its code made and named; no other test shader named; all as expected, spirv-val accepts all. In the port
+  (d3d12core.dll built 19:52; weave_files.txt updated).
+- Not covered: a shader that takes the numbers from a constant buffer, and the drawing shaders (the weave's own
+  translator), which this door does not see.
