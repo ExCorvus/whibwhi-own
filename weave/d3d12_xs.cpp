@@ -1088,6 +1088,20 @@ HRESULT __stdcall forward_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
         self->pc, to_pc(a1), to_pc(a2), to_pc(a3), to_pc(a4), to_pc(a5), to_pc(a6), to_pc(a7), to_pc(a8));
 }
 
+// Slot 5 of every object, SetPrivateDataInterface(identifier, object): the object to keep is handed to the PC object
+// as the caller gave it, a wrapper included. What is kept is given back by slot 3 (GetPrivateData) to whoever asks,
+// and that caller works with the wrapper; replaced by its PC object (as forward_thunk does), it came back bare, and a
+// caller using it the Windows console's way (a heap's start asked with the heap alone) made the PC library write its
+// answer to address 0 (the installation's upscaler, port start 2026-12-01 23:11; this path not proven to be the one
+// it took). The PC library holds the kept object by AddRef and Release, which the wrapper has.
+HRESULT __stdcall w_set_private_interface(Wrap* self, const GUID* identifier, void* object) {
+    if (!self->pc) {
+        return static_cast<HRESULT>(0x8000000AL);  // E_PENDING: not yet - no PC object to keep it on
+    }
+    using Fn = HRESULT(__stdcall*)(void*, const GUID*, void*);
+    return reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][5])(self->pc, identifier, object);
+}
+
 template <int I>
 HRESULT __stdcall stub_thunk(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, void*, void*) {
     void* const arguments[6] = {a1, a2, a3, a4, a5, a6};
@@ -1525,6 +1539,9 @@ void fill_vtable(void** vt, int forward_last, const std::map<int, void*>& overri
     ((vt[Is + 3] = (Is + 3 <= forward_last ? reinterpret_cast<void*>(&forward_thunk<Is + 3>)
                                            : reinterpret_cast<void*>(&stub_thunk<Is + 3>))),
      ...);
+    if (5 <= forward_last) {
+        vt[5] = reinterpret_cast<void*>(&w_set_private_interface);
+    }
     for (const auto& o : overrides) {
         vt[o.first] = o.second;
     }
