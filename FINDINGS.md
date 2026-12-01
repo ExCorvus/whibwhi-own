@@ -7701,3 +7701,22 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   slot 53 clears on the PC list with both places translated to the PC heap's (gpu_handle_in_heap, cpu_handle_in_heap)
   and the resource to its PC object; where one does not hold the log says "not yet" and which. The pipeline's slots 6
   and 11 and the FSR shader stay as they are for now. 27 of 27; d3d12_xs.dll in the port, weave_files.txt names e413505.
+## 2026-12-02 - the clear ran, the bare heap stayed; the game's FSR's own shader kept as FSR gave it (port start 00:42; built, in the port, not started yet)
+
+- **ExCorvus's start of 00:42:18** (runs/2026-12-02-0042-port), with e413505: list slot 53 cleared a writable view on
+  the PC list twice (both places translated); then the same end, the bare vkd3d heap's CPU start called from
+  amd_fidelityfx_upscaler_xbox.dll+0x5b81 at 99.3 s. Crash note: Game Running 1:34, frame 894. In the dump the bare
+  heap's address lies only on the faulting thread's stack: the upscaler's own frame (rsp+0x70) and Windows' copy of the
+  registers. The pipeline's slots 6 (returns to +0x583f) and 11 (+0x5870) are asked from the same part of the
+  upscaler's code as the fault (+0x5b81); slot 11 hands over a place on the stack, and "not implemented" wrote nothing
+  there (a reading, not proven).
+- **ExCorvus:** "the shader has it's own function it solely hands to fsr, which is the denoiser i thought it was
+  earlier" / "because the door is IN THE WAY! there is no real translat necessary between fsr, because the shader
+  itself is a GIANT AI function-> potentially an AI in itself" / (to: write down what slot 11 is handed, one start) "2".
+- **Built** (4b9d93e; weave/d3d12_xs.cpp, namespace fsr_shader): a compute pipeline that the installation's upscaler
+  asks at device slot 62 (told by the return address lying in amd_fidelityfx_upscaler_xbox.dll) is not handed to the
+  door: the shader is kept exactly as FSR gave it and FSR gets back the object of the shaders handed back unchanged. On
+  that object slot 6 (a name, read as the public SetName) is kept and written, and slot 11 writes down its six
+  arguments, where each points, and the 64 bytes behind each, writes nothing back and answers "not yet" (E_PENDING).
+  The program's own slot-62 shaders take the door as before. 27 of 27; d3d12_xs.dll in the port, weave_files.txt names
+  4b9d93e.
