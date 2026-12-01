@@ -6417,3 +6417,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   asked for the depth plane. whiwhi_xg_bits_per_pixel keeps 64 for these formats (the view's size). The test checks
   3840 x 2160 of format 19 in rows = 33,177,600 + 8,294,400 bytes, plane 0's rows 15,360 bytes, and format 10 (64-bit
   colour) one plane. weave\build.cmd 27 of 27. In the port (xg_xs.dll).
+
+## 2026-12-01 - the Series S start plays the intro; the present's two planes laid as the display lays them (port start 13:43; built, in the port, not started yet)
+
+- **Her start of 13:43:41 as a Series S** (ConsoleMode 0x60), with depth and stencil in two planes (14e8dcb): the
+  program passed its texture pool and played the intro video - heard, not seen ("the good news, it now played the
+  intro video with the xbox S arguement. bad news. no picture."). AMD's Vulkan FSR: create answered 0 (render size up
+  to 1280 x 720, output 1920 x 1080), its query answered 0.
+- **Found in our log:** at every present the program hands the present two planes, and the weave showed only the first
+  ("PresentX: 2 planes given - only the first is shown"): plane 0 is the 1920 x 1080 surface the weave copied to the
+  window. Public descriptions of this same program, version 1.0.2.1, started as a Series S (the projects VIctory and
+  xcl; descriptions only, none of their code taken) tell the rest: plane 0 is the scene, plane 1 a 3840 x 2160 plane
+  of format 28 that holds the menus, the loading art, the HUD and the intro video, laid by the display over plane 0
+  with its own transparency; as a Series X the program lays that plane into its one plane with a draw of its own.
+  ExCorvus: "all of these people basically applied microsoft's correct way to do it"; "if the answer is correct, we
+  still have to use the correct answer xP".
+- **Built** (weave/d3d12_xs.cpp, bbde99c): a present of more than one plane reads each plane record (0x48 bytes: token,
+  resources, source rectangle, placement, colour space, scale filter, flags) and lays them into the window's picture,
+  as large as the largest plane: plane 0 opaque over all of it, each further plane over it with its own transparency
+  (colours taken as already multiplied by it), each through its source rectangle, linearly scaled. A small drawing pass
+  on the graphics device does it (one triangle over the picture; its shaders compiled by Windows' own compiler,
+  d3dcompiler_47.dll, checked to compile). The placement is used only when it reads as four parts of the screen; its raw
+  words are written in the log ("placement words"), since its form is not confirmed. The first two presents of several
+  planes write each plane's size, format, rectangles, colour space and flags. A present of one plane of the swap
+  chain's size stays the plain copy. weave\build.cmd 27 of 27. In the port (d3d12_xs.dll).
