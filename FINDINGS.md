@@ -5791,3 +5791,31 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   value to its numbers (values that are not numbers are counted and left out). weave/d3d12_xs.cpp: a picture whose copy
   held content is copied again in every round and shown each time it has changed, up to twelve times; at most thirty
   rounds.
+## 2026-12-01 - the door's layers: a register is given at the start only where no way has written it (ExCorvus: "it needs to 'filter' it by 'layers'"; built, in the port, not started yet)
+
+- **ExCorvus:** "...they are missing the light, aren't they. there is another shader that is a real shader glowing
+  sorta from iside the code.. it glows through the textureproof and the frames we see as black." Every lighting picture
+  the lens copied is empty, and the 1,240 shaders whose code looks like lighting (entry "what the frames run") do not
+  run: the door turns every one of them away, for reading s0 to s3 at their start.
+- **Found in the door's own analysis** (the line for s0 to s3 corrected in the build of 01:50; the starts of 01:55 to
+  02:03): of those 1,240 only 25 read s0 to s3 before writing them in the order their code is written; 1,214 write them
+  first. The door's check counted a register as given at the start when ANY way through the code could reach a read of
+  it before a write - also ways the program never takes (for example two divergent regions under the same lanes, the
+  second skipped exactly when the first was). The group's shaders have many ends (one to six s_endpgm each) and no
+  jumps to addresses. Where ways met, a register written on one way and never on another also made a descriptor
+  "differ on the paths", so the same shaders would have been turned away a step later.
+- **ExCorvus:** "yes, your recommendation is my idea too. it needs to "filter" it by "layers" sorry i am trying to
+  explain the concept to you". Each way through the code is such a layer.
+- **Built in the door** (dxil-spirv-xbox fdab0d52, vkd3d-xbox e24be546): besides the registers written on every way to
+  a place, the door now also knows those written on some way. A register counts as given at the shader's start only
+  where it is read and no way from the start has written it; a register written on some ways and not on others is no
+  value the program expects at its start (its compiler leaves no read of a value it never set on a way that runs), and
+  it starts at zero there, as every register does. Where ways meet, a register the program is not given takes nothing
+  from a way on which it was never written. The registers named by the module's table and those the hardware fills are
+  handled as before. The 25 that truly read s0 to s3 first are still turned away, by name.
+- **The door's test, 12 of 12:** two new hand-made shaders of that shape (a register written inside a region the lanes
+  may skip and read after it; a buffer's descriptor loaded only inside such a region and used after it). Checked the
+  other way first: the door before this change turned both away, with exactly the reasons it gave the lighting group
+  ("the program reads a user register its table does not name; s0", "... a register at its start that its setup words
+  do not give it; s8 s9 s10 s11"). spirv-val accepts all nine shaders made. The shader that reads s0 before anything
+  writes it is still turned away.
