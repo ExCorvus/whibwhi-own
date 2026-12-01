@@ -242,20 +242,21 @@ The script builds only the XMA1/XMA2 decoders (no programs, no network, no assem
 `weave\build.cmd`: the build takes FFmpeg's headers from there. Without FFmpeg the weave still builds, and its sound
 chip answers "not implemented".
 
-## The upscaler: the installation's own FSR
+## The upscaler: AMD's D3D12 FSR, the agent of the game and the weave
 
 The program makes and runs FSR where it believes it runs on a Series S (Windows' value `ConsoleMode` 0x60 under
 `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OEM`; 0x64 is the Series X, which uses the program's own upscaler).
-Since 2026-12-01 night the port leaves those calls to the installation's own upscaler (`amd_fidelityfx_loader_xbox.dll`
-and `amd_fidelityfx_upscaler_xbox.dll`, part of the installation), as Windows connects them: it works on the weave's
-D3D12 device like the rest of the program, and only below vkd3d does its work become Vulkan (ExCorvus: "it only becomes
-vulkan after applying the upscaler"). Nothing has to be placed for it.
-
-Before that, the weave handed the calls to AMD's Vulkan FSR with the Vulkan objects behind vkd3d's D3D12 ones (FINDINGS
-2026-12-01, "the program's FSR goes to AMD's Vulkan FSR"). That road is still in the weave and is taken only when
-`amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll` from AMD's FSR SDK release v2.4.0
+Since 2026-12-02 the port places AMD's D3D12 FSR beside the game's program file: `amd_fidelityfx_loader_dx12.dll` and
+`amd_fidelityfx_upscaler_dx12.dll` from AMD's FSR SDK release v2.4.0
 (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0>, `Kits/FidelityFX/signedbin`, AMD's
-binary licence, see `NOTICE.md`) lie beside the game's program file.
+binary licence, see `NOTICE.md`). The program's FSR calls keep their names and go through the weave's FidelityFX border
+to it, with the PC's D3D12 objects behind the weave's wrappers: it works at the D3D12 level, before vkd3d (ExCorvus:
+"the game and the weave both need to talk to the same FSR. think of it as their agent"; "it passes FSR before vkd3d").
+
+The other roads stay in the weave. Without the D3D12 loader beside the program, the Vulkan one is taken when
+`amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll` of the same kit lie there (FINDINGS 2026-12-01, "the
+program's FSR goes to AMD's Vulkan FSR"); without either, the installation's own upscaler (`amd_fidelityfx_loader_xbox.dll`
+and `amd_fidelityfx_upscaler_xbox.dll`) answers as Windows connects it.
 
 ## BCPack: bcpack-rs
 
