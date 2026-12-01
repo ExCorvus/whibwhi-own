@@ -7295,3 +7295,18 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   it: "BCPack ... not yet". Swizzle modes and the other bits stay "not carried out yet". weave\build.cmd 27 of 27; the
   storage check run once with whiwhi_bcpack.dll beside it: found, the junk BC7 piece "did not unpack" with bcpack-rs's
   own reason, nothing written, all checks passed. In the port: xcrdapi.dll and whiwhi_bcpack.dll.
+## 2026-12-01 - BCPack unpacked; the empty page entries counted (start 21:15)
+
+- **ExCorvus's start of 21:15** (runs/2026-12-01-2115-port), with bcpack-rs through whiwhi_bcpack.dll: "BCPack:
+  unpacked by whiwhi_bcpack.dll beside this library". About 800 BCPack pieces unpacked into physical pages (126 from
+  ttdb_graphics; the rest from the props, terrain, maps, interiors, peds, vehicles, vfx, ui, weapons, decorations,
+  octa_imposters, peds_loose and weapon_liveries databases); not one "did not unpack". One BC6H piece (mode 6, 669,735
+  bytes from lighting.ttpf): not yet, bcpack-rs does not rebuild BC6H blocks.
+- **The tally** (storage tally 2): 53,382 requests carried out, 2,067 not; besides the BC6H one, every one "the
+  page-table entries name no physical page that is handed out, at the go", from 43 texture databases (octa_imposters
+  397, the props 148 to 183 each, peds_loose 90, ttdb_weapons 74, the maps 22 to 55 each, the terrain 29 to 51 each,
+  the interiors 15 to 22 each, the peds 21 to 27 each). Reads into physical pages carried out at the same time: about
+  10,000 (zlib, BCPack and plain). So about one read into physical pages in six finds its first entry 0 even at the
+  program's go; the memory library notes "entry 0 (0x0)" each time. The end as before.
+- Next (layer 2): which part of the program sends those reads, and when it fills their entries, from the record
+  first.
