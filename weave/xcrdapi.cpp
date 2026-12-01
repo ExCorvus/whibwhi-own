@@ -881,18 +881,17 @@ void tally_said() {
     }
     g_tally_new = false;
     said_at = g_not_total;
-    std::string text;
-    char line[64];
+    // One line each (the log takes 2048 characters a line; a tally in one line was cut off at 20:55).
+    static unsigned long long tally_number = 0;
+    ++tally_number;
+    logf("storage tally %llu, the whole start so far: %llu requests carried out, %llu not\n", tally_number,
+         g_done_total, g_not_total);
     for (const auto& item : g_not_by_reason) {
-        std::snprintf(line, sizeof(line), "\n    %llux not carried out: ", item.second);
-        text += line + item.first;
+        logf("storage tally %llu: %llux not carried out: %s\n", tally_number, item.second, item.first.c_str());
     }
     for (const auto& item : g_done_by_kind) {
-        std::snprintf(line, sizeof(line), "\n    %llux carried out: ", item.second);
-        text += line + item.first;
+        logf("storage tally %llu: %llux carried out: %s\n", tally_number, item.second, item.first.c_str());
     }
-    logf("storage, the whole start so far: %llu requests carried out, %llu not%s\n", g_done_total, g_not_total,
-         text.c_str());
 }
 
 // The request turned down, said with its file and its options in the public words.
