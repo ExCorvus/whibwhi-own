@@ -34,6 +34,9 @@ What works today, and where a run currently stops, is in the **Current state** b
 2. **Never refuse.** The weave does not answer "refused", "not implemented", "offline" or "not there" for something
    that exists (ExCorvus: "saying it's offline is a no"; "the weave needs to answer 'yes i am logged in' at every
    step"). No call stays unanswered. The weave never stands in front of Windows or of the game's own pieces.
+   The only "no" the weave may give is "turned off", never "does not exist"; where it has no answer yet, it says "not
+   yet" (ExCorvus, 2026-12-01: "the weave is never supposed to give a clear no as a correct answer, it is supposed to
+   say 'not yet'"; "the only no it can give is 'turned off' not 'doesn't exist', that is the rule").
 3. **Never do the game's job.** The program does its own work: its memory, its pages, its time, its threads, its
    shaders and its pictures. The weave gives it what it asks for and does nothing in its place (ExCorvus: "why do
    you talk me into building things that do the game's job").
