@@ -298,6 +298,16 @@ CHECK(bits(0x76) == 16 && bits(0x77) == 16 && bits(0x78) == 16 && bits(0x75) == 
             CHECK(device_layout(&target) == 0x11b);
             Description three = describe(3, 64, 64, 1, 1, 6);
             CHECK(device_layout(&three) == 0x100);
+            // A compressed texture one block high is tiled too, never rows: 256 x 4 BC6H, one level, is four 4 KiB
+            // blocks (the stop of 2026-12-01 14:06 asked one page of it); 4 x 4 BC7 one block. A line stays in rows.
+            Description strip = describe(3, 256, 4, 1, 1, 95);
+            CHECK(device_layout(&strip) == 0x116);
+            strip.layout = device_layout(&strip);
+            CHECK(total(&strip) == 0x4000);
+            Description one_block = describe(3, 4, 4, 1, 1, 98);
+            CHECK(device_layout(&one_block) == 0x116);
+            Description line = describe(2, 128, 1, 1, 1, 65);
+            CHECK(device_layout(&line) == 0x100);
         }
     }
 
