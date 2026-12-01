@@ -214,7 +214,9 @@ int main() {
     CHECK(untouched());
     CHECK(small[999] == 0xEE && small[1062] == 0xEE);
     CHECK(complete() == 1);
-    CHECK(result() == kNotImplemented);
+    // The first failure is the BC7 piece: "not yet" without whiwhi_bcpack.dll beside the library, "did not unpack"
+    // (the junk is no BCPack stream) with it.
+    CHECK(result() == kNotImplemented || result() == static_cast<long>(0x80004005L));
     // After it, a good request gives success again.
     make(request, 0, dest, 0x80, file, 0x40, 0x80);
     CHECK(enqueue(request) == 0);
