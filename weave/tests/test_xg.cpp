@@ -388,10 +388,49 @@ CHECK(bits(0x76) == 16 && bits(0x77) == 16 && bits(0x78) == 16 && bits(0x75) == 
                       object, 0x48, static_cast<void*>(back.data()), 0u, 2u, 0u,
                       static_cast<const void*>(texture.data()), 256u, 8192u) == 0);
             CHECK(back == rows);
+            // +0x30, the texel's place: in the arrangement, the 8 bytes at the place named for every texel of level 2
+            // are its block's, as the copy put them (a texel lies in its 4 x 4 block); the bit position is 0.
+            {
+                bool all_there = true;
+                unsigned bit = 77;
+                for (unsigned y = 0; y < 128; y += 3) {
+                    for (unsigned long long x = 0; x < 128; x += 5) {
+                        const unsigned long long place =
+                            call<unsigned long long, unsigned, unsigned, unsigned long long, unsigned, unsigned, unsigned,
+                                 unsigned*>(object, 0x30, 0u, 2u, x, y, 0u, 0u, &bit);
+                        const std::size_t from = (y / 4) * 256 + static_cast<std::size_t>(x / 4) * 8;
+                        if (place + 8 > texture.size() || std::memcmp(texture.data() + place, rows.data() + from, 8) != 0) {
+                            all_there = false;
+                        }
+                    }
+                }
+                CHECK(all_there);
+                CHECK(bit == 0);
+            }
             // Rows narrower than the level are not taken.
             CHECK(call<long, void*, unsigned, unsigned, const void*, unsigned, unsigned>(
                       object, 0x40, static_cast<void*>(texture.data()), 0u, 2u,
                       static_cast<const void*>(rows.data()), 128u, 8192u) != 0);
+            CHECK(call<long>(object, 0x08) == 0);
+        }
+    }
+
+    // +0x30 on a texture in rows, shaped as the program's table of curves (128 x 4, format 11: four 16-bit values a
+    // texel, 1,024 bytes a row): texel 5 of row 2 lies at byte 2 * 1024 + 5 * 8. A level the texture does not have is
+    // answered 0, said in the log.
+    {
+        Description curves = describe(3, 128, 4, 1, 1, 11);
+        curves.layout = 0x100;
+        void* object = nullptr;
+        CHECK(create(&curves, &object) == 0 && object != nullptr);
+        if (object) {
+            using Place = unsigned long long;
+            CHECK((call<Place, unsigned, unsigned, unsigned long long, unsigned, unsigned, unsigned, unsigned*>(
+                      object, 0x30, 0u, 0u, 5ull, 2u, 0u, 0u, nullptr)) == 2 * 1024 + 5 * 8);
+            CHECK((call<Place, unsigned, unsigned, unsigned long long, unsigned, unsigned, unsigned, unsigned*>(
+                      object, 0x30, 0u, 0u, 127ull, 3u, 0u, 0u, nullptr)) == 3 * 1024 + 127 * 8);
+            CHECK((call<Place, unsigned, unsigned, unsigned long long, unsigned, unsigned, unsigned, unsigned*>(
+                      object, 0x30, 0u, 1u, 0ull, 0u, 0u, 0u, nullptr)) == 0);
             CHECK(call<long>(object, 0x08) == 0);
         }
     }
