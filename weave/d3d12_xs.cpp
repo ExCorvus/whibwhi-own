@@ -942,6 +942,10 @@ struct Wrap {
     // For a command list: the calculating shader of the program's last set on it (made through the door or handed
     // back), or nullptr.
     std::atomic<const Wrap*> program_compute{nullptr};
+    // For a command list: the PC descriptor heaps last set on it (console list slot 32), set on it again after the
+    // driver's FidelityFX library recorded into it with heaps of its own (ffx_border).
+    ID3D12DescriptorHeap* pc_heaps[2] = {nullptr, nullptr};
+    unsigned pc_heap_count = 0;
     // For a command list with the first way on (the drawing step): the graphics root signature object the program
     // set last and the PC root signature set on the PC list for graphics right now; the graphics root arguments the
     // program set since its root signature, as they were handed to the PC list (handed on again when a kept
@@ -1375,6 +1379,14 @@ void forget(const Wrap* pipeline);
 namespace placed_textures {
 void forget(Wrap* texture);
 }
+// The lens's eye on what the program's shaders write (defined after the file textures, further down).
+namespace written_eye {
+void forget(const void* pc);
+void note_barriers(const void* list, const D3D12_RESOURCE_BARRIER* pc, unsigned count);
+void note_job(const void* list);
+void after_execute(ID3D12CommandQueue* queue, unsigned count, void* const* lists);
+void watch(ID3D12Resource* pc, unsigned long long address, const D3D12_RESOURCE_DESC1& desc, unsigned layout);
+}  // namespace written_eye
 
 ULONG __stdcall w_release(Wrap* self) {
     const long r = self->refs.fetch_sub(1) - 1;
@@ -1382,6 +1394,9 @@ ULONG __stdcall w_release(Wrap* self) {
         unregister_wrap(self);
         if (self->placed_texture) {
             placed_textures::forget(self);
+        }
+        if (self->kind_id == kResource && self->pc) {
+            written_eye::forget(self->pc);
         }
         if (self->kind_id == kHeap) {
             forget_descriptor_heap(self);
@@ -1467,6 +1482,7 @@ void __stdcall w_queue_execute(Wrap* self, unsigned int count, void* const* list
         pc_lists[i] = to_pc(lists[i]);
     }
     reinterpret_cast<Fn>(pc_vt[10])(self->pc, count, pc_lists.data());
+    written_eye::after_execute(static_cast<ID3D12CommandQueue*>(self->pc), count, lists);
 }
 
 // The structures these three methods take are the public D3D12 ones; that the console's have the same layout
@@ -1501,6 +1517,7 @@ void __stdcall w_list_barrier(Wrap* self, unsigned int count, const D3D12_RESOUR
         }
     }
     reinterpret_cast<Fn>(pc_vt[26])(self->pc, count, pc.data());
+    written_eye::note_barriers(self, pc.data(), count);
 }
 
 // List slot 16, CopyTextureRegion(destination, x, y, z, source, box): both locations name a resource.
@@ -2715,6 +2732,9 @@ void __stdcall w_list_set_heaps(Wrap* self, unsigned int count, void* const* hea
     }
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     list->SetDescriptorHeaps(count, pc);
+    self->pc_heaps[0] = pc[0];
+    self->pc_heaps[1] = count > 1 ? pc[1] : nullptr;
+    self->pc_heap_count = count;
     for (unsigned int i = 0; i < count; ++i) {
         HeapRange r{};
         if (heap_range_of(static_cast<Wrap*>(heaps[i]), r) && r.type == D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER && r.pc_gpu) {
@@ -4163,10 +4183,13 @@ namespace frame_jobs {
 SRWLOCK g_lock = SRWLOCK_INIT;  // a leaf lock
 std::unordered_map<unsigned long long, unsigned long long> g_jobs;
 
-void note(const Wrap* pipeline, bool ran, bool indirect, unsigned long long x, unsigned long long y,
+void note(const Wrap* list, const Wrap* pipeline, bool ran, bool indirect, unsigned long long x, unsigned long long y,
           unsigned long long z) {
     if (!pipeline || !pipeline->shader_print) {
         return;
+    }
+    if (ran) {
+        written_eye::note_job(list);
     }
     AcquireSRWLockExclusive(&g_lock);
     const unsigned long long n = ++g_jobs[pipeline->shader_print];
@@ -4829,7 +4852,7 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
     const bool ready = pipeline_ready(self, Slot == 14 ? "a dispatch" : Slot == 13 ? "an indexed draw" : "a draw",
                                       _ReturnAddress());
     if (Slot == 14) {
-        frame_jobs::note(self->program_compute.load(), ready, false, reinterpret_cast<unsigned long long>(a1),
+        frame_jobs::note(self, self->program_compute.load(), ready, false, reinterpret_cast<unsigned long long>(a1),
                          reinterpret_cast<unsigned long long>(a2), reinterpret_cast<unsigned long long>(a3));
     }
     if (!ready) {
@@ -5113,7 +5136,7 @@ void __stdcall w_list_execute_indirect(Wrap* self, void* signature, unsigned int
         return;
     }
     const bool ready = pipeline_ready(self, "an indirect execution", _ReturnAddress());
-    frame_jobs::note(self->program_compute.load(), ready, true, 0, 0, 0);
+    frame_jobs::note(self, self->program_compute.load(), ready, true, 0, 0, 0);
     if (!ready) {
         return;
     }
@@ -10641,6 +10664,7 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     wrapped->wanted_writable = wanted_writable;
     placed_textures::note(wrapped);
     *out = wrapped;
+    written_eye::watch(resource, address, pc_desc, layout);
     if (lens::on()) {
         lens::placed(address, desc->Width, desc->Height, static_cast<unsigned>(desc->DepthOrArraySize),
                      static_cast<unsigned>(desc->Format), wanted_writable);
@@ -10902,7 +10926,17 @@ bool start_helper() {
     }
     std::wstring file = helper;
     file = file.substr(0, file.find_last_of(L"\\/") + 1) + L"texture_proof.exe";
-    const std::wstring target(path().begin(), path().end());
+    // The helper's numbers go to the file the measuring run names; without one (the lens's eye on what the program's
+    // shaders write, in the port), beside the weave's other notes on this PC.
+    std::string numbers = path();
+    if (numbers.empty()) {
+        char base[MAX_PATH] = {};
+        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+        if (n && n < MAX_PATH) {
+            numbers = std::string(base) + "\\whiwhi\\lens-numbers-" + std::to_string(GetCurrentProcessId()) + ".txt";
+        }
+    }
+    const std::wstring target(numbers.begin(), numbers.end());
     std::wstring command = L"\"" + file + L"\" \"" + target + L"\"";
     SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
     HANDLE read_end = nullptr;
@@ -10934,7 +10968,7 @@ bool start_helper() {
     }
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
-    logf("[texture proof] helper started (process %lu), numbers in %s\n", process.dwProcessId, path().c_str());
+    logf("[texture proof] helper started (process %lu), numbers in %s\n", process.dwProcessId, numbers.c_str());
     return true;
 }
 
@@ -12275,6 +12309,565 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
 }
 
 }  // namespace file_textures
+
+// ---- the lens's eye on what the program's shaders write ---------------------------------------------------------
+//
+// ExCorvus, 2026-12-01: "can you test it by kinda extracting a frame from them?" What the program's shaders write and
+// draw lies on the card only, in a PC texture of the weave's own (device slot 133, "a PC texture of its own instead";
+// FINDINGS 2026-11-29: such targets "exist twice"), where the lens did not look. Here those textures (made at device
+// slot 133 with the mark 'writable by compute' or 'render target', not depth, two- or three-dimensional, one sample)
+// are copied back from the card after a submission of the program's that ran one of its own calculating jobs: on the
+// same queue, after the program's own lists, so that nothing runs beside the copy; at most every two seconds, at most
+// six textures each time, at most twenty times in a run. Where a texture is held on the card is followed from the
+// layout the program names when it makes it, through the barriers of list slot 26 (the newer kind of barrier does not
+// pass through the weave). The pictures go to the helper's window (texture_proof.exe): a volume as its slices side by
+// side with a black line between them, a large picture every second or fourth pixel; each when it is first copied and
+// again when it has changed, four times at most. In memory only: nothing of the program is written to disk, and
+// nothing the program is answered changes. On when the file %LOCALAPPDATA%\whiwhi\lens-written exists, or in a
+// measuring run with the lens on.
+namespace written_eye {
+
+enum class Held { kCommon, kWritable, kTarget, kDepth };
+
+Held held_of_layout(unsigned layout) {
+    switch (layout) {
+    case D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS:
+    case D3D12_BARRIER_LAYOUT_DIRECT_QUEUE_UNORDERED_ACCESS:
+    case D3D12_BARRIER_LAYOUT_COMPUTE_QUEUE_UNORDERED_ACCESS:
+        return Held::kWritable;
+    case D3D12_BARRIER_LAYOUT_RENDER_TARGET:
+        return Held::kTarget;
+    case D3D12_BARRIER_LAYOUT_DEPTH_STENCIL_WRITE:
+    case D3D12_BARRIER_LAYOUT_DEPTH_STENCIL_READ:
+        return Held::kDepth;
+    default:
+        return Held::kCommon;
+    }
+}
+
+Held held_of_state(D3D12_RESOURCE_STATES s) {
+    if (s == D3D12_RESOURCE_STATE_UNORDERED_ACCESS) {
+        return Held::kWritable;
+    }
+    if (s == D3D12_RESOURCE_STATE_RENDER_TARGET) {
+        return Held::kTarget;
+    }
+    if (s & (D3D12_RESOURCE_STATE_DEPTH_WRITE | D3D12_RESOURCE_STATE_DEPTH_READ)) {
+        return Held::kDepth;
+    }
+    return Held::kCommon;
+}
+
+D3D12_RESOURCE_STATES state_of(Held h) {
+    return h == Held::kWritable ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+           : h == Held::kTarget ? D3D12_RESOURCE_STATE_RENDER_TARGET
+                                : D3D12_RESOURCE_STATE_COMMON;
+}
+
+struct Watched {
+    ID3D12Resource* pc = nullptr;
+    unsigned long long address = 0;
+    D3D12_RESOURCE_DESC desc{};
+    Held held = Held::kCommon;
+    bool gone = false;
+    int copies = 0, sent = 0;
+    std::uint64_t print = 0;
+};
+
+// What a command list did that the eye follows, from its recording to its execution.
+struct Notes {
+    std::vector<std::pair<ID3D12Resource*, Held>> after;  // its transitions of watched textures, in order
+    bool ran_job = false;                                 // it ran a calculating job of the program's
+};
+
+struct Piece {
+    std::size_t index = 0;
+    ID3D12Resource* pc = nullptr;  // one reference of the eye's own while the copy is on its way
+    D3D12_RESOURCE_DESC desc{};
+    unsigned long long address = 0;
+    Held held = Held::kCommon;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT place{};
+    UINT rows = 0;
+    bool ok = false;
+    int copy = 0;
+};
+
+// One list and allocator of the weave's own for each kind of queue the program's jobs run on (direct, compute).
+struct Ours {
+    bool tried = false, ready = false;
+    ID3D12CommandAllocator* allocator = nullptr;
+    ID3D12GraphicsCommandList* list = nullptr;
+};
+
+constexpr int kMostRounds = 20, kMostPieces = 6, kMostSends = 4, kMostCopies = 10;
+constexpr unsigned long long kMostReadback = 192ull << 20, kMostPicture = 8ull << 20;
+
+SRWLOCK g_lock = SRWLOCK_INIT;
+std::vector<Watched> g_watched;
+std::unordered_map<const ID3D12Resource*, std::size_t> g_index;
+std::unordered_map<const void*, Notes> g_notes;
+Ours g_ours[2];
+ID3D12Fence* g_fence = nullptr;
+UINT64 g_value = 0;
+bool g_in_flight = false, g_off = false, g_thread = false;
+int g_rounds = 0;
+double g_last = -1.0;
+// The round on its way to the eye's thread.
+ID3D12Resource* g_readback = nullptr;
+UINT64 g_readback_bytes = 0;
+std::vector<Piece> g_pieces;
+UINT64 g_round_value = 0;
+double g_round_seconds = 0;
+
+bool on() {
+    static const bool value = [] {
+        if (lens::on()) {
+            return true;
+        }
+        char base[MAX_PATH] = {};
+        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+        if (!n || n >= MAX_PATH) {
+            return false;
+        }
+        const std::string file = std::string(base) + "\\whiwhi\\lens-written";
+        const bool there = GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES;
+        if (there) {
+            logf("[lens] the eye on what the program's shaders write is on (%s is there)\n", file.c_str());
+        }
+        return there;
+    }();
+    return value;
+}
+
+void watch(ID3D12Resource* pc, unsigned long long address, const D3D12_RESOURCE_DESC1& d, unsigned layout) {
+    if (!on() || !pc) {
+        return;
+    }
+    const unsigned flags = static_cast<unsigned>(d.Flags);
+    if (!(flags & (D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS | D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET)) ||
+        (flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) || d.SampleDesc.Count != 1 ||
+        (d.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D && d.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE3D) ||
+        !row_texture_pixel_bytes(d.Format)) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    if (!g_off && g_watched.size() < 512 && !g_index.count(pc)) {
+        Watched w;
+        w.pc = pc;
+        w.address = address;
+        std::memcpy(&w.desc, &d, sizeof(D3D12_RESOURCE_DESC));
+        w.held = held_of_layout(layout);
+        g_index[pc] = g_watched.size();
+        g_watched.push_back(w);
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+void forget(const void* pc) {
+    if (!on() || !pc) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    const auto it = g_index.find(static_cast<const ID3D12Resource*>(pc));
+    if (it != g_index.end()) {
+        g_watched[it->second].gone = true;
+        g_watched[it->second].pc = nullptr;
+        g_index.erase(it);
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+void note_barriers(const void* list, const D3D12_RESOURCE_BARRIER* pc, unsigned count) {
+    if (!on() || !pc) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    if (!g_index.empty()) {
+        for (unsigned i = 0; i < count; ++i) {
+            if (pc[i].Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION && g_index.count(pc[i].Transition.pResource)) {
+                g_notes[list].after.emplace_back(pc[i].Transition.pResource, held_of_state(pc[i].Transition.StateAfter));
+            }
+        }
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+void note_job(const void* list) {
+    if (!on() || !list) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    g_notes[list].ran_job = true;
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// The picture of a piece as the helper shows it: a volume's slices side by side with a black line between them, a
+// flat picture whole or every second or fourth pixel.
+bool picture(const Piece& p, const std::uint8_t* base, double at, lens::Item& item) {
+    const unsigned element = row_texture_pixel_bytes(p.desc.Format);
+    if (!element) {
+        return false;
+    }
+    const unsigned w = static_cast<unsigned>(p.desc.Width), h = p.desc.Height;
+    const std::size_t pitch = p.place.Footprint.RowPitch;
+    const std::uint8_t* from = base + p.place.Offset;
+    char who[240];
+    if (p.desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D) {
+        const unsigned depth = p.place.Footprint.Depth;
+        unsigned columns = 1;
+        while (columns * columns < depth) {
+            ++columns;
+        }
+        const unsigned rows = (depth + columns - 1) / columns;
+        const unsigned wide = columns * w + (columns - 1), high = rows * h + (rows - 1);
+        if (static_cast<unsigned long long>(wide) * high * element > kMostPicture) {
+            return false;
+        }
+        item.bytes.assign(static_cast<std::size_t>(wide) * high * element, 0);
+        for (unsigned z = 0; z < depth; ++z) {
+            const unsigned x0 = (z % columns) * (w + 1), y0 = (z / columns) * (h + 1);
+            for (unsigned y = 0; y < h; ++y) {
+                std::memcpy(item.bytes.data() + (static_cast<std::size_t>(y0 + y) * wide + x0) * element,
+                            from + (static_cast<std::size_t>(z) * p.rows + y) * pitch, static_cast<std::size_t>(w) * element);
+            }
+        }
+        std::snprintf(who, sizeof(who),
+                      "what the program's shaders wrote, copied back from the card: a volume %u x %u x %u, its %u "
+                      "slices side by side (copy %d, %.1f s)",
+                      w, h, depth, depth, p.copy, at);
+        item.width = wide;
+        item.height = high;
+    } else {
+        unsigned step = 1;
+        while (static_cast<unsigned long long>(w / step) * (h / step) * element > kMostPicture) {
+            step *= 2;
+        }
+        const unsigned wide = w / step, high = h / step;
+        if (!wide || !high) {
+            return false;
+        }
+        item.bytes.resize(static_cast<std::size_t>(wide) * high * element);
+        for (unsigned y = 0; y < high; ++y) {
+            for (unsigned x = 0; x < wide; ++x) {
+                std::memcpy(item.bytes.data() + (static_cast<std::size_t>(y) * wide + x) * element,
+                            from + static_cast<std::size_t>(y) * step * pitch + static_cast<std::size_t>(x) * step * element,
+                            element);
+            }
+        }
+        char every[40] = "";
+        if (step > 1) {
+            std::snprintf(every, sizeof(every), ", every %u. pixel", step);
+        }
+        std::snprintf(who, sizeof(who), "what the program's shaders %s, copied back from the card: %u x %u%s (copy %d, %.1f s)",
+                      (p.desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET) ? "draw into" : "write into", w, h, every,
+                      p.copy, at);
+        item.width = wide;
+        item.height = high;
+    }
+    item.who = who;
+    item.format = static_cast<unsigned>(p.desc.Format);
+    item.element_bytes = element;
+    item.row_bytes = item.width * element;
+    item.address = p.address;
+    return true;
+}
+
+void stop(const char* why, HRESULT hr) {
+    logf("[lens] the eye on what the program's shaders write stops: %s (0x%lx)\n", why, static_cast<unsigned long>(hr));
+    AcquireSRWLockExclusive(&g_lock);
+    g_off = true;
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// The eye's own thread: waits until the card has done a round's copy, then shows each picture that is new or changed.
+void eye() {
+    for (;;) {
+        Sleep(50);
+        ID3D12Resource* readback = nullptr;
+        UINT64 value = 0, bytes = 0;
+        double at = 0;
+        AcquireSRWLockShared(&g_lock);
+        readback = g_readback;
+        value = g_round_value;
+        bytes = g_readback_bytes;
+        at = g_round_seconds;
+        ReleaseSRWLockShared(&g_lock);
+        if (!readback) {
+            continue;
+        }
+        for (int waited = 0; g_fence->GetCompletedValue() < value && waited < 400; ++waited) {
+            Sleep(50);
+        }
+        const UINT64 reached = g_fence->GetCompletedValue();
+        if (reached < value || reached == ~0ull) {
+            // The card is not done (or the device is gone): the buffer and the textures' references stay, unused.
+            stop(reached == ~0ull ? "the graphics device is gone" : "the card did not finish a copy within 20 s",
+                 0x80004005L);
+            return;
+        }
+        std::vector<Piece> pieces;
+        AcquireSRWLockExclusive(&g_lock);
+        pieces = std::move(g_pieces);
+        g_pieces.clear();
+        g_readback = nullptr;
+        ReleaseSRWLockExclusive(&g_lock);
+        void* mapped = nullptr;
+        const D3D12_RANGE all{0, static_cast<SIZE_T>(bytes)};
+        const HRESULT hr = readback->Map(0, &all, &mapped);
+        unsigned shown = 0, copied = 0;
+        bool helper_gone = false;
+        for (Piece& p : pieces) {
+            lens::Item item;
+            if (hr == 0 && mapped && p.ok && picture(p, static_cast<const std::uint8_t*>(mapped), at, item)) {
+                ++copied;
+                std::uint64_t print = 1469598103934665603ull;
+                for (std::uint8_t b : item.bytes) {
+                    print = (print ^ b) * 1099511628211ull;
+                }
+                bool send = false;
+                AcquireSRWLockExclusive(&g_lock);
+                Watched& w = g_watched[p.index];
+                if (w.sent < kMostSends && (w.sent == 0 || print != w.print)) {
+                    w.print = print;
+                    ++w.sent;
+                    send = true;
+                }
+                ReleaseSRWLockExclusive(&g_lock);
+                if (send && !helper_gone) {
+                    if (lens::send(item)) {
+                        ++shown;
+                    } else {
+                        helper_gone = true;
+                    }
+                }
+            }
+            p.pc->Release();
+        }
+        if (mapped) {
+            const D3D12_RANGE none{0, 0};
+            readback->Unmap(0, &none);
+        }
+        readback->Release();
+        logf("[lens] %.1f s: %u of %zu picture(s) of the program's copied back from the card after one of its "
+             "calculating jobs ran; %u shown in the helper's window (new or changed)\n",
+             at, copied, pieces.size(), shown);
+        if (helper_gone) {
+            stop("the helper's window is gone", 0);
+        }
+        AcquireSRWLockExclusive(&g_lock);
+        g_in_flight = false;
+        ++g_rounds;
+        g_last = flow::run_seconds();
+        const bool off = g_off;
+        ReleaseSRWLockExclusive(&g_lock);
+        if (off) {
+            return;
+        }
+    }
+}
+
+// Records and submits one round: each piece moved from where it is held to a copy source, copied into a buffer the
+// CPU can read, moved back; then the fence, which the eye's thread waits for.
+void submit(ID3D12CommandQueue* queue, std::vector<Piece> pieces) {
+    const auto let_go = [&](const char* why, HRESULT hr) {
+        for (Piece& p : pieces) {
+            p.pc->Release();
+        }
+        AcquireSRWLockExclusive(&g_lock);
+        g_in_flight = false;
+        ReleaseSRWLockExclusive(&g_lock);
+        if (why) {
+            stop(why, hr);
+        }
+    };
+    const D3D12_COMMAND_QUEUE_DESC qd = queue->GetDesc();
+    const bool direct = qd.Type == D3D12_COMMAND_LIST_TYPE_DIRECT;
+    if (!direct && qd.Type != D3D12_COMMAND_LIST_TYPE_COMPUTE) {
+        return let_go(nullptr, 0);
+    }
+    ID3D12Device* device = nullptr;
+    HRESULT hr = queue->GetDevice(IID_PPV_ARGS(&device));
+    if (hr != 0 || !device) {
+        return let_go("the program's queue names no device", hr);
+    }
+    Ours& o = g_ours[direct ? 0 : 1];
+    if (!o.tried) {
+        o.tried = true;
+        hr = device->CreateCommandAllocator(qd.Type, IID_PPV_ARGS(&o.allocator));
+        if (hr == 0) {
+            hr = device->CreateCommandList(0, qd.Type, o.allocator, nullptr, IID_PPV_ARGS(&o.list));
+        }
+        if (hr == 0) {
+            hr = o.list->Close();
+        }
+        o.ready = hr == 0;
+    }
+    if (o.ready && !g_fence) {
+        hr = device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&g_fence));
+    }
+    if (!o.ready || !g_fence) {
+        device->Release();
+        return let_go("no list of the weave's own for the copy", hr);
+    }
+    UINT64 total = 0;
+    for (Piece& p : pieces) {
+        // A render target cannot be moved on a compute queue's list; a depth target is not watched.
+        if (!direct && p.held == Held::kTarget) {
+            continue;
+        }
+        UINT64 row_bytes = 0, bytes = 0;
+        device->GetCopyableFootprints(&p.desc, 0, 1, total, &p.place, &p.rows, &row_bytes, &bytes);
+        if (bytes == 0 || bytes == ~0ull || total + bytes > kMostReadback) {
+            continue;
+        }
+        p.ok = true;
+        total = (total + bytes + 511) & ~511ull;
+    }
+    if (!total) {
+        device->Release();
+        return let_go(nullptr, 0);
+    }
+    D3D12_HEAP_PROPERTIES readable{};
+    readable.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC buffer{};
+    buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    buffer.Width = total;
+    buffer.Height = 1;
+    buffer.DepthOrArraySize = 1;
+    buffer.MipLevels = 1;
+    buffer.SampleDesc.Count = 1;
+    buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ID3D12Resource* readback = nullptr;
+    hr = device->CreateCommittedResource(&readable, D3D12_HEAP_FLAG_NONE, &buffer, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                         IID_PPV_ARGS(&readback));
+    device->Release();
+    if (hr != 0 || !readback) {
+        return let_go("the PC device made no buffer to copy into", hr);
+    }
+    hr = o.allocator->Reset();
+    if (hr == 0) {
+        hr = o.list->Reset(o.allocator, nullptr);
+    }
+    if (hr != 0) {
+        readback->Release();
+        return let_go("the weave's own list could not be opened", hr);
+    }
+    for (Piece& p : pieces) {
+        if (!p.ok) {
+            continue;
+        }
+        D3D12_RESOURCE_BARRIER move{};
+        move.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        move.Transition.pResource = p.pc;
+        move.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        move.Transition.StateBefore = state_of(p.held);
+        move.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+        o.list->ResourceBarrier(1, &move);
+        D3D12_TEXTURE_COPY_LOCATION to{}, from{};
+        to.pResource = readback;
+        to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        to.PlacedFootprint = p.place;
+        from.pResource = p.pc;
+        from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        from.SubresourceIndex = 0;
+        o.list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+        std::swap(move.Transition.StateBefore, move.Transition.StateAfter);
+        o.list->ResourceBarrier(1, &move);
+    }
+    hr = o.list->Close();
+    if (hr != 0) {
+        readback->Release();
+        return let_go("the weave's own list could not be closed", hr);
+    }
+    ID3D12CommandList* const lists[] = {o.list};
+    queue->ExecuteCommandLists(1, lists);
+    hr = queue->Signal(g_fence, ++g_value);
+    if (hr != 0) {
+        // The copy is on the queue: the buffer and the references stay, unused.
+        stop("the program's queue took no fence after the copy", hr);
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    g_readback = readback;
+    g_readback_bytes = total;
+    g_pieces = std::move(pieces);
+    g_round_value = g_value;
+    g_round_seconds = flow::run_seconds();
+    const bool start = !g_thread;
+    g_thread = true;
+    ReleaseSRWLockExclusive(&g_lock);
+    if (start) {
+        std::thread(eye).detach();
+    }
+}
+
+// After the program's lists went to a queue: their transitions of watched textures are taken as done, in the order
+// the lists were handed over; and when one of them ran a calculating job of the program's, a round may be copied.
+void after_execute(ID3D12CommandQueue* queue, unsigned count, void* const* lists) {
+    if (!on() || !queue || !lists) {
+        return;
+    }
+    bool ran = false;
+    std::vector<Piece> pieces;
+    AcquireSRWLockExclusive(&g_lock);
+    for (unsigned i = 0; i < count; ++i) {
+        const auto it = g_notes.find(lists[i]);
+        if (it == g_notes.end()) {
+            continue;
+        }
+        for (const auto& t : it->second.after) {
+            const auto w = g_index.find(t.first);
+            if (w != g_index.end()) {
+                g_watched[w->second].held = t.second;
+            }
+        }
+        ran = ran || it->second.ran_job;
+        g_notes.erase(it);
+    }
+    const double now = flow::run_seconds();
+    if (ran && !g_off && !g_in_flight && g_rounds < kMostRounds && (g_last < 0 || now - g_last >= 2.0)) {
+        // Never copied first, then the fewest copies; volumes before flat pictures; the small before the large.
+        std::vector<std::size_t> order;
+        for (std::size_t i = 0; i < g_watched.size(); ++i) {
+            const Watched& w = g_watched[i];
+            if (!w.gone && w.pc && w.held != Held::kDepth && w.sent < kMostSends && w.copies < kMostCopies) {
+                order.push_back(i);
+            }
+        }
+        std::stable_sort(order.begin(), order.end(), [](std::size_t a, std::size_t b) {
+            const Watched& x = g_watched[a];
+            const Watched& y = g_watched[b];
+            if (x.copies != y.copies) {
+                return x.copies < y.copies;
+            }
+            const bool vx = x.desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+            const bool vy = y.desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
+            if (vx != vy) {
+                return vx;
+            }
+            return x.desc.Width * x.desc.Height < y.desc.Width * y.desc.Height;
+        });
+        for (std::size_t k = 0; k < order.size() && pieces.size() < static_cast<std::size_t>(kMostPieces); ++k) {
+            Watched& w = g_watched[order[k]];
+            Piece p;
+            p.index = order[k];
+            p.pc = w.pc;
+            p.desc = w.desc;
+            p.address = w.address;
+            p.held = w.held;
+            p.copy = ++w.copies;
+            p.pc->AddRef();
+            pieces.push_back(p);
+        }
+        g_in_flight = !pieces.empty();
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    if (!pieces.empty()) {
+        submit(queue, std::move(pieces));
+    }
+}
+
+}  // namespace written_eye
 
 void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const unsigned char* block_b,
                                unsigned long long destination) {
@@ -14298,14 +14891,20 @@ extern "C" __declspec(dllexport) long __stdcall D3D12CreateRootSignatureDeserial
 }
 
 // FidelityFX border (ExCorvus, 2026-11-28: "FSR doesn't overtake all of the graphics job, it only upscales it and we
-// need to check how"). The image imports ffxCreateContext, ffxDestroyContext, ffxDispatch and ffxQuery from its
-// FidelityFX loader; host_libraries.cpp hands them here when this library is there. Each call goes on unchanged to
-// Windows' own AMD library (amd_fidelityfx_dx12.dll in System32, from the driver). Written down: which call, the
-// type of each description in its chain (the public header {u64 type; next}), for an upscaler's create description
-// its flags and its two sizes (the public fields right after the header), the answer, and how often. The objects
-// handed over are not looked at (ExCorvus: "they are pc object in pc shape. it is ok").
-// Not connected since 2026-11-30 (ExCorvus: the game's own pieces do their own work): the image's FidelityFX calls
-// go to the installation's own loader, and nothing hands them here any more.
+// need to check how"; 2026-12-01: "do not adapt the inside FSR, weave in the driver FSR"). The program imports
+// ffxCreateContext, ffxDestroyContext, ffxDispatch and ffxQuery from its FidelityFX loader; in the port the weave
+// points them here (own_process.cpp) when Windows has the AMD driver's own library (amd_fidelityfx_dx12.dll in
+// System32, which brings the driver's FSR 4). Each call goes to that library. What the program hands over in its
+// descriptions are the Windows console's objects, the weave's wrappers (its graphics device, its command list, its
+// pictures), whose methods are in the Windows console's order; the driver's library needs the PC's own. So each call
+// gets a copy of the description chain (the public header {u64 type; next} and up to 512 bytes of each description)
+// in which every value that is exactly one of the weave's live wrappers is that wrapper's PC object; everything else
+// is handed on as it is, and the program's own memory is not written. After a dispatch, the descriptor heaps the
+// program last set on that command list are set on it again: the library sets heaps of its own on the list. Written
+// down: which call, the type of each description in its chain, for an upscaler's create description its flags and its
+// two sizes (the public fields right after the header), how many objects were swapped, the answer, and how often.
+// From 2026-11-30 to 2026-12-01 (ExCorvus then: the game's own pieces do their own work) nothing pointed calls here,
+// and the installation's own loader answered them.
 namespace ffx_border {
 
 HMODULE windows_library() {
@@ -14359,7 +14958,69 @@ std::string upscale_sizes(const void* desc) {
     return t;
 }
 
-void note(const char* call, std::atomic<unsigned long long>& count, const void* desc, unsigned int answer) {
+// A copy of a description chain with the weave's wrappers swapped for their PC objects.
+struct Swapped {
+    std::vector<std::vector<unsigned char>> nodes;
+    void* head = nullptr;
+    unsigned devices = 0, lists = 0, resources = 0, others = 0;
+    Wrap* list = nullptr;  // the program's command list, when one was handed over
+};
+
+constexpr std::size_t kMostDescription = 512;
+
+Swapped swap_objects(const void* desc) {
+    Swapped s;
+    s.nodes.reserve(16);
+    const unsigned char* p = static_cast<const unsigned char*>(desc);
+    unsigned char* before = nullptr;
+    for (int i = 0; p && i < 16; ++i) {
+        std::size_t n = kMostDescription;
+        while (n > 16 && !can_read(p, n)) {
+            n -= 16;
+        }
+        if (n < 16 || !can_read(p, n)) {
+            break;
+        }
+        s.nodes.emplace_back(kMostDescription, 0);
+        unsigned char* mine = s.nodes.back().data();
+        std::memcpy(mine, p, n);
+        for (std::size_t at = 16; at + 8 <= n; at += 8) {
+            void* value = nullptr;
+            std::memcpy(&value, mine + at, 8);
+            if (!is_wrap(value)) {
+                continue;
+            }
+            Wrap* w = static_cast<Wrap*>(value);
+            if (!w->pc) {
+                continue;
+            }
+            std::memcpy(mine + at, &w->pc, 8);
+            if (w->kind_id == kDevice) {
+                ++s.devices;
+            } else if (w->kind_id == kList) {
+                ++s.lists;
+                s.list = w;
+            } else if (w->kind_id == kResource) {
+                ++s.resources;
+            } else {
+                ++s.others;
+            }
+        }
+        const unsigned char* next = nullptr;
+        std::memcpy(&next, mine + 8, 8);
+        if (before) {
+            std::memcpy(before + 8, &mine, 8);
+        } else {
+            s.head = mine;
+        }
+        before = mine;
+        p = next;
+    }
+    return s;
+}
+
+void note(const char* call, std::atomic<unsigned long long>& count, const void* desc, const Swapped* swapped,
+          unsigned int answer) {
     const unsigned long long n = ++count;
     const bool first = n <= 8;
     if (!first && (n & (n - 1)) != 0) {
@@ -14367,9 +15028,15 @@ void note(const char* call, std::atomic<unsigned long long>& count, const void* 
     }
     const std::string types = desc ? chain(desc) : std::string("-");
     const std::string sizes = desc ? upscale_sizes(desc) : std::string();
-    std::lock_guard<std::mutex> lock(g_log);
-    std::fprintf(stderr, "[d3d12_xs] [fidelityfx] %.1f s: %s #%llu, descriptions %s%s - Windows' library answered 0x%x\n",
-                 flow::run_seconds(), call, n, types.c_str(), sizes.c_str(), answer);
+    char objects[160] = "";
+    if (swapped) {
+        std::snprintf(objects, sizeof(objects),
+                      "; handed on with their PC twins: %u graphics device(s), %u command list(s), %u picture(s) or "
+                      "buffer(s), %u other(s)",
+                      swapped->devices, swapped->lists, swapped->resources, swapped->others);
+    }
+    logf("[fidelityfx] %.1f s: %s #%llu, descriptions %s%s%s - the driver's library answered 0x%x\n", flow::run_seconds(),
+         call, n, types.c_str(), sizes.c_str(), objects, answer);
 }
 
 std::atomic<unsigned long long> g_create{0}, g_destroy{0}, g_dispatch{0}, g_query{0}, g_configure{0};
@@ -14380,8 +15047,9 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxCreateContext(void* 
                                                                           const void* callbacks) {
     using F = unsigned int (*)(void*, void*, const void*);
     static const F fn = ffx_border::windows_fn<F>("ffxCreateContext");
-    const unsigned int r = fn ? fn(context, desc, callbacks) : 1u;
-    ffx_border::note("create", ffx_border::g_create, desc, r);
+    ffx_border::Swapped s = ffx_border::swap_objects(desc);
+    const unsigned int r = fn ? fn(context, s.head ? s.head : desc, callbacks) : 1u;
+    ffx_border::note("create", ffx_border::g_create, desc, &s, r);
     return r;
 }
 
@@ -14389,31 +15057,37 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxDestroyContext(void*
     using F = unsigned int (*)(void*, const void*);
     static const F fn = ffx_border::windows_fn<F>("ffxDestroyContext");
     const unsigned int r = fn ? fn(context, callbacks) : 1u;
-    ffx_border::note("destroy", ffx_border::g_destroy, nullptr, r);
+    ffx_border::note("destroy", ffx_border::g_destroy, nullptr, nullptr, r);
     return r;
 }
 
 extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxDispatch(void* context, const void* desc) {
     using F = unsigned int (*)(void*, const void*);
     static const F fn = ffx_border::windows_fn<F>("ffxDispatch");
-    const unsigned int r = fn ? fn(context, desc) : 1u;
-    ffx_border::note("dispatch", ffx_border::g_dispatch, desc, r);
+    ffx_border::Swapped s = ffx_border::swap_objects(desc);
+    const unsigned int r = fn ? fn(context, s.head ? s.head : desc) : 1u;
+    if (s.list && s.list->pc && s.list->pc_heap_count) {
+        static_cast<ID3D12GraphicsCommandList*>(s.list->pc)->SetDescriptorHeaps(s.list->pc_heap_count, s.list->pc_heaps);
+    }
+    ffx_border::note("dispatch", ffx_border::g_dispatch, desc, &s, r);
     return r;
 }
 
 extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxQuery(void* context, void* desc) {
     using F = unsigned int (*)(void*, void*);
     static const F fn = ffx_border::windows_fn<F>("ffxQuery");
-    const unsigned int r = fn ? fn(context, desc) : 1u;
-    ffx_border::note("query", ffx_border::g_query, desc, r);
+    ffx_border::Swapped s = ffx_border::swap_objects(desc);
+    const unsigned int r = fn ? fn(context, s.head ? s.head : desc) : 1u;
+    ffx_border::note("query", ffx_border::g_query, desc, &s, r);
     return r;
 }
 
 extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxConfigure(void* context, const void* desc) {
     using F = unsigned int (*)(void*, const void*);
     static const F fn = ffx_border::windows_fn<F>("ffxConfigure");
-    const unsigned int r = fn ? fn(context, desc) : 1u;
-    ffx_border::note("configure", ffx_border::g_configure, desc, r);
+    ffx_border::Swapped s = ffx_border::swap_objects(desc);
+    const unsigned int r = fn ? fn(context, s.head ? s.head : desc) : 1u;
+    ffx_border::note("configure", ffx_border::g_configure, desc, &s, r);
     return r;
 }
 
