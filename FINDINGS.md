@@ -6902,3 +6902,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   not one of the program's memory addresses. Nothing to build for constant buffers in tables.
 - What the rectangle draws with those constants is therefore not known to be wrong: the flat colour of the press-A
   screen (red 32, green 32, blue 44) over the whole plain plane may be its own picture.
+
+## 2026-12-01 - through the lens: what the program's shaders write is empty, but one colour volume (agent's start 17:10)
+
+- ExCorvus: "start it" (one start with the lens, to see the HDR scene plane on its own). The lens's eye now also
+  watches the two kinds of screen surface (device slot 127), only looking (weave/d3d12_xs.cpp); the start script also
+  photographs the lens's helper window. The lens was already on in the agent's starts of 16:30 to 16:57; their pictures
+  of the helper window were not taken.
+- **What the lens saw** (runs/2026-12-01-1710-port/lens-numbers.txt): 136 pictures the program's shaders write or draw
+  into, copied back from the card between 13 and 60 s: every one ALL ZERO except one volume of 33 x 33 x 33 in format
+  10 (16-bit float colour), 59% of its bytes not zero, shown as a cube of colours: by its shape a colour table of the
+  kind used to grade a picture. The volumes of 32 x 32 x 32, 64 x 64 x 64, 8 x 8 x 40 and the rest: all zero. The screen
+  surfaces did not get a turn among the six pictures a round in this minute.
+- **The door's summary in the same start:** of 2048 calculating shaders seen, none made by the door in that summary
+  line; reasons led by "the program reads a user register its table does not name" (761), "a buffer access by element
+  number" (311), "a thread number its setup words do not give it" (222), "nothing says whether its wave has 32 or 64
+  lanes" (134), "both 32-lane and 64-lane forms" (112), "a sampler from no sampler table" (94). 11 dispatches said held.
+  So the pictures the program's calculating jobs should fill stay empty, and what is drawn from them is empty too
+  (AGENTS rule 9 and 10: the shaders are the missing piece the frames wait for).
