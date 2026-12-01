@@ -65,3 +65,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1727-port` | Agent's start: the same: the program window not in front at its first picture, stopped at about 8 s; closed by the script |
 | `2026-12-01-1728-port` | Agent's start: the program window brought to the front again whenever another took its place: ran normally; the door names what the unnamed user registers are used for (952 shaders); 90 s, closed by the script |
 | `2026-12-01-1741-port` | Agent's start: the door reads the fixed samplers' table in s0:s1; the unnamed-register reason 808 -> 160; closed |
+| `2026-12-01-1754-port` | Agent's start: buffers read by element number; 237 of 2048 made, 279 reached the card; closed |
