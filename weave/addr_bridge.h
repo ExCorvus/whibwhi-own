@@ -97,4 +97,9 @@ struct WhiwhiAddrChoice {
 // does.
 typedef int (*WhiwhiAddrChooseFn)(const WhiwhiAddrChoice* choice, std::uint32_t* mode);
 
+// whiwhi_addr_place: where the element at x, y (in elements) of a level lies, in an array slice or a volume's layer,
+// in bytes from the start of the texture's memory. Returns as whiwhi_addr_layout does.
+typedef int (*WhiwhiAddrPlaceFn)(const WhiwhiAddrSurface* surface, std::uint32_t level, std::uint32_t x,
+                                 std::uint32_t y, std::uint32_t slice, std::uint64_t* offset);
+
 }  // extern "C"
