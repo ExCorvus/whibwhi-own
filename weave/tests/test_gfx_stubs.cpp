@@ -55,14 +55,35 @@ int main() {
             init(reinterpret_cast<void*>(static_cast<size_t>(0x6336)), reinterpret_cast<void*>(static_cast<size_t>(0x2712)));
         }
         if (query) {
-            // An unmeasured pair: refused, output cleared, the identifiers only read.
+            // A pair Windows has no object for: "not yet" (E_PENDING), never "no such interface" (ExCorvus, 2026-12-01:
+            // "the weave is never supposed to give a clear no as a correct answer, it is supposed to say 'not yet'");
+            // output cleared, the identifiers only read.
             static const GUID id = {0x11111111, 0x2222, 0x3333, {1, 2, 3, 4, 5, 6, 7, 8}};
             const GUID before = id;
             void* out = reinterpret_cast<void*>(static_cast<size_t>(1));
-            CHECK(query(&id, &id, &out) == 0x80004002L);
+            CHECK(query(&id, &id, &out) == 0x8000000AL);
             CHECK(out == nullptr);
             CHECK(std::memcmp(&id, &before, sizeof(GUID)) == 0);
-            CHECK(query(&id, &id, nullptr) == 0x80004002L);
+            CHECK(query(&id, &id, nullptr) == 0x8000000AL);
+            // The store: "not yet", Windows' store not asked.
+            static const GUID store = {0x0dd112ac, 0x7c24, 0x448c, {0xb9, 0x2b, 0x39, 0x60, 0xfb, 0x5b, 0xd3, 0x0c}};
+            static const GUID store_iid = {0xb09d803c, 0x2414, 0x4a05, {0x82, 0xc6, 0x66, 0xdf, 0xdc, 0x9e, 0x9a, 0x44}};
+            out = reinterpret_cast<void*>(static_cast<size_t>(1));
+            CHECK(query(&store, &store_iid, &out) == 0x8000000AL);
+            CHECK(out == nullptr);
+            // The display: when Windows gives its object, the weave stands in front of it and answers "try to switch
+            // HDR on" (+0x20) as the console's display with HDR on: 1, and 0.01, 1000, 1000 nits.
+            static const GUID display_provider = {0x03f0fe74, 0xfdd9, 0x4e5c, {0xb6, 0x30, 0xf9, 0x33, 0x9c, 0x47, 0xac, 0xc5}};
+            static const GUID display = {0x35f07670, 0x706e, 0x4bfb, {0x94, 0x76, 0x09, 0x07, 0x98, 0xc5, 0xeb, 0xf3}};
+            void* shown = nullptr;
+            if (query(&display_provider, &display, &shown) >= 0 && shown) {
+                float numbers[3] = {};
+                using Try = unsigned(__stdcall*)(void*, unsigned, float*);
+                const auto try_hdr = reinterpret_cast<Try>((*static_cast<void***>(shown))[4]);
+                CHECK(try_hdr(shown, 0, numbers) == 1u);
+                CHECK(numbers[0] == 0.01f && numbers[1] == 1000.0f && numbers[2] == 1000.0f);
+                CHECK(try_hdr(shown, 0, nullptr) == 1u);
+            }
             // The network part (ExCorvus, 2026-11-29): given when Windows gives it, as one object of the weave's that
             // stands in front of Windows' own; asked again, it is the same object. No method of it is called here.
             static const GUID net_provider = {0x37e56907, 0x2f10, 0x41e8, {0xb7, 0x2f, 0x36, 0xed, 0xb1, 0x85, 0x33, 0x1a}};
@@ -100,8 +121,8 @@ int main() {
                                        static_cast<const char*>(**reinterpret_cast<void***>(mine)), &m);
                     CHECK(m == windows);
                 }
-                // The same provider with another interface is not a measured pair: refused.
-                CHECK(query(&provider, &id, &out) == 0x80004002L);
+                // The same provider with another interface, which Windows has no object for: "not yet".
+                CHECK(query(&provider, &id, &out) == 0x8000000AL);
             }
         }
     }
