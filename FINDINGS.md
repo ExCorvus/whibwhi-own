@@ -6715,3 +6715,22 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Agreed (ExCorvus: "yes, i agree"):** no more probes for this; the 40-bit line stays undone. When it is taken up
   again, the weave says at the first refusal how much the driver has taken over and how much of the card's memory is
   free. Next: the door learns the flat-scratch answer.
+
+## 2026-12-01 - the door answers the flat-scratch base as the driver's (built, in the port, not started yet)
+
+- ExCorvus: "yes, i agree" (to: the door learns the drawing translator's answer). The door's second reason at 15:07
+  and 15:17 was "a write to a hardware register other than the floating-point mode (SOPK opcode 21)", 346 of the
+  program's calculating shaders at 15:17. The drawing shaders that write a hardware register all set register 20
+  (FLAT_SCR_LO) to 0 (the store of 14:35); that the calculating shaders write the same register is not shown - the
+  door's reason did not name it.
+- **Built** in the fork's dxil-spirv (ExCorvus/dxil-spirv-xbox 21720afc; vkd3d-xbox 93dffe82):
+  - bc/module_xbox_ir.cpp: s_setreg_b32 and s_setreg_imm32_b32 into hardware register 20 or 21 (the flat-scratch
+    base) write nothing in the PC shader, as the floating-point mode (register 1) already did: the graphics driver
+    gives each shader its scratch memory. Any other register is refused with its number ("a write to hardware register
+    N (not the floating-point mode or the flat-scratch base)"), so the next start's summary names what is left.
+  - xbox/shader_isa.cpp (the door's copy of the weave's reader): the hardware-register setters write no scalar register,
+    as in the weave's reader.
+  - xbox/door_test.cpp: the images shader with s_setreg_imm32_b32 hwreg(20, 0, 32) = 0 first is made; with register 2
+    it is refused, named. The door test: all as expected (exit 0); spirv-val accepts all 18 shaders it wrote. (The
+    test's build script returns 1 at its end from its own error check, not from the test or spirv-val.)
+- In the port: d3d12core.dll of vkd3d-xbox 93dffe82.
