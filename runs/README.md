@@ -37,3 +37,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-0331-port` | ExCorvus's short port start to collect a log, with the follow: twelve archive textures copied empty were filled a moment later and copied again |
 | `2026-12-01-0345-port` | ExCorvus's port start with the archive's volumes, stacks and cubes answered: black; six readings of the program's picture of the game still refused |
 | `2026-12-01-0418-port` | ExCorvus's port start with the program's textures readable in every format of their size: black; the frames' three calculating jobs all of the 64-lane kind |
+| `2026-12-01-0447-port` | ExCorvus's port start with the rectangle look: the rectangle draws into a 3840 x 2160 picture the program placed; no view noted in its table |
