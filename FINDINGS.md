@@ -7131,7 +7131,7 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 ## 2026-12-01 - the turned-down reads by file; the door names the colour turn (start 19:46; built, in the port, not started yet)
 
 - **ExCorvus's start of 19:46** (runs/2026-12-01-1946-port), with the storage library naming its files: the program
-  opens 66 files through it (its twelve archives, the texture databases under data\ttdb, four packs). Turned down:
+  opens at least 64 files through it (the weave names 64, its limit; its twelve archives, the texture databases under data\ttdb, four packs). Turned down:
   BCPack BC5 (44 lines) and BC7 (20), all from ttdb_graphics.ttpf; zlib reads into pages whose page-table entry is
   empty, from ttdb_props (four parts), ttdb_graphics, ttdb_maps and ttdb_interiors. Nothing from movies.rpf or
   ttdb_ui.ttpf. So these are textures of the world and of general graphics, not the intro's or the menus'. Each kind
