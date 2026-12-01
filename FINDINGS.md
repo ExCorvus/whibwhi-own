@@ -6920,3 +6920,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   lanes" (134), "both 32-lane and 64-lane forms" (112), "a sampler from no sampler table" (94). 11 dispatches said held.
   So the pictures the program's calculating jobs should fill stay empty, and what is drawn from them is empty too
   (AGENTS rule 9 and 10: the shaders are the missing piece the frames wait for).
+
+## 2026-12-01 - the vendor's lane form: the door runs shaders with both lane forms (built, agent's start 17:20)
+
+- ExCorvus: "it works in 2 lane forms because the nvidia implementation is already in the game. woven in by the devs.
+  focus, stop analyzing is in repeat. if the laneforms aren't adaptabley we have to introduce a switch between amd and
+  nvidia, on the console that happens by default."
+- **Built** in the fork's dxil-spirv (ExCorvus/dxil-spirv-xbox a4bfa95d; vkd3d-xbox 5d0ad611), bc/module_xbox_ir.cpp
+  decide_wave: a shader with both 32-lane and 64-lane forms of its lane masks runs in the size it declares, else in the
+  vendor's form; a shader with lane work and no form likewise. The vendor's form: AMD's 64 lanes by default, NVIDIA's 32
+  when the file %LOCALAPPDATA%\whiwhi\lanes-nvidia is there (said once in the log). Until now both were refused ("uses
+  both 32-lane and 64-lane forms", "nothing says whether its wave has 32 or 64 lanes": 112 and 134 at 17:10).
+  xbox/door_test.cpp: a shader with both forms is made (in its declared 32 lanes); all 19 as expected, spirv-val
+  accepts all.
+- **The start of 17:20** (runs/2026-12-01-1720-port): the log says "AMD (64 lanes) - the default". After 2048 calculating
+  shaders: 168 made (132 at 15:40), none refused for its lane forms; 188 reached the card (144 at 15:40). Reasons left,
+  largest first: "a user register its table does not name" 808, "a buffer access by element number" 301 + 47, "a
+  thread number its setup words do not give it" 208, "a sampler from no sampler table" 95, "a scalar load the door cannot
+  trace to a root parameter" 45, "the container could not be read" 39. The lens: 22 pictures, 2 with content.
