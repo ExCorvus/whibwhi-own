@@ -278,6 +278,17 @@ extern "C" __declspec(dllexport) int whiwhi_addr_choose(const WhiwhiAddrChoice* 
     // of pipes, which is not known for the Windows console. Not measured on the Windows console itself.
     in.forbiddenBlock.micro = 1;
     in.forbiddenBlock.var = 1;
+    // Plain rows are not offered for a flat texture or a volume (ExCorvus, 2026-12-01: "go ahead"). This chooser
+    // answers "the device chooses the arrangement", which is a tiled arrangement: AMD's open driver asks it only "when
+    // expecting a tiled layout" (Mesa, ac_surface.c), and AMD's driver core keeps a compressed texture in rows only as a
+    // staging resource, never one shaders read (PAL, addrMgr2.cpp). The library itself drops rows only for a texture
+    // taller than one row of elements (gfx10addrlib.cpp), so a compressed texture one block high (4 x 4, 256 x 4) came
+    // out in rows: one 4 KiB page where the archive holds the console's arrangement in a larger piece, and the program
+    // stopped itself at its check image+0x4ffd879 (port start 14:06). A one-dimensional texture lies only in rows on
+    // this generation and keeps them.
+    if (choice->kind != 0) {
+        in.forbiddenBlock.linear = 1;
+    }
     const ADDR_E_RETURNCODE r = Addr2GetPreferredSurfaceSetting(lib, &in, &out);
     if (r != ADDR_OK) {
         return static_cast<int>(r);
