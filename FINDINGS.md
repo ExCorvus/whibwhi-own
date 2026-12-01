@@ -7271,3 +7271,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   into pages.
 - **Built** (weave/xcrdapi.cpp): each tally is written as a numbered heading and one line a row ("storage tally N: ...").
   weave\build.cmd 27 of 27. In the port (xcrdapi.dll).
+## 2026-12-01 - BCPack unpacked where the console's hardware does, by bcpack-rs (built, in the port, not started yet)
+
+- ExCorvus: "can we not just fork them or so?"; "are we *allowed to* fork it? will it make issues for us?"; "yes, we
+  will ofc say what methods we use, but we are not gonna release any of the data that is making issues for us"; "yes,
+  your recommendation" (local, not a public fork); "maybe the new fork just takes it as is".
+- **Read first:** the program file names BCPack nowhere (all 120 MB searched read-only for the word, in both kinds of
+  text): it leaves the unpacking to the console's hardware. Handing it the packed bytes would give it noise where it
+  expects texture blocks. Windows' storage library for PC games knows other packings, not BCPack. So it is a spot
+  where only the console's own hardware answers (rule 1): the weave's.
+- **The method:** bcpack-rs by Ahmet Dedeler (MIT OR Apache-2.0), at commit c23cf5ce, cloned locally to
+  E:\third_party\bcpack-rs, not forked publicly; it decodes BC1, BC3, BC4, BC5 and BC7 (BC6H's blocks not yet), its
+  entropy layer from Microsoft's MIT-licensed silicon-rans. Its code and tables are not in this repository; NOTICE.md
+  and docs/BUILD-AND-RUN.md name it and how to build it. Microsoft's patent on the method (US 11,234,023 B2, EP 3 991
+  303 B1) is named there too: the use is private, for interoperability, not commercial.
+- **Built:** weave/bcpack_bridge (Rust, ours): whiwhi_bcpack.dll with one C entry, whiwhi_bcpack_unpack (the
+  console's BcpackMode, the packed piece as it is, the size the program asked for); it calls bcpack-rs's decode_chunk,
+  writes nothing on any answer but success, and says why ("not yet" for BC2 and BC6H). cargo test: the entry gives
+  byte for byte what bcpack-rs gives for its own synthetic stream, and refuses a size of no whole blocks without
+  writing. weave/xcrdapi.cpp: a request's options read as BcpackMode (bits 1-4) and zlib (bit 0); IntermediateSize
+  (+0x34) the size between them; at the go Windows reads the packed piece as it lies, then zlib, then BCPack (the order
+  of Microsoft's overview), then the bytes to their place (memory or physical pages). Without whiwhi_bcpack.dll beside
+  it: "BCPack ... not yet". Swizzle modes and the other bits stay "not carried out yet". weave\build.cmd 27 of 27; the
+  storage check run once with whiwhi_bcpack.dll beside it: found, the junk BC7 piece "did not unpack" with bcpack-rs's
+  own reason, nothing written, all checks passed. In the port: xcrdapi.dll and whiwhi_bcpack.dll.
