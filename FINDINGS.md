@@ -6978,3 +6978,22 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   number 488 + 180 + 53, a register at its start that its setup words do not give it 293, a thread number its setup
   words do not give it 232, a user register its table does not name 160, a sampler from no sampler table 97, a scalar
   load the door cannot trace 51.
+
+## 2026-12-01 - element size: the door reads buffers by element number (built, agent's start 17:54)
+
+- ExCorvus: "go ahead element size".
+- **Read in the module (readings of 17:41):** the second table's word 3 of each resource, marked "meaning not
+  established" by the reader: 0 for a constant buffer, and for read-only and writable resources values like 48, 176, 12,
+  68, 116, 28, 20, 16, 4 (and 1 or 2044 for some): the element size of a structured buffer, which the shader's compiler
+  knows from its declaration and the program puts into the buffer's description from the same declaration.
+- **Built** (dxil-spirv 5953cfa7, vkd3d 07330ddd): a description loaded from a table place carries that place's element size
+  (and a root buffer its entry's); a buffer access by element number (MUBUF/MTBUF idxen) becomes element x size + the
+  offsets (with offen as well, the offset in the register after the element number); with no whole-word size given it is
+  refused, naming the size. Door test: read and write by element with size 16 made (the SPIR-V multiplies by 16), and
+  refused with none; all 21 as expected, spirv-val accepts all.
+- **The start of 17:54** (runs/2026-12-01-1754-port): after 2048 calculating shaders, none refused for an access by
+  element number (about 720 at 17:41); 237 made (159); 279 reached the card (195). The lens: 70 pictures, 2 with content.
+  The reasons now, largest first: a scalar load from an address the door cannot trace to a root parameter 374, a
+  scalar register this door does not carry 314, a register at its start that its setup words do not give it 293, a thread
+  number its setup words do not give it 231, a user register its table does not name 160, a sampler from no sampler
+  table 128 + 45 + 31.
