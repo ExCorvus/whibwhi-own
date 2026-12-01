@@ -6188,3 +6188,41 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   "device slot 127: the screen surface ... lies on its own block" or "... is NOT on its block ...: <why>"; the
   present look says "lying on" or "beside" a block.
 - In the port since 07:02 (weave_files.txt). weave\build.cmd 27 of 27.
+## 2026-12-01 - why FSR is never made: on a Series X the program takes its own upscaler (read in the program file)
+
+- **The start of 07:04:27** (the screen surface on its own block): both screen surfaces lay on their blocks; no
+  picture (ExCorvus). Each frame: one rectangle and three calculating jobs (61950e6e1940cd3d, 6d51d83449b86609,
+  5eaa4b9c0dbe2b24), all run on the card, nothing held, no draw held, no indirect command of type 105 run. The list
+  methods still not provided (slots 62, 70 to 72, 74, 75, 126, 131, 132, 142, 146), by their reports
+  (workbench/refusals/refusal-reports, read for their program-file facts only): drawing settings, the program's own
+  records, memory for the lists; none of them moves a picture. The program presents its two screen surfaces in turn;
+  the rectangle draws into one and the same picture of its own every frame. So something takes that picture into the
+  screen surface each frame, and that is missing from the frames. The first 47 seconds of this start went to the
+  driver making the drawing pipelines again (most likely its cache belonged to the graphics library before).
+- **A correction of the entry "the door's layers":** it said "a user register its table does not name" was no longer
+  among the first reasons after the layers. The door's summaries of every start since say otherwise: about 1,040
+  before the layers, about 716 to 760 after, and first in every start.
+- **Read in the program file** (rule 7; the port's copy, read-only, with measure/pe_image.py; the agent's scripts
+  stay on the PC because they print instructions):
+  - The FSR object with the method table at 0x6300b50 is a global object (rva 0x7b98e08) built at start-up by a piece
+    of code that the exception directory does not list (0x56d9c20; it writes the table's address at 0x56d9c3e). The
+    entry of 2026-12-01 "where the program keeps FSR" looked only in code the directory lists, so it found no one who
+    names the table.
+  - A chooser (fn 0x7e93b0) hands out an upscaler by kind: kind 7 that FSR object (set up once by fn 0x56d9bc0), kind
+    6 a second global object (rva 0x7b99040, method table 0x6300bf0, built by fn 0x56d9d80 through fn 0x7e9490),
+    anything else none. The two tables have the same shape; FSR's "make" is entry 2 (fn 0x28ef1d0), kind 6's is fn
+    0x13f3f60; FSR's per-frame upscale is entry 12 (fn 0x28ef700), kind 6's is fn 0x28f1ea0 (7,804 bytes, the
+    program's own pass through its effect system).
+  - The kind (fn 0x7e93f0): 7 only when fn 0x75140 answers yes and bit 0x40 of a settings word (filled once by fn
+    0x56dcf00) is set; otherwise 6. fn 0x75140 asks the device type once (fn 0x55deb88) and answers yes when it is 6,
+    the public XSystemDeviceType of the Xbox Series S (Lockhart). Windows answers 7, the Series X, from the value
+    ExCorvus put into Windows on 2026-11-30 (the program's crash note: "Conole Type: Anaconda").
+  - fn 0x575a080 makes an upscaler the active one: it keeps the kind (0x7b98498), sets a flag (0x7b98468), calls the
+    object's "make" (entry 2) and keeps the object (0x7b98478). It is called from fn 0x290b210 and fn 0x290b2a0, both
+    with the kind fn 0x7e93f0 gives.
+  - So on a Series X the program makes and uses its own upscaler (kind 6), never FSR: FSR's "make" not being entered
+    in any start is what the Windows console does in this machine's place. Small helpers call methods of the active
+    upscaler (+0x28, +0x38, +0x40, +0x58, +0x70, +0x78, +0x80); none calls the per-frame upscale (+0x60) directly: it
+    is called through the object handed on, which the file does not show.
+- **Not known:** whether the program calls kind 6's per-frame upscale in the port's frames, and whether that pass is
+  what writes the screen surface.
