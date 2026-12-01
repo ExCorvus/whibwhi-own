@@ -100,3 +100,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-2311-port` | ExCorvus's port start with device slot 76 answered: the upscaler's 21 resources made, Game Running 1:40, frame 961; ended by a write at 0 in vkd3d's descriptor heap, called by the upscaler on a bare vkd3d heap |
 | `2026-12-01-2337-port` | ExCorvus's port start with kept objects kept as wrappers: the same end as 23:11, the upscaler on a bare vkd3d heap; frame 903 |
 | `2026-12-02-0003-port` | ExCorvus's port start with AMD's D3D12 FSR of the SDK: stopped in its make, a read at 0x18 inside amdxc64.dll, the AMD D3D12 driver's extension; Game Init |
+| `2026-12-02-0008-port` | ExCorvus's port start with AMD's Vulkan FSR as the one agent: make, ask and the first dispatch answered; after it the driver refused 256 MiB windows of the program's write-combined memory (invalid external handle); no device loss; ended in the program's own code at 128 s, frame 890 |
