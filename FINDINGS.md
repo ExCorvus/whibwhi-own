@@ -5751,3 +5751,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
     "[fidelityfx]": the call, the types in its chain, an upscaler's sizes, how many objects were swapped, the answer.
   - weave/xcrdapi.cpp: every read the program asks of the storage library from the video archive (movies.rpf) is
     written down ("the video archive:"), the first eight and then at every power of two.
+## 2026-12-01 - the cube shader runs; the lens followed the wrong way to submit (port start 01:55)
+
+- **ExCorvus's start at 01:55:21** (runs/2026-12-01-0155-port; ended at 01:56:56, no crash note), with the build of
+  01:50: "it didn't crash earlier, but there was also still no picture".
+- **The cube shader runs:** the calculating job the frames held in every frame before (8,332 bytes, first job 5 x 5 x 33
+  groups) now ran on the graphics card in every frame, more than 1,024 jobs in about a minute and a half; the two small
+  ones ran as before. The door made 123 of the first 2,048 calculating shaders asked (107 in the start of 00:36).
+- **FSR:** the program's four FidelityFX imports were pointed at the border ("amd_fidelityfx_loader_xbox.dll: 4
+  answered by the weave"), and the program made no FidelityFX call in this start: up to where it ended, it makes no
+  upscaler.
+- **The video archive:** the program asked no read of movies.rpf through the storage library in this start.
+- **The lens made no copy. A mistake of the agent's wiring, left standing in this start and then fixed at its place:**
+  the eye's trigger sat at queue slot 10, the public ExecuteCommandLists, and the program never calls it; it submits
+  its lists through queue slot 35, its own way, which the weave's own comment at that slot says ("the public
+  ExecuteCommandLists is never called"). So the eye never learned that a job had run, no round was copied and the
+  helper's window never opened. Since this entry the eye follows slot 35 as well.
