@@ -49,3 +49,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1447-port` | ExCorvus's port start with the save drive emptied: past the press-A prompt to loading, 59.5 s, stopped at image+0x4ffd879 (64 KiB asked of a 32 KiB piece); the lens shows pictures with content |
 | `2026-12-01-1455-port` | ExCorvus's port start with AMD's balanced mode and the crash files moved: past loading into the first mission, 108 s, frame 1733; fell on the texel place answered "not implemented" |
 | `2026-12-01-1507-port` | ExCorvus's port start with the texel place answered: 80 s, first mission, people and vehicles in the world; ended on the ray-tracing library's 40-bit address check |
+| `2026-12-01-1517-port` | ExCorvus's port start with the program's memory below 1 TiB: the first FSR dispatch, then the driver refused the memory at the low addresses and TIMED OUT |
