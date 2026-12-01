@@ -6542,3 +6542,32 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
     to b, set to 0x..".
   - weave/tests/test_shader_pc.cpp: a made-up shader with s_setreg_imm32_b32 hwreg(MODE, 4, 4) = 0xf must be refused
     with "hardware register 1 (MODE), bits 4 to 7, set to 0xf" in its reason - passes. weave\build.cmd 27 of 27.
+
+## 2026-12-01 - the balanced flag undone; the flat-scratch base is the driver's (port start 14:35; built, in the port, not started yet)
+
+- **Her start of 14:35:37 as a Series S** (bab21e1, with opt4space): "ook it went worse now"; "A button was ther eiwth
+  icon and all, but it fell right afterwards". The program fell 21.1 s in, frame 158, with an access violation: a read
+  at 0x1e829e18001 at image+0x27d954 (fn 0x27d780: 16-bit values read four at a time and scaled into floats; rbx =
+  0x1e800000000 + 0x29e18001), unwind +0x5151c7e +0x5151c05 +0x12381a +0x4fd1b8d. Not in the record. The storage
+  library's refusals for page-table entries naming no handed-out page were there as in the starts before (15 here, 24
+  in each of 14:06 and 14:28): not new. runs/2026-12-01-1435-port.
+- **What that says about the flag:** it was the only change of answers between 14:28 and 14:35. The reading behind it
+  tied the stop of 14:28 to the 256 x 256 BC1 texture by timing only (the last size asked on the faulting thread);
+  texture 29's own entry was not in the dump. Not shown that the flag caused the fall; shown that with it the program
+  fell before the point it had reached without it.
+- **ExCorvus** on "quality": "i said it was quality, it's 720 upscaled to 1080" - FSR's Quality mode (1.5 x), the
+  program's FSR create of 13:43: render size up to 1280 x 720, output 1920 x 1080. Not the chooser's flag.
+- **What the program's shaders set with SOPK 21** (the store of 14:35, translator 862129b55f5c90aa: 1,936 shaders, 1,070
+  refused): every one sets hardware register 20, bits 0 to 31, to 0 - 328 vertex and 105 pixel shaders. Register 20
+  is FLAT_SCR_LO in AMD's public register list for RDNA 2: the low half of the flat-scratch base, where a shader's
+  private scratch memory starts.
+- **Built** (ExCorvus: "yes i think your recommendation is correct"):
+  - weave/addr_bridge.cpp: opt4space taken out again. 256 x 256 BC1 one level is 0x11a, 65,536 bytes, as at 14:28; the
+    rows fix stays (256 x 4 BC6H 0x116, 16 KiB).
+  - weave/shader_pc.cpp: s_setreg_imm32_b32 into hardware register 20 or 21 (the flat-scratch base) writes nothing in
+    the PC shader: on the PC the graphics driver gives each shader its scratch memory and sets its place. Any other
+    hardware register is still refused, named. A read or write of scratch memory is its own instruction.
+  - weave/shader_isa.cpp: the SOPK field of s_setreg_b32 (19) is decoded as its source and that of s_setreg_imm32_b32
+    (21) as nothing, not as a destination (it wrote no scalar register).
+  - weave/tests/test_shader_pc.cpp: a program that sets the flat-scratch base, then moves a constant into v3, is written
+    and gives the constant. weave\build.cmd 27 of 27; whiwhi_addr.dll rebuilt.
