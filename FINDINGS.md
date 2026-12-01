@@ -7464,3 +7464,29 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   after the dispatch. Without the second memory the device still ran out of memory, so the second memory was not
   the whole cause. ExCorvus: "it could be that the driver reset is cause later along in the bloodstream". Not
   established: what after the upscaler's first dispatch takes the driver's memory, and why the driver refuses.
+## 2026-12-01 - the upscaler handed back to the installation's own (set up, in the port, not started yet)
+
+- **ExCorvus** on the start of 22:13: "it always just keeps loading. but longer"; "your recommendation is good. i think
+  using the vulkan one could have been an error, because it only becomes vulkan after applying the upscaler"; "we need
+  to try it but it's important to note that it is known that the console's own FSR is only 4.1 wearing a different
+  trenchcoat"; "ok, honest. it might also be 4.1.1". (Her account: FSR 4.1, possibly 4.1.1, under another name; not
+  checked by the weave.)
+- **In the record:** the installation ships its own upscaler, amd_fidelityfx_loader_xbox.dll and
+  amd_fidelityfx_upscaler_xbox.dll (in the port as part of the installation). The program imports the loader's four
+  functions. It never ran in a port start: on 2026-11-28 its import was answered by the AMD driver's
+  amd_fidelityfx_dx12.dll ("direct swap", before the rules were rewritten), which on 2026-12-01 07:40 did not meet the
+  port's device (amdxc64.dll looks for AMD's own D3D12 driver); since then by AMD's Vulkan FSR, which records into
+  vkd3d's Vulkan command buffer (BeginVkCommandBufferInterop) - in the middle of what vkd3d records, before the frame
+  is Vulkan anywhere else. The two starts that reached the program's first upscaler dispatch (15:17, 22:13) are the two
+  that ended at the driver (this file, "DRIVER RESET at the port start of 22:13").
+- **Read in the installation's upscaler** (the port's copy, read-only, its import table only): it imports Windows'
+  libraries and, of the weave's, d3d12_xs.dll (D3D12CreateRootSignatureDeserializer) and xmem.dll (XMemAlloc,
+  XMemFree, XMemGetWorkingSetStatistics); the loader imports Windows' library loader only. The record (this file,
+  2026-12-01 "FSR, from the record and this PC") says it holds FSR 4 alone and makes its pipelines through device slot
+  67, the first road, with a fallback when that fails; the first road is answered only with WHIWHI_FIRST_WAY=1, which
+  the port does not set, so slot 67 answers "not implemented" there (rule 2, still open).
+- **Set up** (no code changed; weave/own_process.cpp already leaves the import to the installation's own loader when
+  AMD's Vulkan loader is not beside the program): amd_fidelityfx_loader_vk.dll and amd_fidelityfx_upscaler_vk.dll
+  moved out of the port into C:\whiwhi-alpha\set-aside-vulkan-fsr; weave_files.txt without them. The program's upscaler
+  calls now go to the installation's own loader, as Windows connects them; its work runs on the weave's D3D12 device
+  and becomes Vulkan below vkd3d. docs/BUILD-AND-RUN.md and NOTICE.md say so.
