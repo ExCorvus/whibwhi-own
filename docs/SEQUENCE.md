@@ -371,15 +371,19 @@ Several strands arrive here in the same second, on different threads.
   watch scope. All three are the program's own and run normally up to the fault. The weave does nothing to them
   (rule 6). FINDINGS 2026-11-27 "the frame rhythm and the frame pacer"; 2026-11-28 "the watchdog's whole state",
   "the watchdog's and the frame pacer's last 10 s".
-- **T, the weave's side.** The frame clock is the weave's own, on Windows' timer and not on the screen: OWN. The
-  program's depth is stored and not used. Until 2026-11-30 the program got round its frame loop three times in each
-  frame (90 pictures a second); since the game test of 13:39 / 13:40 each "now" it asks hands out a frame not handed
-  out yet, its own wait holds it to one round in each frame, and it shows 30 pictures a second, as its pacer asks
-  (FINDINGS 2026-11-30 "the frame clock hands each 'now' a new frame"). The
-  picture is handed over at once; its frame token, its rectangle and its colour-space number (0 in the runs
-  looked at) are not used, and the swap chain is given no colour space: OWN. The frame statistics: a shown time
-  only for some frames, and one kind never answered: NO. "Still missing: the frame statistics" (FINDINGS
-  2026-11-27) still holds.
+- **T, the weave's side.** Since 2026-12-01 (ExCorvus: "attach it to windows framerate") the frames begin at the
+  screen's refreshes as Windows gives them: the weave waits for each refresh of the main screen (Windows' output of
+  the screen the program's window covers) and counts them, and the program's interval is a whole number of them (two
+  at 60 Hz). The refreshes are Windows': WHOLE; how they are counted into frames is the weave's: OWN. Until then the
+  frame clock was the weave's own, on Windows' timer and not on the screen (OWN). The program's depth is stored and
+  not used. Until 2026-11-30 the program got round its frame loop three times in each frame (90 pictures a second);
+  since the game test of 13:39 / 13:40 each "now" it asks hands out a frame not handed out yet, its own wait holds it
+  to one round in each frame, and it shows 30 pictures a second, as its pacer asks (FINDINGS 2026-11-30 "the frame
+  clock hands each 'now' a new frame"). The picture is shown at the screen's next refresh (since 2026-12-01; before,
+  at once); its frame token, its rectangle and its colour-space number (0 in the runs looked at) are not used, and
+  the swap chain is given no colour space: OWN. The frame statistics: since 2026-12-01 a shown time for each present
+  the swap chain reports as shown, read at every refresh; one kind never answered: NO. FINDINGS 2026-12-01 "the
+  frames on the screen's beat".
 - **The same rule in many places.** Storage requests, the system's tasks for user and saves (delivered when the
   program pumps its queue), sound results, the picture, work the weave does on a program thread: each is done the
   moment it is asked. The program was written for a system in which these take time and come back later. Whether
