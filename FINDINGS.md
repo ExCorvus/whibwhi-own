@@ -6869,3 +6869,20 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   the program meant.
 - weave/d3d12_xs.cpp, the rectangle look: for a place no view of the weave's wrote, its words, the console descriptor's
   address in them and the texture placed there; for the table, its heap, its place in it and the memory there.
+
+## 2026-12-01 - the program writes the Windows console's own descriptions into its table (agent's start 16:57)
+
+- ExCorvus: "go on, find it". The rectangle look now also reads the rectangle's table again at the next present, after
+  the program handed its lists over: the same words as when the draw was recorded. Not a question of time.
+- **The weave's way back is right:** the program sets the table by a handle in the card's range the weave told it
+  (e.g. 0x300b3ef60); the weave turns it into the place 0xB3EF60 bytes into the large heap, the place the program means.
+  There, in the part the program shares with its 174 MiB buffer, the program keeps a ring: per frame, at the table's
+  place, 16 zero bytes and then **a buffer description in the Windows console's own form (AMD's V#)**: base address
+  0x2_03c9ff80 (moving forward 0x20000 with each frame), 256 bytes (word 2 = 0x100), word 3 = 0x30014fac, whose low
+  twelve bits 0xfac are AMD's x, y, z, w selection of a buffer description. Right after it (48 bytes after the table's
+  start) its vertex buffer begins (the rectangle's corners: -1, 1, 0, white, picture coordinates). The "places 1 to 3"
+  the look printed are those vertices, not more of the table.
+- So the program writes its descriptions itself, raw, in the console's form, into the memory the PC's graphics library
+  took over as the GPU's descriptor heap (the record's "not established" of 2026-11-28 is now established for this
+  table). The PC driver reads that memory in its own form. Where the address 0x2_03c9ff80 comes from is not known (not in
+  the weave's log).
