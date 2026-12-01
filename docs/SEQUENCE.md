@@ -154,7 +154,10 @@ counts, and inside a beat it can change from run to run.
   [console-libs/xcrdapi-dstorage.md](console-libs/xcrdapi-dstorage.md) section 9;
   FINDINGS 2026-11-29 "the loading minute is gone at its source".
 - **G** The display surfaces (3840 x 2160, format 28), the swap chain on the window in the same format with no
-  colour space set, the two one-channel row textures on the program's memory.
+  colour space set, the two one-channel row textures on the program's memory. Each display surface lies on its own
+  block of the memory library since 2026-12-01 (ExCorvus: not "pushed into the different memoryheaps"), made there
+  in rows by the fork, drawn into and written there; until then the PC surface lay in the PC device's memory and the
+  block stood empty beside it. FINDINGS 2026-12-01 "the screen surface on its own block".
   FINDINGS 2026-11-28 "the video's layers lie in the program's memory, through the fork". Since 2026-11-30 evening
   the program's Map of a texture on the pool's own pages is answered with the address of its bytes there (until then
   refused; the video library then wrote at 0 in the port start of 16:50).
