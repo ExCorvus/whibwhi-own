@@ -7623,3 +7623,15 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   NOTICE.md say so.
 - **In the port:** d3d12_xs.dll, xmem.dll, amd_fidelityfx_loader_dx12.dll, amd_fidelityfx_upscaler_dx12.dll;
   weave_files.txt names 2426699. weave\build.cmd 27 of 27.
+## 2026-12-02 - AMD's D3D12 FSR of the SDK meets the same wall as the driver's: amdxc64.dll (port start 00:03)
+
+- **ExCorvus's start of 00:03:37** (runs/2026-12-02-0003-port), with 2426699: "it crashed at the start". Her card: "my
+  GPU is capable of running FSR4" (RX 9070 XT, RDNA 4).
+- The weave loaded amd_fidelityfx_loader_dx12.dll. At 16.9 s, in the program's "make FSR", a read at address 0x18
+  inside amdxc64.dll (+0x14186a; the AMD D3D12 driver's own extension library, DriverStore), called from
+  amd_fidelityfx_upscaler_dx12.dll, from its loader, from the weave's border (read in the dump's module list; AMD's
+  libraries themselves not read). The call never came back. Crash note: "Game Init", frame 0.
+- **The same wall as 2026-12-01 07:40** (the driver's D3D12 FSR in System32, a read at 0x18 inside amdxc64.dll): AMD's
+  D3D12 FSR, the SDK's too, asks AMD's own D3D12 driver about the graphics device it is given; the port's device is
+  vkd3d's, which amdxc64.dll does not know. ExCorvus had said before the start: "our software carries DX12 and vulkan in
+  irregular sequence. but let's try". Left as it failed; nothing built.
