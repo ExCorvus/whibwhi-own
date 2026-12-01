@@ -6262,3 +6262,16 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Built** (ExCorvus: "build it"; weave/d3d12_xs.cpp, 91cbfb3): the FSR border hands a description of type 0x1000002
   on as 0x2, beside swapping the device for the PC's; the log line counts it ("device description(s) in the PC's
   word 0x2"). weave\build.cmd 27 of 27. In the port (weave_files.txt).
+## 2026-12-01 - the driver's FSR and the port's device do not meet (port start 07:40)
+
+- **Her start of 07:40:18** with the device description in the PC's word: "crash". The program's "make FSR" (fn
+  0x28ef1d0, its call at 0x28ef2cc) went through the weave's border into the AMD driver's library
+  (C:\Windows\System32\amd_fidelityfx_dx12.dll, 1.0.1.39157), which got past the descriptions this time and went on
+  into amdxc64.dll (the AMD D3D12 driver's own extension library, DriverStore): an answer 0x80004005 in r8, then a read
+  at 0x18 inside amdxc64.dll at 14.3 s; the call never came back, so no "[fidelityfx]" line. Crash note: "Game Init",
+  frame 0.
+- **Why:** the driver's FSR library works together with AMD's own D3D12 driver (it asks amdxc64.dll about the graphics
+  device it was given). The graphics device of the port is vkd3d-proton's (vkd3d-xbox, D3D12 on Vulkan; its log:
+  "vkd3d-proton - build: 1fa71c16"), not AMD's D3D12 driver's, and amdxc64.dll finds no driver of its own in it.
+  Windows on this PC has only that D3D12 FSR library of the driver (no Vulkan one in System32). So the driver's FSR
+  and the port's device do not meet; a word at the border cannot change that. Left standing; nothing built.
