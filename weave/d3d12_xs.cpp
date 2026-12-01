@@ -16529,6 +16529,12 @@ F windows_fn(const char* name) {
 }
 
 constexpr unsigned long long kCreateUpscale = 0x00010000ull;
+// The description that names the graphics device: the program's (the Windows console's) type 0x1000002 and the PC's
+// public FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12 (0x2), both a header and then the device (read in the program,
+// fn 0x28ef1d0: the device kept at 0x8759d00 at +0x10; AMD's public ffx_api_dx12.h). In AMD's public numbering the
+// top byte 0x01 names Vulkan, so the driver's library refused the program's word (2026-12-01, port start 07:33).
+constexpr unsigned long long kConsoleBackend = 0x01000002ull;
+constexpr unsigned long long kPcBackendDx12 = 0x00000002ull;
 
 std::string chain(const void* desc) {
     std::string out;
@@ -16573,6 +16579,7 @@ struct Swapped {
     std::vector<std::vector<unsigned char>> nodes;
     void* head = nullptr;
     unsigned devices = 0, lists = 0, resources = 0, others = 0;
+    unsigned backends = 0;  // device descriptions handed on in the PC's word (kConsoleBackend -> kPcBackendDx12)
     Wrap* list = nullptr;  // the program's command list, when one was handed over
 };
 
@@ -16594,6 +16601,12 @@ Swapped swap_objects(const void* desc) {
         s.nodes.emplace_back(kMostDescription, 0);
         unsigned char* mine = s.nodes.back().data();
         std::memcpy(mine, p, n);
+        unsigned long long type = 0;
+        std::memcpy(&type, mine, 8);
+        if (type == kConsoleBackend) {
+            std::memcpy(mine, &kPcBackendDx12, 8);
+            ++s.backends;
+        }
         for (std::size_t at = 16; at + 8 <= n; at += 8) {
             void* value = nullptr;
             std::memcpy(&value, mine + at, 8);
@@ -16638,12 +16651,12 @@ void note(const char* call, std::atomic<unsigned long long>& count, const void* 
     }
     const std::string types = desc ? chain(desc) : std::string("-");
     const std::string sizes = desc ? upscale_sizes(desc) : std::string();
-    char objects[160] = "";
+    char objects[256] = "";
     if (swapped) {
         std::snprintf(objects, sizeof(objects),
                       "; handed on with their PC twins: %u graphics device(s), %u command list(s), %u picture(s) or "
-                      "buffer(s), %u other(s)",
-                      swapped->devices, swapped->lists, swapped->resources, swapped->others);
+                      "buffer(s), %u other(s); %u device description(s) in the PC's word 0x2",
+                      swapped->devices, swapped->lists, swapped->resources, swapped->others, swapped->backends);
     }
     logf("[fidelityfx] %.1f s: %s #%llu, descriptions %s%s%s - the driver's library answered 0x%x\n", flow::run_seconds(),
          call, n, types.c_str(), sizes.c_str(), objects, answer);
