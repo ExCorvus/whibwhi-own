@@ -1073,4 +1073,32 @@ int __stdcall whiwhi_xmem_write_pages(const unsigned long long* entries, unsigne
     return 1;
 }
 
+int __stdcall whiwhi_xmem_page_memory(const unsigned long long* entries, unsigned long long count, void** memory) {
+    if (!entries || !memory) {
+        return 0;
+    }
+    Guard guard;
+    State& s = state();
+    for (unsigned long long i = 0; i < count; ++i) {
+        std::uint32_t number = 0;
+        if (!page_of_entry(entries[i], number) || (!s.pages[number - 1].allocated && s.pages[number - 1].views == 0)) {
+            ++s.stats.refused;
+            note("pages for a reader: entry %llu (0x%llx) names no page that is handed out", i, entries[i]);
+            return 0;
+        }
+        memory[i] = page_memory(number);
+        if (!memory[i]) {
+            ++s.stats.host_failures;
+            note("pages for a reader: Windows gave no view of the page's memory (error %lu)", GetLastError());
+            return 0;
+        }
+    }
+    for (unsigned long long i = 0; i < count; ++i) {
+        std::uint32_t number = 0;
+        page_of_entry(entries[i], number);
+        s.pages[number - 1].dirty = true;
+    }
+    return 1;
+}
+
 } // extern "C"
