@@ -7151,3 +7151,24 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   (d3d12core.dll built 19:52; weave_files.txt updated).
 - Not covered: a shader that takes the numbers from a constant buffer, and the drawing shaders (the weave's own
   translator), which this door does not see.
+## 2026-12-01 - constants read through descriptions from the resource heap (start 19:55; built, in the port, not started yet)
+
+- **ExCorvus's start of 19:55** (runs/2026-12-01-1955-port), with the door naming the colour turn: "i think the 'intro
+  video' is really just a loading screen with an intro video laid over". The door named 16 shaders, each by two
+  numbers only: about 0.213 with 0.714 or 0.165. 0.2126 and 0.7152 are BT.709's weights of the opposite turn, from red,
+  green and blue to brightness, which lighting and exposure shaders compute; the check's rounding (0.0012) let them
+  pass for the video numbers 0.213249 and 0.714136. No calculating shader carries a whole set of one standard (such as
+  1.402 with 1.772, or 1.164 with 1.596 and 2.017). The named shaders are not the video's; the check is too loose.
+- **ExCorvus:** "....are the heaps the block of constants?" The largest "not yet" group at 19:02 (591): a description
+  taken from the heap by number, through which words are read with the scalar buffer load (s_buffer_load, SMEM opcodes
+  8 to 12), the instruction the compiler uses for a block of constants. The program writes its constant blocks'
+  descriptions into the second half of a heap place itself (the rectangle's table, 2026-12-01). A shader that takes
+  its numbers from a constant block reads them on this road.
+- **Built** (ExCorvus: "let's go"; dxil-spirv c6ed5079, vkd3d 07b9f18c): words read with the scalar buffer load through
+  a description from the resource heap are read through a read-only raw buffer view of that heap place
+  (createHandleFromHeap, annotated read-only raw buffer). The instruction only reads; the graphics library keeps a
+  constant block's and a raw buffer's description in the same half of a place, the same bytes, so the view reads them
+  whichever the program put there. Other plain reads from the heap (vector buffer loads, picture loads) still say "not
+  yet". Door test: one word read from heap place 0 and written into a buffer of place 1, made; the SPIR-V reads the
+  heap's read-only views and writes its writable ones; all as expected, spirv-val accepts all. In the port
+  (d3d12core.dll built 20:02; weave_files.txt updated).
