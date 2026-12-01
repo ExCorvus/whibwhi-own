@@ -16,6 +16,7 @@
 //                                          first two arguments swapped, see struct_return_thunk
 //   device slot 73   the console's command-list creating call: a real PC command list, wrapped
 //   device slot 74   pool registration     the pool's own memory is opened as a heap on the PC device (no copy)
+//   device slot 76   a committed resource  (asked by the installation's upscaler) the PC device's CreateCommittedResource
 //   device slots 78, 79, 80  the frame clock (interval, event offsets, waiting for a frame event): the frames
 //                                          begin at the screen's refreshes as Windows gives them
 //   device slot 133  a buffer placed at an address of the image's memory: that memory opened as a heap, a PC
@@ -15663,6 +15664,85 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
     return 0;
 }
 
+// Device slot 76: a committed resource in the argument order of the public CreateCommittedResource (heap properties,
+// heap flags, description, initial state, clear value, identifier, place for the result). Seen at the call of the
+// installation's own upscaler (amd_fidelityfx_upscaler_xbox.dll, from its context creation; port starts 2026-12-01
+// 23:02): a description 0x30 bytes behind the heap properties on its stack, state 8 (public: written by shaders), no
+// clear value, the identifier in the library's own data. No start had the program itself call this slot. Answered by
+// the PC device's CreateCommittedResource, the road of device slot 27, with the description's console layout number
+// and console-only flag bits taken off as at slot 127. Where a piece does not check out the answer is "not yet"
+// (E_PENDING) with the reason in the log.
+HRESULT __stdcall w_device_slot76(Wrap* self, const D3D12_HEAP_PROPERTIES* properties, unsigned int heap_flags,
+                                  const D3D12_RESOURCE_DESC* desc, unsigned int state, const D3D12_CLEAR_VALUE* clear,
+                                  const GUID* riid, void** out) {
+    if (out) {
+        *out = nullptr;
+    }
+    static std::atomic<int> shown{0};
+    const bool show = shown.fetch_add(1) < 12;
+    const auto not_yet = [](const char* why) -> HRESULT {
+        logf("device slot 76: committed resource answered \"not yet\" (E_PENDING): %s\n", why);
+        return static_cast<HRESULT>(0x8000000AL);  // E_PENDING
+    };
+    if (!out) {
+        return not_yet("no place for the result was given");
+    }
+    if (!properties || !can_read(properties, sizeof(D3D12_HEAP_PROPERTIES))) {
+        return not_yet("the heap properties cannot be read");
+    }
+    if (!desc || !can_read(desc, sizeof(D3D12_RESOURCE_DESC))) {
+        return not_yet("the description cannot be read");
+    }
+    if (!riid || !can_read(riid, sizeof(GUID))) {
+        return not_yet("the identifier cannot be read");
+    }
+    if (clear && !can_read(clear, sizeof(D3D12_CLEAR_VALUE))) {
+        return not_yet("the clear value cannot be read");
+    }
+    if (show) {
+        logf("device slot 76: committed resource - heap type %d, heap flags 0x%x; dimension %d, %llu x %u x %u, mips "
+             "%u, format %d, samples %u, layout order 0x%x, flags 0x%x; initial state 0x%x, clear value %p, identifier "
+             "{%08lx-...}\n",
+             static_cast<int>(properties->Type), heap_flags, static_cast<int>(desc->Dimension),
+             static_cast<unsigned long long>(desc->Width), desc->Height, static_cast<unsigned>(desc->DepthOrArraySize),
+             static_cast<unsigned>(desc->MipLevels), static_cast<int>(desc->Format), desc->SampleDesc.Count,
+             static_cast<unsigned>(desc->Layout), static_cast<unsigned>(desc->Flags), state, clear,
+             static_cast<unsigned long>(riid->Data1));
+    }
+    const int type = static_cast<int>(properties->Type);
+    if (type < D3D12_HEAP_TYPE_DEFAULT || type > D3D12_HEAP_TYPE_GPU_UPLOAD) {
+        char why[96];
+        std::snprintf(why, sizeof(why), "heap type %d is not one the public description knows", type);
+        return not_yet(why);
+    }
+    D3D12_RESOURCE_DESC pc_desc = *desc;
+    pc_desc.Layout = public_texture_layout(static_cast<unsigned>(desc->Layout), "device slot 76");
+    pc_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(
+        public_resource_flags(static_cast<unsigned>(desc->Flags), "device slot 76"));
+    ID3D12Device* device = static_cast<ID3D12Device*>(self->pc);
+    void* resource = nullptr;
+    HRESULT hr = device->CreateCommittedResource(properties, static_cast<D3D12_HEAP_FLAGS>(heap_flags), &pc_desc,
+                                                 static_cast<D3D12_RESOURCE_STATES>(state), clear, *riid, &resource);
+    if (hr == static_cast<HRESULT>(0x80004002L)) {
+        // As at slot 27: an identifier the PC device does not know is the console's name of the same kind.
+        logf("device slot 76: the PC device does not know the identifier {%08lx-...}; the resource is made by the PC "
+             "resource identifier\n",
+             static_cast<unsigned long>(riid->Data1));
+        hr = device->CreateCommittedResource(properties, static_cast<D3D12_HEAP_FLAGS>(heap_flags), &pc_desc,
+                                             static_cast<D3D12_RESOURCE_STATES>(state), clear,
+                                             __uuidof(ID3D12Resource), &resource);
+    }
+    if (hr != 0 || !resource) {
+        logf("device slot 76: the PC device refused the committed resource (0x%lx)\n", static_cast<unsigned long>(hr));
+        return hr ? hr : 0x80004005L;
+    }
+    *out = wrap_kind(resource, kResource);
+    if (show) {
+        logf("device slot 76: a real PC resource was created and wrapped\n");
+    }
+    return 0;
+}
+
 // Resource slots 8 and 9, Map and Unmap (the public argument lists). A buffer placed over the image's own
 // memory IS that memory, so its data pointer is the image's address and nothing has to be done to make it
 // readable or to write it back. A texture on the pool's own pages is those pages: its data pointer is where its
@@ -17331,6 +17411,7 @@ long __stdcall D3D12XboxCreateDevice(IUnknown* adapter, const void* parameters, 
          {86, reinterpret_cast<void*>(&w_device_stream_pipeline)},
          {73, reinterpret_cast<void*>(&w_device_slot73)},
          {74, reinterpret_cast<void*>(&w_device_slot74)},
+         {76, reinterpret_cast<void*>(&w_device_slot76)},  // committed resource (the public CreateCommittedResource's order)
          {127, reinterpret_cast<void*>(&w_device_slot127)},
          {133, reinterpret_cast<void*>(&w_device_slot133)},
          {78, reinterpret_cast<void*>(&w_set_frame_interval)},
