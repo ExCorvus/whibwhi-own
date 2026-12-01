@@ -16397,7 +16397,8 @@ void note_present_fields(const unsigned char* planes, unsigned int plane_count, 
 // +0x20 a placement on the screen in parts of it (four floats left, top, right, bottom, or none: all of it), +0x28 a
 // colour space, +0x2c a scale filter, +0x40 flags. The picture shown is as large as the largest plane; the pass lays its
 // first entry over the whole of it opaque, each further entry over it with its own transparency, its colours taken as
-// already multiplied by it (a display plane's; the plane's flags and colour space are written in the log, not used). The
+// already multiplied by it (a display plane's; the plane's flags are written in the log, not used; a plane in the HDR
+// colour space 12 is made the plain picture first, as the console's hardware makes it for recording). The
 // way to blend them is the Windows console display's own, as public descriptions of this program started as a Series S tell
 // (the projects VIctory and xcl, descriptions only, none of their code); ExCorvus: "all of these people basically
 // applied microsoft's correct way to do it". A small drawing pass does it on the graphics device: a triangle
@@ -16415,12 +16416,33 @@ struct Plane {
 
 const char kShaders[] =
     "#define RS \"RootFlags(0), DescriptorTable(SRV(t0, numDescriptors=4), visibility=SHADER_VISIBILITY_PIXEL), "
-    "RootConstants(num32BitConstants=36, b0, visibility=SHADER_VISIBILITY_PIXEL), StaticSampler(s0, "
+    "RootConstants(num32BitConstants=40, b0, visibility=SHADER_VISIBILITY_PIXEL), StaticSampler(s0, "
     "filter=FILTER_MIN_MAG_MIP_LINEAR, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP, "
     "visibility=SHADER_VISIBILITY_PIXEL)\"\n"
     "Texture2D<float4> planes[4] : register(t0);\n"
     "SamplerState linear_clamp : register(s0);\n"
-    "cbuffer Planes : register(b0) { float4 source[4]; float4 place[4]; uint count; uint3 unused; };\n"
+    "cbuffer Planes : register(b0) { float4 source[4]; float4 place[4]; uint count; uint3 unused; uint4 space; };\n"
+    // A plane in DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 (12, HDR10): its values are light by the PQ curve (SMPTE
+    // ST 2084) in the BT.2020 colours, up to 10000 nits. On the PC's screen it is laid as the plain picture: the light in
+    // nits, BT.2020 to BT.709 colours (the public matrix), then brought into the plain range with 200 nits as the plain
+    // white and the 1000 nits the display told the program as its brightest kept apart (an extended Reinhard curve),
+    // then the 2.2 curve of colour space 0. A premultiplied plane is turned back first and multiplied again after.
+    "float3 plain_of_hdr(float3 e) {\n"
+    "    const float m1 = 0.1593017578125, m2 = 78.84375, c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875;\n"
+    "    float3 p = pow(saturate(e), 1.0 / m2);\n"
+    "    float3 nits = 10000.0 * pow(max(p - c1, 0) / (c2 - c3 * p), 1.0 / m1);\n"
+    "    float3 c = float3(dot(float3(1.6605, -0.5876, -0.0728), nits), dot(float3(-0.1246, 1.1329, -0.0083), nits),\n"
+    "                      dot(float3(-0.0182, -0.1006, 1.1187), nits));\n"
+    "    float3 x = max(c, 0) / 200.0;\n"
+    "    const float w = 1000.0 / 200.0;\n"
+    "    float3 y = x * (1 + x / (w * w)) / (1 + x);\n"
+    "    return pow(saturate(y), 1.0 / 2.2);\n"
+    "}\n"
+    "float4 as_plain(uint i, float4 c) {\n"
+    "    if (space[i] != 12) return c;\n"
+    "    if (c.a <= 0) return float4(0, 0, 0, c.a);\n"
+    "    return float4(plain_of_hdr(c.rgb / c.a) * c.a, c.a);\n"
+    "}\n"
     "struct Between { float4 position : SV_Position; float2 uv : TEXCOORD0; };\n"
     "[RootSignature(RS)]\n"
     "Between vs(uint id : SV_VertexID) {\n"
@@ -16441,7 +16463,8 @@ const char kShaders[] =
     "[RootSignature(RS)]\n"
     "float4 ps(Between v) : SV_Target {\n"
     "    float3 colour = at(0, v.uv).rgb;\n"
-    "    for (uint i = 1; i < count; ++i) { float4 over = at(i, v.uv); colour = over.rgb + colour * (1 - over.a); }\n"
+    "    if (space[0] == 12) colour = plain_of_hdr(colour);\n"
+    "    for (uint i = 1; i < count; ++i) { float4 over = as_plain(i, at(i, v.uv)); colour = over.rgb + colour * (1 - over.a); }\n"
     "    return float4(colour, 1);\n"
     "}\n";
 
@@ -16585,15 +16608,17 @@ void record(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resourc
     ID3D12DescriptorHeap* heaps[1] = {c.views};
     list->SetDescriptorHeaps(1, heaps);
     list->SetGraphicsRootDescriptorTable(0, c.views->GetGPUDescriptorHandleForHeapStart());
-    float constants[36] = {};
+    float constants[40] = {};
     for (unsigned i = 0; i < 4; ++i) {
         const Plane& p = planes[i < count ? i : 0];
         std::memcpy(constants + i * 4, p.source, sizeof(p.source));
         std::memcpy(constants + 16 + i * 4, p.place, sizeof(p.place));
+        const unsigned space = static_cast<unsigned>(p.colour_space);
+        std::memcpy(constants + 36 + i, &space, sizeof(space));
     }
     const unsigned n = count;
     std::memcpy(constants + 32, &n, sizeof(n));
-    list->SetGraphicsRoot32BitConstants(1, 36, constants, 0);
+    list->SetGraphicsRoot32BitConstants(1, 40, constants, 0);
     list->SetPipelineState(c.pipeline);
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     list->DrawInstanced(3, 1, 0, 0);
@@ -16742,9 +16767,24 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
     if (laid_count == 0) {
         laid[0].surface = source;
         laid[0].desc = desc;
+        std::memcpy(&laid[0].colour_space, planes + 0x28, 4);
         laid_count = 1;
     }
-    const bool laying = (laid_count > 1 || !same) && desc.Format == p.format &&
+    // A plane in the HDR colour space (12; the display answers HDR on, xgameruntime.cpp) is always laid through the
+    // pass, which makes the plain picture of it; so is a plane of another format than the swap chain's.
+    bool hdr = false;
+    for (unsigned i = 0; i < laid_count; ++i) {
+        hdr = hdr || laid[i].colour_space == 12;
+    }
+    if (hdr) {
+        static std::atomic<bool> said{false};
+        if (!said.exchange(true)) {
+            logf("PresentX: %.1f s: the first plane in the HDR colour space (12, PQ in BT.2020) - laid onto the PC's "
+                 "screen as the plain picture\n",
+                 flow::run_seconds());
+        }
+    }
+    const bool laying = (laid_count > 1 || !same || hdr) &&
                         compose::ready(static_cast<ID3D12Device*>(g_device->pc), p.format);
     if (!laying && !same) {
         if (few(refused, 6)) {
