@@ -7507,3 +7507,17 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Done** (no code changed, the port's files unchanged): the file moved to %LOCALAPPDATA%\whiwhi\set-aside-lens.
   At the next start the weave's log has no "[lens] the eye on what the program's shaders write is on" line, the fold
   look says once that it is off, no helper window opens and no lens-numbers file is written.
+## 2026-12-01 - the installation's own upscaler asks device slot 76 and throws; the program stops in its start (port starts 23:02:17 and 23:02:43)
+
+- **ExCorvus's two starts** (runs/2026-12-01-2302-port, runs/2026-12-01-2302b-port): the first with the installation's
+  own FSR (AMD's Vulkan FSR set aside, 44e4215) and the first with the lens off (afe403d). ExCorvus: "now it crashes
+  right at the start". Both the same: the crash note says "Game Init", 0 s, frame 0.
+- **Where:** the installation's upscaler (amd_fidelityfx_upscaler_xbox.dll), called by the program through
+  amd_fidelityfx_loader_xbox.dll, called device slot 76 (offset 0x260; arguments: a pointer, 0, a pointer, 8, 0, a
+  pointer into the upscaler's own data). No start before had called it, and the record has nothing on it. The weave
+  answered "not provided yet, not implemented" (rule 2: still open), and right after it the upscaler threw a C++
+  exception (an int of value 1), from the code beside that call. The program then stopped in its start.
+- **Not the lens:** both starts came after the lens file was set aside; the log says the lens is off and nothing of
+  the lens ran. The new road in these starts is the installation's upscaler, which asks the weave's device for a slot
+  that AMD's Vulkan FSR never asked.
+- Left as it failed (her rule: let a failure stand). Nothing built.
