@@ -6441,3 +6441,32 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   words are written in the log ("placement words"), since its form is not confirmed. The first two presents of several
   planes write each plane's size, format, rectangles, colour space and flags. A present of one plane of the swap
   chain's size stays the plain copy. weave\build.cmd 27 of 27. In the port (d3d12_xs.dll).
+
+## 2026-12-01 - the settings screen seen; a refused Map (port start 13:55; built, in the port, not started yet)
+
+- **Her start of 13:55:09 as a Series S** with the present's two planes laid (bbde99c): the program's own screens were
+  on the window. ExCorvus: "we're so close. i was there and i picked settings that i saw and read with my own EYES".
+  The weave's log: both planes at every present, plane 0 1920 x 1080 and plane 1 3840 x 2160, both format 28, colour
+  space 0, flags 0, no source rectangle given; the placement words 0, 0, 1.0, 1.0 (four floats: the whole screen, as
+  read); the pass made by Windows' compiler; a swap chain of 3840 x 2160. Her settings were written
+  ('SettingsProfileSettings', two pieces). runs/2026-12-01-1355-port.
+- **The stop, 96 s in:** a write at address 0 at image+0x3259358 (fn 0x3259290) on one of the program's job threads -
+  the same place as the stop of 02:00 (FINDINGS "the lens shows the cube written"). The line just before it is the
+  weave's: "Map asked for the texture the image placed at 0x1f58cc0b000 (subresource 0, range 0..0, ...; dimension 3,
+  128 x 72 x 1, 7 mips, format 41) - its pixels are not in memory the image can read; refused".
+- **Read in the program (only this):** fn 0x3259290 asks the program's write request (fn 0x4db7900, a jump to fn
+  0x5121550; the Map call itself returns into fn 0x5121690 - the step between them not read) for a place to write, then writes 72 rows of 128 numbers (36 rounds of two rows, 64 pairs each) at the
+  pointer it got, with the row length it got. fn 0x5121690, for a texture: lays its own description through the
+  layout block (fn 0x5121980; records of 0x70 bytes from +0x38: size, offset, rows), calls Map (resource slot 8,
+  image+0x5121891) for subresource 0 with the range of the level it wants, and adds that level's offset to the pointer
+  by itself. So on the Windows console Map answers the texture's start - the address the program placed it at, its own
+  memory. The weave refused that answer for every placed texture with a PC texture of its own (one of more than one
+  level, or drawn into): the pointer stayed 0 and the program wrote into it. The refusal stood against rule 2.
+- **Built** (ExCorvus: "build it"; weave/d3d12_xs.cpp): Map of such a texture answers its address (for a subresource
+  other than 0, the address plus that subresource's place by the layout library). From its first Map the texture joins
+  the follow: its bytes are read again once a second in the layout the program wrote them in (the weave's layout library
+  for its description and layout number, rows into the PC device's places), and a change is copied onto the card before
+  the program's next lists on a drawing queue. A texture in AMD's arrangement (layout numbers 0x101 to 0x11f) is
+  answered with its address too; that its writes are not carried yet is said by name in the log ("[file textures] Map:").
+  The follow holds a reference of its own on each such texture for the rest of the run. weave\build.cmd 27 of 27. In the
+  port (d3d12_xs.dll).
