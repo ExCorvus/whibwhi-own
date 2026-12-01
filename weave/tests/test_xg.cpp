@@ -308,6 +308,14 @@ CHECK(bits(0x76) == 16 && bits(0x77) == 16 && bits(0x78) == 16 && bits(0x75) == 
             CHECK(device_layout(&one_block) == 0x116);
             Description line = describe(2, 128, 1, 1, 1, 65);
             CHECK(device_layout(&line) == 0x100);
+            // AMD's Balanced mode (opt4space): 256 x 256 BC1, one level, is 32 KiB in 4 KiB blocks, as the archive's
+            // piece of 8 pages at the stop of 2026-12-01 14:47; with 7 levels it stays in 64 KiB blocks.
+            Description level = describe(3, 256, 256, 1, 1, 71);
+            CHECK(device_layout(&level) == 0x116);
+            level.layout = device_layout(&level);
+            CHECK(total(&level) == 0x8000);
+            Description chain = describe(3, 256, 256, 1, 7, 71);
+            CHECK(device_layout(&chain) == 0x11a);
         }
     }
 
