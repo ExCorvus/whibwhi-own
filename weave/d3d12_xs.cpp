@@ -2466,8 +2466,9 @@ void __stdcall w_device_copy_descriptors(Wrap* self, unsigned int dest_count, co
 // the public methods four lower. It is still an identification by shape, so every method here checks what it is
 // given, passes on only what has that shape, and shows its first calls; anything else is said and not passed on.
 //
-// Slots 41 to 48 (root buffer addresses, index and vertex buffers) take addresses in the image's own memory and
-// are not answered until those addresses can be turned into addresses of PC buffers.
+// Slots 41 to 48 (root buffer addresses, index and vertex buffers) take addresses in the image's own memory. Since
+// 2026-12-01 they are answered by Windows' library with the PC's address of the same bytes (w_list_root_view,
+// w_list_index_buffer, w_list_vertex_buffers); until then they were not answered.
 
 int kind_of(void* object) {
     return is_wrap(object) ? static_cast<Wrap*>(object)->kind_id : 0;
@@ -2945,6 +2946,108 @@ void __stdcall w_list_root_constants(Wrap* self, unsigned int index, unsigned in
     if (few(shown)) {
         logf("command list slot %d: %u %s root constants set (parameter %u, position %u)\n", 39 + Graphics, count,
              Graphics ? "graphics" : "compute", index, position);
+    }
+}
+
+unsigned long long pc_address_of(Wrap* device, unsigned long long address, unsigned long long bytes, HRESULT& hr);
+ID3D12Resource* view_buffer(Wrap* device, unsigned long long address, unsigned long long bytes,
+                            unsigned long long& delta, HRESULT& hr);
+
+// How many bytes from `address` on a buffer named by its address alone may take: up to `most`, and no further than the
+// stretch of memory Windows says is committed there reaches. Bytes Windows does not call committed may still be the
+// program's page pool (the page record); they are given the length of one constant buffer.
+unsigned long long reachable_bytes(unsigned long long address, unsigned long long most) {
+    MEMORY_BASIC_INFORMATION info{};
+    if (VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof(info)) != sizeof(info) ||
+        info.State != MEM_COMMIT) {
+        return (std::min)(most, 65536ull);
+    }
+    const unsigned long long end = reinterpret_cast<unsigned long long>(info.BaseAddress) + info.RegionSize;
+    return (std::min)(most, end - address);
+}
+
+// Console list slots 41 to 46: Set{Compute,Graphics}Root{ConstantBuffer,ShaderResource,UnorderedAccess}View
+// (parameter, address), the public methods four lower by the shapes read at the program's call sites (above). The
+// address names bytes in the program's own memory; Windows' library takes the PC's address of the same bytes
+// (pc_address_of: the memory opened on the PC device as it is, nothing copied). ExCorvus, 2026-12-01: "the solution is
+// to translate these adresses". A buffer named by its address alone has no length: a constant buffer is taken as up to
+// 64 KiB, the others as far as the stretch of committed memory there reaches, at most 256 MiB.
+template <int Slot>
+void __stdcall w_list_root_view(Wrap* self, unsigned int index, unsigned long long address) {
+    constexpr int graphics = (Slot % 2) == 0 ? 1 : 0;
+    constexpr int kind = (Slot - 41) / 2;  // 0 constant buffer, 1 read-only buffer, 2 writable buffer
+    static const char* const kinds[3] = {"constant buffer", "read-only buffer", "writable buffer"};
+    static std::atomic<int> shown{0}, refused{0};
+    trail::note("list %p slot %d, %s root %s: parameter %u, address 0x%llx", static_cast<void*>(self), Slot,
+                graphics ? "graphics" : "compute", kinds[kind], index, address);
+    if (!root_ready(self, graphics, Slot, refused)) {
+        return;
+    }
+    HRESULT hr = 0;
+    const unsigned long long bytes = address ? reachable_bytes(address, kind == 0 ? 65536ull : (256ull << 20)) : 0;
+    const unsigned long long pc = index < 64 && bytes && g_device ? pc_address_of(g_device, address, bytes, hr) : 0;
+    if (!pc) {
+        if (few(refused)) {
+            logf("command list slot %d: (parameter %u, address 0x%llx) - the program's memory there could not be "
+                 "opened on the PC device (0x%lx); not passed on\n",
+                 Slot, index, address, static_cast<unsigned long>(hr));
+        }
+        return;
+    }
+    auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
+    switch (Slot) {
+    case 41: list->SetComputeRootConstantBufferView(index, pc); break;
+    case 42: list->SetGraphicsRootConstantBufferView(index, pc); break;
+    case 43: list->SetComputeRootShaderResourceView(index, pc); break;
+    case 44: list->SetGraphicsRootShaderResourceView(index, pc); break;
+    case 45: list->SetComputeRootUnorderedAccessView(index, pc); break;
+    default: list->SetGraphicsRootUnorderedAccessView(index, pc); break;
+    }
+    if (few(shown)) {
+        logf("command list slot %d: %s root %s set (parameter %u): the program's memory at 0x%llx, %llu bytes of it "
+             "opened as it is\n",
+             Slot, graphics ? "graphics" : "compute", kinds[kind], index, address, bytes);
+    }
+}
+
+// Console list slot 47: IASetIndexBuffer(view), the public method four lower; the view is the public 16-byte one (the
+// address of the indices in the program's memory, their size in bytes, their format), as the vertex buffers' views of
+// slot 48 are. The PC list is told the PC's address of the same bytes; no view takes the index buffer away.
+void __stdcall w_list_index_buffer(Wrap* self, const D3D12_INDEX_BUFFER_VIEW* view) {
+    static std::atomic<int> shown{0}, refused{0};
+    auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
+    if (!view) {
+        list->IASetIndexBuffer(nullptr);
+        return;
+    }
+    if (!can_read(view, sizeof(*view))) {
+        if (few(refused)) {
+            logf("command list slot 47: the view at %p cannot be read - not passed on\n", static_cast<const void*>(view));
+        }
+        return;
+    }
+    D3D12_INDEX_BUFFER_VIEW pc = *view;
+    trail::note("list %p slot 47, index buffer: %u bytes at 0x%llx, format %u", static_cast<void*>(self), pc.SizeInBytes,
+                static_cast<unsigned long long>(pc.BufferLocation), static_cast<unsigned>(pc.Format));
+    if (pc.BufferLocation && pc.SizeInBytes) {
+        unsigned long long delta = 0;
+        HRESULT hr = 0;
+        ID3D12Resource* buffer = g_device ? view_buffer(g_device, pc.BufferLocation, pc.SizeInBytes, delta, hr) : nullptr;
+        if (!buffer) {
+            if (few(refused)) {
+                logf("command list slot 47: the memory of the index buffer (%u bytes at 0x%llx) could not be opened on "
+                     "the PC device (0x%lx) - not passed on\n",
+                     pc.SizeInBytes, static_cast<unsigned long long>(pc.BufferLocation), static_cast<unsigned long>(hr));
+            }
+            return;
+        }
+        pc.BufferLocation = buffer->GetGPUVirtualAddress() + delta;
+    }
+    list->IASetIndexBuffer(&pc);
+    if (few(shown)) {
+        logf("command list slot 47: index buffer set on the PC list: %u bytes at 0x%llx of the program's memory, format "
+             "%u, opened as it is\n",
+             view->SizeInBytes, static_cast<unsigned long long>(view->BufferLocation), static_cast<unsigned>(view->Format));
     }
 }
 
@@ -4895,8 +4998,8 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a1, a2, a3, a4, a5);
 }
 
-// Console list slot 48 (answered with the first way on; old map: the public IASetVertexBuffers, four
-// slots lower in the public order): (first slot, count, views). Measured at the program's calls (run 2026-11-29
+// Console list slot 48 (answered always since 2026-12-01, before only with the first way on; old map: the public
+// IASetVertexBuffers, four slots lower in the public order): (first slot, count, views). Measured at the program's calls (run 2026-11-29
 // 05:43): a view is the public 16-byte one - the address of the vertices in the program's memory, their size in
 // bytes, the stride. The PC answer is the one buffer views already get (device slot 70): the memory at that address
 // is opened on the PC device as it is, nothing copied, and the PC list is told the PC's address of the same bytes.
@@ -5469,15 +5572,20 @@ Wrap* wrap_kind(void* pc, int kind) {
                  {38, reinterpret_cast<void*>(&w_list_root_constant<1>)},
                  {39, reinterpret_cast<void*>(&w_list_root_constants<0>)},
                  {40, reinterpret_cast<void*>(&w_list_root_constants<1>)},
+                 {41, reinterpret_cast<void*>(&w_list_root_view<41>)},
+                 {42, reinterpret_cast<void*>(&w_list_root_view<42>)},
+                 {43, reinterpret_cast<void*>(&w_list_root_view<43>)},
+                 {44, reinterpret_cast<void*>(&w_list_root_view<44>)},
+                 {45, reinterpret_cast<void*>(&w_list_root_view<45>)},
+                 {46, reinterpret_cast<void*>(&w_list_root_view<46>)},
+                 {47, reinterpret_cast<void*>(&w_list_index_buffer)},
+                 {48, reinterpret_cast<void*>(&w_list_vertex_buffers)},
                  {50, reinterpret_cast<void*>(&w_list_set_render_targets)},
                  {51, reinterpret_cast<void*>(&w_list_clear_depth)},
                  {52, reinterpret_cast<void*>(&w_list_clear_target)},
                  {61, reinterpret_cast<void*>(&w_list_execute_indirect)},
                  {139, reinterpret_cast<void*>(&w_list_begin)}});
             list->recording.store(true);  // a PC list is recording when it is created
-            if (first_way::on()) {
-                list->vt[48] = reinterpret_cast<void*>(&w_list_vertex_buffers);
-            }
             return list;
         }
     case kHeap:
