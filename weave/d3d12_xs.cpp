@@ -16501,25 +16501,104 @@ extern "C" __declspec(dllexport) long __stdcall D3D12CreateRootSignatureDeserial
 }
 
 // FidelityFX border (ExCorvus, 2026-11-28: "FSR doesn't overtake all of the graphics job, it only upscales it and we
-// need to check how"; 2026-12-01: "do not adapt the inside FSR, weave in the driver FSR"). The program imports
+// need to check how"; 2026-12-01: "vulkan FSR. the console fsr, might wall against the driver"). The program imports
 // ffxCreateContext, ffxDestroyContext, ffxDispatch and ffxQuery from its FidelityFX loader; in the port the weave
-// points them here (own_process.cpp) when Windows has the AMD driver's own library (amd_fidelityfx_dx12.dll in
-// System32, which brings the driver's FSR 4). Each call goes to that library. What the program hands over in its
-// descriptions are the Windows console's objects, the weave's wrappers (its graphics device, its command list, its
-// pictures), whose methods are in the Windows console's order; the driver's library needs the PC's own. So each call
-// gets a copy of the description chain (the public header {u64 type; next} and up to 512 bytes of each description)
-// in which every value that is exactly one of the weave's live wrappers is that wrapper's PC object; everything else
-// is handed on as it is, and the program's own memory is not written. After a dispatch, the descriptor heaps the
-// program last set on that command list are set on it again: the library sets heaps of its own on the list. Written
-// down: which call, the type of each description in its chain, for an upscaler's create description its flags and its
-// two sizes (the public fields right after the header), how many objects were swapped, the answer, and how often.
-// From 2026-11-30 to 2026-12-01 (ExCorvus then: the game's own pieces do their own work) nothing pointed calls here,
-// and the installation's own loader answered them.
+// points them here (own_process.cpp) when AMD's Vulkan FSR lies beside the program: AMD's signed
+// amd_fidelityfx_loader_vk.dll, which finds amd_fidelityfx_upscaler_vk.dll beside itself (AMD's FSR SDK 2.4.0; FSR
+// Upscaling 4.1.2, with FSR 3.1.6 where the card has not the newer). Each call goes to that loader. What the program
+// hands over in its descriptions are the Windows console's objects, the weave's wrappers (its graphics device, its
+// command list, its pictures); Vulkan FSR needs the Vulkan objects behind the PC's D3D12 ones, which vkd3d hands out
+// through its interop device (ID3D12DXVKInteropDevice1). So each call gets a copy of the description chain (the public
+// header {u64 type; next} and up to 512 bytes of each description) in which:
+// - the program's description of its graphics device (type 0x1000002: header, then the device) is Vulkan FSR's
+//   (FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK, 0x1000003: header, then vkd3d's VkDevice, VkPhysicalDevice and the
+//   loader's vkGetDeviceProcAddr);
+// - every other value that is exactly one of the weave's live wrappers is the Vulkan object behind its PC object: a
+//   picture or buffer its VkImage or VkBuffer, a command list the VkCommandBuffer vkd3d is recording it into, opened
+//   for Vulkan work (BeginVkCommandBufferInterop: vkd3d lets go of the state it tracks for that list and sets it again
+//   afterwards) and closed after the call, a graphics device a VkDeviceContext;
+// everything else is handed on as it is, and the program's own memory is not written. After a dispatch, the
+// descriptor heaps the program last set on that command list are set on it again. Written down: which call, the type
+// of each description in its chain, for an upscaler's create description its flags and its two sizes, how many
+// objects were handed on in Vulkan's terms, the answer, and how often. From 2026-12-01 morning to 07:40 the partner was
+// the AMD driver's D3D12 FSR (amd_fidelityfx_dx12.dll), which works only with AMD's own D3D12 driver and not with the
+// port's device (FINDINGS 2026-12-01 "the driver's FSR and the port's device do not meet").
 namespace ffx_border {
 
 HMODULE windows_library() {
-    static HMODULE m = LoadLibraryExA("amd_fidelityfx_dx12.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    static HMODULE m = [] {
+        char program[MAX_PATH] = {};
+        const DWORD n = GetModuleFileNameA(nullptr, program, MAX_PATH);
+        if (!n || n >= MAX_PATH) {
+            return static_cast<HMODULE>(nullptr);
+        }
+        std::string path(program, n);
+        path.erase(path.find_last_of("\\/") + 1);
+        path += "amd_fidelityfx_loader_vk.dll";
+        const HMODULE loaded = LoadLibraryExA(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        logf("[fidelityfx] AMD's Vulkan FSR loader %s: %s\n", path.c_str(),
+             loaded ? "loaded" : "NOT loaded - every FSR call answers 1");
+        return loaded;
+    }();
     return m;
+}
+
+// vkd3d's interop device (include/vkd3d_device_vkd3d_ext.idl of the fork), in its own method order; Vulkan handles as
+// plain words (dispatchable ones are pointers, the others 64-bit numbers).
+const GUID kVkd3dInteropDevice1 = {0x902d8115, 0x59eb, 0x4406, {0x95, 0x18, 0xfe, 0x00, 0xf9, 0x91, 0xee, 0x65}};
+struct Vkd3dInteropDevice1 : IUnknown {
+    virtual HRESULT __stdcall GetDXGIAdapter(REFIID, void**) = 0;
+    virtual HRESULT __stdcall GetInstanceExtensions(UINT*, const char**) = 0;
+    virtual HRESULT __stdcall GetDeviceExtensions(UINT*, const char**) = 0;
+    virtual HRESULT __stdcall GetDeviceFeatures(const void**) = 0;
+    virtual HRESULT __stdcall GetVulkanHandles(void** instance, void** physical_device, void** device) = 0;
+    virtual HRESULT __stdcall GetVulkanQueueInfo(ID3D12CommandQueue*, void** queue, UINT32* family) = 0;
+    virtual void __stdcall GetVulkanImageLayout(ID3D12Resource*, D3D12_RESOURCE_STATES, int* layout) = 0;
+    virtual HRESULT __stdcall GetVulkanResourceInfo(ID3D12Resource*, UINT64* handle, UINT64* buffer_offset) = 0;
+    virtual HRESULT __stdcall LockCommandQueue(ID3D12CommandQueue*) = 0;
+    virtual HRESULT __stdcall UnlockCommandQueue(ID3D12CommandQueue*) = 0;
+    virtual HRESULT __stdcall GetVulkanResourceInfo1(ID3D12Resource*, UINT64* handle, UINT64* buffer_offset,
+                                                      int* format) = 0;
+    virtual HRESULT __stdcall CreateInteropCommandQueue(const D3D12_COMMAND_QUEUE_DESC*, UINT32,
+                                                         ID3D12CommandQueue**) = 0;
+    virtual HRESULT __stdcall CreateInteropCommandAllocator(D3D12_COMMAND_LIST_TYPE, UINT32,
+                                                             ID3D12CommandAllocator**) = 0;
+    virtual HRESULT __stdcall BeginVkCommandBufferInterop(ID3D12CommandList*, void** command_buffer) = 0;
+    virtual HRESULT __stdcall EndVkCommandBufferInterop(ID3D12CommandList*) = 0;
+};
+
+// Vulkan FSR's VkDeviceContext (AMD's ffx_api_vk.h).
+struct VkDeviceContext {
+    void* device = nullptr;
+    void* physical_device = nullptr;
+    void* get_device_proc_addr = nullptr;
+};
+
+std::mutex g_vk_lock;
+Vkd3dInteropDevice1* g_interop = nullptr;  // one reference, kept for the process
+VkDeviceContext g_vk_context;
+
+// The interop device of the PC device behind `pc_device`, kept the first time; nullptr when vkd3d has none.
+Vkd3dInteropDevice1* interop_of(IUnknown* pc_device) {
+    std::lock_guard<std::mutex> hold(g_vk_lock);
+    if (!g_interop && pc_device) {
+        void* out = nullptr;
+        if (pc_device->QueryInterface(kVkd3dInteropDevice1, &out) == 0 && out) {
+            g_interop = static_cast<Vkd3dInteropDevice1*>(out);
+            void* instance = nullptr;
+            if (g_interop->GetVulkanHandles(&instance, &g_vk_context.physical_device, &g_vk_context.device) != 0) {
+                g_vk_context = VkDeviceContext{};
+            }
+            if (const HMODULE vulkan = GetModuleHandleA("vulkan-1.dll")) {
+                g_vk_context.get_device_proc_addr = reinterpret_cast<void*>(GetProcAddress(vulkan, "vkGetDeviceProcAddr"));
+            }
+            logf("[fidelityfx] vkd3d's Vulkan objects for FSR: VkDevice %p, VkPhysicalDevice %p, vkGetDeviceProcAddr %p\n",
+                 g_vk_context.device, g_vk_context.physical_device, g_vk_context.get_device_proc_addr);
+        } else {
+            logf("[fidelityfx] the PC device has no vkd3d interop device - FSR is handed no Vulkan objects\n");
+        }
+    }
+    return g_interop;
 }
 
 template <typename F>
@@ -16529,12 +16608,11 @@ F windows_fn(const char* name) {
 }
 
 constexpr unsigned long long kCreateUpscale = 0x00010000ull;
-// The description that names the graphics device: the program's (the Windows console's) type 0x1000002 and the PC's
-// public FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12 (0x2), both a header and then the device (read in the program,
-// fn 0x28ef1d0: the device kept at 0x8759d00 at +0x10; AMD's public ffx_api_dx12.h). In AMD's public numbering the
-// top byte 0x01 names Vulkan, so the driver's library refused the program's word (2026-12-01, port start 07:33).
+// The description that names the graphics device: the program's (the Windows console's) type 0x1000002, a header and
+// then the device (read in the program, fn 0x28ef1d0: the device kept at 0x8759d00 at +0x10); Vulkan FSR's is
+// FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK (0x1000003), a header and then a VkDeviceContext (AMD's ffx_api_vk.h).
 constexpr unsigned long long kConsoleBackend = 0x01000002ull;
-constexpr unsigned long long kPcBackendDx12 = 0x00000002ull;
+constexpr unsigned long long kVulkanBackend = 0x01000003ull;
 
 std::string chain(const void* desc) {
     std::string out;
@@ -16579,8 +16657,11 @@ struct Swapped {
     std::vector<std::vector<unsigned char>> nodes;
     void* head = nullptr;
     unsigned devices = 0, lists = 0, resources = 0, others = 0;
-    unsigned backends = 0;  // device descriptions handed on in the PC's word (kConsoleBackend -> kPcBackendDx12)
-    Wrap* list = nullptr;  // the program's command list, when one was handed over
+    unsigned backends = 0;   // device descriptions handed on as Vulkan FSR's (kConsoleBackend -> kVulkanBackend)
+    unsigned not_vulkan = 0; // objects for which vkd3d gave no Vulkan object (handed on as the PC object)
+    Wrap* list = nullptr;    // the program's command list, when one was handed over
+    bool list_open = false;  // its Vulkan command buffer was opened for Vulkan work and must be closed after the call
+    std::string first_pictures;  // for the first calls: each picture's Vulkan format, in the order handed on
 };
 
 constexpr std::size_t kMostDescription = 512;
@@ -16603,29 +16684,70 @@ Swapped swap_objects(const void* desc) {
         std::memcpy(mine, p, n);
         unsigned long long type = 0;
         std::memcpy(&type, mine, 8);
-        if (type == kConsoleBackend) {
-            std::memcpy(mine, &kPcBackendDx12, 8);
-            ++s.backends;
-        }
-        for (std::size_t at = 16; at + 8 <= n; at += 8) {
-            void* value = nullptr;
-            std::memcpy(&value, mine + at, 8);
-            if (!is_wrap(value)) {
-                continue;
-            }
-            Wrap* w = static_cast<Wrap*>(value);
-            if (!w->pc) {
-                continue;
-            }
-            std::memcpy(mine + at, &w->pc, 8);
-            if (w->kind_id == kDevice) {
+        if (type == kConsoleBackend && n >= 24) {
+            void* named = nullptr;
+            std::memcpy(&named, mine + 16, 8);
+            Wrap* device = is_wrap(named) ? static_cast<Wrap*>(named) : nullptr;
+            if (device && device->pc && interop_of(static_cast<IUnknown*>(device->pc)) && g_vk_context.device &&
+                n >= 16 + sizeof(VkDeviceContext)) {
+                std::memcpy(mine, &kVulkanBackend, 8);
+                std::memcpy(mine + 16, &g_vk_context, sizeof(VkDeviceContext));
+                ++s.backends;
                 ++s.devices;
-            } else if (w->kind_id == kList) {
-                ++s.lists;
-                s.list = w;
-            } else if (w->kind_id == kResource) {
-                ++s.resources;
             } else {
+                ++s.not_vulkan;
+            }
+        } else {
+            for (std::size_t at = 16; at + 8 <= n; at += 8) {
+                void* value = nullptr;
+                std::memcpy(&value, mine + at, 8);
+                if (!is_wrap(value)) {
+                    continue;
+                }
+                Wrap* w = static_cast<Wrap*>(value);
+                if (!w->pc) {
+                    continue;
+                }
+                Vkd3dInteropDevice1* interop = g_interop;
+                if (w->kind_id == kResource && interop) {
+                    UINT64 handle = 0, offset = 0;
+                    int format = 0;
+                    if (interop->GetVulkanResourceInfo1(static_cast<ID3D12Resource*>(w->pc), &handle, &offset, &format) ==
+                            0 &&
+                        handle) {
+                        std::memcpy(mine + at, &handle, 8);
+                        ++s.resources;
+                        char f[24];
+                        std::snprintf(f, sizeof(f), "%s%d", s.first_pictures.empty() ? "" : " ", format);
+                        s.first_pictures += f;
+                        continue;
+                    }
+                } else if (w->kind_id == kList && at != 16) {
+                    // A list named elsewhere than in a dispatch's own field (beyond the description, in the window
+                    // copied with it) is not opened: opening changes what vkd3d tracks for that list.
+                    std::memcpy(mine + at, &w->pc, 8);
+                    ++s.others;
+                    continue;
+                } else if (w->kind_id == kList && interop && !s.list_open) {
+                    void* command_buffer = nullptr;
+                    if (interop->BeginVkCommandBufferInterop(static_cast<ID3D12CommandList*>(w->pc), &command_buffer) ==
+                            0 &&
+                        command_buffer) {
+                        std::memcpy(mine + at, &command_buffer, 8);
+                        ++s.lists;
+                        s.list = w;
+                        s.list_open = true;
+                        continue;
+                    }
+                } else if (w->kind_id == kDevice && interop_of(static_cast<IUnknown*>(w->pc)) && g_vk_context.device) {
+                    const void* context = &g_vk_context;
+                    std::memcpy(mine + at, &context, 8);
+                    ++s.devices;
+                    continue;
+                }
+                // No Vulkan object behind it: the PC object, and it is counted and said.
+                std::memcpy(mine + at, &w->pc, 8);
+                ++s.not_vulkan;
                 ++s.others;
             }
         }
@@ -16642,6 +16764,14 @@ Swapped swap_objects(const void* desc) {
     return s;
 }
 
+// After a call: the command list opened for Vulkan work is closed again (vkd3d sets its state on it anew).
+void close_list(Swapped& s) {
+    if (s.list_open && s.list && s.list->pc && g_interop) {
+        g_interop->EndVkCommandBufferInterop(static_cast<ID3D12CommandList*>(s.list->pc));
+    }
+    s.list_open = false;
+}
+
 void note(const char* call, std::atomic<unsigned long long>& count, const void* desc, const Swapped* swapped,
           unsigned int answer) {
     const unsigned long long n = ++count;
@@ -16651,12 +16781,15 @@ void note(const char* call, std::atomic<unsigned long long>& count, const void* 
     }
     const std::string types = desc ? chain(desc) : std::string("-");
     const std::string sizes = desc ? upscale_sizes(desc) : std::string();
-    char objects[256] = "";
+    char objects[384] = "";
     if (swapped) {
         std::snprintf(objects, sizeof(objects),
-                      "; handed on with their PC twins: %u graphics device(s), %u command list(s), %u picture(s) or "
-                      "buffer(s), %u other(s); %u device description(s) in the PC's word 0x2",
-                      swapped->devices, swapped->lists, swapped->resources, swapped->others, swapped->backends);
+                      "; handed on in Vulkan's terms: %u device description(s) as Vulkan FSR's, %u graphics device(s), "
+                      "%u command buffer(s), %u image(s) or buffer(s) (Vulkan formats: %s); %u object(s) with no Vulkan "
+                      "object behind them, %u other(s)",
+                      swapped->backends, swapped->devices, swapped->lists, swapped->resources,
+                      swapped->first_pictures.empty() ? "-" : swapped->first_pictures.c_str(), swapped->not_vulkan,
+                      swapped->others);
     }
     logf("[fidelityfx] %.1f s: %s #%llu, descriptions %s%s%s - the driver's library answered 0x%x\n", flow::run_seconds(),
          call, n, types.c_str(), sizes.c_str(), objects, answer);
@@ -16672,6 +16805,7 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxCreateContext(void* 
     static const F fn = ffx_border::windows_fn<F>("ffxCreateContext");
     ffx_border::Swapped s = ffx_border::swap_objects(desc);
     const unsigned int r = fn ? fn(context, s.head ? s.head : desc, callbacks) : 1u;
+    ffx_border::close_list(s);
     ffx_border::note("create", ffx_border::g_create, desc, &s, r);
     return r;
 }
@@ -16689,6 +16823,7 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxDispatch(void* conte
     static const F fn = ffx_border::windows_fn<F>("ffxDispatch");
     ffx_border::Swapped s = ffx_border::swap_objects(desc);
     const unsigned int r = fn ? fn(context, s.head ? s.head : desc) : 1u;
+    ffx_border::close_list(s);
     if (s.list && s.list->pc && s.list->pc_heap_count) {
         static_cast<ID3D12GraphicsCommandList*>(s.list->pc)->SetDescriptorHeaps(s.list->pc_heap_count, s.list->pc_heaps);
     }
@@ -16701,6 +16836,7 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxQuery(void* context,
     static const F fn = ffx_border::windows_fn<F>("ffxQuery");
     ffx_border::Swapped s = ffx_border::swap_objects(desc);
     const unsigned int r = fn ? fn(context, s.head ? s.head : desc) : 1u;
+    ffx_border::close_list(s);
     ffx_border::note("query", ffx_border::g_query, desc, &s, r);
     return r;
 }
@@ -16710,6 +16846,7 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxConfigure(void* cont
     static const F fn = ffx_border::windows_fn<F>("ffxConfigure");
     ffx_border::Swapped s = ffx_border::swap_objects(desc);
     const unsigned int r = fn ? fn(context, s.head ? s.head : desc) : 1u;
+    ffx_border::close_list(s);
     ffx_border::note("configure", ffx_border::g_configure, desc, &s, r);
     return r;
 }
