@@ -97,6 +97,19 @@ static void test_pages() {
     at(range, 0)[100] = 0x55;
     CHECK(at(range, 3)[100] == 0x55);
 
+    // The library names that page at both addresses (anywhere inside the 64 KiB step), and no page where none is mapped
+    // or outside its regions.
+    {
+        unsigned first = 0, second = 0, none = 7;
+        CHECK(whiwhi_xmem_page_number(at(range, 0) + 100, &first) == 1);
+        CHECK(whiwhi_xmem_page_number(at(range, 3), &second) == 1);
+        CHECK(first == second && first == static_cast<unsigned>(entries[1] >> 4));
+        CHECK(whiwhi_xmem_page_number(at(range, 1), &none) == 0 && none == 0);
+        int outside = 0;
+        CHECK(whiwhi_xmem_page_number(&outside, &none) == 0);
+        CHECK(whiwhi_xmem_page_number(at(range, 2), nullptr) == 0);
+    }
+
     // Mapping the same page again changes nothing; a different page replaces it.
     CHECK(XMemMapPhysicalPages(at(range, 2), 1, &entries[0]) == at(range, 2));
     CHECK(at(range, 2)[7] == 0x10);
