@@ -16713,6 +16713,30 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
             logf("PresentX: %u planes laid as the Windows console's display lays them, into a picture of %llu x %u\n",
                  laid_count, static_cast<unsigned long long>(shown_desc.Width), shown_desc.Height);
         }
+        // ExCorvus, 2026-12-01 (the intro stays empty): "the order is off, and it gets 'projected' behind the screen it
+        // is supposed to be shown in" - confirm it. While the file %LOCALAPPDATA%\whiwhi\planes-other-way is there
+        // (looked at about once a second, so it can be laid and taken away during a start), the planes are laid the
+        // other way round: the last plane at the bottom, opaque, and plane 0 over it with its own transparency. Her
+        // eyes say which way shows the video.
+        static std::atomic<unsigned long long> looked_at{0};
+        static std::atomic<bool> other_way{false};
+        const unsigned long long tick = GetTickCount64();
+        if (tick - looked_at.load() >= 1000) {
+            looked_at = tick;
+            char base[MAX_PATH] = {};
+            const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+            const bool there = n && n < MAX_PATH &&
+                               GetFileAttributesA((std::string(base) + "\\whiwhi\\planes-other-way").c_str()) !=
+                                   INVALID_FILE_ATTRIBUTES;
+            if (there != other_way.exchange(there)) {
+                logf("PresentX: %.1f s: the planes are laid %s (the file planes-other-way is %s)\n", flow::run_seconds(),
+                     there ? "the other way round: the last at the bottom, plane 0 over it" : "as the display lays them",
+                     there ? "there" : "gone");
+            }
+        }
+        if (other_way && laid_count > 1) {
+            std::reverse(laid, laid + laid_count);
+        }
         shown_desc.Format = desc.Format;
     }
     if (measuring()) {
