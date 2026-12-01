@@ -7376,3 +7376,35 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - What the next start can show: whether the ray-tracing library passes without its exception, whether the driver
   takes the program's memory over, and if not, the first refusal with the types the driver named. A refusal now
   stands where it happens; the program gets the driver's answer.
+## 2026-12-01 - four starts; the reads that waited were all placed; past the 40-bit line; the audio heap's room (built, in the port, not started yet)
+
+- **21:37 and 21:48** (whiwhi fe83632, the go that does not wait; runs/2026-12-01-2137-port, -2148-port): by the last
+  storage tallies 57,766 and 84,452 requests carried out, 1 and 2 not (BC6H pieces of lighting.ttpf, not yet). About
+  1,900 and 3,700 reads into physical pages began waiting for the program to name its page; at 21:48 every one of them
+  was placed after the program did (the counts by file are the same in "began waiting" and "placed after the program
+  named its page"), and in neither start did a read wait a second (no waiting line). So the empty entries at the go
+  were "later", not "never": layer 2 carried out, but for BC6H. Both programs' crash notes: "Game Running", 1 min 33 s
+  and 1 min 49 s, the scene loading list fbk_stry000_FBK_STRY000_INTRO_min. Both ended on the XboxBvhBuilder.dll
+  exception, as before.
+- **21:58** (whiwhi 45bf2db with vkd3d-xbox 581dfd5f, the memory below 1 TiB and no second memory; runs/2026-12-01-
+  2158-port). ExCorvus: "i think the first start flatlined because it wasn't able to create all the pipelines, but the
+  second one worked". The weave's last line before the end: "[acp_hal] ApuCreateHeap(0xff00000, 0x226e00): no room
+  below 4 GiB (error 487)"; the program stopped at 52.6 s on a breakpoint of its own (image+0x43ad94e, rax 0x80004001),
+  in "Game Init". The audio heap (weave/acp_hal.cpp) is one stretch of 256 MiB below 4 GiB, so that the audio chip's
+  addresses fit 32 bits; since the memory library asked Windows for the program's memory below 1 TiB with no lower
+  end, Windows placed it from the bottom, in the lowest 4 GiB first. At 21:59 the heap still found room (at
+  0x1E2B0000); at 21:48, with the memory 2 TiB up, at 0xFF000000. Our own doing, from the change of the same night.
+- **21:59** (the same build; runs/2026-12-01-2159-port): no C++ exception of XboxBvhBuilder.dll, no refusal of the
+  driver to take over the program's memory, no device loss. Crash note: "Game Running", 1 min 29 s, frame 865, the
+  intro's loading list. Storage: 46,513 carried out, 1 not (BC6H); no read waited for its page. The end: the
+  ray-tracing library called the command list's method slot 148 (offset 0x4a0; arguments 0x280, 0x10, ...), which the
+  weave answers "not provided yet, not implemented"; the library wrote to that answer, 0x80004001, as to an address
+  (access violation, called from the program at image+0xfe4ff2; the weave's one refused take-over in this start, of
+  0x80000000, reserved and not committed, is the same answer taken as an address). The record names slot 148 "upload
+  memory" (workbench/WHOLE-PICTURE.md) and marked it missing (workbench/rebuild/audit_2_device_descriptors.md, 38).
+  Not seen: whether the memory types the driver names were why it refused at 15:17; nothing was refused here.
+- **Built** (ExCorvus: "yes. but do them one after the other with reporting, before start"): weave/xmem.cpp asks
+  Windows for the program's memory between 4 GiB and 1 TiB (LowestStartingAddress 2^32 beside HighestEndingAddress),
+  so the lowest 4 GiB stay for what has 32-bit addresses, the audio heap. weave/tests/test_xmem.cpp checks every kind
+  of memory the library hands out starts at or above 4 GiB and ends below 1 TiB. weave\build.cmd 27 of 27. In the
+  port: xmem.dll.
