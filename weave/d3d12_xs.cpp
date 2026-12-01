@@ -17685,7 +17685,17 @@ extern "C" __declspec(dllexport) long __stdcall D3D12CreateRootSignatureDeserial
 // objects were handed on in Vulkan's terms, the answer, and how often. From 2026-12-01 morning to 07:40 the partner was
 // the AMD driver's D3D12 FSR (amd_fidelityfx_dx12.dll), which works only with AMD's own D3D12 driver and not with the
 // port's device (FINDINGS 2026-12-01 "the driver's FSR and the port's device do not meet").
+// From 2026-12-01 night the partner can be AMD's D3D12 FSR of the same kit (amd_fidelityfx_loader_dx12.dll, which
+// finds amd_fidelityfx_upscaler_dx12.dll beside itself): ExCorvus, "the game and the weave both need to talk to the same
+// FSR. think of it as their agent", "the agent is our fsr", "is the vulkan FSR really correct? we can use the normal une
+// too, and i think it passes FSR before vkd3d", "let's try". It works at the D3D12 level, before vkd3d, with the PC's
+// D3D12 objects: the program's device description (type 0x1000002) is the same description under the public D3D12
+// number (FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12, 0x2: a header, then the ID3D12Device), and every other value
+// that is one of the weave's live wrappers is the PC object behind it. No list is opened for Vulkan work. When the D3D12
+// loader lies beside the program it is the partner; otherwise the Vulkan one.
 namespace ffx_border {
+
+bool g_dx12 = false;
 
 HMODULE windows_library() {
     static HMODULE m = [] {
@@ -17694,9 +17704,18 @@ HMODULE windows_library() {
         if (!n || n >= MAX_PATH) {
             return static_cast<HMODULE>(nullptr);
         }
-        std::string path(program, n);
-        path.erase(path.find_last_of("\\/") + 1);
-        path += "amd_fidelityfx_loader_vk.dll";
+        std::string folder(program, n);
+        folder.erase(folder.find_last_of("\\/") + 1);
+        const std::string dx12 = folder + "amd_fidelityfx_loader_dx12.dll";
+        if (GetFileAttributesA(dx12.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            const HMODULE loaded = LoadLibraryExA(dx12.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+            logf("[fidelityfx] AMD's D3D12 FSR loader %s: %s\n", dx12.c_str(),
+                 loaded ? "loaded - FSR works with the PC's D3D12 objects, before vkd3d"
+                        : "NOT loaded - every FSR call answers 1");
+            g_dx12 = loaded != nullptr;
+            return loaded;
+        }
+        const std::string path = folder + "amd_fidelityfx_loader_vk.dll";
         const HMODULE loaded = LoadLibraryExA(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
         logf("[fidelityfx] AMD's Vulkan FSR loader %s: %s\n", path.c_str(),
              loaded ? "loaded" : "NOT loaded - every FSR call answers 1");
@@ -17775,6 +17794,7 @@ constexpr unsigned long long kCreateUpscale = 0x00010000ull;
 // FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK (0x1000003), a header and then a VkDeviceContext (AMD's ffx_api_vk.h).
 constexpr unsigned long long kConsoleBackend = 0x01000002ull;
 constexpr unsigned long long kVulkanBackend = 0x01000003ull;
+constexpr unsigned long long kDx12Backend = 0x00000002ull;  // AMD's ffx_api_dx12.h
 
 std::string chain(const void* desc) {
     std::string out;
@@ -17828,7 +17848,51 @@ struct Swapped {
 
 constexpr std::size_t kMostDescription = 512;
 
+// For AMD's D3D12 FSR: the device description under the public D3D12 number with the PC device, and every wrapper
+// the PC object behind it.
+void swap_for_dx12(unsigned char* mine, std::size_t n, unsigned long long type, Swapped& s) {
+    if (type == kConsoleBackend && n >= 24) {
+        void* named = nullptr;
+        std::memcpy(&named, mine + 16, 8);
+        Wrap* device = is_wrap(named) ? static_cast<Wrap*>(named) : nullptr;
+        if (device && device->pc) {
+            std::memcpy(mine, &kDx12Backend, 8);
+            std::memcpy(mine + 16, &device->pc, 8);
+            ++s.backends;
+            ++s.devices;
+        } else {
+            ++s.not_vulkan;
+        }
+        return;
+    }
+    for (std::size_t at = 16; at + 8 <= n; at += 8) {
+        void* value = nullptr;
+        std::memcpy(&value, mine + at, 8);
+        if (!is_wrap(value)) {
+            continue;
+        }
+        Wrap* w = static_cast<Wrap*>(value);
+        if (!w->pc) {
+            continue;
+        }
+        std::memcpy(mine + at, &w->pc, 8);
+        if (w->kind_id == kResource) {
+            ++s.resources;
+        } else if (w->kind_id == kList) {
+            ++s.lists;
+            if (!s.list) {
+                s.list = w;
+            }
+        } else if (w->kind_id == kDevice) {
+            ++s.devices;
+        } else {
+            ++s.others;
+        }
+    }
+}
+
 Swapped swap_objects(const void* desc) {
+    windows_library();
     Swapped s;
     s.nodes.reserve(16);
     const unsigned char* p = static_cast<const unsigned char*>(desc);
@@ -17846,7 +17910,9 @@ Swapped swap_objects(const void* desc) {
         std::memcpy(mine, p, n);
         unsigned long long type = 0;
         std::memcpy(&type, mine, 8);
-        if (type == kConsoleBackend && n >= 24) {
+        if (g_dx12) {
+            swap_for_dx12(mine, n, type, s);
+        } else if (type == kConsoleBackend && n >= 24) {
             void* named = nullptr;
             std::memcpy(&named, mine + 16, 8);
             Wrap* device = is_wrap(named) ? static_cast<Wrap*>(named) : nullptr;
@@ -17944,7 +18010,14 @@ void note(const char* call, std::atomic<unsigned long long>& count, const void* 
     const std::string types = desc ? chain(desc) : std::string("-");
     const std::string sizes = desc ? upscale_sizes(desc) : std::string();
     char objects[384] = "";
-    if (swapped) {
+    if (swapped && g_dx12) {
+        std::snprintf(objects, sizeof(objects),
+                      "; handed on as the PC's D3D12 objects: %u device description(s) under the D3D12 number, %u "
+                      "graphics device(s), %u command list(s), %u picture(s) or buffer(s), %u other(s); %u device "
+                      "description(s) with no PC device behind them",
+                      swapped->backends, swapped->devices, swapped->lists, swapped->resources, swapped->others,
+                      swapped->not_vulkan);
+    } else if (swapped) {
         std::snprintf(objects, sizeof(objects),
                       "; handed on in Vulkan's terms: %u device description(s) as Vulkan FSR's, %u graphics device(s), "
                       "%u command buffer(s), %u image(s) or buffer(s) (Vulkan formats: %s); %u object(s) with no Vulkan "
@@ -17953,7 +18026,7 @@ void note(const char* call, std::atomic<unsigned long long>& count, const void* 
                       swapped->first_pictures.empty() ? "-" : swapped->first_pictures.c_str(), swapped->not_vulkan,
                       swapped->others);
     }
-    logf("[fidelityfx] %.1f s: %s #%llu, descriptions %s%s%s - the driver's library answered 0x%x\n", flow::run_seconds(),
+    logf("[fidelityfx] %.1f s: %s #%llu, descriptions %s%s%s - AMD's FSR library answered 0x%x\n", flow::run_seconds(),
          call, n, types.c_str(), sizes.c_str(), objects, answer);
 }
 
