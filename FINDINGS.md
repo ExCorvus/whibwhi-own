@@ -6790,3 +6790,25 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   transparency, at every present. weave\build.cmd 27 of 27. In the port (d3d12_xs.dll built 16:10).
 - What her start can show: the intro behind the screen comes to the front if plane 0 holds it. If plane 0 is opaque
   everywhere, it also covers the menus and loading screens of plane 1.
+
+## 2026-12-01 - what is wrong or missing: the very start of the display (port starts 16:09 and 16:12, read)
+
+- ExCorvus: "there is something missing. i don't think you can ignore the HDR. and maybe the order is still wrong.
+  also maybe you changed the order at the spot where we are stuck at rather than the very start". The intro stayed
+  empty in the start of 16:09 (plane 1 over plane 0) and in that of 16:12 (planes swapped): the order alone is not it.
+  The swap was made at the present, the last step.
+- **The very start, HDR** (public: XDisplayTryEnableHdrMode, the Simple120Hz sample): the program asks the display mode
+  interface {03f0fe74-...} its one method with (0, 0) - by the public order "try to enable HDR, prefer HDR, no
+  information wanted" - and then the display's mode list (GetDisplayModeListX), as Microsoft's sample does to see what
+  HDR changed. The first goes to Windows' own runtime (its answer is not written). The second the weave answers with
+  two choices of its own: format 0 is asked of Windows as format 28 (8-bit colour), and every entry's console flags
+  word is written 0. In every start both planes then come in colour space 0 (SDR). On a console with HDR a single
+  plane in DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 is shown, and the hardware makes the SDR picture for recording
+  (public, Simple120Hz).
+- **The very start, refusals of the weave's own** (rule 2): three of the program's runtime interfaces are answered "no
+  such interface" by the weave, not by Windows ("not measured with Windows' runtime yet"): {b884675d-...} at log line
+  81 of 16:12, before the graphics device, asked by fn 0x2478440 (graphics set-up), which fills a buffer through it
+  and folds its fields into a 64-bit value; {8836fe87-...} (an "is feature N there" test); and XStore {0dd112ac-...}.
+- **The rectangle that draws into plane 1** reads four places of its table that no view of the weave's wrote (the
+  program wrote or copied them itself), at 15, 24 and 42 s as at 6 s; no view of the video's layers was answered by
+  the weave.
