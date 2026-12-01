@@ -7635,3 +7635,16 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   D3D12 FSR, the SDK's too, asks AMD's own D3D12 driver about the graphics device it is given; the port's device is
   vkd3d's, which amdxc64.dll does not know. ExCorvus had said before the start: "our software carries DX12 and vulkan in
   irregular sequence. but let's try". Left as it failed; nothing built.
+## 2026-12-02 - AMD's Vulkan FSR is the one agent again (set up, in the port, not started yet)
+
+- **ExCorvus:** "pair? it needs to be 1" (it is one FSR in two files: the loader with the functions the program calls,
+  and the upscaler the loader opens; the installation's own FSR has the same two parts) / "yes, let's make it vulkan,
+  shit happens".
+- **Set up** (no code changed): amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_upscaler_dx12.dll moved out of the
+  port into C:\whiwhi-alpha\set-aside-dx12-fsr; amd_fidelityfx_loader_vk.dll (1.0.2.4555) and
+  amd_fidelityfx_upscaler_vk.dll (4.1.2.4555, signatures valid) moved back from C:\whiwhi-alpha\set-aside-vulkan-fsr
+  beside the program; weave_files.txt names them. The border takes the Vulkan loader when the D3D12 one is not there;
+  the program's FSR calls go to it with the Vulkan objects behind vkd3d's D3D12 ones, as on 2026-12-01 until 22:25,
+  and now with device slot 76 and the kept objects (e20a282) in the weave. docs/BUILD-AND-RUN.md and NOTICE.md say so.
+- Open from the last start with it (22:13): right after its first dispatch the driver refused to take over 256 MiB
+  pieces of the program's write-combined memory, submissions failed, the device was lost (driver reset).
