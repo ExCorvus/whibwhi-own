@@ -2771,6 +2771,19 @@ private:
     void instruction(const Instruction& ins) {
         if (!covered(ins.format, ins.opcode)) {
             if (ins.format == WalkFormat::kSopk && ins.opcode == 21) {
+                // s_setreg_imm32_b32 into the flat-scratch base (hardware registers 20 and 21, FLAT_SCR_LO / HI in
+                // AMD's public register list for RDNA 2): where the shader's private scratch memory starts. Every one
+                // the program's drawing shaders hold sets register 20, all 32 bits, to 0 (the store of the start of
+                // 2026-12-01 14:35: 328 vertex and 105 pixel shaders). On the PC the graphics driver gives each
+                // shader its scratch memory and sets its place itself: the driver is that setting's answerer, and the
+                // PC shader carries no instruction for it (ExCorvus, 2026-12-01: "i think your recommendation is
+                // correct"). A read or write of scratch memory itself is a separate instruction, written or refused
+                // by its own name. Any other hardware register set this way is refused, named.
+                const unsigned hwreg = static_cast<unsigned>(ins.immediate) & 0x3Fu;
+                if (hwreg == 20 || hwreg == 21) {
+                    ++result_.console_instructions;
+                    return;
+                }
                 refuse(setreg_not_written(ins));
             }
             refuse(not_written(ins));
