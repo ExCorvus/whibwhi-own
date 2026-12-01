@@ -6000,3 +6000,41 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   - A view of no texture is answered with Windows' public null view, whose reads give zero, written where the program
     named; until now refused ("no address").
   - weave\build.cmd 27 of 27.
+## 2026-12-01 - what the frames run is complete, of the 64-lane kind; the rectangle look (port start 04:18; built, in the port, not started yet)
+
+- **The start of 04:18:00** (ExCorvus: "back", read as black): every texture the PC device made for the program was
+  made with its list of formats (none refused); 511 of the first 512 texture views were answered, the views of no
+  texture with Windows' null view. FSR: no call. The lens copied 36 of the program's own pictures (the targets and
+  writable textures it makes at device slot 133): 35 were all zero, only the colour cube held anything.
+- **The four registers (s0 to s3):** ExCorvus: "we are throwing raw shaders at my gpu basically. you discovered that
+  they are actually a pair of 2. one is 32bit and one is 64 bit. right?"; "the 64 bit ones are meant for amd and the
+  32bit ones are the nvidia implementation"; "already woven in"; "no wait before going ahead. you are not looking at
+  the full picture. you are reading it as an xbox program, in a way it is, but i mean that the nvidia implementation
+  is already woven into it. even if the hardware doesn't utilize it-> to us it's useless".
+  Counted in the door's analysis of that start: of the 851 calculating shaders turned away because they read a user
+  register their table does not name, 696 read s0 and s1 together and are of the 32-lane kind, 24 of the 64-lane kind;
+  a 32-lane shader keeps a lane mask in one register, so that pair is a 64-bit number (an address, by inference). Every
+  shader of the program is AMD machine code for the Windows console's chip, of both kinds.
+  The frames: the three calculating shaders the program runs in every frame (61950e6e1940cd3d, the colour cube;
+  6d51d83449b86609; 5eaa4b9c0dbe2b24) are all of the 64-lane kind, made by the door, and run on the card; the frames ask
+  for no other calculating job, none is held. So, as ExCorvus said, the refused 32-lane shaders are not what the
+  frames wait for, and their four registers were left alone. (The door's own summary counts "0 made" since vkd3d's
+  pipeline cache holds what the door made before: those shaders never reach the door again.)
+- **Each frame is complete for what the program does:** three calculating jobs and one rectangle over the whole
+  picture, nothing refused, nothing held; and the picture is black.
+- **ExCorvus:** "yes, we should look at the rectangle".
+- **Built** (weave/d3d12_xs.cpp, namespace look; on with the lens's eye, the file %LOCALAPPDATA%\whiwhi\lens-written):
+  every view written through this library is noted by the handle the PC library was given (which picture: its size,
+  format, the program's address, the way it was made - an archive texture, volume or stack, a texture the program made
+  itself, the texture it placed at that address, a view of no texture, a view made at device slot 18 to 21; or a
+  constant buffer with its address and size), and the program's copies of descriptors (device slots 23 and 24) carry
+  the notes along. On each command list the render targets and the graphics root arguments are kept (tables, root
+  constants, buffers by their address). At the rectangle's draw ("[rectangle look]" lines, the first four rectangles
+  and every power of two up to 4096): what it draws into, and for each root parameter of its drawing shaders the first
+  eight places of a table, the constants, or a buffer by its address, with the first numbers of constants as they lie
+  in the program's memory then (read directly, or through the page record). Words only; nothing the program is
+  answered changes. weave\build.cmd 27 of 27.
+- **ExCorvus:** "are there things you can commit into measure still? i know we already have solved all of the issues,
+  but we found approaches idfferently somewhere" - three readings of the program file are not repeatable from
+  measure/ yet (where the program keeps FSR; where the length of the streaming range comes from, 2026-11-30; the
+  program writes no hardware command words itself); to follow while ExCorvus starts the port.
