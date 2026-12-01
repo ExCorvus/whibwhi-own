@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -370,7 +371,7 @@ void lens(const LensHeader& h, const std::vector<std::uint8_t>& memory, unsigned
     }
 
     std::vector<std::uint32_t> full;
-    char range[120] = "";
+    char range[320] = "";
     const unsigned f = h.format;
     if (kind != Kind::None) {
         std::vector<std::uint8_t> blocks(static_cast<std::size_t>(wide) * high * block_bytes);
@@ -406,7 +407,77 @@ void lens(const LensHeader& h, const std::vector<std::uint8_t>& memory, unsigned
             });
             std::snprintf(range, sizeof(range), "; %s from %g (dark) to %g (bright)", what, lowest, highest);
         };
-        if (f >= 27 && f <= 32 && element == 4) {
+        // Floating-point colours (ExCorvus, 2026-12-01: a volume the program's shader writes looked black): shown
+        // stretched from the darkest to the brightest of their red, green and blue, so that values far below 1 or far
+        // above it can be seen, and each channel's smallest and largest value goes to the numbers. Values that are
+        // not numbers (infinite, or not a number) are left out of the ranges, counted, and shown as the darkest.
+        const float not_a_number = std::numeric_limits<float>::quiet_NaN();
+        const auto hf = [&](unsigned v) { return ((v >> 10) & 31) == 31 ? not_a_number : half_float(v); };
+        const auto sf = [&](unsigned v, unsigned bits) { return (v >> (bits - 5)) == 31 ? not_a_number : small_float(v, bits); };
+        unsigned float_channels = 0;
+        if ((f == 10 && element == 8) || (f == 2 && element == 16)) float_channels = 4;
+        else if (f == 26 && element == 4) float_channels = 3;
+        else if ((f == 16 && element == 8) || (f == 34 && element == 4)) float_channels = 2;
+        const auto floats = [&](const std::uint8_t* e, float* c) {
+            c[0] = c[1] = c[2] = c[3] = 0;
+            if (f == 10) for (int k = 0; k < 4; ++k) c[k] = hf(u16(e + 2 * k));
+            else if (f == 2) for (int k = 0; k < 4; ++k) c[k] = f32(e + 4 * k);
+            else if (f == 16) c[0] = f32(e), c[1] = f32(e + 4);
+            else if (f == 34) c[0] = hf(u16(e)), c[1] = hf(u16(e + 2));
+            else if (f == 26) {
+                const std::uint32_t v = u32(e);
+                c[0] = sf(v & 2047, 11), c[1] = sf((v >> 11) & 2047, 11), c[2] = sf(v >> 22, 10);
+            }
+            for (int k = 0; k < 4; ++k) {
+                if (!(c[k] == c[k]) || c[k] > 1e30f || c[k] < -1e30f) c[k] = not_a_number;
+            }
+        };
+        if (float_channels) {
+            float lo[4] = {}, hi[4] = {};
+            bool any[4] = {};
+            std::size_t not_numbers = 0;
+            for (unsigned y = 0; y < high; ++y) {
+                for (unsigned x = 0; x < wide; ++x) {
+                    float c[4];
+                    floats(at(x, y), c);
+                    for (unsigned k = 0; k < float_channels; ++k) {
+                        if (!(c[k] == c[k])) {
+                            ++not_numbers;
+                            continue;
+                        }
+                        lo[k] = any[k] ? (std::min)(lo[k], c[k]) : c[k];
+                        hi[k] = any[k] ? (std::max)(hi[k], c[k]) : c[k];
+                        any[k] = true;
+                    }
+                }
+            }
+            float dark = 0, bright = 0;
+            bool seen = false;
+            for (unsigned k = 0; k < float_channels && k < 3; ++k) {
+                if (!any[k]) continue;
+                dark = seen ? (std::min)(dark, lo[k]) : lo[k];
+                bright = seen ? (std::max)(bright, hi[k]) : hi[k];
+                seen = true;
+            }
+            const float span = bright > dark ? bright - dark : 1.0f;
+            each([&](const std::uint8_t* e) {
+                float c[4];
+                floats(e, c);
+                float shown[3] = {0, 0, 0};
+                for (unsigned k = 0; k < 3 && k < float_channels; ++k) shown[k] = c[k] == c[k] ? (c[k] - dark) / span : 0.0f;
+                return colour(shown[0], shown[1], shown[2]);
+            });
+            static const char* const names[4] = {"red", "green", "blue", "alpha"};
+            std::string text = "; shown stretched from " + std::to_string(dark) + " (dark) to " + std::to_string(bright) + " (bright)";
+            for (unsigned k = 0; k < float_channels; ++k) {
+                char one[80];
+                if (any[k]) std::snprintf(one, sizeof(one), "; %s %g to %g", names[k], lo[k], hi[k]);
+                else std::snprintf(one, sizeof(one), "; %s none", names[k]);
+                text += one;
+            }
+            if (not_numbers) text += "; " + std::to_string(not_numbers) + " values not numbers";
+            std::snprintf(range, sizeof(range), "%s", text.c_str());
+        } else if (f >= 27 && f <= 32 && element == 4) {
             each([](const std::uint8_t* e) { return 0xFF000000u | (e[0] << 16) | (e[1] << 8) | e[2]; });
         } else if (f >= 87 && f <= 93 && f != 89 && element == 4) {
             each([](const std::uint8_t* e) { return 0xFF000000u | (e[2] << 16) | (e[1] << 8) | e[0]; });
@@ -459,7 +530,7 @@ void lens(const LensHeader& h, const std::vector<std::uint8_t>& memory, unsigned
         }
     }
 
-    char second[260];
+    char second[520];
     if (!not_zero) {
         std::snprintf(second, sizeof(second), "%u x %u, format %u: ALL ZERO", h.width, h.height, f);
     } else if (one_value && static_cast<std::size_t>(wide) * high > 1) {
