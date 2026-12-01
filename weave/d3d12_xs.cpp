@@ -994,6 +994,11 @@ struct Wrap {
     unsigned long long look_targets[8] = {};
     unsigned look_target_count = 0;
     unsigned long long look_depth = 0;
+    // For a command list, for the fold look: the first drawing area and cutting rectangle set last (slots 21 and 22).
+    D3D12_VIEWPORT fold_viewport{};
+    D3D12_RECT fold_scissor{};
+    bool fold_has_viewport = false;
+    bool fold_has_scissor = false;
     struct LookArgument {
         int kind = 0;
         unsigned long long value = 0;
@@ -1595,6 +1600,32 @@ void __stdcall w_list_barrier(Wrap* self, unsigned int count, const D3D12_RESOUR
     written_eye::note_barriers(self, pc.data(), count);
 }
 
+// The fold look (defined after the rectangle look, further down).
+namespace fold {
+void copy(ID3D12Resource* destination, unsigned x, unsigned y, ID3D12Resource* source, const D3D12_BOX* box);
+void draw(const Wrap* list, int slot, unsigned long long a1, unsigned long long a2, unsigned long long a3);
+}  // namespace fold
+
+// List slots 21 and 22 (RSSetViewports, RSSetScissorRects, the public order): handed on unchanged; the first area of
+// each is kept for the fold look.
+void __stdcall w_list_viewports(Wrap* self, unsigned int count, const D3D12_VIEWPORT* viewports) {
+    if (count && viewports && can_read(viewports, sizeof(D3D12_VIEWPORT))) {
+        self->fold_viewport = viewports[0];
+        self->fold_has_viewport = true;
+    }
+    using Fn = void(__stdcall*)(void*, unsigned int, const D3D12_VIEWPORT*);
+    reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][21])(self->pc, count, viewports);
+}
+
+void __stdcall w_list_scissors(Wrap* self, unsigned int count, const D3D12_RECT* rects) {
+    if (count && rects && can_read(rects, sizeof(D3D12_RECT))) {
+        self->fold_scissor = rects[0];
+        self->fold_has_scissor = true;
+    }
+    using Fn = void(__stdcall*)(void*, unsigned int, const D3D12_RECT*);
+    reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][22])(self->pc, count, rects);
+}
+
 // List slot 16, CopyTextureRegion(destination, x, y, z, source, box): both locations name a resource.
 void __stdcall w_list_copy_texture(Wrap* self, const D3D12_TEXTURE_COPY_LOCATION* destination, unsigned int x,
                                    unsigned int y, unsigned int z, const D3D12_TEXTURE_COPY_LOCATION* source,
@@ -1611,6 +1642,7 @@ void __stdcall w_list_copy_texture(Wrap* self, const D3D12_TEXTURE_COPY_LOCATION
         s = *source;
         s.pResource = static_cast<ID3D12Resource*>(to_pc(s.pResource));
     }
+    fold::copy(destination ? d.pResource : nullptr, x, y, source ? s.pResource : nullptr, box);
     reinterpret_cast<Fn>(pc_vt[16])(self->pc, destination ? &d : nullptr, x, y, z, source ? &s : nullptr, box);
 }
 
@@ -2354,6 +2386,127 @@ void present(const Wrap* surface) {
 }
 
 }  // namespace look
+
+// The fold look (ExCorvus, 2026-12-01: "they are not really 4k, isn't it... they are folded"; "the video is drawn with
+// the textures, not with a video file... it continuously folders them to the front of the screen. we need to test it").
+// As a Series S the program's texture pool plans nine pictures of 3840 x 2160 although it draws its frames at 1280 x
+// 720 and has FSR make 1920 x 1080 of them; 3840 x 2160 is two by two of 1920 x 1080. The fold look writes where inside
+// a picture of 3840 x 2160 (or larger) the program works: for each draw into one (its render target or depth target,
+// known through the rectangle look's notes of the views, so only with the look on), the drawing area and cutting
+// rectangle set last and the draw's first numbers; for each copy into or out of one, the place it lands and the box it
+// takes. Each different combination is written once (up to 96 draws, 64 copies), and the count of all such draws at
+// every power of two. Only words; nothing the program is answered changes.
+namespace fold {
+std::mutex g_lock;
+std::set<std::string> g_draws_seen, g_copies_seen;
+std::atomic<unsigned long long> g_draws{0};
+std::atomic<bool> g_said_off{false};
+
+bool big(unsigned long long width, unsigned height) {
+    return width >= 3840 && height >= 2160;
+}
+
+void draw(const Wrap* list, int slot, unsigned long long a1, unsigned long long a2, unsigned long long a3) {
+    if (!list) {
+        return;
+    }
+    if (!look::on()) {
+        if (!g_said_off.exchange(true)) {
+            logf("[fold look] off: it knows a draw's pictures through the rectangle look, which is on with the file "
+                 "%%LOCALAPPDATA%%\\whiwhi\\lens-written\n");
+        }
+        return;
+    }
+    look::Seen target, depth;
+    bool has_target = false, has_depth = false;
+    AcquireSRWLockShared(&look::g_lock);
+    if (list->look_targets[0]) {
+        const auto t = look::g_views.find(list->look_targets[0]);
+        if (t != look::g_views.end()) {
+            target = t->second;
+            has_target = true;
+        }
+    }
+    if (list->look_depth) {
+        const auto t = look::g_views.find(list->look_depth);
+        if (t != look::g_views.end()) {
+            depth = t->second;
+            has_depth = true;
+        }
+    }
+    ReleaseSRWLockShared(&look::g_lock);
+    const bool target_big = has_target && big(target.width, target.height);
+    const bool depth_big = has_depth && big(depth.width, depth.height);
+    if (!target_big && !depth_big) {
+        return;
+    }
+    const unsigned long long n = ++g_draws;
+    char area[160] = "no drawing area set";
+    if (list->fold_has_viewport) {
+        const D3D12_VIEWPORT& v = list->fold_viewport;
+        std::snprintf(area, sizeof(area), "drawing area at %.0f,%.0f, %.0f x %.0f", v.TopLeftX, v.TopLeftY, v.Width,
+                      v.Height);
+    }
+    char cut[120] = "no cutting rectangle set";
+    if (list->fold_has_scissor) {
+        const D3D12_RECT& r = list->fold_scissor;
+        std::snprintf(cut, sizeof(cut), "cutting rectangle %ld,%ld to %ld,%ld (%ld x %ld)", r.left, r.top, r.right,
+                      r.bottom, r.right - r.left, r.bottom - r.top);
+    }
+    char into[240];
+    const look::Seen& which = target_big ? target : depth;
+    std::snprintf(into, sizeof(into), "%s %llu x %u, format %u, at the program's 0x%llx%s", target_big ? "target" : "depth",
+                  which.width, which.height, which.format, which.address,
+                  target_big && depth_big ? " (and a depth target of that size)" : "");
+    const std::string key = std::string(into) + "|" + area + "|" + cut;
+    bool first = false;
+    {
+        std::lock_guard<std::mutex> hold(g_lock);
+        first = g_draws_seen.size() < 96 && g_draws_seen.insert(key).second;
+    }
+    if (first) {
+        logf("[fold look] %.1f s: %s into the %s: %s; %s; numbers %llu %llu %llu\n", flow::run_seconds(),
+             slot == 13 ? "an indexed draw" : "a draw", into, area, cut, a1, a2, a3);
+    }
+    if ((n & (n - 1)) == 0) {
+        logf("[fold look] %.1f s: %llu draws into pictures of 3840 x 2160 or larger so far, %zu different ways\n",
+             flow::run_seconds(), n, g_draws_seen.size());
+    }
+}
+
+void copy(ID3D12Resource* destination, unsigned x, unsigned y, ID3D12Resource* source, const D3D12_BOX* box) {
+    D3D12_RESOURCE_DESC to{}, from{};
+    if (destination) {
+        to = destination->GetDesc();
+    }
+    if (source) {
+        from = source->GetDesc();
+    }
+    const bool into_big = destination && to.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER && big(to.Width, to.Height);
+    const bool out_of_big = source && from.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER && big(from.Width, from.Height);
+    if (!into_big && !out_of_big) {
+        return;
+    }
+    char text[320];
+    char taken[96] = "all of it";
+    if (box && can_read(box, sizeof(D3D12_BOX))) {
+        std::snprintf(taken, sizeof(taken), "the box %u,%u to %u,%u (%u x %u)", box->left, box->top, box->right,
+                      box->bottom, box->right - box->left, box->bottom - box->top);
+    }
+    std::snprintf(text, sizeof(text), "a copy from a picture of %llu x %u (format %u), %s, into one of %llu x %u (format "
+                  "%u) at %u,%u", static_cast<unsigned long long>(from.Width), from.Height,
+                  static_cast<unsigned>(from.Format), taken, static_cast<unsigned long long>(to.Width), to.Height,
+                  static_cast<unsigned>(to.Format), x, y);
+    bool first = false;
+    {
+        std::lock_guard<std::mutex> hold(g_lock);
+        first = g_copies_seen.size() < 64 && g_copies_seen.insert(text).second;
+    }
+    if (first) {
+        logf("[fold look] %.1f s: %s\n", flow::run_seconds(), text);
+    }
+}
+}  // namespace fold
 
 // For the wants ledger: where a handle the program hands over lies, in words - inside a heap this library made,
 // as the program sees that heap or as the PC sees it, or in none.
@@ -5418,6 +5571,9 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
     if (Slot == 14) {
         frame_jobs::note(self, self->program_compute.load(), ready, false, reinterpret_cast<unsigned long long>(a1),
                          reinterpret_cast<unsigned long long>(a2), reinterpret_cast<unsigned long long>(a3));
+    } else {
+        fold::draw(self, Slot, reinterpret_cast<unsigned long long>(a1), reinterpret_cast<unsigned long long>(a2),
+                   reinterpret_cast<unsigned long long>(a3));
     }
     if (!ready) {
         if (measuring()) {
@@ -6029,6 +6185,8 @@ Wrap* wrap_kind(void* pc, int kind) {
                  {15, reinterpret_cast<void*>(&w_list_copy_buffer)},
                  {16, reinterpret_cast<void*>(&w_list_copy_texture)},
                  {20, reinterpret_cast<void*>(&w_list_topology)},
+                 {21, reinterpret_cast<void*>(&w_list_viewports)},
+                 {22, reinterpret_cast<void*>(&w_list_scissors)},
                  {25, reinterpret_cast<void*>(&w_list_set_pipeline)},
                  {26, reinterpret_cast<void*>(&w_list_barrier)},
                  {32, reinterpret_cast<void*>(&w_list_set_heaps)},
