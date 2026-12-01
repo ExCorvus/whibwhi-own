@@ -1,0 +1,7 @@
+# Port start 00:33:16, 2026-12-02
+
+ExCorvus started the port by her own hand at 00:33:16 with AMD's D3D12 loader in front of the game's own FSR (whiwhi babf3a3). ExCorvus: "ok, it crashed again".
+
+The chain worked as far as the game's FSR: the weave's border handed the program's calls to AMD's D3D12 loader, the loader opened the weave's thin file (amd_fidelityfx_upscaler_dx12.dll), and the weave handed make (16.1 s) and ask, translated back into the console's terms, to the installation's own upscaler, which answered 0 both times (log lines 1433-1437). Then, at the first dispatch, the same end as at 23:11 and 23:37: the game's upscaler made its compute pipeline through device slot 62 (5980 bytes, ACCC; handed back unchanged), called that pipeline's slots 6 and 11 and command list slot 53 (each answered "not provided yet, not implemented"), and at 94.2 s called a bare vkd3d descriptor heap's CPU start (d3d12core.dll+0x1a28d) from amd_fidelityfx_upscaler_xbox.dll+0x5b81 with no place for the answer. No driver refusal, no lost device. Crash note: "Game Running", 1 min 30 s, frame 883.
+
+Files: weave-log.txt (the PC account's name replaced by <user>), crash-note.txt (without its session ids). The dump stays on the PC.
