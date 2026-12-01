@@ -289,10 +289,16 @@ extern "C" __declspec(dllexport) int whiwhi_addr_choose(const WhiwhiAddrChoice* 
     if (choice->kind != 0) {
         in.forbiddenBlock.linear = 1;
     }
-    // Not set: opt4space, the flag of AMD's driver core's Balanced mode. Set for the start of 2026-12-01 14:35 on a
-    // reading tied by timing only (a 256 x 256 BC1 texture of one level, the last size asked before the stop of 14:28);
-    // with it the program fell 21 s in, right after the press-A prompt, before the loading it had reached without it
-    // (FINDINGS "the balanced flag undone"). Undone (ExCorvus: "i think your recommendation is correct").
+    // AMD's driver core hands the chooser its tiling mode as flags; its default mode, Balanced (0 in PAL's
+    // TilingOptMode, the default of AMD's Vulkan driver, settings_xgl.json ImageTilingOptMode), sets opt4space
+    // (PAL, addrMgr2.cpp): a larger block is taken only while it wastes at most half again the smallest arrangement's
+    // size. Shown by the archive itself (the program's piece table at its stop of 2026-12-01 14:47, image+0x4ffd879):
+    // the texture's first level is one packed piece of 8 pages, 32 KiB, where the weave answered a 64 KiB block and the
+    // program asked 64 KiB, ending inside a later packed piece. With opt4space a 256 x 256 BC1 texture of one level is
+    // 32 KiB. Set once before (start 14:35) and taken out when the program fell right after the press-A prompt; that
+    // fall came from the full save drive (the same fall at 14:42 without the flag, none at 14:47 with the drive
+    // emptied). Set again (ExCorvus: "yes, let's try it").
+    in.flags.opt4space = 1;
     const ADDR_E_RETURNCODE r = Addr2GetPreferredSurfaceSetting(lib, &in, &out);
     if (r != ADDR_OK) {
         return static_cast<int>(r);
