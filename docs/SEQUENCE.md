@@ -243,7 +243,11 @@ counts, and inside a beat it can change from run to run.
 
 - **S** Streaming in full flow, on several queues.
 - **G** Texture views (device slot 70): flat archive textures (copied to the PC's card by AMD's rule) and the
-  program's own row textures (handed on as they lie): WHOLE. Volumes and stacks from the archives: NO, by name.
+  program's own row textures (handed on as they lie): WHOLE. What the program writes into those bytes after the
+  view: until 2026-12-01 it never reached the card (the copy was taken once, when the view was asked); since then the
+  bytes are read again once a second and copied onto the card again when they changed, before the program's next
+  lists on a drawing queue (the follow; FINDINGS 2026-12-01 "the follow"). Volumes and stacks from the archives: NO,
+  by name.
   A view by address of a texture the program placed itself: names that very texture, with the program's own view
   description, nothing copied: WHOLE for a texture not drawn into as a target (a PC texture of its own is read in
   any plain format of its size, as the PC library makes it; a texture in rows on the program's memory only in its
