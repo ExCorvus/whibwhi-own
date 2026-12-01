@@ -55,3 +55,6 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1603-port` | ExCorvus's port start with views of the video's layers naming them: intro still empty; 82 s, frame 903, the 40-bit check |
 | `2026-12-01-1609-port` | ExCorvus's port start with plane 1 over plane 0: ended at 6 s, before the intro |
 | `2026-12-01-1612-port` | ExCorvus's port start with the planes swapped: intro still empty; 79 s, frame 964, the 40-bit check |
+| `2026-12-01-1630-port` | Agent's start (her word), HDR on: the program changed its planes; press-A screen one flat colour; closed |
+| `2026-12-01-1641-port` | Agent's start: the rectangle's table places hold vertex-like numbers; closed |
+| `2026-12-01-1643-port` | Agent's start: where the rectangle's table lies in the large heap; closed |
