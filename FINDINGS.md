@@ -6759,3 +6759,20 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   (named_placed, its own format only): one memory, nothing copied, nothing laid anew; the program's own shader does
   the rest. A texture whose page the record has since moved, and every texture in AMD's block modes there, take the
   archive road as before. weave\build.cmd 27 of 27. In the port.
+
+## 2026-12-01 - the intro still empty; the planes the other way round, a switch for her eyes (port start 16:03; built, in the port, not started yet)
+
+- **The start of 16:03:55** (runs/2026-12-01-1603-port), with b7e21be: the intro unchanged, empty. ExCorvus: "we did
+  fix the video but now the order iss off, and it gets 'projected' behind the screen it is supposed to be shown in".
+  82 s, frame 903, the 40-bit check of the ray-tracing library, as before.
+- **Withdrawn:** that the 14,934 refusals "layout number 0x100 (not one of AMD's block modes)" were the video's layers.
+  They came again, the same number to the last, all in one burst while loading (in the 16:03 log between its lines
+  1847 and 1958), not frame by frame. What those views are is not known. b7e21be stays: a view of a texture in rows on
+  the pool's pages names that texture, which is the right answer for any such view.
+- **What the weave cannot say:** what the program draws into plane 0 (the two 1920 x 1080 screen surfaces); the weave
+  notes no draw into them. The weave lays plane 0 at the bottom, opaque, and plane 1 (3840 x 2160) over it with its
+  own transparency. A video drawn into plane 0 under a plane 1 that is not see-through there is hidden.
+- **Built** (weave/d3d12_xs.cpp, PresentX): while the file %LOCALAPPDATA%\whiwhi\planes-other-way is there (looked at
+  about once a second during a start), the planes are laid the other way round: plane 1 at the bottom, opaque, plane 0
+  over it with its own transparency; the log says when it changes. Her eyes say which way shows the video. Nothing of
+  the program changes. weave\build.cmd 27 of 27. In the port.
