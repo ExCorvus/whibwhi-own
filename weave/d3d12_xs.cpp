@@ -5405,6 +5405,7 @@ HRESULT __stdcall w_queue_submit(Wrap* self, unsigned int count, void* const* li
         }
     }
     static_cast<ID3D12CommandQueue*>(self->pc)->ExecuteCommandLists(count, pc.data());
+    written_eye::after_execute(static_cast<ID3D12CommandQueue*>(self->pc), count, lists);
     if (few(shown, 3) || (closed_here && few(closed_shown, 6)) || (last == 3 && few(shown3, 3))) {
         logf("queue slot 35: %u command list(s) submitted to the PC queue (%u of them closed here first); frame "
              "token %llu and last argument %u not used\n",
@@ -12316,8 +12317,9 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
 // draw lies on the card only, in a PC texture of the weave's own (device slot 133, "a PC texture of its own instead";
 // FINDINGS 2026-11-29: such targets "exist twice"), where the lens did not look. Here those textures (made at device
 // slot 133 with the mark 'writable by compute' or 'render target', not depth, two- or three-dimensional, one sample)
-// are copied back from the card after a submission of the program's that ran one of its own calculating jobs: on the
-// same queue, after the program's own lists, so that nothing runs beside the copy; at most every two seconds, at most
+// are copied back from the card after a submission of the program's that ran one of its own calculating jobs (queue
+// slot 35, the program's own way to submit; also the public one, which it does not use): on the same queue, after the
+// program's own lists, so that nothing runs beside the copy; at most every two seconds, at most
 // six textures each time, at most twenty times in a run. Where a texture is held on the card is followed from the
 // layout the program names when it makes it, through the barriers of list slot 26 (the newer kind of barrier does not
 // pass through the weave). The pictures go to the helper's window (texture_proof.exe): a volume as its slices side by
