@@ -71,9 +71,10 @@ void* HostLibraries::resolve(const std::string& library, const ImportedFunction&
         if (!module && key == "gameinput.dll") {
             module = LoadLibraryExA("GameInputRedist.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         }
-        // FidelityFX (ExCorvus, 2026-11-30: the game's own pieces do their own work): the image's imports of
-        // amd_fidelityfx_loader_xbox.dll are answered by the installation's own loader, found like every other
-        // library the installation ships.
+        // FidelityFX: in this tool the image's imports of amd_fidelityfx_loader_xbox.dll are answered by the
+        // installation's own loader, found like every other library the installation ships. In the port, since
+        // 2026-12-01, the AMD driver's own library answers them (own_process.cpp; ExCorvus: "do not adapt the inside
+        // FSR, weave in the driver FSR").
         if (!module) {
             module = LoadLibraryExA(library.c_str(), nullptr, has_directories_ ? LOAD_LIBRARY_SEARCH_DEFAULT_DIRS : 0);
         }
