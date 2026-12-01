@@ -7490,3 +7490,20 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   moved out of the port into C:\whiwhi-alpha\set-aside-vulkan-fsr; weave_files.txt without them. The program's upscaler
   calls now go to the installation's own loader, as Windows connects them; its work runs on the weave's D3D12 device
   and becomes Vulkan below vkd3d. docs/BUILD-AND-RUN.md and NOTICE.md say so.
+
+## 2026-12-01 - the lens switched off in the port: no measuring inside ExCorvus's starts (not started yet)
+
+- **Why:** ExCorvus asked whether the weave applies one rule to all of the program's layers, shaders and pictures ("how
+  do i know that not every time you applied the layers, you applied them all"). A list of every such place was written
+  for her to judge, one step each; she chose: "we need to fix our code first", "first the lens. yes. then wait before
+  the next step". The lens was switched on in the port since 2026-12-01 01:54 by the empty file
+  %LOCALAPPDATA%\whiwhi\lens-written, so it ran in every start since then.
+- **What the file switched on** (weave/d3d12_xs.cpp, read): written_eye::on() (the eye on what the program's shaders
+  write: copies of written pictures put on the program's own lists, read back and shown in the helper window
+  texture_proof.exe, numbers in %LOCALAPPDATA%\whiwhi\lens-numbers-<pid>.txt), and through it look::on() (the
+  rectangle look, the notes on every view, constant and root argument, the fold look). The looks only write notes; the
+  eye adds work on the program's lists. Nothing else switches them on in the port (WHIWHI_MEASURE is not set, so
+  lens::on() and the measuring runs stay off).
+- **Done** (no code changed, the port's files unchanged): the file moved to %LOCALAPPDATA%\whiwhi\set-aside-lens.
+  At the next start the weave's log has no "[lens] the eye on what the program's shaders write is on" line, the fold
+  look says once that it is off, no helper window opens and no lens-numbers file is written.
