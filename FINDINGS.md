@@ -6116,3 +6116,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
     memory, with the same size and format, is handed that surface's PC picture: one picture for both names. The first
     twelve such textures say either way whether they met a surface's memory (device slot 133 lines).
   - weave\build.cmd 27 of 27.
+## 2026-12-01 - one picture for one memory taken out again: a trap of our own (port start 05:15)
+
+- **The start of 05:15:28** (runs/2026-12-01-0515-port), with one picture for one memory in the port. ExCorvus: "no
+  picture". The weave's lines: both display surfaces' blocks end at themselves (no physical page of the memory
+  library behind them), and every texture the program placed for drawing into ends at itself, where no display
+  surface lies. Nothing was attached.
+- **ExCorvus:** "i have read in your thoughts that you are confused about there being graphic memory heaps but what
+  are the rules". The rules: [ATTRIBUTION.md](ATTRIBUTION.md) item 3, "what i realized was not that they share a
+  memory pool, but that it doesn't matter that they don't share one, due to the cpu doing all the job anyways" and "a
+  pc graphics card can't draw anything. the cpu pushes it into it"; item 4, the game's own code arranges its heaps;
+  [AGENTS.md](AGENTS.md) rule 10, the heaps of every frame are the frames the program throws at the graphics card.
+  The step asked whether two names share one memory, which by her correction of 2026-11-30 is not what counts: the
+  agent's reasoning had sorted the program's memory and the card's memory into two places again.
+- **ExCorvus:** "i suspected it. undo the last thing before we go along, it is a trap we built ourselves."
+- **Taken out**, the files as they were before the step (whiwhi 3b10517): weave/xmem.cpp and xmem.h (the physical
+  page behind an address), weave/tests/test_xmem.cpp (its check), weave/d3d12_xs.cpp (one_memory: the display
+  surfaces noted with their memory, a texture placed for drawing into handed a surface's picture). The entry above
+  ("the press-A screen's background; one picture for one memory") stays as it was written.
