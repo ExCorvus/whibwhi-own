@@ -6938,3 +6938,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   largest first: "a user register its table does not name" 808, "a buffer access by element number" 301 + 47, "a
   thread number its setup words do not give it" 208, "a sampler from no sampler table" 95, "a scalar load the door cannot
   trace to a root parameter" 45, "the container could not be read" 39. The lens: 22 pictures, 2 with content.
+
+## 2026-12-01 - the console system's own table in s0:s1 (agent's starts 17:26, 17:27, 17:28)
+
+- ExCorvus: "go on" (the door's largest reason, "a user register its table does not name", 808 at 17:20).
+- **Built** (dxil-spirv 88141af2, vkd3d 33aca538): the door's refusal says what the program does with such a register: the first
+  instruction that reads it, and the scalar loads through such a pair as an address, by place in bytes.
+- **The starts of 17:26 and 17:27 stopped** at about 8 s, after the first present, both at line 736 of the log, without
+  a fault: in both the weave's line "the program's window is not in front ... in front is another window (Windows
+  Terminal)" at the first picture (the agent's log window); in every start that ran on, the program's own window was in
+  front. The start script now brings the program's window to the front again whenever another took its place; at 17:28
+  it ran normally. Not a change of the door.
+- **What the unnamed registers are (start 17:28, 952 shaders refused for it):** s0:s1 is an address; the shaders load
+  through it at fixed places: 16-byte loads at bytes 0, 16, 32, 48, 64, 80 (the size of AMD's buffer description), and
+  single words at 4, 8, 12, 68, 76, 124, 328, 504, 1928 (counted over shaders: 744, 517, 515, 514, 514, 514 for the first
+  six). Some shaders use s0 to s3 directly as a buffer description (90). Unnamed by the module's tables: so it is what
+  the console's system hands every such shader itself, the same places every time, not something the program writes.
