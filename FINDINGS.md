@@ -7172,3 +7172,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   yet". Door test: one word read from heap place 0 and written into a buffer of place 1, made; the SPIR-V reads the
   heap's read-only views and writes its writable ones; all as expected, spirv-val accepts all. In the port
   (d3d12core.dll built 20:02; weave_files.txt updated).
+## 2026-12-01 - views of rows behind the page record take the rows road (built, in the port, not started yet)
+
+- **The layer** (docs/SEQUENCE.md, "the layers, inside out", 3: views). ExCorvus: "build it, yes".
+- **What was turned away:** a view by address behind the program's page record whose description says rows (layout
+  0x100, or 0), where the program placed no texture, went to the archive road, which reads only AMD's block modes:
+  "layout number 0x100 (not one of AMD's block modes)", about 14,900 times in every start, in the loading burst.
+- **Read first:** "rows" is the program's own rule for untiled data (read in the image, xg_xs.cpp): a level's width
+  and height shifted, tight rows with no padding, the levels one after another, the slices after them; the weave's
+  layout library answers the program's layout question with it (XGSuggestSwizzleMode, about ten times a start). AMD's
+  mode 0 in its address library pads every row, so the archive road would read such bytes at the wrong spacing.
+- **Built** (weave/d3d12_xs.cpp, answer and own_rows): such a view takes the road of the program's own rows (own_rows),
+  with its bytes found through the page record as the archive textures' are; the rows are handed to a PC texture as
+  they lie, nothing rearranged; the follow reads them again through the page record (follow::Texture by_record), and
+  their view pages are counted under a texture made here, as an archive texture's. The weave names up to 32 kinds of
+  them ("a texture in rows behind the page record: type, size, levels, format ... found through the page record").
+  Only part of its pages shown: "a texture in rows behind the page record, only part of whose pages the image has
+  shown". weave\build.cmd 27 of 27 (no sample test reaches this road: it needs the program's page record and the
+  device). In the port (d3d12_xs.dll).
