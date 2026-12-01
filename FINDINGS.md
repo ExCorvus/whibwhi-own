@@ -7044,3 +7044,25 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   program ended at 18:31 on the C++ exception thrown by the installation's XboxBvhBuilder.dll, as before. Its log also
   holds 48 requests that the weave's xcrdapi says it did "NOT carry out (option bits this library does not carry
   out)", as in the starts of 15:42, 16:03 and 16:12: noted, not followed yet.
+## 2026-12-01 - the resource heap taken by number, in the card's own words (built, in the port)
+
+- ExCorvus: "yes, that is a good idea" (to: the door writes the shader's reads from the heap in the card's own form of
+  direct heap indexing; Windows' graphics library answers them; the weave adds nothing; a plain read says "not yet").
+- **What was there already:** the weave passes the program's root signature flags unchanged (d3d12_xs.cpp,
+  program_layout_signature), so the program's CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED reaches the graphics library, and the
+  library sets up the whole heap for such a root signature itself (vkd3d libs/vkd3d/state.c; libs/vkd3d-shader/dxil.c,
+  dxil_resource_is_global_heap). dxil-spirv reads the shader language's own words for it (createHandleFromHeap,
+  annotateHandle). The program and the library split a 32-byte place alike: a picture's description in the first half,
+  a buffer's in the second (FINDINGS 2026-12-01, "correction: the PC driver reads the program's buffer description").
+- **Built** (dxil-spirv 157c6a27, vkd3d 1e91b1e0; the weave unchanged): the register the module's first table names as
+  the heap itself (kind 5) holds the heap's start; a description loaded from it is "view number n of the heap", n the
+  shader's byte offset divided by 32, written as createHandleFromHeap(n) with annotateHandle (the kind of view, writable
+  or not, the component type). Read-only or writable by what the instruction does, by Windows' own rules: a sample or a
+  gather read-only, a write or an atomic writable. A plain read is refused by name: "a description taken from the
+  resource heap by number and only read: read-only or writable is not known yet".
+- Door test: four new shaders, all as expected; spirv-val accepts all. A sample and a write through the heap made; a
+  plain read "not yet"; a write at a place the shader computes from its root constant made (the SPIR-V takes the
+  constant as the heap's index); a buffer in the second half of a place made. For this the test answers a binding over
+  the whole heap from the heap, the way vkd3d answers it in the port; every other binding keeps dxil-spirv's default.
+- Not touched: the weave's own table for the sampler heap (same flaw as the withdrawn heap step), and the tables'
+  road, which still refuses a sample through a table place whose class the table does not say.
