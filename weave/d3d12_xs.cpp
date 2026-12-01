@@ -14713,10 +14713,13 @@ void* __stdcall w_device_allocation_info2(void* place, Wrap* self, unsigned int 
 // +0x247ad10): before creating them it registers one of its allocation routines for requests whose attributes
 // have allocator class 0x80 and the value 2 in bits 14-15, hands such requests out of one block of its own, and
 // afterwards stops itself unless nearly the whole block was handed out. So the console's graphics library asks
-// XMemAlloc for each such surface's memory. This library does the same: one request per surface, of width x
-// height x array size x bytes per pixel, with attributes 0x00808000.
-// What is ours and not measured: the exact size and the low attribute bits the console's library asks with (the
-// image accepts a range of sizes that contains the plain pixel size).
+// XMemAlloc for each such surface's memory. This library does the same: one request per surface, with attributes
+// 0x00808000, of the size this library answered the image for the same description a moment before (device slot 25,
+// weave_allocation_info: the Windows console's own arrangement and size). The image sizes its block from that answer
+// and afterwards stops itself (image+0x247af2d) when more than 2 MiB of the block stayed unused. Until 2026-12-01 the
+// request was the plain pixel size: as a Series X (two surfaces of 3840 x 2160) the block's rest stayed under 2 MiB;
+// as a Series S (two of 3840 x 2160 and two of 1920 x 1080) it did not, and the image stopped there 2.6 s in.
+// What is ours and not measured: the low attribute bits the console's library asks with.
 // The surface lies on that block (ExCorvus, 2026-12-01: the program's memory and the weave's are not pushed into
 // different heaps; what they make draws the frame together into the one pool). Until then the pixels were in the PC
 // device's memory and the block stood empty beside them: held twice. The fork makes the PC surface on the block in
@@ -14883,7 +14886,19 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
                  static_cast<int>(desc->Format), static_cast<int>(desc->Dimension));
             return 0x80004001L;
         }
-        block_bytes = desc->Width * desc->Height * desc->DepthOrArraySize * pixel;
+        // The size the image was told for this description (device slot 25); the surface's rows lie at its start.
+        const D3D12_RESOURCE_ALLOCATION_INFO told =
+            weave_allocation_info(self, 0, 1, desc, sizeof(D3D12_RESOURCE_DESC), nullptr, "device slot 127");
+        const unsigned long long rows_bytes = desc->Width * desc->Height * desc->DepthOrArraySize * pixel;
+        if (told.SizeInBytes == ~0ull || told.SizeInBytes < rows_bytes) {
+            logf("device slot 127: a displayable surface of %llu x %u, format %d has no size of the texture library's "
+                 "layout that holds its rows; its block is asked for its rows' %llu bytes\n",
+                 static_cast<unsigned long long>(desc->Width), desc->Height, static_cast<int>(desc->Format),
+                 rows_bytes);
+            block_bytes = rows_bytes;
+        } else {
+            block_bytes = told.SizeInBytes;
+        }
         block = reinterpret_cast<unsigned long long>(allocate(block_bytes, kDisplaySurfaceAttributes));
         if (!block) {
             logf("device slot 127: XMemAlloc refused the %llu bytes of a displayable surface; answered out of "
