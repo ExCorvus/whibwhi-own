@@ -52,3 +52,6 @@ weave/build/
 # agent state (not project content); the project's own agents are shown (ExCorvus, 2026-11-30)
 .opencode/*
 !.opencode/agents/
+
+# the BCPack entry point's build output (built from bcpack-rs, which is not in this repository)
+weave/bcpack_bridge/target/
