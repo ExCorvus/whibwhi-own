@@ -58,3 +58,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1630-port` | Agent's start (her word), HDR on: the program changed its planes; press-A screen one flat colour; closed |
 | `2026-12-01-1641-port` | Agent's start: the rectangle's table places hold vertex-like numbers; closed |
 | `2026-12-01-1643-port` | Agent's start: where the rectangle's table lies in the large heap; closed |
+| `2026-12-01-1657-port` | Agent's start: the rectangle's table read again after the hand-over, unchanged; closed |
