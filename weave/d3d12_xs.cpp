@@ -11557,8 +11557,9 @@ void* xg_function(const char* name);  // a function of the weave's texture layou
 // scripts\setup_addrlib.ps1), a PC texture of the same description filled with those rows, and the view the image
 // described written at the descriptor it named. For two-dimensional textures in any of AMD's block modes: 0x105 was
 // proven by the picture (2026-11-29); since 2026-11-30 the other modes take the same rule, among them 0x10a, the
-// textures the program streams in 64 KiB tiles. Everything else is refused by its name and counted, and stays
-// unanswered as before.
+// textures the program streams in 64 KiB tiles; since 2026-12-01 stacks of them (a cube's six faces are six slices)
+// and volumes too, each slice or each layer of a volume's depth by the same rule (the address library's own check
+// holds for both). Everything else is refused by its name and counted, and stays unanswered as before.
 // What is not the same as on the console: the texture's bytes exist a second time, in rows, on the PC's card; what
 // the image writes into them later is copied there again, once a second (the follow, since 2026-12-01).
 // Nothing is let go in this first form; pages the image takes away under a texture made here are counted.
@@ -11582,6 +11583,7 @@ std::map<std::string, Made> g_made;
 std::map<std::string, unsigned long long> g_reasons;
 unsigned long long g_asked = 0, g_answered = 0, g_taken_again = 0, g_row_bytes = 0;
 unsigned long long g_own_answered = 0, g_own_made = 0, g_own_zero = 0;  // textures the image made itself
+unsigned long long g_volumes_answered = 0, g_stacks_answered = 0;       // views of archive volumes, stacks and cubes
 // Views by address of a texture the program placed there (placed_textures): named, not fitting, and asked at an
 // address that also lies behind a page record (answered from the page record as before).
 unsigned long long g_placed_named = 0, g_placed_not_fitting = 0, g_placed_on_page = 0;
@@ -11709,11 +11711,12 @@ void picture(const char* why) {  // g_lock held
          "%.3f s; pages the image took away under a texture made here %llu, pages shown anew under one %llu; of the "
          "answered, %llu were views of textures the image made itself (%llu PC texture(s), %llu of them all zero when "
          "asked); %llu named the texture the program placed at their address (%llu at such an address did not fit "
-         "it; %llu at such an address that also lies behind a page record, answered from the page record)\n",
+         "it; %llu at such an address that also lies behind a page record, answered from the page record); %llu were "
+         "views of volumes from the archives and %llu of stacks or cubes from the archives\n",
          why, g_asked, g_answered, static_cast<unsigned long long>(g_made.size()), g_taken_again, g_row_bytes,
          seconds(g_read_ticks), seconds(g_rows_ticks), seconds(g_card_ticks), g_pages_taken_away.load(),
          g_pages_shown_again.load(), g_own_answered, g_own_made, g_own_zero, g_placed_named, g_placed_not_fitting,
-         g_placed_on_page);
+         g_placed_on_page, g_volumes_answered, g_stacks_answered);
     for (const auto& reason : g_reasons) {
         logf("[file textures]   not answered, %llu time(s): %s\n", reason.second, reason.first.c_str());
     }
@@ -11840,6 +11843,32 @@ void own_rows_from(const std::vector<OwnPart>& parts, const D3D12_PLACED_SUBRESO
     }
 }
 
+// An archive texture's rows from its bytes, by AMD's rule (whiwhi_addr.dll): each level of each slice of a flat
+// texture or a stack (a cube's six faces are six slices of one), each layer of each level's depth of a volume, into
+// the place the PC device names for it. 0 when done, else the address library's answer, with its level in bad_level.
+int archive_rows_from(const WhiwhiAddrSurface& surface, bool volume, unsigned slices, unsigned levels,
+                      const D3D12_PLACED_SUBRESOURCE_FOOTPRINT* places, const UINT* row_counts,
+                      const std::vector<std::uint8_t>& bytes, std::uint8_t* rows, unsigned& bad_level) {
+    for (unsigned slice = 0; slice < (volume ? 1u : slices); ++slice) {
+        for (unsigned level = 0; level < levels; ++level) {
+            const unsigned index = level + slice * levels;
+            const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& place = places[index];
+            const unsigned layers = volume ? place.Footprint.Depth : 1u;
+            for (unsigned z = 0; z < layers; ++z) {
+                const int copied =
+                    g_rows(&surface, level, volume ? z : slice, bytes.data(), bytes.size(),
+                           rows + place.Offset + static_cast<UINT64>(z) * place.Footprint.RowPitch * row_counts[index],
+                           place.Footprint.RowPitch);
+                if (copied != 0) {
+                    bad_level = level;
+                    return copied;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
 // ---- the follow: what the program writes into such a texture later reaches the card's copy ----------------------
 //
 // ExCorvus, 2026-12-01: "i think we somewhere weaved in a yes that turns into a no when applying the textures or
@@ -11887,7 +11916,10 @@ struct Texture {
     unsigned long long address = 0;
     std::size_t source_bytes = 0;
     WhiwhiAddrSurface surface{};  // an archive texture's arrangement
-    std::vector<OwnPart> parts;   // a texture the program made itself: where its subresources lie
+    bool volume = false;          // an archive texture: a volume, else a flat texture or a stack of `slices`
+    unsigned slices = 1, levels = 1;
+    std::vector<UINT> row_counts;  // an archive texture: the rows of each of its parts
+    std::vector<OwnPart> parts;    // a texture the program made itself: where its subresources lie
     std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> places;
     UINT64 rows_bytes = 0;
     std::uint64_t print = 0;  // of all its bytes as they were last copied
@@ -11952,13 +11984,9 @@ bool rows_now(const Texture& t, const std::vector<std::uint8_t>& bytes, std::vec
         own_rows_from(t.parts, t.places.data(), bytes.data(), rows.data());
         return true;
     }
-    for (unsigned level = 0; level < t.places.size(); ++level) {
-        if (g_rows(&t.surface, level, 0, bytes.data(), bytes.size(), rows.data() + t.places[level].Offset,
-                   t.places[level].Footprint.RowPitch) != 0) {
-            return false;
-        }
-    }
-    return true;
+    unsigned bad_level = 0;
+    return archive_rows_from(t.surface, t.volume, t.slices, t.levels, t.places.data(), t.row_counts.data(), bytes,
+                             rows.data(), bad_level) == 0;
 }
 
 // The rows in a buffer of the PC device's that the card reads from.
@@ -12467,13 +12495,9 @@ bool depth_read_format(unsigned texture_format, unsigned view_format) {
     }
 }
 
-// Whether a view of this description can show this PC texture: empty when it can (the view's format filled in when
-// the program left it 0), else why not, in words without addresses. Four kinds of PC texture: a texture in rows on
-// the program's memory is made by the fork with no other format allowed (its linear image has no flags), so only its
-// own format; and as the PC library makes its own textures, one not drawn into as a target is made with every format
-// of its size allowed, one drawn into as a target only with its own family, a depth texture only with its read
-// formats.
-std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE_VIEW_DESC& view, bool in_rows) {
+// Whether a view of this description fits the shape of this PC texture: its dimension, and the levels and slices it
+// names. Empty when it does, else why not, in words without addresses.
+std::string view_shape_fits(const D3D12_RESOURCE_DESC& t, const D3D12_SHADER_RESOURCE_VIEW_DESC& view) {
     char text[200];
     const unsigned dimension = static_cast<unsigned>(view.ViewDimension);
     const unsigned slices = t.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D ? 1u : t.DepthOrArraySize;
@@ -12536,6 +12560,22 @@ std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE
                       static_cast<int>(slice_count), slices);
         return text;
     }
+    return {};
+}
+
+// Whether a view of this description can show this PC texture: empty when it can (the view's format filled in when
+// the program left it 0), else why not, in words without addresses. Its shape first (view_shape_fits), then its
+// format. Four kinds of PC texture: a texture in rows on the program's memory is made by the fork with no other format
+// allowed (its linear image has no flags), so only its own format; and as the PC library makes its own textures, one
+// not drawn into as a target is made with every format of its size allowed, one drawn into as a target only with its
+// own family, a depth texture only with its read formats.
+std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE_VIEW_DESC& view, bool in_rows) {
+    const std::string shape = view_shape_fits(t, view);
+    if (!shape.empty()) {
+        return shape;
+    }
+    char text[200];
+    const unsigned dimension = static_cast<unsigned>(view.ViewDimension);
     const unsigned texture_format = static_cast<unsigned>(t.Format);
     const unsigned view_format = view.Format ? static_cast<unsigned>(view.Format) : texture_format;
     const unsigned flags = static_cast<unsigned>(t.Flags);
@@ -12672,21 +12712,20 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
              "too - answered from the page record, as before\n",
              asked, address);
     }
-    if (type != 3) {
-        return refuse("a texture of type %u (only two-dimensional ones, type 3, were proven)", type);
+    // Flat textures and stacks of them (type 3; a cube's six faces are six slices of a stack) and volumes (type 4),
+    // in AMD's block modes. Stacks, cubes and volumes since 2026-12-01 (ExCorvus: "let's build it"); until then
+    // refused by name, as not proven.
+    if (type != 3 && type != 4) {
+        return refuse("a texture of type %u (flat textures, stacks and cubes are type 3, volumes type 4)", type);
     }
-    if (depth != 1) {
-        return refuse("a two-dimensional texture of %u slices (arrays and cubes were not proven)",
-                      static_cast<unsigned>(depth));
-    }
+    const bool volume = type == 4;
+    const unsigned slices = depth ? depth : 1u;
     if (mode <= 0x100 || mode >= 0x120) {
         return refuse("layout number 0x%x (not one of AMD's block modes)", mode);
     }
-    if (view.ViewDimension != D3D12_SRV_DIMENSION_TEXTURE2D) {
-        return refuse("a view of dimension %u on a two-dimensional texture", static_cast<unsigned>(view.ViewDimension));
-    }
-    if (!width || !height || width > 16384 || height > 16384 || !mips || mips > 15) {
-        return refuse("a size the weave does not take (%llu x %u, %u levels)", width, height,
+    if (!width || !height || !mips || mips > 15 || slices > 2048 ||
+        (volume ? (width > 2048 || height > 2048) : (width > 16384 || height > 16384))) {
+        return refuse("a size the weave does not take (type %u, %llu x %u x %u, %u levels)", type, width, height, slices,
                       static_cast<unsigned>(mips));
     }
     if (!address) {
@@ -12704,53 +12743,61 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         return refuse("a view of format %u on a texture of format %u (another family)", view_format, format);
     }
     view.Format = static_cast<DXGI_FORMAT>(view_format);
-    if (view.Texture2D.MostDetailedMip >= mips) {
-        return refuse("a view that starts past the texture's last level");
-    }
     if (!address_library()) {
         return refuse("the address library is not beside the weave (whiwhi_addr.dll, scripts\\setup_addrlib.ps1)");
     }
     auto* device = static_cast<ID3D12Device*>(self->pc);
 
+    D3D12_RESOURCE_DESC texture{};
+    texture.Dimension = volume ? D3D12_RESOURCE_DIMENSION_TEXTURE3D : D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    texture.Width = width;
+    texture.Height = height;
+    texture.DepthOrArraySize = static_cast<UINT16>(slices);
+    texture.MipLevels = mips;
+    texture.Format = static_cast<DXGI_FORMAT>(family_of(format));
+    texture.SampleDesc.Count = 1;
+    const std::string shape = view_shape_fits(texture, view);
+    if (!shape.empty()) {
+        return refuse("%s", shape.c_str());
+    }
+
     WhiwhiAddrSurface surface{};
     surface.mode = mode - 0x100;
-    surface.kind = 1;
+    surface.kind = volume ? 2 : 1;
     surface.element_bits = element_size * 8;
     surface.width = blocks ? static_cast<std::uint32_t>((width + 3) / 4) : static_cast<std::uint32_t>(width);
     surface.height = blocks ? (height + 3) / 4 : height;
-    surface.slices = 1;
+    surface.slices = slices;
     surface.levels = mips;
     WhiwhiAddrLevel levels[16] = {};
     std::uint64_t whole = 0;
     std::uint32_t alignment = 0;
     const int laid = g_layout(&surface, &whole, &alignment, levels);
     if (laid != 0 || !whole || whole > (1ull << 30)) {
-        return refuse("the address library gave no layout (answer %d) for format %u, %u levels", laid, format,
-                      static_cast<unsigned>(mips));
+        return refuse("the address library gave no layout (answer %d) for a texture of type %u, format %u, %u slice(s), "
+                      "%u levels, layout number 0x%x",
+                      laid, type, format, slices, static_cast<unsigned>(mips), mode);
     }
 
-    D3D12_RESOURCE_DESC texture{};
-    texture.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    texture.Width = width;
-    texture.Height = height;
-    texture.DepthOrArraySize = 1;
-    texture.MipLevels = mips;
-    texture.Format = static_cast<DXGI_FORMAT>(family_of(format));
-    texture.SampleDesc.Count = 1;
-    D3D12_PLACED_SUBRESOURCE_FOOTPRINT places[16] = {};
-    UINT row_counts[16] = {};
-    UINT64 row_sizes[16] = {};
+    // The parts of the PC texture: each level of each slice; of a volume, each level, its depth in it.
+    const unsigned count = volume ? mips : mips * slices;
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> places(count);
+    std::vector<UINT> row_counts(count);
+    std::vector<UINT64> row_sizes(count);
     UINT64 rows_bytes = 0;
-    device->GetCopyableFootprints(&texture, 0, mips, 0, places, row_counts, row_sizes, &rows_bytes);
-    if (!rows_bytes) {
-        return refuse("the PC device names no rows for format %u", format);
+    device->GetCopyableFootprints(&texture, 0, count, 0, places.data(), row_counts.data(), row_sizes.data(), &rows_bytes);
+    if (!rows_bytes || rows_bytes == ~0ull) {
+        return refuse("the PC device names no rows for a texture of type %u, format %u, %u slice(s)", type, format,
+                      slices);
     }
     for (unsigned level = 0; level < mips; ++level) {
+        const unsigned layers = volume ? ((slices >> level) ? (slices >> level) : 1u) : 1u;
         if (levels[level].height_elements != row_counts[level] ||
-            static_cast<UINT64>(levels[level].width_elements) * element_size != row_sizes[level]) {
-            return refuse("a texture whose levels the address library and the PC device count differently (%llu x "
-                          "%u, format %u, level %u)",
-                          width, height, format, level);
+            static_cast<UINT64>(levels[level].width_elements) * element_size != row_sizes[level] ||
+            places[level].Footprint.Depth != layers) {
+            return refuse("a texture whose levels the address library and the PC device count differently (type %u, "
+                          "%llu x %u x %u, format %u, level %u)",
+                          type, width, height, slices, format, level);
         }
     }
 
@@ -12787,33 +12834,31 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         view_pages.push_back(page);
     }
     char key[160];
-    std::snprintf(key, sizeof(key), "%llx|%llu|%u|%u|%u|%llx", address, width, height, static_cast<unsigned>(mips),
-                  format, static_cast<unsigned long long>(print));
+    std::snprintf(key, sizeof(key), "%llx|%u|%llu|%u|%u|%u|%u|%llx", address, type, width, height, slices,
+                  static_cast<unsigned>(mips), format, static_cast<unsigned long long>(print));
     Made& made = g_made[key];
     const bool again = made.pc != nullptr;
     if (!again) {
-        // Each level into rows, in ordinary memory (never read back from the card's memory).
+        // Each part into rows, in ordinary memory (never read back from the card's memory).
         const long long t1 = ticks();
         std::vector<std::uint8_t> rows(static_cast<std::size_t>(rows_bytes));
-        for (unsigned level = 0; level < mips; ++level) {
-            const int copied = g_rows(&surface, level, 0, bytes.data(), bytes.size(), rows.data() + places[level].Offset,
-                                      places[level].Footprint.RowPitch);
-            if (copied != 0) {
-                g_rows_ticks += ticks() - t1;
-                g_made.erase(key);
-                return refuse("the address library gave no rows (answer %d) for level %u of a texture of format %u",
-                              copied, level, format);
-            }
-        }
+        unsigned bad_level = 0;
+        const int copied = archive_rows_from(surface, volume, slices, mips, places.data(), row_counts.data(), bytes,
+                                             rows.data(), bad_level);
         g_rows_ticks += ticks() - t1;
+        if (copied != 0) {
+            g_made.erase(key);
+            return refuse("the address library gave no rows (answer %d) for level %u of a texture of type %u, format %u",
+                          copied, bad_level, type, format);
+        }
 
         HRESULT hr = 0;
-        ID3D12Resource* const pc = filled(device, texture, rows, places, mips, hr);
+        ID3D12Resource* const pc = filled(device, texture, rows, places.data(), count, hr);
         if (!pc) {
             g_made.erase(key);
-            return refuse("the PC device did not take a texture of %llu x %u, %u levels, format %u (0x%lx)", width,
-                          height, static_cast<unsigned>(mips), static_cast<unsigned>(texture.Format),
-                          static_cast<unsigned long>(hr));
+            return refuse("the PC device did not take a texture of type %u, %llu x %u x %u, %u levels, format %u (0x%lx)",
+                          type, width, height, slices, static_cast<unsigned>(mips),
+                          static_cast<unsigned>(texture.Format), static_cast<unsigned long>(hr));
         }
         made.pc = pc;
         made.bytes = rows_bytes;
@@ -12838,7 +12883,11 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         followed.address = address;
         followed.source_bytes = bytes.size();
         followed.surface = surface;
-        followed.places.assign(places, places + mips);
+        followed.volume = volume;
+        followed.slices = slices;
+        followed.levels = mips;
+        followed.row_counts = row_counts;
+        followed.places = places;
         followed.rows_bytes = rows_bytes;
         followed.type = type;
         followed.width = width;
@@ -12853,6 +12902,7 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     device->CreateShaderResourceView(made.pc, &view, at);
     speak_slots(destination, 1, 70);
+    // Every view's description begins with its first level and its count of levels, whatever its dimension.
     if (++g_answered <= 12) {
         logf("[file textures] view %llu answered: a texture of %llu x %u, %u level(s), format %u, layout number 0x%x, "
              "flags 0x%x at the image's 0x%llx (%s, %llu bytes as they lie) - %s, %llu bytes in rows; the view (format "
@@ -12864,6 +12914,19 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
              again ? "the PC texture already made for it is taken again" : "a PC texture made and filled",
              static_cast<unsigned long long>(made.bytes), view_format, view.Texture2D.MipLevels,
              view.Texture2D.MostDetailedMip);
+    }
+    if (volume || slices > 1) {
+        const unsigned long long n = volume ? ++g_volumes_answered : ++g_stacks_answered;
+        if (n <= 8) {
+            logf("[file textures] view %llu answered: %s of %llu x %u x %u, %u level(s), format %u, layout number 0x%x "
+                 "at the image's 0x%llx (%llu bytes as they lie, found by its page record) - %s, %llu bytes in rows; the "
+                 "view (dimension %u, format %u, levels %u from %u) written where the image named\n",
+                 asked, volume ? "a volume" : "a stack", width, height, slices, static_cast<unsigned>(mips), format, mode,
+                 address, static_cast<unsigned long long>(whole),
+                 again ? "the PC texture already made for it is taken again" : "a PC texture made and filled",
+                 static_cast<unsigned long long>(made.bytes), static_cast<unsigned>(view.ViewDimension), view_format,
+                 view.Texture2D.MipLevels, view.Texture2D.MostDetailedMip);
+        }
     }
     return true;
 }
