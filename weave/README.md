@@ -69,10 +69,11 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   presentation to the game's window), and every other one logs its arguments once and answers "not
   implemented". Draws are held while no pipeline state exists.
 - `xcrdapi.h` / `xcrdapi.cpp` → `XCRDAPI.dll`. The console's file-read library: our own factory, file, status
-  array and queue; a read goes straight from the file into the address the game names, and a piece the game
-  marks as compressed is decoded on the way. A request that names its destination by the program's page-table
-  entries is written into the physical pages they name. Each request is carried out when it is asked, on the asking thread;
-  a measuring run counts where that time goes (reading, decoding, the program's own time between two requests).
+  array and queue. The queue holds its requests and status writes until the program's go (Submit, or past half its
+  capacity, as Microsoft documents the console's queue); then Windows' own I/O ring reads each piece straight into
+  its place: the address the game names, or the physical pages its page-table entries name, looked up at the go. A
+  packed piece is unpacked as the console's hardware does it: zlib, then BCPack (through `whiwhi_bcpack.dll`). The
+  status writes follow in order; a tally of the whole start counts every request by file, kind and reason.
 - `inflate.hpp` / `inflate.cpp` — our own zlib decoder (written from the public format description), built into
   `XCRDAPI.dll`.
 - `xgameruntime.h` / `xgameruntime.cpp` → `xgameruntime.dll`. The runtime library the game loads at start:
@@ -133,6 +134,9 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   blocks, a texture put into rows and rows put into a texture, and the arrangement the library's own chooser picks
   for a texture whose description leaves it open). Not built by
   `build.cmd`: `scripts\setup_addrlib.ps1` builds it together with AMD's library from a checkout you get yourself.
+- `bcpack_bridge/` — `whiwhi_bcpack.dll`, the weave's own small entry point (Rust) to Ahmet Dedeler's bcpack-rs, which
+  unpacks BCPack where the console's hardware does. Not built by `build.cmd`: `cargo build --release` builds it
+  together with bcpack-rs from a clone you get yourself (docs/BUILD-AND-RUN.md, NOTICE.md).
 - `vkhost_probe` — checks that the GPU can read ordinary host memory without a copy. Built only when the Vulkan
   SDK is installed.
 
