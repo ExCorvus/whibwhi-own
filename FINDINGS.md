@@ -6298,3 +6298,24 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   (weave_files.txt): d3d12_xs.dll, xmem.dll, and AMD's two libraries; the port's d3d12core.dll is the fork's e9a1fc1e.
 - **The risk said before the start:** FSR records its work into the middle of vkd3d's command buffer; vkd3d tracks each
   picture's state one way and FSR another, and they may disagree.
+## 2026-12-01 - FSR made: the Vulkan FSR's yes; the next wall is the program's texture pool (port start 07:52; built, in the port, not started yet)
+
+- **Her start of 07:52:18:** "crashed". The weave's lines: AMD's Vulkan FSR loader loaded from the port; vkd3d's Vulkan
+  objects handed out; at 14.5 s **create #1 answered 0 by AMD's Vulkan FSR** (the device description as Vulkan FSR's,
+  render size up to 1280 x 720, output 1920 x 1080): the first FSR the program has ever had; query #1 (0x10004, the
+  jitter phase count) answered 0. The program's crash note: "Game Running", frame 3, 15 s - the first Series S start
+  in "Game Running".
+- **The stop:** at 16.0 s the program's own breakpoint image+0x2473e88 in fn 0x2473e20, the texture pool's builder
+  (workbench/bastards/BASTARDS.md: the one-time job fn 0x3239250 -> fn 0x2473850 makes the pool's textures through fn
+  0x2473e20, which hands out 64 KiB pages over the frame's phases). Read at the stop: it asks fn 0x1a0da90 for the
+  pool's need and stops when that is above its room, the global page count at 0x75eaeb8 x 64 KiB. Needed 0x14000000
+  (320 MiB), room 0x12900000 (297 MiB). The room is written once by fn 0x5b056a0 from fn 0x1d488a0, one of the
+  functions that ask fn 0x75140 (Series S or not): a Series S amount. fn 0x1a0da90 takes for each texture its size and
+  alignment (fn 0x51fbd80 -> fn 0x4ecc7f0 -> fn 0x4ecc940, which asks the graphics device: the weave's answer at device
+  slots 25 / 108, weave_allocation_info), rounds every size up to the largest alignment among them, and gives the
+  largest sum of the textures alive in one phase of the frame. On the Windows console the pool fits its room; here the
+  weave's answers make it about 8 % too large. Which answer: not known (the log keeps the first dozen; four 1 x 1
+  textures answered in rows, as in the Series X start, are too small to matter).
+- **Built** (ExCorvus: "builf it"; weave/d3d12_xs.cpp, cd72caa): weave_allocation_info writes, once for each
+  description, "AN ANSWER OUT OF THE ORDINARY" when its alignment is above 64 KiB or its size more than twice its plain
+  rows and at least 1 MiB above them (up to 128 descriptions). In the port (weave_files.txt).
