@@ -106,6 +106,21 @@ bool is_block_format(unsigned format) {
     return (format >= 70 && format <= 84) || (format >= 94 && format <= 99);
 }
 
+// Depth with stencil, 32-bit depth (R32G8X24 and its views, 19 to 22): on AMD's GPUs, the Windows console's among them,
+// depth and stencil are two planes, each in its own arrangement - the depth plane of 32-bit elements, then the stencil
+// plane of 8-bit elements (AMD's public address library lays a depth surface and its stencil surface apart). The
+// 64 bits a pixel of the public format are its view, not its memory (ExCorvus, 2026-12-01: "let's go"; FINDINGS
+// "the depth pictures answered as one 64-bit picture"). Until then the weave laid such a texture as one plane of
+// 64-bit elements, about 60 % larger than the two planes.
+bool is_depth_stencil_planes(unsigned format) {
+    return format >= 19 && format <= 22;
+}
+
+// The bits of one element of plane 0: the depth plane for depth with stencil, else the format's own.
+unsigned plane0_bits(unsigned format) {
+    return is_depth_stencil_planes(format) ? 32 : bits_per_pixel(format);
+}
+
 struct Mip {
     unsigned long long bytes;        // the whole mip of one slice
     unsigned long long offset;       // inside a slice
@@ -235,13 +250,9 @@ bool make_tiled_plan(const WhiwhiXgDescription& d, unsigned bits, Plan& plan, co
     return true;
 }
 
-bool make_plan(const WhiwhiXgDescription& d, Plan& plan, const char** why = nullptr) {
-    const char* unused = nullptr;
-    if (!why) {
-        why = &unused;
-    }
+// One plane's plan, with `bits` an element (see make_plan).
+bool make_plane_plan(const WhiwhiXgDescription& d, unsigned bits, Plan& plan, const char** why) {
     *why = "a format, shape or size this library has no layout for";
-    const unsigned bits = bits_per_pixel(d.format);
     if (bits == 0 || d.type < 2 || d.type > 4 || d.mips == 0 || d.mips > WHIWHI_XG_MAX_MIPS) {
         return false;
     }
@@ -279,6 +290,28 @@ bool make_plan(const WhiwhiXgDescription& d, Plan& plan, const char** why = null
     }
     plan.slice_stride = offset;
     plan.total = offset * plan.slices;
+    return true;
+}
+
+// The plan of a texture: plane 0 (its mips and offsets, what the program can name); for depth with stencil the
+// stencil plane follows it, in its own arrangement of the same kind, and counts in the total and the alignment.
+bool make_plan(const WhiwhiXgDescription& d, Plan& plan, const char** why = nullptr) {
+    const char* unused = nullptr;
+    if (!why) {
+        why = &unused;
+    }
+    if (!make_plane_plan(d, plane0_bits(d.format), plan, why)) {
+        return false;
+    }
+    if (is_depth_stencil_planes(d.format)) {
+        Plan stencil;
+        if (!make_plane_plan(d, 8, stencil, why)) {
+            return false;
+        }
+        const unsigned long long align = stencil.alignment > plan.alignment ? stencil.alignment : plan.alignment;
+        plan.total = align_up(plan.total, stencil.alignment ? stencil.alignment : 1) + stencil.total;
+        plan.alignment = align;
+    }
     return true;
 }
 
@@ -816,7 +849,7 @@ unsigned whiwhi_xg_device_layout(const WhiwhiXgDescription* description) {
         return 0;
     }
     const WhiwhiXgDescription& d = *description;
-    const unsigned bits = bits_per_pixel(d.format);
+    const unsigned bits = plane0_bits(d.format);  // depth with stencil: the depth plane's arrangement is chosen
     if (bits == 96) {
         return 0x100;  // three 32-bit channels lie only in rows on this GPU generation (AMD's library allows no other)
     }
