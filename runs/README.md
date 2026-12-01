@@ -88,3 +88,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-2017-port` | ExCorvus's port start, the longest so far: the rows behind the page record answered, 50,089 of 65,536 views; the XboxBvhBuilder exception |
 | `2026-12-01-2024-port` | ExCorvus's port start: AMD's arrangement in ordinary memory, none of its bytes to read; the planes' order a rule of the weave's own; the XboxBvhBuilder exception |
 | `2026-12-01-2048-port` | ExCorvus's port start: the storage queue holds until the go, Windows' I/O ring reads; zlib pieces still find empty page entries at the go; the XboxBvhBuilder exception |
+| `2026-12-01-2055-port` | ExCorvus's port start: the storage tally, cut off at the log's line length; BCPack across the texture databases; the XboxBvhBuilder exception |
