@@ -252,6 +252,23 @@ package) and copy, from `Kits/FidelityFX/signedbin`, `amd_fidelityfx_loader_vk.d
 `amd_fidelityfx_upscaler_vk.dll` beside the game's program file (AMD's binary licence, see `NOTICE.md`). Without them
 the program's FSR calls go to the installation's own loader, as Windows connects them.
 
+## BCPack: bcpack-rs
+
+Textures the program reads packed with BCPack are unpacked where the Windows console's hardware would do it, by
+Ahmet Dedeler's bcpack-rs (MIT OR Apache-2.0, see `NOTICE.md`), through the weave's own small entry point
+`weave/bcpack_bridge`. You need Rust (`rustup`, the `x86_64-pc-windows-msvc` toolchain). Clone bcpack-rs beside the
+project at the commit the weave was built with, then build the entry point:
+
+```
+git clone https://github.com/Ahmet-Dedeler/bcpack-rs E:\third_party\bcpack-rs
+git -C E:\third_party\bcpack-rs checkout c23cf5cef7e4aa94f505734a76ebb25c42dc5621
+cargo build --release --manifest-path weave\bcpack_bridge\Cargo.toml
+```
+
+and copy `weave\bcpack_bridge\target\release\whiwhi_bcpack.dll` beside the game's program file (next to
+`xcrdapi.dll`). `cargo test --release` in `weave\bcpack_bridge` checks the entry point on bcpack-rs's own synthetic
+stream. Without the file the storage library says "BCPack ... not yet" for such pieces.
+
 ## What you will see
 
 A window titled "Americas" opens (the game creates it; the weave shows it) and stays black: the game clears its
