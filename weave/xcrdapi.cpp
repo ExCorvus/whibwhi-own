@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -838,8 +839,65 @@ struct Plan {
     std::vector<std::uint8_t> packed;  // a zlib piece's bytes, read by Windows
 };
 
+// The tally of the whole start, without a cap (ExCorvus, 2026-12-01: "do it"; the capped lines had hidden the reads
+// whose page-table entries were still empty behind the BCPack ones): every request not carried out counts under its
+// reason and its file, every request carried out under its file and its kind. Said in full whenever a reason and file
+// appear together for the first time and whenever the number not carried out reaches a power of two (tally_said).
+std::mutex g_tally_lock;
+std::map<std::string, unsigned long long> g_not_by_reason;  // "reason | file"
+std::map<std::string, unsigned long long> g_done_by_kind;   // "file | kind"
+unsigned long long g_done_total = 0, g_not_total = 0;
+bool g_tally_new = false;
+
+std::string narrow_name(const File* file) {
+    const wchar_t* w = file_name(file);
+    std::string s;
+    for (; *w; ++w) {
+        s += *w < 128 ? static_cast<char>(*w) : '?';
+    }
+    return s;
+}
+
+void count_not(const File* file, const char* reason) {
+    std::lock_guard<std::mutex> hold(g_tally_lock);
+    unsigned long long& n = g_not_by_reason[std::string(reason) + " | " + narrow_name(file)];
+    g_tally_new = g_tally_new || n == 0;
+    ++n;
+    ++g_not_total;
+}
+
+void count_done(const File* file, const char* kind) {
+    std::lock_guard<std::mutex> hold(g_tally_lock);
+    ++g_done_by_kind[narrow_name(file) + " | " + kind];
+    ++g_done_total;
+}
+
+void tally_said() {
+    std::lock_guard<std::mutex> hold(g_tally_lock);
+    static unsigned long long said_at = 0;
+    const bool power = g_not_total && (g_not_total & (g_not_total - 1)) == 0 && g_not_total != said_at;
+    if (!g_tally_new && !power) {
+        return;
+    }
+    g_tally_new = false;
+    said_at = g_not_total;
+    std::string text;
+    char line[64];
+    for (const auto& item : g_not_by_reason) {
+        std::snprintf(line, sizeof(line), "\n    %llux not carried out: ", item.second);
+        text += line + item.first;
+    }
+    for (const auto& item : g_done_by_kind) {
+        std::snprintf(line, sizeof(line), "\n    %llux carried out: ", item.second);
+        text += line + item.first;
+    }
+    logf("storage, the whole start so far: %llu requests carried out, %llu not%s\n", g_done_total, g_not_total,
+         text.c_str());
+}
+
 // The request turned down, said with its file and its options in the public words.
 long refuse_plan(const Plan& p, const char* why, long code) {
+    count_not(p.file, why);
     static std::atomic<int> shown{0};
     const unsigned char* r = p.held->request;
     if (shown.fetch_add(1) < 64) {
@@ -1016,6 +1074,7 @@ void windows_reads(Queue* q, std::vector<Piece>& pieces) {
 long finish_plan(Plan& p, const std::vector<Piece>& pieces, std::size_t index) {
     for (const Piece& piece : pieces) {
         if (piece.plan == index && piece.error) {
+            count_not(p.file, "Windows' read did not give every byte");
             log_read_failure(p.held->number, p.file, p.options, piece.offset, piece.bytes, p.destination_bytes,
                              piece.error, 0);
             return kFail;
@@ -1023,6 +1082,7 @@ long finish_plan(Plan& p, const std::vector<Piece>& pieces, std::size_t index) {
     }
     const unsigned long long number = p.held->number;
     if (!p.inflate) {
+        count_done(p.file, p.by_entries ? "plain, into physical pages" : "plain, into the program's memory");
         if (p.by_entries) {
             static std::atomic<unsigned long long> shown{0};
             const unsigned long long n = shown.fetch_add(1) + 1;
@@ -1045,6 +1105,7 @@ long finish_plan(Plan& p, const std::vector<Piece>& pieces, std::size_t index) {
     const whiwhi::weave::InflateOutcome o =
         whiwhi::weave::inflate_zlib(p.packed.data(), p.packed.size(), plain.data(), p.destination_bytes);
     if (o.result != whiwhi::weave::InflateResult::ok) {
+        count_not(p.file, "a zlib piece that did not decode");
         logf("request #%llu: the %lu bytes at offset 0x%llx did not decode (%s; %zu bytes used, %zu of %lu made); "
              "nothing was written\n",
              number, p.source_bytes, p.offset, whiwhi::weave::inflate_result_name(o.result), o.consumed, o.produced,
@@ -1058,6 +1119,7 @@ long finish_plan(Plan& p, const std::vector<Piece>& pieces, std::size_t index) {
                                   "xmem.dll says which",
                                kFail);
         }
+        count_done(p.file, "zlib, into physical pages");
         static std::atomic<unsigned long long> shown{0};
         const unsigned long long n = shown.fetch_add(1) + 1;
         if (n <= 8 || (n & (n - 1)) == 0) {
@@ -1072,6 +1134,7 @@ long finish_plan(Plan& p, const std::vector<Piece>& pieces, std::size_t index) {
     // decoded into memory it asked for as write-combined, where a decoder that reads back is about thirty times
     // slower).
     std::memcpy(reinterpret_cast<void*>(p.destination), plain.data(), o.produced);
+    count_done(p.file, "zlib, into the program's memory");
     static std::atomic<int> sizes_shown{0};
     if (number <= 3 || (o.produced != p.destination_bytes && sizes_shown.fetch_add(1) < 8)) {
         logf("request #%llu: %lu bytes at offset 0x%llx read by Windows and decoded to %zu bytes at 0x%llx (room %lu, "
@@ -1142,6 +1205,7 @@ void submit_locked(Queue* q, const char* why) {
              n, why, requests, statuses, statuses == 1 ? "y" : "ies", pieces.size(),
              q->ring ? " through its I/O ring" : "", good, bad);
     }
+    tally_said();
 }
 
 // An entry held; more than half the queue's capacity filled since the last go submits on its own. Under q->lock.
