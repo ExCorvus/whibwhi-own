@@ -43,17 +43,20 @@ type in a copy of the source, as the library's own comments name it, and leaves 
 
 ## Third-party library used at run time: AMD's FSR (AMD's binary licence)
 
-The port places **AMD's Vulkan FSR** beside the program (docs/BUILD-AND-RUN.md, "The upscaler"), and the program's
-upscaler calls (FidelityFX: create, query, dispatch, destroy) are answered by it: the signed
-`amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`. The weave can also hand them to **AMD's D3D12 FSR**
-(`amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll`) when that is placed instead; the port does not
-place it. Both come from AMD's FSR SDK
+The port places **AMD's D3D12 FSR loader** beside the program (docs/BUILD-AND-RUN.md, "The upscaler"): the signed
+`amd_fidelityfx_loader_dx12.dll`, which receives the program's upscaler calls (FidelityFX: create, query, dispatch,
+destroy) and opens the upscaler file of its name; that file in the port is the weave's own, which hands the calls to the
+installation's own upscaler. AMD's `amd_fidelityfx_upscaler_dx12.dll` is not placed. The weave can also hand the calls
+to **AMD's Vulkan FSR** (`amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`) when that is placed
+instead. They come from AMD's FSR SDK
 (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>, release v2.4.0, `Kits/FidelityFX/signedbin`). They are
 copyright Advanced Micro Devices, Inc. and licensed under AMD's licence for those binaries (`docs/license.md` of the
 SDK): installing, copying and distributing them in binary form is allowed, with AMD's notice and disclaimers kept;
 reverse engineering, decompiling or disassembling them is not. The weave only calls their public functions
 (`weave/d3d12_xs.cpp`, the FidelityFX border). They are not vendored into this repository: get the SDK release
-yourself (see `docs/BUILD-AND-RUN.md`) and place the loader and its upscaler beside the game's program file.
+yourself (see `docs/BUILD-AND-RUN.md`) and place the loader beside the game's program file. The weave's use of AMD's FSR names and structures follows the SDK's
+public headers and its MIT-licensed source (`Kits/FidelityFX/api`); the weave reads nothing inside AMD's binaries and
+calls them only by their public names.
 
 ## Third-party library used at run time: bcpack-rs (MIT OR Apache-2.0)
 
