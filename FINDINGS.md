@@ -7260,3 +7260,14 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   (plain or zlib, into the program's memory or into physical pages), and says it in full ("storage, the whole start so
   far: ...") whenever a reason and a file appear together for the first time and whenever the number not carried out
   reaches a power of two. Nothing carried out differently. weave\build.cmd 27 of 27. In the port (xcrdapi.dll).
+## 2026-12-01 - the storage tally, one line a row (start 20:55; built, in the port, not started yet)
+
+- **ExCorvus's start of 20:55** (runs/2026-12-01-2055-port): "just wondering if it's pcpack or those, can we not just
+  fork them or so?" The tally reached the log, but each tally was one message, and the log takes 2,048 characters a
+  message: the last rows (the texture databases, last in the alphabet) were cut off, and other threads' lines fell
+  between its parts. As far as it reached: 58,221 requests carried out, 2,736 not; BCPack from ttdb_graphics, the maps,
+  interiors, peds and decorations databases, octa_imposters, peds_loose, lighting and textures_loose. The memory
+  library: 64 times an empty page-table entry for a zlib piece into its page at the go; no failure for plain reads
+  into pages.
+- **Built** (weave/xcrdapi.cpp): each tally is written as a numbered heading and one line a row ("storage tally N: ...").
+  weave\build.cmd 27 of 27. In the port (xcrdapi.dll).
