@@ -6834,3 +6834,38 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   "try to switch HDR on" through Windows' real object answers 1 and the three numbers. weave\build.cmd 27 of 27. In
   the port: d3d12_xs.dll (16:23) and xgameruntime.dll (16:22). The plane order stays swapped (entry above).
 - Filed: the starts of 16:09 (ended at 6 s, before the intro) and 16:12 (the planes swapped, no video, 79 s).
+
+## 2026-12-01 - HDR on changes the program's planes; the program's own memory plan for the large heap (agent's starts 16:30, 16:41, 16:43; read in the program file)
+
+- ExCorvus: "can you start it without me. utilize a script with screenshots"; then "you are allowed to press A, you are
+  just not allowed to rellace the controller input with keyboards altogether ... an A button Press is ok, but not
+  create a new input method". The agent started the port three times (its window on her screen, the weave's log in a
+  console window, a picture every 2 s kept on the PC only), nobody pressed A, and closed it each time.
+- **HDR on (start 16:30):** the program answers the weave's "HDR on" by changing its planes: plane 0 is now 3840 x 2160
+  in format 28, colour space 0, and plane 1 is 1920 x 1080 in format 24 (10-bit) in colour space 12 (HDR10). Laid with
+  plane 1 at the bottom and plane 0 over it. The press-A screen comes at about 15 s: one flat colour over the whole
+  screen (red 32, green 32, blue 44) with the account line; before it black. The program waited at the press-A screen
+  for 3 minutes without stopping.
+- **The rectangle's table (start 16:41):** the four places the rectangle reads, which no view of the weave's wrote, hold
+  no image descriptions: their words are numbers -1, 1, 0 and 0xffffffff in the pattern of a rectangle's corners
+  (position, white, picture coordinates), and one word of place 0 counts up by 0x20000 with every frame. Read as the
+  console's image descriptor, the address in them is 0 or 0x3f80000000; no texture was placed there.
+- **Where the table lies (start 16:43):** in the large heap shaders see (1,245,184 places, 39,845,888 bytes, on the
+  memory library's memory), about 11.4 MiB in, moving 128 KiB a frame. From 11 MiB on (0xB00000), the heap's memory is
+  also a region of the memory library (kind 2, 0x1b00000 bytes, ending where the heap ends), and the program placed its
+  174 MiB buffer (182,452,224 bytes, device slot 133, read whole through a buffer view of format 39) at that same
+  address, just before the heap was made; its vertex buffers lie there. The same 0xB00000 in the start of 16:12.
+- **Read in the program file:** fn 0x2478440 (graphics set-up) asks the descriptor size of each heap kind 0 to 4 in a
+  row and keeps only kind 0's (kind 4: vkd3d answers "unhandled", the answer is not used there; the agent's first
+  reading that it sized the heap was wrong and is withdrawn). It then hands fn 0x5cabb00 a start and a size of its own
+  (the sum of two numbers it keeps in its data at image+0x75df168 and +0x75df190; the start at +0x75df188); fn
+  0x5cabb00 divides the size by kind 0's descriptor size for the count and calls fn 0x1cf3280, which registers the
+  start with its own allocator for the creating call, makes the heap (shader-visible) and stops at image+0x1cf336c if
+  the heap does not begin there. So the 38 MiB and its place are the program's own plan, an 11 MiB part and a 27 MiB
+  part, and the program's 174 MiB buffer begins where the second part begins: the program shares that memory on purpose
+  (AGENTS rule 11). Those numbers were not in the dumps (their data is not kept).
+- **Open:** why the rectangle's table places hold rectangle corners when it draws - whether the program writes its
+  descriptions there in a way the weave does not see, or the address of the table as the weave reads it is not the one
+  the program meant.
+- weave/d3d12_xs.cpp, the rectangle look: for a place no view of the weave's wrote, its words, the console descriptor's
+  address in them and the texture placed there; for the table, its heap, its place in it and the memory there.
