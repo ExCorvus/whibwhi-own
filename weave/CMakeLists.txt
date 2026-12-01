@@ -49,6 +49,11 @@ string(SUBSTRING "${WHIWHI_TRANSLATOR_HASH}" 0 16 WHIWHI_TRANSLATOR_HASH)
 target_compile_definitions(d3d12_xs PRIVATE WHIWHI_TRANSLATOR_HASH="${WHIWHI_TRANSLATOR_HASH}")
 message(STATUS "shader store: translator ${WHIWHI_TRANSLATOR_HASH}")
 
+# The weave's thin file under the name AMD's D3D12 FSR loader opens its upscaler by: the loader's calls go through the
+# graphics library back into the installation's own upscaler (fsr_upscaler_door.cpp).
+add_library(fsr_upscaler_door SHARED fsr_upscaler_door.cpp)
+set_target_properties(fsr_upscaler_door PROPERTIES OUTPUT_NAME amd_fidelityfx_upscaler_dx12)
+
 # The console's texture-computer library and ray-tracing builder library, as honest skeletons.
 add_library(xg_xs SHARED xg_xs.cpp)
 target_compile_definitions(xg_xs PRIVATE WHIWHI_XG_XS_BUILD)
