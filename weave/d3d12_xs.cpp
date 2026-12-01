@@ -14632,6 +14632,39 @@ D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int vi
             if (arrangement > alignment) {
                 alignment = arrangement;
             }
+            // An answer out of the ordinary (ExCorvus, 2026-12-01: "builf it"): as a Series S the program's texture
+            // pool (fn 0x2473e20) stopped itself at image+0x2473e88 because the pool's need, built from these answers
+            // and padded to the largest alignment among them (fn 0x1a0da90), was larger than its room. Each
+            // description whose answer has an alignment above 64 KiB, or a size more than twice its plain rows and
+            // at least 1 MiB above them, is written once.
+            if (bytes && total_bytes) {
+                WhiwhiXgDescription plain = asked;
+                plain.layout = 0x100;
+                const unsigned long long rows = total_bytes(&plain);
+                if (alignment > 0x10000 || (rows && bytes > 2 * rows && bytes - rows >= (1ull << 20))) {
+                    static std::mutex odd_lock;
+                    static std::set<std::string> odd_seen;
+                    char key[160];
+                    std::snprintf(key, sizeof(key), "%d %llu %u %u %u %d %x %x", static_cast<int>(d.Dimension),
+                                  static_cast<unsigned long long>(d.Width), d.Height,
+                                  static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels),
+                                  static_cast<int>(d.Format), asked.layout, static_cast<unsigned>(d.Flags));
+                    bool first = false;
+                    {
+                        std::lock_guard<std::mutex> hold(odd_lock);
+                        first = odd_seen.size() < 128 && odd_seen.insert(key).second;
+                    }
+                    if (first) {
+                        logf("%s: AN ANSWER OUT OF THE ORDINARY: a texture of dimension %d, %llu x %u x %u, %u mips, "
+                             "format %d, %u samples, layout number 0x%x, flags 0x%x takes %llu bytes with alignment "
+                             "0x%llx (its arrangement's own 0x%llx); in rows it would take %llu bytes\n",
+                             where, static_cast<int>(d.Dimension), static_cast<unsigned long long>(d.Width), d.Height,
+                             static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels),
+                             static_cast<int>(d.Format), d.SampleDesc.Count, asked.layout,
+                             static_cast<unsigned>(d.Flags), bytes, alignment, arrangement, rows);
+                    }
+                }
+            }
             if (bytes == 0) {
                 failed = true;
                 logf("%s: no size for a texture of dimension %d, %llu x %u x %u, %u mips, format %d, %u samples, "
