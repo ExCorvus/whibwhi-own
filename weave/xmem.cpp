@@ -1010,25 +1010,6 @@ unsigned long long whiwhi_xmem_regions(WhiwhiXmemRegion* out, unsigned long long
     return i;
 }
 
-int whiwhi_xmem_page_number(const void* address, unsigned* number) {
-    if (!number) {
-        return 0;
-    }
-    *number = 0;
-    Guard guard;
-    const std::uint64_t at = address_of(address);
-    const Region* region = find_region(at);
-    if (!region || region->kind != WHIWHI_XMEM_PAGES) {
-        return 0;
-    }
-    const std::uint64_t step = (at - region->base) / kPage;
-    if (step >= region->page.size() || !region->page[step]) {
-        return 0;
-    }
-    *number = region->page[step];
-    return 1;
-}
-
 void whiwhi_xmem_statistics(WhiwhiXmemStatistics* out) {
     Guard guard;
     State& s = state();
