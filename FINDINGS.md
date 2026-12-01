@@ -6954,3 +6954,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   single words at 4, 8, 12, 68, 76, 124, 328, 504, 1928 (counted over shaders: 744, 517, 515, 514, 514, 514 for the first
   six). Some shaders use s0 to s3 directly as a buffer description (90). Unnamed by the module's tables: so it is what
   the console's system hands every such shader itself, the same places every time, not something the program writes.
+
+## 2026-12-01 - the fixed samplers arrive through s0:s1, as the module's own table says (built, agent's start 17:41)
+
+- ExCorvus: "go on. we already found that the gane just closes itself when it's not in funus" (the program closing when
+  its window is not in front is known; the entry of 17:26/17:27 above is not a new finding).
+- **Read in the module (the door's readings, the bytes after the program):** after the code comes only the filler, then
+  the module's own tables. A fixed sampler's entry (kind 4), e.g. 4 0 0 0x13 0x1500: shader register s19, and in its last
+  word the low byte 0 (the register it arrives in: s0) and the second byte 0x15 (its number in the root signature's list,
+  as the module reader's own note says). The numbers run 0, 1, 2, ... over registers 14, 6, 0, 16, 8, 18, ...; the
+  shaders load 16 bytes through s0:s1 at 0, 16, 32, 48, 64, 80: fixed samplers number 0 to 5. So s0:s1 is the table of
+  the root signature's fixed samplers, 16 bytes a sampler, named by the module itself; the door had taken a fixed sampler
+  to "arrive in no register".
+- **Built** (dxil-spirv a25e739c, vkd3d bdf04486; whiwhi weave/d3d12_xs.cpp): the door takes a kind-4 entry as naming the pair at
+  its register, and that pair as the fixed samplers' table (a sampler table of space 1024, place k = fixed sampler k) when
+  all fixed samplers name the same pair, every load through it takes one whole sampler at a 16-byte place, and the pair
+  is read for nothing else; otherwise such loads stay untraced and are refused by name. The weave's PC root signature
+  declares fixed sampler number k as register k of space 1024 (until now the space after the last parameter; the drawing
+  pass refuses fixed samplers either way). Door test: a fixed sampler in s0 is made, its SPIR-V sampler in set 1024; all
+  20 as expected, spirv-val accepts all. The door's readings also show the module after the program.
+- **The start of 17:41** (runs/2026-12-01-1741-port): after 2048 calculating shaders, "a user register its table does not
+  name" 160 (808 at 17:20); 159 made; 195 reached the card. The reasons now, largest first: a buffer access by element
+  number 488 + 180 + 53, a register at its start that its setup words do not give it 293, a thread number its setup
+  words do not give it 232, a user register its table does not name 160, a sampler from no sampler table 97, a scalar
+  load the door cannot trace 51.
