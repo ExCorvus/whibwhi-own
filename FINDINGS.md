@@ -7648,3 +7648,37 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   and now with device slot 76 and the kept objects (e20a282) in the weave. docs/BUILD-AND-RUN.md and NOTICE.md say so.
 - Open from the last start with it (22:13): right after its first dispatch the driver refused to take over 256 MiB
   pieces of the program's write-combined memory, submissions failed, the device was lost (driver reset).
+## 2026-12-02 - Vulkan FSR at 00:08, and AMD's D3D12 loader in front of the game's own FSR (built, in the port, not started yet)
+
+- **ExCorvus's start of 00:08:53** (runs/2026-12-02-0008-port) with AMD's Vulkan FSR: make, ask and the first dispatch
+  answered 0 (no second dispatch written); four lines after the first dispatch the driver refused to take over 256 MiB
+  windows of one region of the program's write-combined memory (allocated from 0x948A00000, about 826 MiB): vr
+  -1000072003, VK_ERROR_INVALID_EXTERNAL_HANDLE, which vkd3d reports as 0x8007000e; 923 refusals of 146 windows, each
+  starting 64 KiB or more after another; no failed submission, no lost device. ExCorvus: "that loaded long"; "it closed
+  itself only because i clicked the window away x3" (the end at 128 s came after that; the program ran through the
+  refusals). Crash note: Game Running 1:36, frame 890.
+- **ExCorvus:** "i think we overfsr'd, the loader file is enough to include of ours" / "you are misanalysing. our weave
+  needs to translate from our loader into the game's fsr. i was wrong" / "yes, the d3d12. i thought so, see" / (on
+  reading the names of the upscaler files' functions) "are we looking into their files or are we utilizing learning
+  something that we are allowed to?" / "yes, ofc, we can just translate, because we understand both sides too, we don't
+  need to look behind either" / "buiild it. this is mere debugging, i think".
+- **From AMD's public kit only:** the loader "only manages the loading of effect type DLLs" and opens an effect by file
+  name: a module of that name already in the process, else the program's folder, else the loader's (ffx-api.md, "Effect
+  DLL lookup"). AMD's MIT-licensed source of an effect's inside (api/internal/ffx_api.cpp) offers the five public
+  functions ffxCreateContext, ffxDestroyContext, ffxConfigure, ffxQuery, ffxDispatch, marked for export; the provider
+  choice (api/internal/ffx_provider.h) first asks the driver for a "driver-side provider" in D3D12 and Vulkan builds,
+  which is where AMD's D3D12 upscaler went into amdxc64.dll at 00:03. Nothing inside AMD's binaries was read.
+- **Built** (babf3a3): weave/fsr_upscaler_door.cpp -> amd_fidelityfx_upscaler_dx12.dll, the weave's thin file under the
+  name the D3D12 loader opens; it offers the five public names and hands each call to d3d12_xs.dll (whiwhi_up_*,
+  namespace ffx_way_back), which copies the description chain and translates it back: the device description under
+  the public D3D12 number (0x2) becomes the program's (0x1000002) with the weave's wrapper of that device, and every
+  value that is a PC object behind one of the weave's live wrappers becomes that wrapper; then it calls the
+  installation's own upscaler (amd_fidelityfx_upscaler_xbox.dll, found by file name in the program's folder) by the
+  same public names. The log says each call, what was handed back, and the game's upscaler's answer. docs, NOTICE and
+  weave/README.md say so. 27 of 27.
+- **In the port:** amd_fidelityfx_loader_dx12.dll (AMD's, signed), the weave's amd_fidelityfx_upscaler_dx12.dll (not
+  signed), d3d12_xs.dll; AMD's own D3D12 upscaler stays in C:\whiwhi-alpha\set-aside-dx12-fsr, the Vulkan FSR in
+  C:\whiwhi-alpha\set-aside-vulkan-fsr. The chain: the program -> the border (PC D3D12 terms) -> AMD's D3D12 loader ->
+  the weave's thin file -> back into the console's terms -> the game's own upscaler.
+- **Not known before the start:** whether the loader asks for these five names; whether it opens an upscaler file that
+  is not signed by AMD; whether the loader itself asks AMD's driver (amdxc64.dll) before it opens the file.
