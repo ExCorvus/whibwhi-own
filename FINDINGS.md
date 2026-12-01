@@ -7344,3 +7344,35 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   The check's own mistake on the way: it expected the start of the second page to be zero, where the first request's
   bytes run on from the first page; changed to "unchanged by the refused request". Run once with whiwhi_bcpack.dll
   beside it: all checks passed. In the port: xcrdapi.dll.
+## 2026-12-01 - the second memory: the driver timeout of 15:17 came from the graphics library; the memory below 1 TiB back (built, in the port, not started yet)
+
+- ExCorvus, taking up the layers again inside out: "we need to just do the layers accordingly. i need to see
+  something"; on the graphics library's fallback: "this error is inside original VKD3D? let us fix it. we need to do it
+  accordingly".
+- **Read again in the record** (this file, "a living world" and "DRIVER TIMEOUT at the port start of 15:17"; the
+  weave's logs in runs/2026-12-01-1507-port and runs/2026-12-01-1517-port): the start of 15:07 (memory about 2 TiB up)
+  ended with the C++ exception of XboxBvhBuilder.dll at about 80 s. The start of 15:17 (memory below 1 TiB) has no C++
+  exception in the weave's log, and it reached the program's first upscaler dispatch at 78 s, which no start before
+  had. The refusals to take memory over and the device loss came after that dispatch.
+- **Read in the fork** (libs/vkd3d/memory.c, vkd3d_import_host_memory, written in vkd3d-proton by its authors in 2021
+  and 2022): when the driver refused to take over memory the program gave, the original made a host-visible memory of
+  its own and gave that to the graphics card ("Generally the app will access the memory through the main host
+  pointer, so it's fine"). That is two memories: the program writes into its own, the graphics card reads the other,
+  which nothing writes. In the start of 15:17 that happened again and again, 256 MiB each time, until the device's
+  memory was used up ("Failed to submit command buffer, vr -2") and the device was lost. The original also took the
+  memory over as any memory type the resource allows (types 3 and 7 in the log), without asking the driver which
+  types this memory can be taken over as (vkGetMemoryHostPointerPropertiesEXT); Vulkan requires one of the types the
+  driver names (VUID-VkMemoryAllocateInfo-memoryTypeIndex-01744). The fork's own roads for buffers and textures in rows
+  (vkd3d_import_internal_buffer_memory, vkd3d_import_image_memory) already asked first and had no fallback. The driver
+  probe of the same afternoon chose its types the way Vulkan requires, and the driver took every shape over, also
+  below 1 TiB. That the types not asked for are why the driver refused at 15:17 is an inference, not seen.
+- **Built** (ExCorvus/vkd3d-xbox 581dfd5f): the driver is asked first; the program's memory is taken over only as a
+  type that both the resource allows and the driver names; a refusal is the driver's answer and is returned as it
+  is, with the types and Windows' own description of the pages in the log ("No second memory is made"). The
+  host_import_fallback option, set by vkd3d-proton for some other games, makes no second memory either.
+- **Built** (weave/xmem.cpp, weave/tests/test_xmem.cpp): the program's memory below 1 TiB again, as built at 15:16
+  (27e2d17, e01fcda) and taken out at 15:24 (c13bc5f, 407edc1). weave\build.cmd 27 of 27. In the port: xmem.dll and
+  d3d12core.dll.
+- What the next start can show: whether the ray-tracing library passes without its exception, whether the driver
+  takes the program's memory over, and if not, the first refusal with the types the driver named. A refusal now
+  stands where it happens; the program gets the driver's answer.
