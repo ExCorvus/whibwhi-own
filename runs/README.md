@@ -33,3 +33,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-0222-port` | ExCorvus's port start with the door's layers: "now it flatlined" - the program fell in its start-up inside dxil-spirv's structurizer, at a loop with two ways in (its crash note) |
 | `2026-12-01-0226-port` | ExCorvus's port start, the same build again: the same fall after 12 s (its crash note) |
 | `2026-12-01-0250-port` | ExCorvus's port start with the front doors: no fall, through the start-up, the cube shader in every frame; black |
+| `2026-12-01-0309-port` | ExCorvus's port start with the buffers named by their address answered by Windows' library: "no paint" |
