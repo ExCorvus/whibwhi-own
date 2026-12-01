@@ -86,3 +86,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1955-port` | ExCorvus's port start, played until it stopped by itself: the door named 16 shaders by brightness weights (a check too loose), none with the video's numbers; the XboxBvhBuilder exception |
 | `2026-12-01-2004-port` | ExCorvus's port start with constants read through the heap: 240 of 2048 made, the same shaders now stop at plain buffer reads through the heap; the XboxBvhBuilder exception |
 | `2026-12-01-2017-port` | ExCorvus's port start, the longest so far: the rows behind the page record answered, 50,089 of 65,536 views; the XboxBvhBuilder exception |
+| `2026-12-01-2024-port` | ExCorvus's port start: AMD's arrangement in ordinary memory, none of its bytes to read; the planes' order a rule of the weave's own; the XboxBvhBuilder exception |
+| `2026-12-01-2048-port` | ExCorvus's port start: the storage queue holds until the go, Windows' I/O ring reads; zlib pieces still find empty page entries at the go; the XboxBvhBuilder exception |
