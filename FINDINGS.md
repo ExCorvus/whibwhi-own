@@ -6515,3 +6515,30 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
     program's shaders set. The translator's own hash changes: the next start writes a new store, every shader once on
     the program's clock.
   - weave/tests/test_xg.cpp: 256 x 4 BC6H 0x116 and 16 KiB, 4 x 4 BC7 0x116, a line in rows. weave\build.cmd 27 of 27.
+
+## 2026-12-01 - the balanced flag; the setreg reason named where the refusal happens (port start 14:28; built, in the port, not started yet)
+
+- **Her start of 14:28:36 as a Series S** (f1087f4): "i've played through until the point where it stops". Stopped at
+  52.5 s, ten seconds later than 14:06, at the same check image+0x4ffd879. The crash dump: texture 29 of the program's
+  table, 0x10000 (64 KiB) asked. The last size question of the faulting thread: 256 x 256, format 71 (BC1), one level,
+  layout left to the device - answered 0x11a (AMD's 64 KiB block), 65,536 bytes, where its bytes are 32,768.
+  runs/2026-12-01-1428-port.
+- **Why:** AMD's driver core hands the chooser its tiling mode as flags. Its default mode is Balanced (PAL palImage.h
+  TilingOptMode::Balanced = 0; AMD's Vulkan driver settings_xgl.json, ImageTilingOptMode default Balanced), which sets
+  opt4space (PAL addrMgr2.cpp): a larger block only while it wastes at most half again the smallest arrangement's size.
+  The weave did not set it, so the chooser took a block twice the texture's size.
+- **ExCorvus:** "it has the hand amd the quality flag, because that is the setting. iirc." AMD's chooser has no flag of
+  that name; the driver's modes are Balanced (the default), OptForSpace and OptForSpeed. Built with Balanced.
+- **My mistake in the build before:** the naming of SOPK 21 was put into the translator's sopk(), but a gate of covered
+  instructions (shader_pc.cpp, instruction()) refuses an instruction not on its list before sopk() is reached. The
+  store of 14:28 (translator b5c712510b3a9656: 2,072 shaders, 1,196 refused) still says "not written: SOPK 21" with
+  no detail, 401 vertex and 105 pixel shaders. Not checked before the start; that half of the start was spent for
+  nothing.
+- **Built** (ExCorvus: "let's go ahead"):
+  - weave/addr_bridge.cpp: the chooser is asked with opt4space set. 256 x 256 BC1 one level: 0x116, 32,768 bytes.
+    Unchanged: 256 x 256 BC1 with 7 levels and 512 x 512 BC1 (0x11a), 256 x 4 BC6H (0x116, 16 KiB), lines in rows.
+    whiwhi_addr.dll rebuilt with scripts/setup_addrlib.ps1.
+  - weave/shader_pc.cpp: the reason of SOPK 21 is written at the gate (setreg_not_written): "hardware register N, bits a
+    to b, set to 0x..".
+  - weave/tests/test_shader_pc.cpp: a made-up shader with s_setreg_imm32_b32 hwreg(MODE, 4, 4) = 0xf must be refused
+    with "hardware register 1 (MODE), bits 4 to 7, set to 0xf" in its reason - passes. weave\build.cmd 27 of 27.
