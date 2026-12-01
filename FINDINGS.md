@@ -7590,3 +7590,36 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   upscaler came to hold a bare vkd3d heap"). Crash note: Game Running 1:40, frame 903. After the fault the driver
   refused twice to take over 256 MiB of the program's memory (out of memory); no lost device.
 - e20a282 stays (a kept object comes back as the wrapper that went in). Nothing else built.
+## 2026-12-02 - AMD's D3D12 FSR as the one agent of the game and the weave (built, in the port, not started yet)
+
+- **ExCorvus, in order:** "fsr functions arrive in tiny wrappers?" / "like spidereggs. or silkcocoons." / "i think we
+  might have to give fsr a twin from a planet where they live long and prosper" / "we need to guide the functions into
+  the fsr through the game install too, not only the weave" / "it is almost like the work we needed to do in the very
+  beginning, where the weave now tells many of the libraries that are "exclusive" (they only have a different name) the
+  windows counterpart. the thinnes parts of the weave" / "the weave needs to take the game's "can fsr do this for me
+  please" to our fsr" / "the weave and the game both are the game" / "the game and the weave both need to talk to the
+  same FSR. think of it as their agent" / "the functions should carry the same name, but under a different register
+  number. and the agent is our fsr, because it is also the agent of windows. and the game's agent likes windows' wife
+  better" / "is the vulkan FSR really correct? we can use the normal une too, and i think it passes FSR before vkd3d" /
+  "i have FSR unlocked. we have to try anyways, because of the way our weave behaves and the open source projects we
+  forked, our software carries DX12 and vulkan in irregular sequence. but let's try".
+- **Three FSRs on this PC:** the AMD driver's D3D12 FSR in System32 (works only with AMD's own D3D12 driver; met the
+  port's device on 2026-12-01 07:40 and stopped in amdxc64.dll); AMD's Vulkan FSR of the SDK 2.4.0 (below vkd3d, the
+  weave opens vkd3d's lists for Vulkan work; 22:13 ended with the driver reset after its first dispatch); AMD's D3D12
+  FSR of the same SDK (`signedbin`: amd_fidelityfx_loader_dx12.dll 2.3.0.4555 and amd_fidelityfx_upscaler_dx12.dll
+  4.1.2.4555, signed by Advanced Micro Devices, signatures valid), never tried until now.
+- **The register number** (AMD's public ffx_api.h): a description type carries the backend in its top byte, D3D12 0x00,
+  Vulkan 0x01, the Windows console 0x02. The program's create chain is 0x10000 (make an upscaler) -> 0x1000002 (its
+  device) -> 0x1000b; its device description is the public D3D12 one (FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12,
+  0x2: a header, then the device) under another number.
+- **Built** (2426699; weave/d3d12_xs.cpp, the FidelityFX border; weave/own_process.cpp): the program's FSR calls
+  (ffxCreateContext, ffxDestroyContext, ffxDispatch, ffxQuery, ffxConfigure) keep their names and go to the border
+  when AMD's D3D12 or Vulkan loader lies beside the program; the D3D12 one is taken first. For it each call gets a copy
+  of the description chain in which the device description has the public D3D12 number with the PC device behind the
+  weave's wrapper, and every other value that is one of the weave's live wrappers is its PC object (picture, command
+  list, device); nothing is opened for Vulkan work. After a dispatch the descriptor heaps the program last set on the
+  list are set on it again, as before. The log line says what was handed on as the PC's D3D12 objects and what AMD's
+  library answered. The installation's own FSR stays installed and is no longer called. docs/BUILD-AND-RUN.md and
+  NOTICE.md say so.
+- **In the port:** d3d12_xs.dll, xmem.dll, amd_fidelityfx_loader_dx12.dll, amd_fidelityfx_upscaler_dx12.dll;
+  weave_files.txt names 2426699. weave\build.cmd 27 of 27.
