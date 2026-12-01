@@ -16180,6 +16180,221 @@ void note_present_fields(const unsigned char* planes, unsigned int plane_count, 
          words[6], words[7]);
 }
 
+// The planes of one present laid as the Windows console's display lays them (ExCorvus, 2026-12-01: "it continuously
+// folders them to the front of the screen"; "if the answer is correct, we still have to use the correct answer xP").
+// As a Series S the program presents two planes at every present: plane 0 its scene (1920 x 1080) and plane 1 a
+// 3840 x 2160 plane over it (its menus, loading screens and what it draws over the scene); the display lays plane 1 over
+// plane 0. Until 2026-12-01 the weave showed only plane 0, which nothing in the program writes there: black.
+// A plane record (0x48 bytes, the public D3D12XBOX_PRESENT_PLANE_PARAMETERS in its order): +0x00 token, +0x08 count of
+// resources, +0x10 the resources, +0x18 a source rectangle in the plane's pixels (D3D12_RECT, or none: all of it),
+// +0x20 a placement on the screen in parts of it (four floats left, top, right, bottom, or none: all of it), +0x28 a
+// colour space, +0x2c a scale filter, +0x40 flags. The picture shown is as large as the largest plane; plane 0 is laid
+// over the whole of it opaque, each further plane over it with its own transparency, its colours taken as already
+// multiplied by it (a display plane's; the plane's flags and colour space are written in the log, not used). The way
+// to lay them is the Windows console display's own, as public descriptions of this program started as a Series S tell
+// (the projects VIctory and xcl, descriptions only, none of their code); ExCorvus: "all of these people basically
+// applied microsoft's correct way to do it". A small drawing pass does it on the graphics device: a triangle
+// over the screen, its shaders compiled by Windows' own compiler (d3dcompiler_47.dll); up to four planes.
+namespace compose {
+
+struct Plane {
+    ID3D12Resource* surface = nullptr;  // the PC surface
+    D3D12_RESOURCE_DESC desc{};
+    float source[4] = {0, 0, 1, 1};      // left, top, right, bottom in parts of the plane
+    float place[4] = {0, 0, 1, 1};       // left, top, right, bottom in parts of the screen
+    int colour_space = 0;
+    unsigned scale_filter = 0, flags = 0;
+};
+
+const char kShaders[] =
+    "#define RS \"RootFlags(0), DescriptorTable(SRV(t0, numDescriptors=4), visibility=SHADER_VISIBILITY_PIXEL), "
+    "RootConstants(num32BitConstants=36, b0, visibility=SHADER_VISIBILITY_PIXEL), StaticSampler(s0, "
+    "filter=FILTER_MIN_MAG_MIP_LINEAR, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP, "
+    "visibility=SHADER_VISIBILITY_PIXEL)\"\n"
+    "Texture2D<float4> planes[4] : register(t0);\n"
+    "SamplerState linear_clamp : register(s0);\n"
+    "cbuffer Planes : register(b0) { float4 source[4]; float4 place[4]; uint count; uint3 unused; };\n"
+    "struct Between { float4 position : SV_Position; float2 uv : TEXCOORD0; };\n"
+    "[RootSignature(RS)]\n"
+    "Between vs(uint id : SV_VertexID) {\n"
+    "    Between o;\n"
+    "    o.uv = float2((id << 1) & 2, id & 2);\n"
+    "    o.position = float4(o.uv * float2(2, -2) + float2(-1, 1), 0, 1);\n"
+    "    return o;\n"
+    "}\n"
+    "float4 at(uint i, float2 uv) {\n"
+    "    float2 local = (uv - place[i].xy) / max(place[i].zw - place[i].xy, 1e-6);\n"
+    "    if (any(local < 0) || any(local > 1)) return float4(0, 0, 0, 0);\n"
+    "    float2 s = lerp(source[i].xy, source[i].zw, local);\n"
+    "    if (i == 0) return planes[0].SampleLevel(linear_clamp, s, 0);\n"
+    "    if (i == 1) return planes[1].SampleLevel(linear_clamp, s, 0);\n"
+    "    if (i == 2) return planes[2].SampleLevel(linear_clamp, s, 0);\n"
+    "    return planes[3].SampleLevel(linear_clamp, s, 0);\n"
+    "}\n"
+    "[RootSignature(RS)]\n"
+    "float4 ps(Between v) : SV_Target {\n"
+    "    float3 colour = at(0, v.uv).rgb;\n"
+    "    for (uint i = 1; i < count; ++i) { float4 over = at(i, v.uv); colour = over.rgb + colour * (1 - over.a); }\n"
+    "    return float4(colour, 1);\n"
+    "}\n";
+
+struct Composer {
+    bool tried = false;
+    ID3D12RootSignature* root = nullptr;
+    ID3D12PipelineState* pipeline = nullptr;
+    ID3D12DescriptorHeap* views = nullptr;   // four shader resource views, shader-visible
+    ID3D12DescriptorHeap* targets = nullptr; // one render target view
+    DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
+};
+Composer g_composer;
+
+// Makes the pass for pictures of `format`; said once either way.
+bool ready(ID3D12Device* device, DXGI_FORMAT format) {
+    Composer& c = g_composer;
+    if (c.tried) {
+        return c.pipeline && c.format == format;
+    }
+    c.tried = true;
+    c.format = format;
+    using Compile = HRESULT(WINAPI*)(const void*, SIZE_T, const char*, const void*, void*, const char*, const char*, UINT,
+                                     UINT, ID3DBlob**, ID3DBlob**);
+    const HMODULE compiler = LoadLibraryExA("d3dcompiler_47.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    const auto compile = compiler ? reinterpret_cast<Compile>(GetProcAddress(compiler, "D3DCompile")) : nullptr;
+    if (!compile) {
+        logf("PresentX: Windows' shader compiler (d3dcompiler_47.dll) is not there - the planes cannot be laid\n");
+        return false;
+    }
+    ID3DBlob *vs = nullptr, *ps = nullptr, *errors = nullptr;
+    HRESULT hr = compile(kShaders, sizeof(kShaders) - 1, "whiwhi planes", nullptr, nullptr, "vs", "vs_5_0", 0, 0, &vs,
+                         &errors);
+    if (hr == 0) {
+        if (errors) {
+            errors->Release();
+            errors = nullptr;
+        }
+        hr = compile(kShaders, sizeof(kShaders) - 1, "whiwhi planes", nullptr, nullptr, "ps", "ps_5_0", 0, 0, &ps,
+                     &errors);
+    }
+    if (hr != 0 || !vs || !ps) {
+        logf("PresentX: Windows' shader compiler refused the planes' pass (0x%lx): %s\n", static_cast<unsigned long>(hr),
+             errors ? static_cast<const char*>(errors->GetBufferPointer()) : "no message");
+        if (errors) errors->Release();
+        if (vs) vs->Release();
+        if (ps) ps->Release();
+        return false;
+    }
+    hr = device->CreateRootSignature(0, ps->GetBufferPointer(), ps->GetBufferSize(), IID_PPV_ARGS(&c.root));
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC pd{};
+    pd.pRootSignature = c.root;
+    pd.VS = {vs->GetBufferPointer(), vs->GetBufferSize()};
+    pd.PS = {ps->GetBufferPointer(), ps->GetBufferSize()};
+    pd.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    pd.SampleMask = UINT_MAX;
+    pd.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    pd.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    pd.RasterizerState.DepthClipEnable = TRUE;
+    pd.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    pd.NumRenderTargets = 1;
+    pd.RTVFormats[0] = format;
+    pd.SampleDesc.Count = 1;
+    if (hr == 0) {
+        hr = device->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&c.pipeline));
+    }
+    if (hr == 0) {
+        D3D12_DESCRIPTOR_HEAP_DESC hd{};
+        hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+        hd.NumDescriptors = 4;
+        hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+        hr = device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&c.views));
+    }
+    if (hr == 0) {
+        D3D12_DESCRIPTOR_HEAP_DESC hd{};
+        hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+        hd.NumDescriptors = 1;
+        hr = device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&c.targets));
+    }
+    vs->Release();
+    ps->Release();
+    if (hr != 0) {
+        logf("PresentX: the graphics device made no pass for the planes (0x%lx) - they cannot be laid\n",
+             static_cast<unsigned long>(hr));
+        if (c.pipeline) {
+            c.pipeline->Release();
+            c.pipeline = nullptr;
+        }
+        return false;
+    }
+    logf("PresentX: the pass that lays the planes is made (Windows' shader compiler, format %u)\n",
+         static_cast<unsigned>(format));
+    return true;
+}
+
+// Records the planes laid into `back` on `list`.
+void record(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resource* back, const Plane* planes,
+            unsigned count, unsigned long long width, unsigned height) {
+    Composer& c = g_composer;
+    const UINT step = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    D3D12_CPU_DESCRIPTOR_HANDLE at = c.views->GetCPUDescriptorHandleForHeapStart();
+    std::vector<D3D12_RESOURCE_BARRIER> into, back_again;
+    for (unsigned i = 0; i < 4; ++i) {
+        const Plane& p = planes[i < count ? i : 0];
+        D3D12_SHADER_RESOURCE_VIEW_DESC v{};
+        v.Format = p.desc.Format;
+        v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+        v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        v.Texture2D.MipLevels = 1;
+        device->CreateShaderResourceView(p.surface, &v, at);
+        at.ptr += step;
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        D3D12_RESOURCE_BARRIER b{};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b.Transition.pResource = planes[i].surface;
+        b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        b.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
+        b.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        into.push_back(b);
+        std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
+        back_again.push_back(b);
+    }
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition.pResource = back;
+    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    b.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
+    b.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    into.push_back(b);
+    std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
+    back_again.push_back(b);
+    list->ResourceBarrier(static_cast<UINT>(into.size()), into.data());
+    const D3D12_CPU_DESCRIPTOR_HANDLE target = c.targets->GetCPUDescriptorHandleForHeapStart();
+    device->CreateRenderTargetView(back, nullptr, target);
+    list->OMSetRenderTargets(1, &target, FALSE, nullptr);
+    const D3D12_VIEWPORT view{0, 0, static_cast<float>(width), static_cast<float>(height), 0, 1};
+    const D3D12_RECT cut{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
+    list->RSSetViewports(1, &view);
+    list->RSSetScissorRects(1, &cut);
+    list->SetGraphicsRootSignature(c.root);
+    ID3D12DescriptorHeap* heaps[1] = {c.views};
+    list->SetDescriptorHeaps(1, heaps);
+    list->SetGraphicsRootDescriptorTable(0, c.views->GetGPUDescriptorHandleForHeapStart());
+    float constants[36] = {};
+    for (unsigned i = 0; i < 4; ++i) {
+        const Plane& p = planes[i < count ? i : 0];
+        std::memcpy(constants + i * 4, p.source, sizeof(p.source));
+        std::memcpy(constants + 16 + i * 4, p.place, sizeof(p.place));
+    }
+    const unsigned n = count;
+    std::memcpy(constants + 32, &n, sizeof(n));
+    list->SetGraphicsRoot32BitConstants(1, 36, constants, 0);
+    list->SetPipelineState(c.pipeline);
+    list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    list->DrawInstanced(3, 1, 0, 0);
+    list->ResourceBarrier(static_cast<UINT>(back_again.size()), back_again.data());
+}
+
+}  // namespace compose
+
 HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigned char* planes,
                              const void* parameters) {
     rhythm::note_present();
@@ -16208,9 +16423,6 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
         }
         return 0x80004001L;
     }
-    if (plane_count > 1 && few(more_planes, 2)) {
-        logf("PresentX: %u planes given - only the first is shown\n", plane_count);
-    }
     auto* source = static_cast<ID3D12Resource*>(static_cast<Wrap*>(surface)->pc);
     const D3D12_RESOURCE_DESC desc = source->GetDesc();
     if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || desc.SampleDesc.Count != 1) {
@@ -16218,6 +16430,85 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
             logf("PresentX: the surface named is not a plain two-dimensional texture - not shown\n");
         }
         return 0x80004001L;
+    }
+    // More than one plane: each read (compose), the picture shown as large as the largest plane.
+    compose::Plane laid[4];
+    unsigned laid_count = 0;
+    D3D12_RESOURCE_DESC shown_desc = desc;
+    if (plane_count > 1) {
+        for (unsigned i = 0; i < plane_count && laid_count < 4; ++i) {
+            const unsigned char* record = planes + i * kPlaneBytes;
+            unsigned int count = 0;
+            void* const* resources = nullptr;
+            std::memcpy(&count, record + 0x08, 4);
+            std::memcpy(&resources, record + 0x10, 8);
+            if (count < 1 || !can_read(resources, sizeof(void*)) || kind_of(resources[0]) != kResource) {
+                if (few(more_planes, 4)) {
+                    logf("PresentX: plane %u names no surface of this library - left out\n", i);
+                }
+                continue;
+            }
+            compose::Plane& p = laid[laid_count];
+            p.surface = static_cast<ID3D12Resource*>(static_cast<Wrap*>(resources[0])->pc);
+            p.desc = p.surface->GetDesc();
+            if (p.desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || p.desc.SampleDesc.Count != 1) {
+                if (few(more_planes, 4)) {
+                    logf("PresentX: plane %u is not a plain two-dimensional texture - left out\n", i);
+                }
+                continue;
+            }
+            const D3D12_RECT* source_rect = nullptr;
+            const float* placement = nullptr;
+            std::memcpy(&source_rect, record + 0x18, 8);
+            std::memcpy(&placement, record + 0x20, 8);
+            if (source_rect && can_read(source_rect, sizeof(D3D12_RECT)) && source_rect->right > source_rect->left &&
+                source_rect->bottom > source_rect->top) {
+                const float w = static_cast<float>(p.desc.Width), h = static_cast<float>(p.desc.Height);
+                p.source[0] = source_rect->left / w;
+                p.source[1] = source_rect->top / h;
+                p.source[2] = source_rect->right / w;
+                p.source[3] = source_rect->bottom / h;
+            }
+            // The placement's form is not confirmed (four floats in parts of the screen is the reading): used only
+            // when it reads as such, else the plane covers the whole picture; its raw words are in the log.
+            if (placement && can_read(placement, 4 * sizeof(float))) {
+                float f[4];
+                std::memcpy(f, placement, sizeof(f));
+                const bool parts = f[0] >= 0 && f[1] >= 0 && f[2] <= 1 && f[3] <= 1 && f[2] > f[0] && f[3] > f[1];
+                if (parts) {
+                    std::memcpy(p.place, f, sizeof(p.place));
+                }
+                static std::atomic<int> raw{0};
+                if (few(raw, 4)) {
+                    unsigned words[4];
+                    std::memcpy(words, placement, sizeof(words));
+                    logf("PresentX: plane %u's placement words 0x%x 0x%x 0x%x 0x%x - %s\n", i, words[0], words[1],
+                         words[2], words[3],
+                         parts ? "read as parts of the screen" : "not parts of the screen; the plane covers it all");
+                }
+            }
+            std::memcpy(&p.colour_space, record + 0x28, 4);
+            std::memcpy(&p.scale_filter, record + 0x2c, 4);
+            std::memcpy(&p.flags, record + 0x40, 4);
+            if (p.desc.Width * p.desc.Height > shown_desc.Width * shown_desc.Height) {
+                shown_desc = p.desc;
+            }
+            ++laid_count;
+        }
+        static std::atomic<int> told{0};
+        if (told.fetch_add(1) < 2) {
+            for (unsigned i = 0; i < laid_count; ++i) {
+                const compose::Plane& p = laid[i];
+                logf("PresentX: plane %u of %u: %llu x %u, format %u; source %.3f,%.3f to %.3f,%.3f of it; placed at "
+                     "%.3f,%.3f to %.3f,%.3f of the screen; colour space %d, scale filter %u, flags 0x%x\n",
+                     i, plane_count, static_cast<unsigned long long>(p.desc.Width), p.desc.Height,
+                     static_cast<unsigned>(p.desc.Format), p.source[0], p.source[1], p.source[2], p.source[3],
+                     p.place[0], p.place[1], p.place[2], p.place[3], p.colour_space, p.scale_filter, p.flags);
+            }
+            logf("PresentX: %u planes laid as the Windows console's display lays them, into a picture of %llu x %u\n",
+                 laid_count, static_cast<unsigned long long>(shown_desc.Width), shown_desc.Height);
+        }
+        shown_desc.Format = desc.Format;
     }
     if (measuring()) {
         note_present_fields(planes, plane_count, parameters, desc);
@@ -16229,13 +16520,23 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
     if (p.given_up) {
         return 0x80004001L;
     }
-    if (!p.chain && !presenter_start(p, self, desc)) {
+    if (!p.chain && !presenter_start(p, self, shown_desc)) {
         p.given_up = true;
         return 0x80004001L;
     }
-    if (desc.Width != p.width || desc.Height != p.height || desc.Format != p.format) {
+    // A plane of another size than the swap chain's picture (one plane after presents of two, or the other way) is
+    // laid through the same pass, scaled to the picture; a plain copy only where the sizes agree.
+    const bool same = desc.Width == p.width && desc.Height == p.height && desc.Format == p.format;
+    if (laid_count == 0) {
+        laid[0].surface = source;
+        laid[0].desc = desc;
+        laid_count = 1;
+    }
+    const bool laying = (laid_count > 1 || !same) && desc.Format == p.format &&
+                        compose::ready(static_cast<ID3D12Device*>(g_device->pc), p.format);
+    if (!laying && !same) {
         if (few(refused, 6)) {
-            logf("PresentX: a surface of %llu x %u, format %u, where the swap chain was made for %llu x %u, format "
+            logf("PresentX: a picture of %llu x %u, format %u, where the swap chain was made for %llu x %u, format "
                  "%u - not shown\n",
                  desc.Width, desc.Height, static_cast<unsigned>(desc.Format), p.width, p.height,
                  static_cast<unsigned>(p.format));
@@ -16273,17 +16574,22 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
         }
         return hr ? hr : 0x80004005L;
     }
-    D3D12_RESOURCE_BARRIER barrier{};
-    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    barrier.Transition.pResource = back;
-    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
-    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
-    p.list->ResourceBarrier(1, &barrier);
-    p.list->CopyResource(back, source);
-    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
-    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
-    p.list->ResourceBarrier(1, &barrier);
+    if (laying) {
+        compose::record(static_cast<ID3D12Device*>(g_device->pc), p.list, back, laid, laid_count, p.width, p.height);
+    } else {
+        // One plane (or the pass could not be made, which is said once): plane 0 as it is.
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource = back;
+        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
+        barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
+        p.list->ResourceBarrier(1, &barrier);
+        p.list->CopyResource(back, source);
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+        barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
+        p.list->ResourceBarrier(1, &barrier);
+    }
     // Measuring run only: the pictures whose values are counted are also copied, in the same list, into a buffer
     // the CPU can read (the picture lies in the graphics library's memory, FINDINGS 2026-11-27), and counted there
     // once the copy has finished.
