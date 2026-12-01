@@ -27,3 +27,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-0036-port` | ExCorvus's port start with the setup words: 107 of the first 2,048 calculating shaders made; one rectangle draw a frame, one or two held jobs; no picture |
 | `2026-12-01-0057-port` | ExCorvus's port start with the door's analysis and the frame's jobs named: three calculating shaders run by the frames, one held in nearly every frame (a volume of 33 x 33 x 33) |
 | `2026-12-01-0155-port` | ExCorvus's port start with 16-bit image reads, the lens's new eye and FSR by the driver: the cube shader runs in every frame; no FSR call; the lens made no copy (wrong submit way); no picture |
+| `2026-12-01-0200-port` | ExCorvus's port start with the lens copying: the program stopped after 65 s, a write at address 0 at image+0x3259358 on a job thread (its crash note) |
+| `2026-12-01-0203-port` | ExCorvus's port start with the lens's window: the cube written (59 % of its bytes not zero) but shown black; everything else copied all zero |
