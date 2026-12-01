@@ -11334,8 +11334,10 @@ void forget(Wrap* texture) {
 
 // The PC textures placed at exactly this address, the newest first, each with one reference the caller gives back.
 // in_rows, when given, gets for each of them whether it lies in the program's memory in rows (made by the fork on
-// that memory: over_image_memory is set for a texture only on that road, texture_in_program_memory).
-std::vector<ID3D12Resource*> at(unsigned long long address, std::vector<bool>* in_rows = nullptr) {
+// that memory: over_image_memory is set for a texture only on that road, texture_in_program_memory); pool_at, when
+// given, the pool's own address it was made on (0 when it was not made on the pool's pages).
+std::vector<ID3D12Resource*> at(unsigned long long address, std::vector<bool>* in_rows = nullptr,
+                                std::vector<unsigned long long>* pool_at = nullptr) {
     std::vector<ID3D12Resource*> found;
     AcquireSRWLockShared(&g_lock);
     const auto range = g_by_address.equal_range(address);
@@ -11346,6 +11348,9 @@ std::vector<ID3D12Resource*> at(unsigned long long address, std::vector<bool>* i
         found.push_back(pc);
         if (in_rows) {
             in_rows->push_back(it->second->over_image_memory);
+        }
+        if (pool_at) {
+            pool_at->push_back(it->second->pool_bytes_at);
         }
     }
     ReleaseSRWLockShared(&g_lock);
@@ -13678,6 +13683,37 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
             return made;
         }
         return own_rows(self, block_a, view, address, destination, asked);
+    }
+    if (on_page && placed_textures::any_at(address)) {
+        // A texture in rows the program placed here was made on the pool's own pages (texture_in_program_memory), the
+        // pages the program writes through Map (the video's layers: ExCorvus, 2026-12-01, "send those 4 preprocessed
+        // videolayers to the cpu unchanged"). While the record still shows the texture's pool page at this address,
+        // the view names that very texture, as at an address outside the record: one memory, nothing copied, nothing
+        // laid anew. Until 2026-12-01 such a view took the archive road below, which reads only AMD's block modes,
+        // and was refused ("layout number 0x100"; 14,934 times in each of the starts of 15:40 and 15:42).
+        const unsigned long long shown_at = reinterpret_cast<std::uintptr_t>(g_pool_address) +
+                                            (static_cast<unsigned long long>(shown_pool_page) << 16) +
+                                            (address & 0xFFFFull);
+        std::vector<bool> in_rows;
+        std::vector<unsigned long long> pool_at;
+        const std::vector<ID3D12Resource*> placed = placed_textures::at(address, &in_rows, &pool_at);
+        std::vector<ID3D12Resource*> on_shown_page;
+        for (std::size_t i = 0; i < placed.size(); ++i) {
+            if (in_rows[i] && pool_at[i] && pool_at[i] == shown_at) {
+                on_shown_page.push_back(placed[i]);
+            }
+        }
+        bool made = false;
+        if (!on_shown_page.empty()) {
+            made = named_placed(self, on_shown_page, std::vector<bool>(on_shown_page.size(), true), view, address,
+                                destination, asked);
+        }
+        for (ID3D12Resource* pc : placed) {
+            pc->Release();
+        }
+        if (!on_shown_page.empty()) {
+            return made;
+        }
     }
     if (on_page && placed_textures::any_at(address) && ++g_placed_on_page <= 4) {
         logf("[file textures] view %llu: a texture the program placed lies at 0x%llx, an address behind a page record "
