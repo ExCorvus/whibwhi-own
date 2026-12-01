@@ -2010,6 +2010,7 @@ struct Seen {
     const char* source = "";
     unsigned view_format = 0, view_dimension = 0, format = 0, height = 0, depth = 0;
     unsigned long long width = 0, address = 0, bytes = 0;
+    const void* pc = nullptr;  // the PC resource, kept only to tell two views of the same one apart (never used)
 };
 
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -2039,6 +2040,7 @@ Seen of_resource(int kind, const char* source, ID3D12Resource* resource, unsigne
     s.view_format = view_format;
     s.view_dimension = view_dimension;
     s.address = address;
+    s.pc = resource;
     if (resource) {
         const D3D12_RESOURCE_DESC d = resource->GetDesc();
         s.format = static_cast<unsigned>(d.Format);
@@ -2164,9 +2166,29 @@ std::string at_handle(unsigned long long pc_handle) {
     return out;
 }
 
+// The picture the last rectangle drew into (its first target), to compare with the surface the program presents.
+SRWLOCK g_target_lock = SRWLOCK_INIT;
+const void* g_rectangle_target = nullptr;
+std::string g_rectangle_target_words;
+
 // The rectangle's draw: what it draws into and what its root parameters name.
 void report(Wrap* list, unsigned long long n) {
-    if (!on() || !(n <= 4 || ((n & (n - 1)) == 0 && n <= 4096))) {
+    if (!on()) {
+        return;
+    }
+    if (list->look_target_count) {
+        AcquireSRWLockShared(&g_lock);
+        const auto found = g_views.find(list->look_targets[0]);
+        const Seen target = found != g_views.end() ? found->second : Seen{};
+        ReleaseSRWLockShared(&g_lock);
+        AcquireSRWLockExclusive(&g_target_lock);
+        if (g_rectangle_target != target.pc || g_rectangle_target_words.empty()) {
+            g_rectangle_target = target.pc;
+            g_rectangle_target_words = words(target);
+        }
+        ReleaseSRWLockExclusive(&g_target_lock);
+    }
+    if (!(n <= 4 || ((n & (n - 1)) == 0 && n <= 4096))) {
         return;
     }
     std::string out;
@@ -2184,12 +2206,13 @@ void report(Wrap* list, unsigned long long n) {
         std::snprintf(head, sizeof(head), "[rectangle look]   parameter %u: ", entry.first);
         std::string line = head;
         if (a.kind == 1) {
-            unsigned long long cpu = 0;
+            unsigned long long cpu = 0, title = 0;
             unsigned step = 0, type = 0;
             AcquireSRWLockShared(&g_heaps_lock);
             for (const HeapRange& r : g_heaps) {
                 if (r.pc_gpu && a.value >= r.pc_gpu && a.value < r.pc_gpu + r.bytes) {
                     cpu = r.pc_cpu + (a.value - r.pc_gpu);
+                    title = r.title ? r.title + (a.value - r.pc_gpu) : 0;
                     type = r.type;
                     step = r.type == 1 ? 16u : 32u;
                     break;
@@ -2203,8 +2226,23 @@ void report(Wrap* list, unsigned long long n) {
                 std::snprintf(t, sizeof(t), "a table of a heap of type %u, its first places: ", type);
                 line += t;
                 for (unsigned k = 0; k < 8; ++k) {
-                    line += (k ? " | " : "") + std::to_string(k) + ": " +
-                            at_handle(cpu + static_cast<unsigned long long>(k) * step);
+                    const unsigned long long place = cpu + static_cast<unsigned long long>(k) * step;
+                    std::string said = at_handle(place);
+                    if (said == words(Seen{}) && title) {
+                        // Not noted: what the place itself holds in the heap's memory (the program's own, which the
+                        // card reads), in words.
+                        const unsigned long long at = title + static_cast<unsigned long long>(k) * step;
+                        if (can_read(reinterpret_cast<const void*>(at), step)) {
+                            bool zero = true;
+                            for (unsigned i = 0; i < step && zero; ++i) {
+                                zero = reinterpret_cast<const unsigned char*>(at)[i] == 0;
+                            }
+                            said += zero ? " - its bytes in the heap's memory are all zero"
+                                         : " - its bytes in the heap's memory are NOT zero (written by a way the look "
+                                           "does not follow)";
+                        }
+                    }
+                    line += (k ? " | " : "") + std::to_string(k) + ": " + said;
                 }
             }
         } else if (a.kind == 2) {
@@ -2224,6 +2262,38 @@ void report(Wrap* list, unsigned long long n) {
         }
         logf("%s\n", line.c_str());
     }
+}
+
+// The program presents a surface (PresentX): which one, and whether it is the picture the last rectangle drew into.
+// At the first four presents and at every power of two up to 4096.
+void present(const Wrap* surface) {
+    static std::atomic<unsigned long long> presents{0};
+    const unsigned long long n = ++presents;
+    if (!on() || !surface || !(n <= 4 || ((n & (n - 1)) == 0 && n <= 4096))) {
+        return;
+    }
+    const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(surface->pc)->GetDesc();
+    char what[240];
+    if (surface->requested_block) {
+        std::snprintf(what, sizeof(what), "%llu x %u, format %u, made at device slot 127 (a block of the memory library "
+                      "at 0x%llx)", static_cast<unsigned long long>(d.Width), d.Height, static_cast<unsigned>(d.Format),
+                      surface->requested_block);
+    } else if (surface->title_address) {
+        std::snprintf(what, sizeof(what), "%llu x %u, format %u, placed by the program at 0x%llx",
+                      static_cast<unsigned long long>(d.Width), d.Height, static_cast<unsigned>(d.Format),
+                      surface->title_address);
+    } else {
+        std::snprintf(what, sizeof(what), "%llu x %u, format %u", static_cast<unsigned long long>(d.Width), d.Height,
+                      static_cast<unsigned>(d.Format));
+    }
+    AcquireSRWLockShared(&g_target_lock);
+    const bool same = g_rectangle_target && g_rectangle_target == surface->pc;
+    const std::string drew = g_rectangle_target_words.empty() ? std::string("no rectangle drawn yet")
+                                                                : g_rectangle_target_words;
+    ReleaseSRWLockShared(&g_target_lock);
+    logf("[rectangle look] present %llu (at %.1f s): the surface shown is %s; it %s the picture the last rectangle drew "
+         "into (%s)\n",
+         n, flow::run_seconds(), what, same ? "IS" : "is NOT", drew.c_str());
 }
 
 }  // namespace look
@@ -14124,6 +14194,16 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
     }
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     static_cast<ID3D12Device*>(self->pc)->CreateShaderResourceView(resource, &view, at);
+    if (look::on()) {
+        look::Seen seen;
+        seen.kind = 1;
+        seen.source = "a buffer view of the program's memory (device slot 70)";
+        seen.view_format = static_cast<unsigned>(view.Format);
+        seen.view_dimension = static_cast<unsigned>(view.ViewDimension);
+        seen.address = address;
+        seen.bytes = bytes;
+        look::note(at.ptr, seen);
+    }
     speak_slots(destination, 1, 70);
     if (few(shown, 8)) {
         logf("device slot 70: a buffer view of the image's memory at 0x%llx (%llu bytes, format %u, first element "
@@ -15439,6 +15519,7 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
     if (measuring()) {
         note_present_fields(planes, plane_count, parameters, desc);
     }
+    look::present(static_cast<const Wrap*>(surface));
 
     Presenter& p = g_presenter;
     std::lock_guard<std::mutex> guard(p.lock);
