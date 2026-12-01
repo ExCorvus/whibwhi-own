@@ -100,6 +100,25 @@ int main() {
 CHECK(bits(0x76) == 16 && bits(0x77) == 16 && bits(0x78) == 16 && bits(0x75) == 0);
     CHECK(bits(0x73) == 16 && bits(0x74) == 0);
 
+    // Depth with stencil (19 to 22): the view keeps its 64 bits a pixel, the memory is two planes - 32-bit depth, then
+    // 8-bit stencil - each in its own arrangement (here rows). 3840 x 2160, one mip: 33,177,600 + 8,294,400 bytes;
+    // plane 0, what the program can name, is the depth plane: rows of 15,360 bytes.
+    {
+        const auto total = reinterpret_cast<unsigned long long (*)(const Description*)>(
+            GetProcAddress(xg, "whiwhi_xg_total_bytes"));
+        CHECK(total != nullptr);
+        CHECK(bits(19) == 64 && bits(20) == 64);
+        const Description depth = describe(3, 3840, 2160, 1, 1, 19);
+        CHECK(total && total(&depth) == 3840ull * 2160 * 4 + 3840ull * 2160 * 1);
+        std::vector<unsigned char> block(kBlock, 0);
+        CHECK(layout(&depth, block.data()) == 1);
+        CHECK(at64(block.data(), 0x10) == 3840ull * 2160 * 4);
+        CHECK(at32(block.data() + kStart, 0x1c) == 3840u * 4);
+        // A colour format of the same 64 bits keeps one plane.
+        const Description colour = describe(3, 3840, 2160, 1, 1, 10);
+        CHECK(total && total(&colour) == 3840ull * 2160 * 8);
+    }
+
     // 64 x 32, 3 mips, 4 bytes per pixel, 2 array slices: mips of 8192, 2048 and 512 bytes.
     {
         const Description d = describe(3, 64, 32, 2, 3, 28);
