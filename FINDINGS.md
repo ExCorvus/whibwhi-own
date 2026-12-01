@@ -7210,3 +7210,33 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   an archive texture is; the follow reads it again from that memory (follow::Texture in_memory). The weave names up to
   32 kinds ("a texture in AMD's arrangement in ordinary memory: ..."). weave\build.cmd 27 of 27 (no sample test
   reaches this road). In the port (d3d12_xs.dll).
+## 2026-12-01 - the storage queue holds until the program's go; Windows' I/O ring reads (built, in the port, not started yet)
+
+- **The layer** (docs/SEQUENCE.md, "the layers, inside out", 2: storage). ExCorvus: "read it", then "there has to be
+  something in windows, that works this out by itself or not -> careful not to slop into console-PC logic again", and
+  "yes, but it needs to replace the weave in these spots, not get it handed back by it".
+- **Read:** the memory library numbers its physical pages from 1; an entry of 0 names no page, and the memory library
+  noted no refusal of its own in the starts (only the 64 "entry 0 names no page" lines). The program writes each entry
+  itself after it maps a page (fn at 0x55aa6a0). The storage library carried every request out inside EnqueueRequest,
+  at queueing. The log shows, in every round: requests (+0x18), a status (+0x20), then +0x30, answered "not
+  implemented", then IsComplete.
+- **Public rule** (docs.xbox.com, IDStorageQueueX): "A DirectStorage queue holds entries until the title calls Submit
+  on the queue, or one of the Enqueue methods fills more than half of the queue's capacity since last submission and
+  triggers an automatic submission. All entries in a DirectStorage queue complete in the order they are enqueued."
+  In Microsoft's public order +0x30 is Submit. The public DSTORAGE_QUEUE_DESC has no auto-submit field
+  (docs/console-libs/xcrdapi-dstorage.md corrected).
+- **Windows' own:** Windows 11's I/O ring (kernelbase.dll: CreateIoRing, BuildIoRingReadFile, SubmitIoRing,
+  PopIoRingCompletion), on this PC up to version 4, 65,536 entries.
+- **Built** (weave/xcrdapi.cpp, xmem.cpp/.h, tests/test_xcrdapi.cpp): EnqueueRequest and EnqueueStatus hold their
+  entries (the request's 64 bytes copied); +0x30 is Submit; past half the queue's capacity the queue submits on its
+  own. At the go each held read goes to the queue's own I/O ring of Windows, which reads the file bytes straight
+  into their place: the program's memory, or the physical pages the program's page-table entries name, looked up at
+  the go (new: whiwhi_xmem_page_memory names where a page lies). The weave keeps what Windows has no part in: which
+  page an entry names, and unpacking a zlib piece (Windows reads its packed bytes into the weave's memory; the
+  unpacked bytes go to their place). Then each held status is written, in order. Where Windows has no ring, its plain
+  reads take the pieces. An entry still empty at the go: "the page-table entries name no physical page that is handed
+  out, at the go". BCPack stays "not carried out yet".
+- weave\build.cmd 27 of 27; the storage check rewritten to the public rule: nothing arrives before the go; an entry
+  filled after queueing and before the go counts; the automatic go of a queue of 4 at its third request; failures in
+  order through the status. Its log: "a queue's reads go to Windows' I/O ring: made". In the port (xcrdapi.dll,
+  xmem.dll).
