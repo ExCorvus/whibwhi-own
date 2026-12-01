@@ -10720,6 +10720,65 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
     return 0;
 }
 
+unsigned element_bytes(unsigned format);
+namespace file_textures {
+bool typeless_format(unsigned format);
+bool depth_format(unsigned format);
+}
+
+// Every plain format of a texture's size that the PC device has for textures (ExCorvus, 2026-12-01: "build it"). The
+// Windows console lets a view read a texture in any format of the same size: the program draws its picture of the game
+// as 32-bit whole numbers and reads it as colours of light (format 67 on format 42). Windows' library allows a view
+// in another format only when that format was named when the texture was made. Typeless, depth and block formats are
+// not in such a list (they keep their own rules); a format the PC device does not have for textures is left out. Kept
+// per format; with no device, only what is kept is told.
+std::mutex g_same_size_lock;
+std::map<unsigned, std::vector<DXGI_FORMAT>> g_same_size;
+
+unsigned cast_bytes(unsigned format) {
+    if (format == 85 || format == 86 || format == 115) {
+        return 2;  // the 16-bit packed colour formats
+    }
+    return element_bytes(format);
+}
+
+std::vector<DXGI_FORMAT> same_size_formats(ID3D12Device* device, unsigned format) {
+    std::lock_guard<std::mutex> hold(g_same_size_lock);
+    const auto known = g_same_size.find(format);
+    if (known != g_same_size.end()) {
+        return known->second;
+    }
+    if (!device) {
+        return {};
+    }
+    std::vector<DXGI_FORMAT> list;
+    const unsigned bytes = cast_bytes(format);
+    if (bytes && !file_textures::depth_format(format)) {
+        for (unsigned f = 1; f <= 132; ++f) {
+            if (cast_bytes(f) != bytes || file_textures::typeless_format(f) || file_textures::depth_format(f)) {
+                continue;
+            }
+            D3D12_FEATURE_DATA_FORMAT_SUPPORT support{};
+            support.Format = static_cast<DXGI_FORMAT>(f);
+            if (SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support))) &&
+                (support.Support1 & (D3D12_FORMAT_SUPPORT1_TEXTURE2D | D3D12_FORMAT_SUPPORT1_TEXTURE3D))) {
+                list.push_back(static_cast<DXGI_FORMAT>(f));
+            }
+        }
+    }
+    g_same_size[format] = list;
+    if (g_same_size.size() <= 24) {
+        std::string named;
+        for (DXGI_FORMAT f : list) {
+            named += (named.empty() ? "" : " ") + std::to_string(static_cast<unsigned>(f));
+        }
+        logf("device slot 133: a texture of format %u the PC device makes for the program may be read in %zu format(s) "
+             "of its size: %s\n",
+             format, list.size(), named.empty() ? "(none besides its own rules)" : named.c_str());
+    }
+    return list;
+}
+
 HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOURCE_DESC* desc, unsigned layout,
                        const D3D12_CLEAR_VALUE* clear, void** out, bool show) {
     ID3D12Device13* device = pc_device13(self);
@@ -10762,18 +10821,24 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     heap.Type = D3D12_HEAP_TYPE_DEFAULT;
     heap.CreationNodeMask = 1;
     heap.VisibleNodeMask = 1;
+    // Every plain format of its size may read it, as on the Windows console (same_size_formats); a depth texture keeps
+    // its own rule (its read formats).
+    const bool depth = (static_cast<unsigned>(pc_desc.Flags) & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) != 0;
+    const std::vector<DXGI_FORMAT> castable =
+        depth ? std::vector<DXGI_FORMAT>{} : same_size_formats(device, static_cast<unsigned>(pc_desc.Format));
     ID3D12Resource* resource = nullptr;
-    const HRESULT hr = device->CreateCommittedResource3(&heap, D3D12_HEAP_FLAG_NONE, &pc_desc,
-                                                        static_cast<D3D12_BARRIER_LAYOUT>(layout), clear, nullptr, 0,
-                                                        nullptr, __uuidof(ID3D12Resource),
-                                                        reinterpret_cast<void**>(&resource));
+    const HRESULT hr = device->CreateCommittedResource3(
+        &heap, D3D12_HEAP_FLAG_NONE, &pc_desc, static_cast<D3D12_BARRIER_LAYOUT>(layout), clear, nullptr,
+        static_cast<UINT32>(castable.size()), castable.empty() ? nullptr : castable.data(), __uuidof(ID3D12Resource),
+        reinterpret_cast<void**>(&resource));
     if (hr != 0 || !resource) {
         logf("device slot 133: the PC device refused a texture for 0x%llx (dimension %d, %llu x %u x %u, mips %u, "
-             "format %d, samples %u, flags 0x%x, initial layout 0x%x, clear value format %d): 0x%lx\n",
+             "format %d, samples %u, flags 0x%x, initial layout 0x%x, clear value format %d, %zu other format(s) "
+             "named that may read it): 0x%lx\n",
              address, static_cast<int>(desc->Dimension), static_cast<unsigned long long>(desc->Width), desc->Height,
              static_cast<unsigned>(desc->DepthOrArraySize), static_cast<unsigned>(desc->MipLevels),
              static_cast<int>(desc->Format), desc->SampleDesc.Count, static_cast<unsigned>(pc_desc.Flags), layout,
-             clear ? static_cast<int>(clear->Format) : -1, static_cast<unsigned long>(hr));
+             clear ? static_cast<int>(clear->Format) : -1, castable.size(), static_cast<unsigned long>(hr));
         return hr ? hr : 0x80004005L;
     }
     Wrap* wrapped = wrap_kind(resource, kResource);
@@ -11584,6 +11649,7 @@ std::map<std::string, unsigned long long> g_reasons;
 unsigned long long g_asked = 0, g_answered = 0, g_taken_again = 0, g_row_bytes = 0;
 unsigned long long g_own_answered = 0, g_own_made = 0, g_own_zero = 0;  // textures the image made itself
 unsigned long long g_volumes_answered = 0, g_stacks_answered = 0;       // views of archive volumes, stacks and cubes
+unsigned long long g_null_views = 0;                                     // views of no texture: Windows' null view
 // Views by address of a texture the program placed there (placed_textures): named, not fitting, and asked at an
 // address that also lies behind a page record (answered from the page record as before).
 unsigned long long g_placed_named = 0, g_placed_not_fitting = 0, g_placed_on_page = 0;
@@ -11712,11 +11778,12 @@ void picture(const char* why) {  // g_lock held
          "answered, %llu were views of textures the image made itself (%llu PC texture(s), %llu of them all zero when "
          "asked); %llu named the texture the program placed at their address (%llu at such an address did not fit "
          "it; %llu at such an address that also lies behind a page record, answered from the page record); %llu were "
-         "views of volumes from the archives and %llu of stacks or cubes from the archives\n",
+         "views of volumes from the archives and %llu of stacks or cubes from the archives; %llu named no texture "
+         "(Windows' null view)\n",
          why, g_asked, g_answered, static_cast<unsigned long long>(g_made.size()), g_taken_again, g_row_bytes,
          seconds(g_read_ticks), seconds(g_rows_ticks), seconds(g_card_ticks), g_pages_taken_away.load(),
          g_pages_shown_again.load(), g_own_answered, g_own_made, g_own_zero, g_placed_named, g_placed_not_fitting,
-         g_placed_on_page, g_volumes_answered, g_stacks_answered);
+         g_placed_on_page, g_volumes_answered, g_stacks_answered, g_null_views);
     for (const auto& reason : g_reasons) {
         logf("[file textures]   not answered, %llu time(s): %s\n", reason.second, reason.first.c_str());
     }
@@ -12566,9 +12633,9 @@ std::string view_shape_fits(const D3D12_RESOURCE_DESC& t, const D3D12_SHADER_RES
 // Whether a view of this description can show this PC texture: empty when it can (the view's format filled in when
 // the program left it 0), else why not, in words without addresses. Its shape first (view_shape_fits), then its
 // format. Four kinds of PC texture: a texture in rows on the program's memory is made by the fork with no other format
-// allowed (its linear image has no flags), so only its own format; and as the PC library makes its own textures, one
-// not drawn into as a target is made with every format of its size allowed, one drawn into as a target only with its
-// own family, a depth texture only with its read formats.
+// allowed (its linear image has no flags), so only its own format; a depth texture only with its read formats; a
+// texture of blocks only with its own family; every other one the weave makes (placed_texture) with every plain format
+// of its size the PC device has, since 2026-12-01 (before, one drawn into as a target only with its own family).
 std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE_VIEW_DESC& view, bool in_rows) {
     const std::string shape = view_shape_fits(t, view);
     if (!shape.empty()) {
@@ -12582,7 +12649,6 @@ std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE
     unsigned block = 0;
     bool decoded = false;
     const bool texture_blocks = texture_proof::block_compressed(texture_format, block, decoded);
-    const bool view_blocks = texture_proof::block_compressed(view_format, block, decoded);
     bool allowed = false;
     const char* kind = "";
     if (in_rows) {
@@ -12593,14 +12659,15 @@ std::string placed_view_fits(const D3D12_RESOURCE_DESC& t, D3D12_SHADER_RESOURCE
     } else if (flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) {
         allowed = depth_read_format(texture_format, view_format);
         kind = "a depth texture (read only in its read formats)";
-    } else if ((flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET) || texture_blocks) {
+    } else if (texture_blocks) {
         allowed = !typeless_format(view_format) && public_family(view_format) == public_family(texture_format);
-        kind = texture_blocks ? "a texture of blocks (read only in its own family)"
-                              : "a texture drawn into as a target (read only in its own family)";
+        kind = "a texture of blocks (read only in its own family)";
     } else {
-        allowed = !view_blocks && !typeless_format(view_format) && !depth_format(view_format) &&
-                  element_bytes(view_format) != 0 && element_bytes(view_format) == element_bytes(texture_format);
-        kind = "a texture not drawn into as a target (read in any plain format of its size)";
+        // Made by the weave with every plain format of its size the PC device has named (same_size_formats), drawn
+        // into as a target or not.
+        const std::vector<DXGI_FORMAT> same = same_size_formats(nullptr, texture_format);
+        allowed = std::find(same.begin(), same.end(), static_cast<DXGI_FORMAT>(view_format)) != same.end();
+        kind = "a texture made with every plain format of its size the PC device has";
     }
     if (!allowed) {
         std::snprintf(text, sizeof(text), "a view of format %u on %s of format %u", view_format, kind, texture_format);
@@ -12693,6 +12760,28 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
     // pixels in. Who laid the bytes decides how they are read, not the number in the description.
     unsigned shown_pool_page = 0;
     const bool on_page = address && whiwhi_d3d12_view_page(address, &shown_pool_page);
+    if (!address) {
+        // A view of no texture: the program names none. Windows' library has the same, the public null view, whose
+        // reads give zero; it is written where the program named, with the program's own description. Until
+        // 2026-12-01 refused ("no address").
+        if (view.ViewDimension == D3D12_SRV_DIMENSION_UNKNOWN) {
+            return refuse("a view of no texture with no dimension");
+        }
+        if (!view.Format) {
+            view.Format = static_cast<DXGI_FORMAT>(format);
+        }
+        auto* device = static_cast<ID3D12Device*>(self->pc);
+        const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
+        device->CreateShaderResourceView(nullptr, &view, at);
+        speak_slots(destination, 1, 70);
+        ++g_answered;
+        if (++g_null_views <= 4) {
+            logf("[file textures] view %llu names no texture: Windows' null view written where the program named "
+                 "(dimension %u, format %u)\n",
+                 asked, static_cast<unsigned>(view.ViewDimension), static_cast<unsigned>(view.Format));
+        }
+        return true;
+    }
     if (address && !on_page) {
         // A texture the program placed at this address is the texture the view shows (placed_textures); only an
         // address where none was placed is read as a texture the program fills itself.
@@ -12727,9 +12816,6 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         (volume ? (width > 2048 || height > 2048) : (width > 16384 || height > 16384))) {
         return refuse("a size the weave does not take (type %u, %llu x %u x %u, %u levels)", type, width, height, slices,
                       static_cast<unsigned>(mips));
-    }
-    if (!address) {
-        return refuse("no address");
     }
     unsigned block_bytes = 0;
     bool decoded = false;
