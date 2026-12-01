@@ -61,7 +61,10 @@ inside it. Agreed with her the same evening ("yes, good recommendation"); the op
    2026-12-01, "the turned-down reads by file". Since 2026-12-01 evening the queue holds until the program's go
    (+0x30 is Submit), Windows' I/O ring reads, and the page-table entries are looked up at the go (FINDINGS, "the
    storage queue holds until the program's go"): built; zlib pieces into pages still find empty entries at the go
-   (FINDINGS, "the storage tally without a cap"). BCPack unpacked by bcpack-rs since 2026-12-01 evening: built, not yet seen.
+   (FINDINGS, "the storage tally without a cap"). BCPack unpacked by bcpack-rs since 2026-12-01 evening: seen in the start of 21:15 (about 800 pieces,
+   none failed). Since 2026-12-01 night the go returns without waiting for Windows, and a read whose page-table entry is
+   still empty waits for the program's page mapper to name its page (FINDINGS, "the reads wait for the program's page"):
+   built, not yet seen.
 3. **Views: the shaders' windows onto the data (G).** In every start the weave turns away thousands of texture views
    while loading, most of them "layout number 0x100 (not one of AMD's block modes)": a texture in rows behind the
    page record; besides them textures only part of whose pages are shown, a layout 0x105 on a texture in ordinary
