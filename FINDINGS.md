@@ -6369,3 +6369,11 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   list with the five modes. The object's first method fn 0x2475c50 finds, for a wanted mode (width, height, refresh),
   the exact one or the closest by shape and size, else the nearest. Which mode is wanted, and what chooses 4K as a
   Series S: not read yet.
+## 2026-12-01 - the 4K textures do not follow the screen (port start 13:12)
+
+- **ExCorvus** set her main screen to 1920 x 1080 with the graphics card's scaling off ("i deactivated gpu scaling and
+  set it to 1080p"); Windows' screen list then gave DISPLAY1 1920 x 1080. Her start of 13:12:13: "it fell flat again".
+- The weave's window was 1920 x 1080 (the size the program asks for as a Series S). The same stop, image+0x2473e88 on
+  the pool's job thread. The size readings of the pool (645 at slot 25) are the same as at 13:00 to the texture: 3840 x
+  2160 nine, 351 MiB; 2048 x 2048 fifteen, 318 MiB; 1280 x 720 seventy-seven, 310 MiB; 1920 x 1080 fourteen, 129 MiB.
+  So the program's 4K textures do not follow the screen's size; they come from inside the program (entry before).
