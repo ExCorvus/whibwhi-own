@@ -14576,6 +14576,74 @@ void* xg_function(const char* name) {
 // would need for a texture of its own. A description the texture library does not answer gets the public failure
 // value (a size of all ones). A buffer has no layout; its description goes to the PC device, without the console-only
 // flag bits.
+// The size readings (ExCorvus, 2026-12-01: "i think the textureproof textzres might be the key to this. let's test it";
+// "no, exactly let's buld it"). As a Series S the program's texture pool (fn 0x2473e20) stops itself because the
+// textures it plans need more than its room, though no answer is out of the ordinary. Every texture size answer of
+// this library is written, one line each, to %LOCALAPPDATA%\whiwhi\sizes\sizes-<process>.txt on this PC (descriptions
+// and numbers only, nothing of the program's bytes): the time, the thread, which slot asked, the description, the
+// arrangement the program named and the one answered, what kind of texture it is (one in a block arrangement the
+// program names, the texture proof's kind; one whose arrangement the device chooses; one in rows), what it is used as
+// (drawn into, depth, written by shaders, read only), the program's own flag bits, the size and alignment answered,
+// and its plain rows. Each line is written out at once, so the lines before a stop are kept.
+namespace size_readings {
+std::mutex g_lock;
+FILE* g_file = nullptr;
+bool g_tried = false;
+
+void note(const char* where, const D3D12_RESOURCE_DESC& d, unsigned program_layout, unsigned answered_layout,
+          unsigned long long bytes, unsigned long long alignment, unsigned long long rows) {
+    std::lock_guard<std::mutex> hold(g_lock);
+    if (!g_tried) {
+        g_tried = true;
+        char base[MAX_PATH] = {};
+        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+        if (n && n < MAX_PATH) {
+            const std::string folder = std::string(base) + "\\whiwhi\\sizes";
+            CreateDirectoryA(folder.c_str(), nullptr);
+            const std::string path = folder + "\\sizes-" + std::to_string(GetCurrentProcessId()) + ".txt";
+            g_file = std::fopen(path.c_str(), "w");
+            if (g_file) {
+                std::fprintf(g_file, "seconds\tthread\tasked at\tdimension\twidth\theight\tdepth or slices\tlevels\t"
+                                     "format\tsamples\tprogram's layout\tanswered layout\tkind\tused as\tflags\tbytes\t"
+                                     "alignment\tin rows\n");
+                std::fflush(g_file);
+            }
+            logf("[sizes] every texture size answer is written to %s%s\n", path.c_str(),
+                 g_file ? "" : " - the file could not be made, nothing is written");
+        }
+    }
+    if (!g_file) {
+        return;
+    }
+    const char* kind = program_layout == 0                                ? "the device chooses"
+                       : program_layout == 0x100                          ? "rows"
+                       : program_layout > 0x100 && program_layout < 0x120 ? "a block arrangement the program names (the texture proof's kind)"
+                                                                          : "another layout number";
+    const unsigned f = static_cast<unsigned>(d.Flags);
+    std::string used;
+    if (f & 0x1) {
+        used += "drawn into ";
+    }
+    if (f & 0x2) {
+        used += "depth ";
+    }
+    if (f & 0x4) {
+        used += "written by shaders ";
+    }
+    if (used.empty()) {
+        used = "read only";
+    } else {
+        used.pop_back();
+    }
+    std::fprintf(g_file, "%.3f\t%lu\t%s\t%d\t%llu\t%u\t%u\t%u\t%d\t%u\t0x%x\t0x%x\t%s\t%s\t0x%x\t%llu\t0x%llx\t%llu\n",
+                 flow::run_seconds(), GetCurrentThreadId(), where, static_cast<int>(d.Dimension),
+                 static_cast<unsigned long long>(d.Width), d.Height, static_cast<unsigned>(d.DepthOrArraySize),
+                 static_cast<unsigned>(d.MipLevels), static_cast<int>(d.Format), d.SampleDesc.Count, program_layout,
+                 answered_layout, kind, used.c_str(), f, bytes, alignment, rows);
+    std::fflush(g_file);
+}
+}  // namespace size_readings
+
 D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int visible_mask, unsigned int count,
                                                      const void* descs, std::size_t stride,
                                                      D3D12_RESOURCE_ALLOCATION_INFO1* each, const char* where) {
@@ -14607,6 +14675,7 @@ D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int vi
         } else {
             WhiwhiXgDescription asked;
             std::memcpy(&asked, &d, sizeof(asked));
+            const unsigned program_layout = asked.layout;
             if (asked.layout == 0) {
                 // The device chooses the arrangement (see above).
                 const unsigned chosen = device_layout ? device_layout(&asked) : 0;
@@ -14641,6 +14710,8 @@ D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int vi
                 WhiwhiXgDescription plain = asked;
                 plain.layout = 0x100;
                 const unsigned long long rows = total_bytes(&plain);
+                size_readings::note(where, d, program_layout, asked.layout,
+                                    (bytes + alignment - 1) / alignment * alignment, alignment, rows);
                 if (alignment > 0x10000 || (rows && bytes > 2 * rows && bytes - rows >= (1ull << 20))) {
                     static std::mutex odd_lock;
                     static std::set<std::string> odd_seen;
