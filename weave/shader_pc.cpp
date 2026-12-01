@@ -343,6 +343,25 @@ std::string not_written(const Instruction& ins, const char* detail = nullptr) {
     return text;
 }
 
+// s_setreg_imm32_b32 (SOPK 21): a hardware register's field set to the constant word that follows. Its 16-bit field
+// names it as AMD's public instruction manual (RDNA 2) gives it: register [5:0], first bit [10:6], bits minus one
+// [15:11]. Not written yet: which setting the program's shaders set, and to what, decides the PC's answer (ExCorvus,
+// 2026-12-01: "go ahead"), so its refusal names them. Said where the refusal happens: the gate of covered
+// instructions (until the build after the start of 14:28 it was put into sopk(), which the gate never let it reach).
+std::string setreg_not_written(const Instruction& ins) {
+    const std::uint32_t raw = static_cast<std::uint32_t>(ins.immediate) & 0xFFFFu;
+    const unsigned hwreg = raw & 0x3Fu, first = (raw >> 6) & 0x1Fu, bits = ((raw >> 11) & 0x1Fu) + 1;
+    char detail[120];
+    if (ins.word_count >= 2) {
+        std::snprintf(detail, sizeof detail, "hardware register %u%s, bits %u to %u, set to 0x%x", hwreg,
+                      hwreg == 1 ? " (MODE)" : "", first, first + bits - 1, static_cast<unsigned>(ins.words[1]));
+    } else {
+        std::snprintf(detail, sizeof detail, "hardware register %u%s, bits %u to %u, its constant word missing", hwreg,
+                      hwreg == 1 ? " (MODE)" : "", first, first + bits - 1);
+    }
+    return not_written(ins, detail);
+}
+
 constexpr unsigned kVccLo = 106, kVccHi = 107, kM0 = 124, kNullReg = 125, kExecLo = 126, kExecHi = 127;
 
 DOp T(std::uint32_t temp) {
@@ -1785,19 +1804,6 @@ private:
                 op(Opcode::kImul, {dxbc::null_operand(), D(a_), rs(reg), U(extended)});
                 set_s(reg, T(a_));
                 return;
-            case 21: {
-                // s_setreg_imm32_b32: a hardware register's field set to the constant word that follows. The 16-bit
-                // field names it as AMD's public instruction manual (RDNA 2) gives it: register [5:0], first bit
-                // [10:6], bits minus one [15:11]. Not written yet: which setting the program's shaders set, and to
-                // what, decides the PC's answer (ExCorvus, 2026-12-01: "go ahead"), so the refusal names it.
-                const unsigned hwreg = raw & 0x3Fu, first = (raw >> 6) & 0x1Fu, bits = ((raw >> 11) & 0x1Fu) + 1;
-                const std::uint32_t value = ins.word_count >= 2 ? ins.words[1] : 0;
-                char detail[120];
-                std::snprintf(detail, sizeof detail, "hardware register %u%s, bits %u to %u, set to 0x%x", hwreg,
-                              hwreg == 1 ? " (MODE)" : "", first, first + bits - 1,
-                              ins.word_count >= 2 ? static_cast<unsigned>(value) : 0xFFFFFFFFu);
-                refuse(not_written(ins, detail));
-            }
             default:
                 break;
         }
@@ -2764,6 +2770,9 @@ private:
 
     void instruction(const Instruction& ins) {
         if (!covered(ins.format, ins.opcode)) {
+            if (ins.format == WalkFormat::kSopk && ins.opcode == 21) {
+                refuse(setreg_not_written(ins));
+            }
             refuse(not_written(ins));
         }
         // A VOP1/VOP2/VOPC whose first source field is 0xF9 (SDWA), 0xFA (DPP16), 0xE9 or 0xEA (DPP8) carries one
