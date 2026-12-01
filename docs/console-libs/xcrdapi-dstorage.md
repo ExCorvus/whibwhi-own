@@ -147,6 +147,18 @@ the weave's flat backing. That is exactly the "flat-out zero-copy" footing: no s
 Because our reads complete before the enqueue call returns, our status array answers `IsComplete = true`,
 `GetHResult = S_OK` — honest, not faked: the data really is in memory.
 
+**Corrected 2026-12-01 (evening).** The two inferences above ("no explicit `Submit` call", "auto-submit enabled")
+do not hold for the program file in the port. Microsoft's public documentation of `IDStorageQueueX` gives the rule:
+"A DirectStorage queue holds entries until the title calls Submit on the queue, or one of the Enqueue methods fills
+more than half of the queue's capacity since last submission and triggers an automatic submission. All entries in a
+DirectStorage queue complete in the order they are enqueued." The public `DSTORAGE_QUEUE_DESC` has four fields
+(source type, capacity, priority, name); no auto-submit field. The weave's log shows the program calling, in every
+round, `+0x18` (requests), `+0x20` with a status array and an index (`EnqueueStatus`), then `+0x30` (`Submit`, with
+whatever its registers hold), then `IsComplete`: Microsoft's public order of the queue's methods. The weave answered
+`+0x30` "not implemented" until then. Since then (weave/xcrdapi.cpp, `submit_locked`) the queue holds its entries,
+Windows' own I/O ring reads them at the go straight into their places, and the program's page-table entries are
+looked up at the go.
+
 ## 7. How many queues, and with what shape
 
 - **V** `0x28cb7d0` creates up to 16 queue contexts, each with capacity `0x1000` (4096) requests, priority 2,
