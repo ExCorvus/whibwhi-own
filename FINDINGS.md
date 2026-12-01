@@ -7107,3 +7107,24 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   in pieces of 64 KiB; (2) zlib pieces into pages whose page-table entry is still 0 ("no page that is handed out"), from
   that file and from three others, two of them over 900 MB into the file. Against rule 2. Which files: not written
   down (the weave names only the first five files opened). A queue method +0x30 is answered "not implemented", 6 times.
+## 2026-12-01 - the storage reads turned down: BCPack textures; each now names its file (built, in the port, not started yet)
+
+- ExCorvus: "let's start with the step" (to: the weave names the file of every read it turns down and every file the
+  program opens; the packing kinds looked up in Microsoft's public documentation).
+- **Read in public documentation** (docs.xbox.com and learn.microsoft.com, the console's DirectStorage,
+  dstorage_xs.h): DSTORAGE_REQUEST_OPTIONS is a set of fields: bit 0 ZlibDecompress (RFC 1950), bits 1-4 BcpackMode
+  (1 BC1, 2 BC2, 3 BC3, 4 BC4, 5 BC5, 6 BC6H, 7 BC7), bits 5-20 SwizzleMode, bit 21 DestinationIsPhysicalPages, bit 22
+  SourceType, bit 23 SourceIsPhysicalPages. The console's hardware applies zlib, then BCPack, then the swizzle, while
+  reading. BCPack is Microsoft's own entropy coder for BCn texture data ("colour endpoints separated from palette
+  indices and compressed using a rANS algorithm"); its format is not described in public. When zlib and BCPack are
+  both asked, the request's IntermediateSize (+0x34) says the size between them.
+- **So the reads turned down at 18:29, 19:02 and 19:34:** options 0x20000e = BCPack BC7 into physical pages; 0x20000a
+  = BCPack BC5 into physical pages; no zlib in either. Compressed textures, unpacked by the console's hardware; not the
+  video's layers (one-channel pictures in rows, filled by the processor).
+- **Built** (weave/xcrdapi.cpp): every file the program opens is named (up to 64; until now 5); every read turned
+  down says its file, its size and offset, and its options in the documentation's words ("no zlib, BCPack BC7 (mode
+  7), into physical pages"); the packing case says "a packing this library does not carry out yet" (rule 2), until now
+  "option bits this library does not carry out"; the zlib reads into pages with an empty page entry name their file
+  too. Up to 64 such lines (until now 24). Nothing carried out differently. weave\build.cmd 27 of 27. In the port
+  (xcrdapi.dll built 19:40); C:\whiwhi-alpha\weave_files.txt corrected for d3d12core.dll, d3d12_xs.dll and xcrdapi.dll.
+- Still open and against rule 2: the queue's method +0x30, answered "not implemented" (6 times in each start).
