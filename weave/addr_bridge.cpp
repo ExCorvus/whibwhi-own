@@ -286,6 +286,64 @@ extern "C" __declspec(dllexport) int whiwhi_addr_choose(const WhiwhiAddrChoice* 
     return 0;
 }
 
+// A made-up texture of 32-bit elements in which every element of the memory holds its own number: each level of each
+// slice (of a volume: each layer of the level's depth) is copied into rows, and every element of the rows must be the
+// number of the place the library names for it one by one. The count of those that are not, or 1010 and up when a
+// step was refused.
+static int check_places(const WhiwhiAddrSurface& s) {
+    std::uint64_t whole = 0;
+    std::vector<WhiwhiAddrLevel> levels(s.levels);
+    if (s.element_bits != 32 || whiwhi_addr_layout(&s, &whole, nullptr, levels.data()) != 0 || whole == 0 || whole % 4) {
+        return 1010;
+    }
+    std::vector<std::uint32_t> memory(static_cast<std::size_t>(whole / 4));
+    for (std::size_t i = 0; i < memory.size(); ++i) {
+        memory[i] = static_cast<std::uint32_t>(i);
+    }
+    const bool volume = s.kind == 2;
+    int wrong = 0;
+    for (std::uint32_t m = 0; m < s.levels; ++m) {
+        const std::uint32_t w = levels[m].width_elements, h = levels[m].height_elements;
+        const std::uint32_t layers = volume ? ((s.slices >> m) ? (s.slices >> m) : 1) : s.slices;
+        for (std::uint32_t z = 0; z < layers; ++z) {
+            std::vector<std::uint32_t> rows(static_cast<std::size_t>(w) * h, ~0u);
+            if (whiwhi_addr_rows(&s, m, z, memory.data(), whole, rows.data(), static_cast<std::uint64_t>(w) * 4) != 0) {
+                return 1011;
+            }
+            std::lock_guard<std::mutex> hold(g_lock);
+            for (std::uint32_t y = 0; y < h; ++y) {
+                for (std::uint32_t x = 0; x < w; ++x) {
+                    ADDR2_COMPUTE_SURFACE_ADDRFROMCOORD_INPUT in = {};
+                    ADDR2_COMPUTE_SURFACE_ADDRFROMCOORD_OUTPUT out = {};
+                    in.size = sizeof(in);
+                    out.size = sizeof(out);
+                    in.x = x;
+                    in.y = y;
+                    in.slice = z;
+                    in.mipId = m;
+                    in.swizzleMode = static_cast<AddrSwizzleMode>(s.mode);
+                    in.flags.texture = 1;
+                    in.resourceType = static_cast<AddrResourceType>(s.kind);
+                    in.bpp = s.element_bits;
+                    in.unalignedWidth = s.width;
+                    in.unalignedHeight = s.height;
+                    in.numSlices = s.slices;
+                    in.numMipLevels = s.levels;
+                    in.numSamples = 1;
+                    in.numFrags = 1;
+                    if (Addr2ComputeSurfaceAddrFromCoord(library(), &in, &out) != ADDR_OK) {
+                        return 1012;
+                    }
+                    if (rows[static_cast<std::size_t>(y) * w + x] != out.addr / 4) {
+                        ++wrong;
+                    }
+                }
+            }
+        }
+    }
+    return wrong;
+}
+
 extern "C" __declspec(dllexport) int whiwhi_addr_self_check() {
     // A made-up texture of 32 x 32 elements of 8 bytes with 3 levels, in mode 5: every element of its memory holds
     // its own number. Each level is copied into rows, and each element of the rows must be the number of the place
@@ -379,5 +437,23 @@ extern "C" __declspec(dllexport) int whiwhi_addr_self_check() {
             }
         }
     }
-    return wrong;
+    if (wrong) {
+        return wrong;
+    }
+
+    // Volumes and stacks, every element against the place the library names for it: a volume in a thick 64 KiB mode
+    // (25), a thick 4 KiB mode (5) and a thin 64 KiB mode (24), the three kinds a volume may have on this GPU
+    // generation; a stack of three slices in a 4 KiB mode (5) and in a 64 KiB mode (10). The answer tells the shape
+    // (ten thousand times its place in this list) and the count of elements found elsewhere.
+    const WhiwhiAddrSurface shapes[] = {
+        {25, 2, 32, 40, 24, 20, 3}, {5, 2, 32, 40, 24, 20, 3}, {24, 2, 32, 40, 24, 20, 3},
+        {5, 1, 32, 40, 24, 3, 3},   {10, 1, 32, 72, 40, 3, 2},
+    };
+    for (std::size_t i = 0; i < sizeof(shapes) / sizeof(shapes[0]); ++i) {
+        const int off = check_places(shapes[i]);
+        if (off) {
+            return static_cast<int>(10000 * (i + 1)) + off;
+        }
+    }
+    return 0;
 }
