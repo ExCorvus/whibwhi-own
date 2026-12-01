@@ -16387,16 +16387,18 @@ void note_present_fields(const unsigned char* planes, unsigned int plane_count, 
 
 // The planes of one present laid as the Windows console's display lays them (ExCorvus, 2026-12-01: "it continuously
 // folders them to the front of the screen"; "if the answer is correct, we still have to use the correct answer xP").
-// As a Series S the program presents two planes at every present: plane 0 its scene (1920 x 1080) and plane 1 a
-// 3840 x 2160 plane over it (its menus, loading screens and what it draws over the scene); the display lays plane 1 over
-// plane 0. Until 2026-12-01 the weave showed only plane 0, which nothing in the program writes there: black.
+// As a Series S the program presents two planes at every present: plane 0 (1920 x 1080) and plane 1 (3840 x 2160, its
+// menus and loading screens are seen there). Until 2026-12-01 13:50 the weave showed only plane 0: black. Then until
+// 16:10 it laid plane 1 over plane 0, as the public descriptions below assume (none of them measured the order; in
+// Microsoft's public sample a second plane is the copy for game recording); since then plane 1 lies at the bottom and
+// plane 0 over it (ExCorvus: "we should make them be swapped from the get go").
 // A plane record (0x48 bytes, the public D3D12XBOX_PRESENT_PLANE_PARAMETERS in its order): +0x00 token, +0x08 count of
 // resources, +0x10 the resources, +0x18 a source rectangle in the plane's pixels (D3D12_RECT, or none: all of it),
 // +0x20 a placement on the screen in parts of it (four floats left, top, right, bottom, or none: all of it), +0x28 a
-// colour space, +0x2c a scale filter, +0x40 flags. The picture shown is as large as the largest plane; plane 0 is laid
-// over the whole of it opaque, each further plane over it with its own transparency, its colours taken as already
-// multiplied by it (a display plane's; the plane's flags and colour space are written in the log, not used). The way
-// to lay them is the Windows console display's own, as public descriptions of this program started as a Series S tell
+// colour space, +0x2c a scale filter, +0x40 flags. The picture shown is as large as the largest plane; the pass lays its
+// first entry over the whole of it opaque, each further entry over it with its own transparency, its colours taken as
+// already multiplied by it (a display plane's; the plane's flags and colour space are written in the log, not used). The
+// way to blend them is the Windows console display's own, as public descriptions of this program started as a Series S tell
 // (the projects VIctory and xcl, descriptions only, none of their code); ExCorvus: "all of these people basically
 // applied microsoft's correct way to do it". A small drawing pass does it on the graphics device: a triangle
 // over the screen, its shaders compiled by Windows' own compiler (d3dcompiler_47.dll); up to four planes.
@@ -16710,33 +16712,14 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
                      static_cast<unsigned>(p.desc.Format), p.source[0], p.source[1], p.source[2], p.source[3],
                      p.place[0], p.place[1], p.place[2], p.place[3], p.colour_space, p.scale_filter, p.flags);
             }
-            logf("PresentX: %u planes laid as the Windows console's display lays them, into a picture of %llu x %u\n",
+            logf("PresentX: %u planes laid into a picture of %llu x %u: the last at the bottom, plane 0 over it\n",
                  laid_count, static_cast<unsigned long long>(shown_desc.Width), shown_desc.Height);
         }
-        // ExCorvus, 2026-12-01 (the intro stays empty): "the order is off, and it gets 'projected' behind the screen it
-        // is supposed to be shown in" - confirm it. While the file %LOCALAPPDATA%\whiwhi\planes-other-way is there
-        // (looked at about once a second, so it can be laid and taken away during a start), the planes are laid the
-        // other way round: the last plane at the bottom, opaque, and plane 0 over it with its own transparency. Her
-        // eyes say which way shows the video.
-        static std::atomic<unsigned long long> looked_at{0};
-        static std::atomic<bool> other_way{false};
-        const unsigned long long tick = GetTickCount64();
-        if (tick - looked_at.load() >= 1000) {
-            looked_at = tick;
-            char base[MAX_PATH] = {};
-            const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
-            const bool there = n && n < MAX_PATH &&
-                               GetFileAttributesA((std::string(base) + "\\whiwhi\\planes-other-way").c_str()) !=
-                                   INVALID_FILE_ATTRIBUTES;
-            if (there != other_way.exchange(there)) {
-                logf("PresentX: %.1f s: the planes are laid %s (the file planes-other-way is %s)\n", flow::run_seconds(),
-                     there ? "the other way round: the last at the bottom, plane 0 over it" : "as the display lays them",
-                     there ? "there" : "gone");
-            }
-        }
-        if (other_way && laid_count > 1) {
-            std::reverse(laid, laid + laid_count);
-        }
+        // The order (ExCorvus, 2026-12-01, the intro empty: "the order iss off, and it gets 'projected' behind the screen
+        // it is supposed to be shown in"; "we should make them be swapped from the get go"): the last plane lies at the
+        // bottom and plane 0 is laid over it, with its own transparency. The pass lays its first entry opaque and each
+        // further one over it, so the planes are handed to it from the last to plane 0.
+        std::reverse(laid, laid + laid_count);
         shown_desc.Format = desc.Format;
     }
     if (measuring()) {
