@@ -906,6 +906,11 @@ struct Wrap {
     // A texture the program placed at an address of its own (device slot 133): listed by that address, so that a
     // view the program asks for by the address names this texture (see "placed textures").
     bool placed_texture = false;
+    // A texture the program placed at an address of its own that has a PC texture of its own (device slot 133): the
+    // layout number the program described it with, and whether the follow carries its bytes to the card since the
+    // program first asked to write it (resource slot 8, Map).
+    unsigned console_layout = 0;
+    std::atomic<bool> carried{false};
     // For a surface that can be displayed: the block asked of XMemAlloc on its behalf (see device slot 127), given
     // back with XMemFree and the same attributes when the surface goes.
     unsigned long long requested_block = 0;
@@ -11712,6 +11717,7 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     Wrap* wrapped = wrap_kind(resource, kResource);
     wrapped->title_address = address;
     wrapped->wanted_writable = wanted_writable;
+    wrapped->console_layout = console_layout;
     placed_textures::note(wrapped);
     *out = wrapped;
     written_eye::watch(resource, address, pc_desc, layout);
@@ -13897,6 +13903,160 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
     return true;
 }
 
+// ---- a texture the program placed at an address and writes itself (resource slot 8, Map) ---------------------------
+//
+// ExCorvus, 2026-12-01 ("build it"). On the Windows console a texture the program placed at an address of its own IS
+// that memory: Map answers the address, and the processor writes the pixels where the graphics chip reads them. Read in
+// the program (its write request, fn 0x5121690, the call at image+0x5121891): it asks Map for subresource 0 only, adds
+// the place of the level it wants by itself - from the layout block the weave's layout library gives for its own
+// description - and writes its rows there; after its settings were saved it writes a table of 128 x 72 numbers so
+// (format 41, 7 levels; fn 0x3259290). Until 2026-12-01 the weave refused that Map for a texture with a PC texture of its
+// own (one not lying in the program's memory: more than one level, or drawn into), and the program wrote into address 0
+// (image+0x3259358, the stops of 02:00 and 13:55). Now Map answers the address; and as on the PC the card reads its own
+// copy, the texture joins the follow from its first Map: once a second its bytes are read again in the layout the
+// program wrote them in (the layout library's rows), and a change is copied onto the card before the program's next
+// lists. Not carried yet, said by name: a texture in AMD's arrangement (layout numbers 0x101 to 0x11f) - its address is
+// still the answer.
+
+// The description the program gave the layout library for this texture, as the PC texture and its layout number tell
+// it; the layout block and total from the library.
+bool mapped_layout(Wrap* self, WhiwhiXgDescription& d, unsigned char* block, unsigned long long& total) {
+    using LayoutFn = int (*)(const WhiwhiXgDescription*, void*);
+    using TotalFn = unsigned long long (*)(const WhiwhiXgDescription*);
+    static const auto layout = reinterpret_cast<LayoutFn>(xg_function("whiwhi_xg_layout"));
+    static const auto total_of = reinterpret_cast<TotalFn>(xg_function("whiwhi_xg_total_bytes"));
+    const D3D12_RESOURCE_DESC t = static_cast<ID3D12Resource*>(self->pc)->GetDesc();
+    if (t.Dimension < D3D12_RESOURCE_DIMENSION_TEXTURE1D || t.Dimension > D3D12_RESOURCE_DIMENSION_TEXTURE3D ||
+        !layout || !total_of) {
+        return false;
+    }
+    d = WhiwhiXgDescription{};
+    d.type = static_cast<unsigned>(t.Dimension);  // 2, 3, 4: the library's numbers are the public dimensions
+    d.width = t.Width;
+    d.height = t.Height;
+    d.depth_or_array = t.DepthOrArraySize;
+    d.mips = t.MipLevels;
+    d.format = static_cast<unsigned>(t.Format);
+    d.samples = t.SampleDesc.Count;
+    d.layout = self->console_layout;
+    total = layout(&d, block) ? total_of(&d) : 0;
+    return total != 0;
+}
+
+// Where subresource `subresource` lies from the texture's address, by the layout block.
+bool mapped_offset(Wrap* self, unsigned subresource, unsigned long long& offset) {
+    offset = 0;
+    if (subresource == 0) {
+        return true;
+    }
+    WhiwhiXgDescription d{};
+    unsigned char block[WHIWHI_XG_LAYOUT_BYTES];
+    unsigned long long total = 0;
+    if (!mapped_layout(self, d, block, total) || !d.mips) {
+        return false;
+    }
+    const unsigned mip = subresource % d.mips, slice = subresource / d.mips;
+    if (mip >= 15 || (d.type == 4 && slice > 0)) {
+        return false;
+    }
+    unsigned long long slice_stride = 0, mip_offset = 0;
+    std::memcpy(&slice_stride, block + 0x10, 8);
+    std::memcpy(&mip_offset, block + 0x38 + mip * 0x70 + 0x08, 8);
+    offset = slice * slice_stride + mip_offset;
+    return offset < total;
+}
+
+// From the first Map on, the follow carries what the program writes at the texture's address onto the card.
+void carry_mapped(Wrap* self) {
+    bool first = false;
+    if (!self->carried.compare_exchange_strong(first, true)) {
+        return;
+    }
+    static std::atomic<int> told{0};
+    auto* pc = static_cast<ID3D12Resource*>(self->pc);
+    const D3D12_RESOURCE_DESC t = pc->GetDesc();
+    const auto say = [&](const char* what) {
+        if (told.fetch_add(1) < 16) {
+            logf("[file textures] Map: the texture the program placed at 0x%llx (dimension %u, %llu x %u x %u, %u "
+                 "level(s), format %u, layout number 0x%x) - %s\n",
+                 self->title_address, static_cast<unsigned>(t.Dimension), static_cast<unsigned long long>(t.Width),
+                 t.Height, static_cast<unsigned>(t.DepthOrArraySize), static_cast<unsigned>(t.MipLevels),
+                 static_cast<unsigned>(t.Format), self->console_layout, what);
+        }
+    };
+    if (self->console_layout > 0x100 && self->console_layout < 0x120) {
+        return say("answered with its address; its writes are NOT carried to the card yet: it lies in AMD's "
+                   "arrangement, not in rows");
+    }
+    WhiwhiXgDescription d{};
+    unsigned char block[WHIWHI_XG_LAYOUT_BYTES];
+    unsigned long long total = 0;
+    if (!mapped_layout(self, d, block, total) || total > (1ull << 28)) {
+        return say("answered with its address; its writes are NOT carried to the card: the weave's layout library "
+                   "does not lay it");
+    }
+    const bool volume = d.type == 4;
+    const unsigned slices = volume ? 1u : (d.depth_or_array ? d.depth_or_array : 1u);
+    const unsigned mips = d.mips;
+    const unsigned count = mips * slices;
+    ID3D12Device* device = nullptr;
+    if (pc->GetDevice(IID_PPV_ARGS(&device)) != 0 || !device) {
+        return say("answered with its address; its writes are NOT carried to the card: the PC texture names no device");
+    }
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> places(count);
+    std::vector<UINT> row_counts(count);
+    std::vector<UINT64> row_sizes(count);
+    UINT64 rows_bytes = 0;
+    device->GetCopyableFootprints(&t, 0, count, 0, places.data(), row_counts.data(), row_sizes.data(), &rows_bytes);
+    unsigned long long slice_stride = 0;
+    std::memcpy(&slice_stride, block + 0x10, 8);
+    std::vector<OwnPart> parts(count);
+    for (unsigned slice = 0; slice < slices; ++slice) {
+        for (unsigned mip = 0; mip < mips; ++mip) {
+            const unsigned char* record = block + 0x38 + mip * 0x70;
+            unsigned long long mip_offset = 0, flat_bytes = 0;
+            unsigned row_bytes = 0;
+            std::memcpy(&mip_offset, record + 0x08, 8);
+            std::memcpy(&flat_bytes, record + 0x10, 8);
+            std::memcpy(&row_bytes, record + 0x1c, 4);
+            const unsigned index = mip + slice * mips;
+            const unsigned long long from = slice * slice_stride + mip_offset;
+            if (!rows_bytes || row_bytes != row_sizes[index] ||
+                flat_bytes != static_cast<unsigned long long>(row_bytes) * row_counts[index] ||
+                from + flat_bytes * places[index].Footprint.Depth > total) {
+                device->Release();
+                return say("answered with its address; its writes are NOT carried to the card: the weave's layout "
+                           "library and the PC device count its rows differently");
+            }
+            parts[index] = OwnPart{from, flat_bytes, row_bytes, row_counts[index]};
+        }
+    }
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(total));
+    if (!can_read(reinterpret_cast<const void*>(self->title_address), bytes.size()) ||
+        !texture_proof::guarded_copy(bytes.data(), reinterpret_cast<const void*>(self->title_address), bytes.size())) {
+        device->Release();
+        return say("answered with its address; its writes are NOT carried to the card: its bytes cannot all be read");
+    }
+    // The follow holds a reference of its own: it copies into the texture for the rest of the run.
+    pc->AddRef();
+    follow::Texture followed;
+    followed.pc = pc;
+    followed.address = self->title_address;
+    followed.source_bytes = bytes.size();
+    followed.parts = std::move(parts);
+    followed.places = std::move(places);
+    followed.rows_bytes = rows_bytes;
+    followed.type = d.type;
+    followed.width = d.width;
+    followed.height = d.height;
+    followed.depth = d.depth_or_array;
+    followed.format = d.format;
+    follow::add(device, std::move(followed), bytes);
+    device->Release();
+    say("answered with its address, as the Windows console answers; what the program writes there is carried onto the "
+        "card by the follow");
+}
+
 }  // namespace file_textures
 
 // ---- the lens's eye on what the program's shaders write ---------------------------------------------------------
@@ -15226,9 +15386,9 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
 // Resource slots 8 and 9, Map and Unmap (the public argument lists). A buffer placed over the image's own
 // memory IS that memory, so its data pointer is the image's address and nothing has to be done to make it
 // readable or to write it back. A texture on the pool's own pages is those pages: its data pointer is where its
-// bytes lie. Every other resource goes to the PC device. Any other texture the image placed at an address is
-// refused here: its pixels are in the PC device's memory in the device's own layout, and the rows the image would
-// expect at the pointer are not there.
+// bytes lie. Any other texture the image placed at an address is answered with that address, its memory, and the
+// follow carries what is written there onto the card's copy (see "a texture the program placed at an address and
+// writes itself"). Every other resource goes to the PC device.
 HRESULT __stdcall w_resource_map(Wrap* self, unsigned int subresource, const D3D12_RANGE* range, void** data) {
     if (self->over_image_memory && !self->pool_bytes_at) {
         if (data) {
@@ -15265,21 +15425,30 @@ HRESULT __stdcall w_resource_map(Wrap* self, unsigned int subresource, const D3D
         return 0;
     }
     if (self->title_address) {
+        // A texture the program placed at its own address with a PC texture of its own: the address is its memory, as
+        // on the Windows console, and the follow carries what is written there onto the card (file_textures,
+        // carry_mapped). Until 2026-12-01 refused here.
+        unsigned long long offset = 0;
+        const bool placed = file_textures::mapped_offset(self, subresource, offset);
         static std::atomic<int> shown{0};
         if (shown.fetch_add(1) < 8) {
             const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(self->pc)->GetDesc();
             logf("resource: Map asked for the texture the image placed at 0x%llx (subresource %u, range %llu..%llu, "
-                 "returns to %p; the texture: dimension %u, %llu x %u x %u, %u mips, format %u, flags 0x%x) - its pixels "
-                 "are not in memory the image can read; refused\n",
+                 "returns to %p; the texture: dimension %u, %llu x %u x %u, %u mips, format %u, flags 0x%x, layout number "
+                 "0x%x) - answered with %s\n",
                  self->title_address, subresource, range ? static_cast<unsigned long long>(range->Begin) : 0ull,
                  range ? static_cast<unsigned long long>(range->End) : 0ull, _ReturnAddress(),
                  static_cast<unsigned>(d.Dimension), d.Width, d.Height, static_cast<unsigned>(d.DepthOrArraySize),
-                 static_cast<unsigned>(d.MipLevels), static_cast<unsigned>(d.Format), static_cast<unsigned>(d.Flags));
+                 static_cast<unsigned>(d.MipLevels), static_cast<unsigned>(d.Format), static_cast<unsigned>(d.Flags),
+                 self->console_layout,
+                 placed ? "its place in the program's memory, as the Windows console answers"
+                        : "the texture's address (where this subresource lies is not known to the layout library)");
         }
+        file_textures::carry_mapped(self);
         if (data) {
-            *data = nullptr;
+            *data = reinterpret_cast<void*>(self->title_address + offset);
         }
-        return 0x80004001L;
+        return 0;
     }
     return static_cast<ID3D12Resource*>(self->pc)->Map(subresource, range, data);
 }
