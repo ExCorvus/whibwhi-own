@@ -835,9 +835,38 @@ struct Plan {
     unsigned long long options = 0, destination = 0, offset = 0, place = 0;
     unsigned long source_bytes = 0, destination_bytes = 0;
     bool by_entries = false, inflate = false;
+    unsigned bcpack = 0;             // DSTORAGE_BCPACK_MODE, 0 for none
+    unsigned long intermediate = 0;  // with zlib and BCPack: the size between them (IntermediateSize, +0x34)
     long result = 0;
-    std::vector<std::uint8_t> packed;  // a zlib piece's bytes, read by Windows
+    std::vector<std::uint8_t> packed;  // a packed piece's bytes, read by Windows
 };
+
+// whiwhi_bcpack.dll beside this library: the weave's entry point to bcpack-rs (weave/bcpack_bridge; Ahmet Dedeler's
+// decoder, MIT OR Apache-2.0, built separately, docs/BUILD-AND-RUN.md), which unpacks BCPack where the console's
+// hardware does. Found when first needed; null when it is not there.
+using BcpackUnpackFn = int (*)(unsigned, const unsigned char*, std::size_t, unsigned char*, std::size_t, char*, std::size_t);
+BcpackUnpackFn bcpack_unpack() {
+    static const BcpackUnpackFn found = [] {
+        wchar_t path[MAX_PATH] = {};
+        HMODULE self = nullptr;
+        BcpackUnpackFn fn = nullptr;
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               reinterpret_cast<LPCWSTR>(&bcpack_unpack), &self) &&
+            GetModuleFileNameW(self, path, MAX_PATH)) {
+            wchar_t* slash = wcsrchr(path, L'\\');
+            if (slash) {
+                wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), L"whiwhi_bcpack.dll");
+                if (const HMODULE lib = LoadLibraryW(path)) {
+                    fn = reinterpret_cast<BcpackUnpackFn>(GetProcAddress(lib, "whiwhi_bcpack_unpack"));
+                }
+            }
+        }
+        logf("BCPack: %s\n", fn ? "unpacked by whiwhi_bcpack.dll beside this library (bcpack-rs)"
+                                : "whiwhi_bcpack.dll is not beside this library - BCPack pieces are not unpacked yet");
+        return fn;
+    }();
+    return found;
+}
 
 // The tally of the whole start, without a cap (ExCorvus, 2026-12-01: "do it"; the capped lines had hidden the reads
 // whose page-table entries were still empty behind the BCPack ones): every request not carried out counts under its
@@ -927,14 +956,24 @@ long plan_request(Plan& p, std::size_t index, std::vector<Piece>& pieces) {
     const unsigned long long word7 = rd64(r + 0x38);
     p.by_entries = (p.options & kOptionPageEntry) != 0;
     const unsigned long long coding = p.options & ~kOptionPageEntry;
-    p.inflate = coding == kOptionInflate;
+    p.inflate = (coding & kOptionInflate) != 0;
+    p.bcpack = static_cast<unsigned>((coding >> 1) & 0xF);  // BcpackMode, bits 1-4
     p.place = p.by_entries ? (word2 & 0xFFFF) : 0;
 
-    if (coding != 0 && coding != kOptionInflate) {
+    if (coding & ~0x1Full) {
         return refuse_plan(p, "a packing this library does not carry out yet", kNotImplemented);
     }
-    if ((p.by_entries ? (word2 >> 16) != 0 : word2 != 0) || word3_high || word6_high || word7) {
+    if (p.bcpack && !bcpack_unpack()) {
+        return refuse_plan(p, "BCPack, while whiwhi_bcpack.dll is not beside this library: not yet", kNotImplemented);
+    }
+    // IntermediateSize (+0x34): with zlib and BCPack the size zlib unpacks to and BCPack unpacks from; otherwise 0.
+    const bool between = p.inflate && p.bcpack;
+    if ((p.by_entries ? (word2 >> 16) != 0 : word2 != 0) || word3_high || (!between && word6_high) || word7) {
         return refuse_plan(p, "a field that was zero in every request seen is not zero", kNotImplemented);
+    }
+    p.intermediate = between ? word6_high : 0;
+    if (between && (!p.intermediate || p.intermediate > kLargestPiece)) {
+        return refuse_plan(p, "zlib and BCPack without the size between them", kInvalidArgument);
     }
     if (!is_object(g_files, p.file) || !p.file->handle) {
         return refuse_plan(p, "the file is not an open file of this library", kInvalidArgument);
@@ -942,7 +981,7 @@ long plan_request(Plan& p, std::size_t index, std::vector<Piece>& pieces) {
     if (!p.source_bytes || !p.destination_bytes || p.source_bytes > kLargestPiece || p.destination_bytes > kLargestPiece) {
         return refuse_plan(p, "an empty or oversized piece", kInvalidArgument);
     }
-    if (!p.inflate && p.source_bytes != p.destination_bytes) {
+    if (!p.inflate && !p.bcpack && p.source_bytes != p.destination_bytes) {
         return refuse_plan(p, "a plain copy whose two sizes differ", kNotImplemented);
     }
     note_video_archive(p.file, p.held->number, p.source_bytes, p.offset);
@@ -955,7 +994,7 @@ long plan_request(Plan& p, std::size_t index, std::vector<Piece>& pieces) {
         if (!page_memory_of() || !write_pages()) {
             return refuse_plan(p, "the physical pages cannot be reached (xmem.dll is not in the process)", kFail);
         }
-        if (p.inflate) {
+        if (p.inflate || p.bcpack) {
             p.packed.resize(p.source_bytes);
             pieces.push_back(Piece{p.file, p.packed.data(), p.source_bytes, p.offset, index});
             return 0;
@@ -980,7 +1019,7 @@ long plan_request(Plan& p, std::size_t index, std::vector<Piece>& pieces) {
     if (!can_write(p.destination, p.destination_bytes)) {
         return refuse_plan(p, "the destination is not memory that can be written", kInvalidArgument);
     }
-    if (p.inflate) {
+    if (p.inflate || p.bcpack) {
         p.packed.resize(p.source_bytes);
         pieces.push_back(Piece{p.file, p.packed.data(), p.source_bytes, p.offset, index});
         return 0;
@@ -1080,7 +1119,7 @@ long finish_plan(Plan& p, const std::vector<Piece>& pieces, std::size_t index) {
         }
     }
     const unsigned long long number = p.held->number;
-    if (!p.inflate) {
+    if (!p.inflate && !p.bcpack) {
         count_done(p.file, p.by_entries ? "plain, into physical pages" : "plain, into the program's memory");
         if (p.by_entries) {
             static std::atomic<unsigned long long> shown{0};
@@ -1097,48 +1136,84 @@ long finish_plan(Plan& p, const std::vector<Piece>& pieces, std::size_t index) {
         }
         return 0;
     }
-    static thread_local std::vector<std::uint8_t> plain;
-    if (plain.size() < p.destination_bytes) {
-        plain.resize(p.destination_bytes);
+    // Unpacked in the order the console's hardware unpacks (Microsoft's DirectStorage overview: DEFLATE, then BCPACK,
+    // then the swizzle): zlib into the size between them (IntermediateSize) or into the destination's size, then BCPack
+    // through whiwhi_bcpack.dll into the destination's size. Done in this library's memory and handed over in one copy
+    // (measured 2026-11-29: the image has such pieces decoded into memory it asked for as write-combined, where a
+    // decoder that reads back is about thirty times slower).
+    const std::uint8_t* bytes = p.packed.data();
+    std::size_t count = p.packed.size();
+    static thread_local std::vector<std::uint8_t> inflated;
+    std::size_t consumed = count;
+    if (p.inflate) {
+        const unsigned long room = p.bcpack ? p.intermediate : p.destination_bytes;
+        if (inflated.size() < room) {
+            inflated.resize(room);
+        }
+        const whiwhi::weave::InflateOutcome o = whiwhi::weave::inflate_zlib(bytes, count, inflated.data(), room);
+        if (o.result != whiwhi::weave::InflateResult::ok) {
+            count_not(p.file, "a zlib piece that did not decode");
+            logf("request #%llu: the %lu bytes at offset 0x%llx did not decode (%s; %zu bytes used, %zu of %lu made); "
+                 "nothing was written\n",
+                 number, p.source_bytes, p.offset, whiwhi::weave::inflate_result_name(o.result), o.consumed, o.produced,
+                 room);
+            return kFail;
+        }
+        bytes = inflated.data();
+        count = o.produced;
+        consumed = o.consumed;
     }
-    const whiwhi::weave::InflateOutcome o =
-        whiwhi::weave::inflate_zlib(p.packed.data(), p.packed.size(), plain.data(), p.destination_bytes);
-    if (o.result != whiwhi::weave::InflateResult::ok) {
-        count_not(p.file, "a zlib piece that did not decode");
-        logf("request #%llu: the %lu bytes at offset 0x%llx did not decode (%s; %zu bytes used, %zu of %lu made); "
-             "nothing was written\n",
-             number, p.source_bytes, p.offset, whiwhi::weave::inflate_result_name(o.result), o.consumed, o.produced,
-             p.destination_bytes);
-        return kFail;
+    static thread_local std::vector<std::uint8_t> blocks;
+    if (p.bcpack) {
+        if (blocks.size() < p.destination_bytes) {
+            blocks.resize(p.destination_bytes);
+        }
+        char why[160] = {};
+        const int r = bcpack_unpack()(p.bcpack, bytes, count, blocks.data(), p.destination_bytes, why, sizeof(why));
+        if (r != 0) {
+            const bool later = r == 1;
+            count_not(p.file, later ? "a BCPack mode not unpacked yet" : "a BCPack piece that did not unpack");
+            static std::atomic<int> said{0};
+            if (said.fetch_add(1) < 16) {
+                logf("request #%llu: BCPack mode %u, %zu bytes from offset 0x%llx of \"%ls\", %s: %s (answer %d); nothing "
+                     "was written\n",
+                     number, p.bcpack, count, p.offset, file_name(p.file), later ? "not yet" : "did not unpack", why, r);
+            }
+            return later ? kNotImplemented : kFail;
+        }
+        bytes = blocks.data();
+        count = p.destination_bytes;
     }
+    const char* kind = p.inflate && p.bcpack ? "zlib and BCPack" : p.bcpack ? "BCPack" : "zlib";
     if (p.by_entries) {
         // The entries as they are now, after the go.
-        if (!write_pages()(reinterpret_cast<const unsigned long long*>(p.destination), p.place, plain.data(), o.produced)) {
+        if (!write_pages()(reinterpret_cast<const unsigned long long*>(p.destination), p.place, bytes, count)) {
             return refuse_plan(p, "the page-table entries name no physical page that is handed out, at the go; "
                                   "xmem.dll says which",
                                kFail);
         }
-        count_done(p.file, "zlib, into physical pages");
+        count_done(p.file, p.inflate && p.bcpack ? "zlib and BCPack, into physical pages"
+                           : p.bcpack            ? "BCPack, into physical pages"
+                                                 : "zlib, into physical pages");
         static std::atomic<unsigned long long> shown{0};
         const unsigned long long n = shown.fetch_add(1) + 1;
-        if (n <= 8 || (n & (n - 1)) == 0) {
-            logf("request #%llu: %lu bytes at offset 0x%llx read by Windows and decoded to %zu bytes into the "
+        if (n <= 8 || (n & (n - 1)) == 0 || (p.bcpack && n <= 64)) {
+            logf("request #%llu: %lu bytes at offset 0x%llx read by Windows and unpacked (%s) to %zu bytes into the "
                  "physical page(s) the program's page-table entries name at the go (the first entry at 0x%llx, from "
                  "place 0x%llx) - %llu such request(s) so far\n",
-                 number, p.source_bytes, p.offset, o.produced, p.destination, p.place, n);
+                 number, p.source_bytes, p.offset, kind, count, p.destination, p.place, n);
         }
         return 0;
     }
-    // Decoded in this library's memory and handed over in one copy (measured 2026-11-29: the image has such pieces
-    // decoded into memory it asked for as write-combined, where a decoder that reads back is about thirty times
-    // slower).
-    std::memcpy(reinterpret_cast<void*>(p.destination), plain.data(), o.produced);
-    count_done(p.file, "zlib, into the program's memory");
+    std::memcpy(reinterpret_cast<void*>(p.destination), bytes, count);
+    count_done(p.file, p.inflate && p.bcpack ? "zlib and BCPack, into the program's memory"
+                       : p.bcpack            ? "BCPack, into the program's memory"
+                                             : "zlib, into the program's memory");
     static std::atomic<int> sizes_shown{0};
-    if (number <= 3 || (o.produced != p.destination_bytes && sizes_shown.fetch_add(1) < 8)) {
-        logf("request #%llu: %lu bytes at offset 0x%llx read by Windows and decoded to %zu bytes at 0x%llx (room %lu, "
-             "%zu of the source used)\n",
-             number, p.source_bytes, p.offset, o.produced, p.destination, p.destination_bytes, o.consumed);
+    if (number <= 3 || (count != p.destination_bytes && sizes_shown.fetch_add(1) < 8)) {
+        logf("request #%llu: %lu bytes at offset 0x%llx read by Windows and unpacked (%s) to %zu bytes at 0x%llx (room "
+             "%lu, %zu of the source used)\n",
+             number, p.source_bytes, p.offset, kind, count, p.destination, p.destination_bytes, consumed);
     }
     return 0;
 }
