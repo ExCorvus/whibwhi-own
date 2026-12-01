@@ -1,0 +1,22 @@
+# whiwhi_bcpack.dll: the weave's entry point to bcpack-rs, built separately (docs/BUILD-AND-RUN.md). bcpack-rs is
+# not in this repository: it is the original by Ahmet Dedeler (MIT OR Apache-2.0,
+# https://github.com/Ahmet-Dedeler/bcpack-rs), at commit c23cf5cef7e4aa94f505734a76ebb25c42dc5621, cloned beside the
+# project at E:\third_party\bcpack-rs.
+[package]
+name = "whiwhi_bcpack"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "whiwhi_bcpack"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bcpack-rs = { path = "../../../third_party/bcpack-rs", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
