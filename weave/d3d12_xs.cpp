@@ -1456,7 +1456,9 @@ void forget(const Wrap* pipeline);
 }
 namespace placed_textures {
 void forget(Wrap* texture);
+std::string describe_at(unsigned long long address);
 }
+std::string memory_at(unsigned long long address, unsigned long long bytes);
 // The lens's eye on what the program's shaders write (defined after the file textures, further down).
 namespace written_eye {
 bool on();
@@ -2315,8 +2317,24 @@ void report(Wrap* list, unsigned long long n) {
             if (!cpu) {
                 line += "a table in no heap shaders see";
             } else {
-                char t[96];
-                std::snprintf(t, sizeof(t), "a table of a heap of type %u, its first places: ", type);
+                char t[400];
+                unsigned long long heap_title = 0, heap_bytes = 0, heap_pc = 0;
+                AcquireSRWLockShared(&g_heaps_lock);
+                for (const HeapRange& r : g_heaps) {
+                    if (r.pc_gpu && a.value >= r.pc_gpu && a.value < r.pc_gpu + r.bytes) {
+                        heap_title = r.title;
+                        heap_bytes = r.bytes;
+                        heap_pc = r.pc_cpu;
+                        break;
+                    }
+                }
+                ReleaseSRWLockShared(&g_heaps_lock);
+                const unsigned long long offset = cpu - heap_pc;
+                std::snprintf(t, sizeof(t),
+                              "a table of a heap of type %u (%llu bytes; the program sees it at 0x%llx, the PC heap at "
+                              "0x%llx; the table %llu bytes in, place %llu; the memory there: %s), its first places: ",
+                              type, heap_bytes, heap_title, heap_pc, offset, offset / step,
+                              title ? memory_at(title, step * 8ull).c_str() : "no address of the program's");
                 line += t;
                 for (unsigned k = 0; k < 8; ++k) {
                     const unsigned long long place = cpu + static_cast<unsigned long long>(k) * step;
@@ -2333,6 +2351,24 @@ void report(Wrap* list, unsigned long long n) {
                             said += zero ? " - its bytes in the heap's memory are all zero"
                                          : " - its bytes in the heap's memory are NOT zero (written by a way the look "
                                            "does not follow)";
+                            if (!zero) {
+                                // Its words, and the address they hold if they are the Windows console's own image
+                                // descriptor (AMD's: the base address in 256-byte steps, bits 0-31 of word 0 and
+                                // bits 0-7 of word 1), and whether the program placed a texture there.
+                                std::uint32_t w[8] = {};
+                                std::memcpy(w, reinterpret_cast<const void*>(at), step < 32 ? step : 32);
+                                char t[200];
+                                std::snprintf(t, sizeof(t), " [words %08x %08x %08x %08x %08x %08x %08x %08x", w[0],
+                                              w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
+                                said += t;
+                                const unsigned long long base = (static_cast<unsigned long long>(w[1] & 0xffu) << 40) |
+                                                                (static_cast<unsigned long long>(w[0]) << 8);
+                                const std::string placed = placed_textures::describe_at(base);
+                                std::snprintf(t, sizeof(t), "; read as the console's: address 0x%llx", base);
+                                said += t;
+                                said += placed.empty() ? ", where the program placed no texture]"
+                                                       : ", where the program placed a texture: " + placed + "]";
+                            }
                         }
                     }
                     line += (k ? " | " : "") + std::to_string(k) + ": " + said;
@@ -11362,6 +11398,25 @@ bool any_at(unsigned long long address) {
     const bool found = g_by_address.find(address) != g_by_address.end();
     ReleaseSRWLockShared(&g_lock);
     return found;
+}
+
+// The newest texture the program placed at exactly this address, in words ("" when none).
+std::string describe_at(unsigned long long address) {
+    std::string text;
+    AcquireSRWLockShared(&g_lock);
+    const auto range = g_by_address.equal_range(address);
+    if (range.first != range.second) {
+        auto it = range.second;
+        --it;
+        const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(it->second->pc)->GetDesc();
+        char t[160];
+        std::snprintf(t, sizeof(t), "%llu x %u, format %u%s", static_cast<unsigned long long>(d.Width), d.Height,
+                      static_cast<unsigned>(d.Format),
+                      it->second->pool_bytes_at ? ", made on the pool's pages" : "");
+        text = t;
+    }
+    ReleaseSRWLockShared(&g_lock);
+    return text;
 }
 }  // namespace placed_textures
 
