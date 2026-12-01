@@ -6670,3 +6670,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   HighestEndingAddress 2^40 - 1; below_the_line). weave/tests/test_xmem.cpp: committed large pages, committed 64 KiB
   pages, a range for pages, a placeholder and an XMemAlloc allocation all end below 1 TiB. weave\build.cmd 27 of 27.
   Not covered: a resource not placed at the program's own address gets the PC graphics library's address.
+
+## 2026-12-01 - DRIVER TIMEOUT at the port start of 15:17 (written first, safety rule 6; causes not established)
+
+- **ExCorvus:** "careful, driver timeout." Her port start of 15:17:01 as a Series S, the build with the program's memory
+  below 1 TiB (27e2d17). The graphics driver timed out; the machine stayed up. The program is not running; it left no
+  crash note and no dump. The weave's log was last written at 15:18:37.
+- **What the weave's log shows, in order** (runs/2026-12-01-1517-port when filed): at 78.0 s the program's first FSR
+  dispatch ("[fidelityfx] 78.0 s: dispatch #1 ... 1 command buffer(s), 6 image(s) or buffer(s)", handed to AMD's
+  Vulkan FSR) - no start before reached one. Right after it, the fork's import of the program's memory into the
+  driver was refused: "vkd3d-xbox: the driver refused memory type 3 for host memory 0x89BB70000 (268500992 bytes): vr
+  -1000072003" (VK_ERROR_INVALID_EXTERNAL_HANDLE), about 570 such lines, for memory now at low addresses (the build
+  of 27e2d17 places it below 1 TiB). Then 341 times "Failed to submit command buffer, vr -2"
+  (VK_ERROR_OUT_OF_DEVICE_MEMORY) and "the follow stops: the graphics device is gone (0x887a0005)".
+- Windows' System log shows no display-driver event in that time (read without administrator rights).
+- Not established: whether the timeout came from the FSR dispatch, from work referring to memory the driver refused
+  to take over, or from something else. No other run is started before it is.
