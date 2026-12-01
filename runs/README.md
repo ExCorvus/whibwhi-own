@@ -97,3 +97,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-2213-port` | ExCorvus's port start: the upload memory handed out, the audio heap's room; after the upscaler's first dispatch the driver refused the program's memory, out of device memory, DRIVER RESET |
 | `2026-12-01-2302-port` | ExCorvus's port start, the installation's own FSR and the lens off: the upscaler called device slot 76, answered not implemented, and threw; the program stopped in Game Init |
 | `2026-12-01-2302b-port` | ExCorvus's port start, the same again: device slot 76 not implemented, the upscaler threw, Game Init |
+| `2026-12-01-2311-port` | ExCorvus's port start with device slot 76 answered: the upscaler's 21 resources made, Game Running 1:40, frame 961; ended by a write at 0 in vkd3d's descriptor heap, called by the upscaler on a bare vkd3d heap |
