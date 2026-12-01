@@ -6275,3 +6275,26 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   "vkd3d-proton - build: 1fa71c16"), not AMD's D3D12 driver's, and amdxc64.dll finds no driver of its own in it.
   Windows on this PC has only that D3D12 FSR library of the driver (no Vulkan one in System32). So the driver's FSR
   and the port's device do not meet; a word at the border cannot change that. Left standing; nothing built.
+## 2026-12-01 - the program's FSR goes to AMD's Vulkan FSR (built, in the port, not started yet)
+
+- **ExCorvus:** "vulkan FSR. the console fsr, might wall against the driver"; "go ahead".
+- **AMD's Vulkan FSR:** AMD's FSR SDK release v2.4.0 (2026-10-28; FSR Upscaling 4.1.2 with FSR 3.1.6 where the card
+  has not the newer, Vulkan at parity with D3D12), the signed amd_fidelityfx_loader_vk.dll and
+  amd_fidelityfx_upscaler_vk.dll (Authenticode valid, Advanced Micro Devices), kept in E:\third_party and placed beside
+  the program in the port; AMD's binary licence (NOTICE.md). Its public words (ffx_api_vk.h, ffx_api_types.h): the
+  device description FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK (0x1000003: header, then VkDevice, VkPhysicalDevice,
+  vkGetDeviceProcAddr); a picture FfxApiResource {handle, description of AMD's neutral format numbers, state}; a
+  dispatch's command list a VkCommandBuffer.
+- **vkd3d's interop device** (the fork's include/vkd3d_device_vkd3d_ext.idl, ID3D12DXVKInteropDevice1): the Vulkan
+  handles of the device, the VkImage/VkBuffer and VkFormat behind a resource, and BeginVkCommandBufferInterop, which
+  hands out the VkCommandBuffer a command list is recorded into after letting go of the state vkd3d tracks for it
+  (libs/vkd3d/device_vkd3d_ext.c: decay of the tracked state, all state invalidated).
+- **Built** (weave/d3d12_xs.cpp, weave/own_process.cpp; 5d163f4): own_process points the program's FidelityFX imports to
+  the border when amd_fidelityfx_loader_vk.dll lies beside the program; the border loads that loader from the
+  program's folder and hands it a copy of each description chain in which the program's device description (0x1000002)
+  is Vulkan FSR's with vkd3d's Vulkan device, each picture or buffer of the weave's its VkImage or VkBuffer, the
+  command list in a dispatch's own field its VkCommandBuffer (opened for Vulkan work, closed after the call), and
+  anything without a Vulkan object behind it is counted and said. weave\build.cmd 27 of 27. In the port
+  (weave_files.txt): d3d12_xs.dll, xmem.dll, and AMD's two libraries; the port's d3d12core.dll is the fork's e9a1fc1e.
+- **The risk said before the start:** FSR records its work into the middle of vkd3d's command buffer; vkd3d tracks each
+  picture's state one way and FSR another, and they may disagree.
