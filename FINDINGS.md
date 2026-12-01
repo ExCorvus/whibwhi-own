@@ -7310,3 +7310,37 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   program's go; the memory library notes "entry 0 (0x0)" each time. The end as before.
 - Next (layer 2): which part of the program sends those reads, and when it fills their entries, from the record
   first.
+## 2026-12-01 - the reads wait for the program's page: who fills the page-table entries, and the go that does not wait (built, in the port, not started yet)
+
+- ExCorvus after the start of 21:15: "no i always hear all the audio. just the texture is missing and the world breaks
+  (i assume because vast parts of it cannot load yet)"; "read it" (the program file, for the one missing answer: who
+  fills the page-table entries the storage requests name, and when).
+- **Read in the program file** (the port's copy, read-only): the function that writes one page-table entry
+  (image+0x55aa6a0, a small function without an entry of its own in the program's function table) puts a page number
+  (21 bits) into bits 20 and up of the entry in the program's own table, and is called from three places, all in the
+  page mapper fn 0xf2c470 (at 0xf2c68e, 0xf2c813, 0xf2c9d4). In each of its three loops the mapper takes a page from
+  its own free list (the list's end 0x1fffff stops the program itself, int3 at 0xf2c680), writes the entry on the
+  processor at once, and afterwards hands the mapping to the graphics queue (the call at 0xf2cc7f, queue slot 31). No
+  loop writes a 0. The mapper is called from nowhere directly: no call, jump or address load of it in the code, and its
+  address is stored nowhere in the program file's data, so it is reached through something filled at run time. The
+  storage requests are built by fn 0x4ffd520, called once, from fn 0x28c9730 (the storage device's method +0x228).
+- **What follows** (an inference, not seen): an entry that is 0 at the program's go is one the mapper has not filled
+  yet; the program's streaming queues the read and gives its go, and its mapper names the page on its own path. The
+  weave carried out the whole queue at the go, so it was earlier than the mapper.
+- ExCorvus: "we mustn't imitate hardware we have, B": no worker of the weave's own standing in for the console's
+  chip; the PC's own way of reading later is Windows'.
+- **Built** (weave/xcrdapi.cpp): at the go the queue takes its requests apart and hands the reads to Windows' I/O
+  ring, and returns without waiting. Windows' answers are taken when the program next asks a status (IsComplete,
+  GetHResult) or enqueues: the program's own asking is the clock, no thread of the weave's. Each request whose reads
+  Windows has answered is finished then, in whatever order Windows answered; a read into physical pages whose entry is
+  still empty, at the go or after, is read by Windows into the library's own memory, unpacked, and placed when the
+  program has named its page. Each status entry is written when every entry before it is finished (Microsoft's public
+  IDStorageQueueX: entries complete in the order they are enqueued). A request that waits is said after one, ten and
+  sixty seconds (file, offset, the entry's address), so that "later" and "never" can be told apart; the tally counts it
+  under "began waiting for the program to name its page" (not a failure), and once more as carried out when placed,
+  also under "placed after the program named its page". A released queue waits for Windows' reads on their way.
+- weave\build.cmd 27 of 27. In the check, a read into a page whose entry is empty at the go: the status stays
+  unwritten and the page untouched while the entry is empty, then the bytes are placed and the status says success.
+  The check's own mistake on the way: it expected the start of the second page to be zero, where the first request's
+  bytes run on from the first page; changed to "unchanged by the refused request". Run once with whiwhi_bcpack.dll
+  beside it: all checks passed. In the port: xcrdapi.dll.
