@@ -52,20 +52,27 @@ long __stdcall game_input_create(void** out) {
     return current ? current(out) : static_cast<long>(0x80004005L);
 }
 
-// FidelityFX (ExCorvus, 2026-12-01: "do not adapt the inside FSR, weave in the driver FSR"): the program's FidelityFX
-// calls go to the AMD driver's own library (amd_fidelityfx_dx12.dll in System32, which brings the driver's FSR 4),
-// through the graphics library's border (d3d12_xs.dll, whiwhi_ffx_*), which hands the driver the PC objects in place of
-// the Windows console's ones the program names. Only when Windows has that library; otherwise the installation's own
-// loader (amd_fidelityfx_loader_xbox.dll) answers, as Windows connected it (as from 2026-11-30 to 2026-12-01).
+// FidelityFX (ExCorvus, 2026-12-01: "vulkan FSR"): the program's FidelityFX calls go to AMD's Vulkan FSR (its signed
+// amd_fidelityfx_loader_vk.dll and amd_fidelityfx_upscaler_vk.dll from AMD's FSR SDK, beside the program), through the
+// graphics library's border (d3d12_xs.dll, whiwhi_ffx_*), which hands FSR the Vulkan objects behind the PC's D3D12 ones
+// in place of the Windows console's ones the program names. The driver's D3D12 FSR (amd_fidelityfx_dx12.dll in
+// System32), the border's partner from 2026-12-01 morning, works only with AMD's own D3D12 driver and not with the
+// port's device (FINDINGS 2026-12-01 "the driver's FSR and the port's device do not meet"). Only when the Vulkan
+// loader lies beside the program; otherwise the installation's own loader (amd_fidelityfx_loader_xbox.dll) answers, as
+// Windows connected it.
 void* fidelityfx_answer(const std::string& function) {
     if (function != "ffxCreateContext" && function != "ffxDestroyContext" && function != "ffxDispatch" &&
         function != "ffxQuery" && function != "ffxConfigure") {
         return nullptr;
     }
-    char system[MAX_PATH] = {};
-    const UINT n = GetSystemDirectoryA(system, MAX_PATH);
-    if (!n || n >= MAX_PATH ||
-        GetFileAttributesA((std::string(system) + "\\amd_fidelityfx_dx12.dll").c_str()) == INVALID_FILE_ATTRIBUTES) {
+    char program[MAX_PATH] = {};
+    const DWORD n = GetModuleFileNameA(nullptr, program, MAX_PATH);
+    if (!n || n >= MAX_PATH) {
+        return nullptr;
+    }
+    std::string folder(program, n);
+    folder.erase(folder.find_last_of("\\/") + 1);
+    if (GetFileAttributesA((folder + "amd_fidelityfx_loader_vk.dll").c_str()) == INVALID_FILE_ATTRIBUTES) {
         return nullptr;
     }
     const HMODULE graphics = GetModuleHandleA("d3d12_xs.dll");
