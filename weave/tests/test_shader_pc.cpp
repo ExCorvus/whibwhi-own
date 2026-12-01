@@ -2539,6 +2539,20 @@ int main() {
             CHECK(machine.error.empty() && machine.finished);
         }
 
+        // s_setreg_imm32_b32 (SOPK 21) is refused, and its reason names the hardware setting and the value: here
+        // MODE bits 4 to 7 set to 0xf (field: register 1, first bit 4, four bits).
+        p.clear();
+        p.push_back(0xB0000000u | (21u << 23) | (1u | (4u << 6) | (3u << 11)));
+        p.push_back(0x0000000Fu);
+        program = decode(p, ShaderStage::kVertex);
+        CHECK(program.ok);
+        refused = write_pc_shader(input);
+        CHECK(!refused.ok &&
+              refused.reason.find("hardware register 1 (MODE), bits 4 to 7, set to 0xf") != std::string::npos);
+        if (refused.ok || refused.reason.find("hardware register") == std::string::npos) {
+            std::printf("  the setreg reason was: %s\n", refused.reason.c_str());
+        }
+
         // A program that was not decoded.
         DecodedShader bad;
         input.program = &bad;
