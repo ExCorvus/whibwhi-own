@@ -162,6 +162,7 @@ WhiwhiAddrTilingFn g_tiling = nullptr;
 WhiwhiAddrRowsFn g_rows = nullptr;
 WhiwhiAddrPutRowsFn g_put_rows = nullptr;
 WhiwhiAddrChooseFn g_choose = nullptr;  // since 2026-11-30; an older whiwhi_addr.dll has none
+WhiwhiAddrPlaceFn g_place = nullptr;    // since 2026-12-01; an older whiwhi_addr.dll has none
 
 // whiwhi_addr.dll beside this library (the graphics library loads the same file the same way).
 bool there() {
@@ -183,6 +184,7 @@ bool there() {
         g_rows = reinterpret_cast<WhiwhiAddrRowsFn>(GetProcAddress(library, "whiwhi_addr_rows"));
         g_put_rows = reinterpret_cast<WhiwhiAddrPutRowsFn>(GetProcAddress(library, "whiwhi_addr_put_rows"));
         g_choose = reinterpret_cast<WhiwhiAddrChooseFn>(GetProcAddress(library, "whiwhi_addr_choose"));
+        g_place = reinterpret_cast<WhiwhiAddrPlaceFn>(GetProcAddress(library, "whiwhi_addr_place"));
         return g_tiling && g_rows && g_put_rows;
     }();
     return loaded;
@@ -648,6 +650,91 @@ long method_tiling(Computer* self, unsigned* tiles_in_all, unsigned char* packed
     return kOk;
 }
 
+// +0x30: where one texel lies, in bytes from the start of the texture's memory (ExCorvus, 2026-12-01: "yes, let's
+// build it, woohoo"). Read in the image: fn 0x5151c90 (the call at image+0x5151e7d) and fn 0x51df030 (at
+// image+0x51df086) hand the object a plane (0), the level, x (a 64-bit register), y, the slice or a volume's layer,
+// a sample (0) and a place for a bit position (none), and read a 16-bit value at the texture's address plus the
+// answer: a table of curves of 128 x 4 texels of format 11, read by the processor, two minutes into the start of
+// 14:55, when the program was in its first mission. Until then the slot answered "not implemented", and the program
+// read at its address plus 0x80004001 and fell (image+0x51df08a). The answer is the place in the same layout the
+// library gives the program for the texture: in rows the level's start, the slice's (or layer's) start, the row and
+// the column; in one of AMD's block modes AMD's own library's place for the element. A block-compressed texel lies in
+// its 4 x 4 block, the element named. A depth texture with stencil has its stencil plane (plane 1) after its depth
+// plane (make_plan). Elements start on whole bytes: a bit position asked for is 0.
+std::atomic<int> g_texel_lines{0};
+
+unsigned long long method_texel(Computer* self, unsigned plane, unsigned mip, unsigned long long x, unsigned y,
+                                unsigned z_or_slice, unsigned sample, unsigned* bit_offset) {
+    void* const returns_to = _ReturnAddress();
+    if (bit_offset && memory_is_usable(bit_offset, 4, true)) {
+        *bit_offset = 0;
+    }
+    const WhiwhiXgDescription& d = self->description;
+    Plan plane0;
+    const Plan* plan = &self->plan;
+    unsigned long long base = 0;
+    unsigned bits = plane0_bits(d.format);
+    const char* trouble = nullptr;
+    if (plane == 1 && is_depth_stencil_planes(d.format)) {
+        // The stencil plane follows the depth plane, aligned to its own alignment (make_plan).
+        static thread_local Plan stencil;
+        const char* why = nullptr;
+        if (make_plane_plan(d, 32, plane0, &why) && make_plane_plan(d, 8, stencil, &why)) {
+            base = align_up(plane0.total, stencil.alignment ? stencil.alignment : 1);
+            plan = &stencil;
+            bits = 8;
+        } else {
+            trouble = "the stencil plane is not laid";
+        }
+    } else if (plane != 0) {
+        trouble = "a plane this texture does not have";
+    }
+    if (!trouble && mip >= plan->mips) {
+        trouble = "a level the texture does not have";
+    }
+    unsigned long long offset = 0;
+    if (!trouble) {
+        const bool block = is_block_format(d.format);
+        const unsigned long long ex = block ? x / 4 : x;
+        const unsigned ey = block ? y / 4 : y;
+        const bool volume = d.type == 4;
+        if (plan->tiled) {
+            std::uint64_t place = 0;
+            const int r = address_library::g_place
+                              ? address_library::g_place(&plan->surface, mip, static_cast<std::uint32_t>(ex), ey,
+                                                         z_or_slice, &place)
+                              : -1;
+            if (r == 0) {
+                offset = base + place;
+            } else {
+                trouble = address_library::g_place ? "AMD's library named no place for it"
+                                                   : "the address library has no whiwhi_addr_place (an older "
+                                                     "whiwhi_addr.dll)";
+            }
+        } else {
+            const Mip& level = plan->mip[mip];
+            const unsigned element = block ? bits * 16 / 8 : bits / 8;
+            const unsigned long long slice_start =
+                volume ? level.offset + static_cast<unsigned long long>(z_or_slice) * level.slice_bytes
+                       : static_cast<unsigned long long>(z_or_slice) * plan->slice_stride + level.offset;
+            offset = base + slice_start + static_cast<unsigned long long>(ey) * level.row_bytes + ex * element;
+        }
+    }
+    const int line = g_texel_lines.fetch_add(1);
+    if (trouble || line < 8) {
+        char answer[160];
+        if (trouble) {
+            std::snprintf(answer, sizeof(answer), "answered 0, NOT a place: %s", trouble);
+        } else {
+            std::snprintf(answer, sizeof(answer), "answered byte %llu", offset);
+        }
+        note("the texture object's texel place (+0x30, returns to %p): plane %u, level %u, x %llu, y %u, slice %u, "
+             "sample %u - %s [texture %llu x %u, format code %u, layout number 0x%x]",
+             returns_to, plane, mip, x, y, z_or_slice, sample, answer, d.width, d.height, d.format, d.layout);
+    }
+    return offset;
+}
+
 template <int Slot>
 long method_not_provided(Computer* self, void* a1, void* a2, void* a3) {
     bool first = false;
@@ -679,6 +766,7 @@ void** method_table() {
         fill_not_provided(table, std::make_integer_sequence<int, kMethodSlots>{});
         table[1] = reinterpret_cast<void*>(&method_release);   // +0x08
         table[2] = reinterpret_cast<void*>(&method_layout);    // +0x10
+        table[6] = reinterpret_cast<void*>(&method_texel);     // +0x30
         table[8] = reinterpret_cast<void*>(&method_copy_in);   // +0x40
         table[9] = reinterpret_cast<void*>(&method_copy_out);  // +0x48
         table[10] = reinterpret_cast<void*>(&method_tiling);   // +0x50
