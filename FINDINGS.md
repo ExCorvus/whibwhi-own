@@ -6064,3 +6064,20 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   is fn 0x28c9730, the entry +0x228 of a table of methods at 0x62fc550; it calls fn 0x4ffd520, the function that builds
   the storage requests, which is named in no table of methods. Found when the script checked the sentence as written
   and it did not hold.
+## 2026-12-01 - the rectangle look's first words (port start 04:47; built, in the port, not started yet)
+
+- **The start of 04:47:07** (runs/2026-12-01-0447-port; about 54 seconds, no crash note), with the rectangle look. At
+  every rectangle it reported (1 to 4, then every power of two up to 1024): the rectangle draws into a texture of
+  3840 x 2160 in format 28 that the program placed at an address of its own (0x1f6cbf50000 at first; from about 26 s,
+  0x23b40ad0000), as a render target made at device slot 20, with a depth target of 3840 x 2160 in format 19 (read as
+  20, made at device slot 21). Its drawing shaders get one root parameter: a table in a heap of type 0. None of that
+  table's first eight places held a view the look had noted. The look did not yet follow two ways of writing a place:
+  the buffer views of device slot 70, and descriptors the program copies itself; so whether the places are empty is
+  not known from this start.
+- **The program's displayable surfaces** are made at device slot 127: two of 3840 x 2160 in format 28, each with a
+  block of the memory library (0x2379da90000 and 0x2379fa40000). By their addresses they are other objects than the
+  pictures the rectangle draws into. Which surface PresentX shows was not noted.
+- **Built** (weave/d3d12_xs.cpp, the look): the buffer views of device slot 70 are noted too; for a table place with no
+  note the look says whether the place's 32 bytes in the heap's memory (the program's own, which the card reads) are
+  zero or not; and at the first four presents and every power of two up to 4096 it says which surface PresentX shows
+  and whether it is the picture the last rectangle drew into. Words only. weave\build.cmd 27 of 27.
