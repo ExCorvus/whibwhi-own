@@ -6647,3 +6647,26 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   - weave/tests/test_xg.cpp: in a 512 x 512 BC1 texture of 10 levels in mode 10, the place named for every third and
     fifth texel of level 2 holds the 8 bytes of its block as the copy method put them; a 128 x 4 texture of format 11
     in rows: texel 5 of row 2 at byte 2,088, texel 127 of row 3 at byte 4,088. weave\build.cmd 27 of 27.
+
+## 2026-12-01 - a living world; the program's memory below 1 TiB (port start 15:07; built, in the port, not started yet)
+
+- **Her start of 15:07:14 as a Series S** (5a61241): "it didn't get into game but i *felt* that it got further". The
+  texel place was asked and answered (the 128 x 4 texture of format 11 lies in layout 0x105, AMD's mode 5: bytes 0,
+  16, 32 for rows 0, 1, 2 of column 0). The program's crash note: 80 s, frame 941, "Game Running", the mission
+  0x98c85f2a, the player healthy (130 of 130), in its pools 74 people (24 of the mission), 168 vehicles, 8,442
+  buildings, 6,701 objects, 635 lights, 21,001 instance lists, 2,412 of grass. Nothing of it on the screen.
+  runs/2026-12-01-1507-port.
+- **How it ended:** no fault in the weave's report; the program's dump holds a C++ exception 0xe06d7363 thrown by the
+  installation's XboxBvhBuilder.dll (the weave's note: "type .J value 0x80070057", from XboxBvhBuilder.dll+0xca0d,
+  called from the program at image+0xfe4ff2 on its streaming path), not caught. The builder's own message beside that
+  throw (its code at +0xc9cd..+0xca08, read-only from the port's copy): "D3D12 XDXR Error: DestAccelerationStructureData
+  can not have more than 40b of address set". The destination of an acceleration structure must lie below 2^40 (1 TiB).
+  The program's addresses in this start lie about 2 TiB up (for example its placed textures at 0x1ec3f880000, its
+  pool at 0x2310ef70000): the memory library (weave/xmem.cpp) asked Windows for memory with no address limit, and a
+  resource the program placed at its own address has that address as its graphics address (d3d12_xs.cpp, resource
+  slot 11). So on the Windows console the program's memory lies within 40 bits: its own library refuses anything else.
+- **Built** (ExCorvus: "build it"): weave/xmem.cpp asks Windows for every range for pages, every placeholder, every
+  committed region and every XMemAlloc allocation below 1 TiB (VirtualAlloc2 with an address requirement,
+  HighestEndingAddress 2^40 - 1; below_the_line). weave/tests/test_xmem.cpp: committed large pages, committed 64 KiB
+  pages, a range for pages, a placeholder and an XMemAlloc allocation all end below 1 TiB. weave\build.cmd 27 of 27.
+  Not covered: a resource not placed at the program's own address gets the PC graphics library's address.
