@@ -6686,3 +6686,14 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - Windows' System log shows no display-driver event in that time (read without administrator rights).
 - Not established: whether the timeout came from the FSR dispatch, from work referring to memory the driver refused
   to take over, or from something else. No other run is started before it is.
+- **Read after it (no run):** the shader side of this start and of 15:07 (no driver trouble) is nearly the same: 16
+  calculating shaders handed back unchanged in each, 38 and 39 shader or pipeline errors of the graphics library, 100
+  and 110 calculating jobs held, 29 and 30 run on the card. The refusals to take over memory are the difference (0 at
+  15:07, 971 at 15:17). ExCorvus had asked whether shaders reaching the driver in raw bytes killed it; by these counts
+  they did not cause this timeout. Found on the way: the door's summary says "2048 shaders of the program seen: 0
+  made" (107 at 00:36), while the slot-62 line counts 138 calculating shaders on the card - most likely those the door
+  made before come from the graphics library's pipeline cache (not shown). The door's second reason (346 shaders) is
+  SOPK 21, the hardware-register write the drawing translator now answers as the driver's (flat-scratch base).
+- **Undone** (ExCorvus: "yes your recommendation"): weave/xmem.cpp and weave/tests/test_xmem.cpp are back as before
+  27e2d17, with a note in xmem.cpp; the 40-bit line stays open until the driver's reason for refusing the memory at
+  low addresses is known. Next: a small probe of the driver outside the program, with her word.
