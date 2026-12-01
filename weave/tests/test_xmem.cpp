@@ -292,6 +292,30 @@ static void test_committed() {
     char* small = static_cast<char*>(XMemVirtualAlloc(nullptr, 0x1400000, kCommit64k, 0x181, PAGE_READWRITE));
     CHECK(small != nullptr && (reinterpret_cast<std::uintptr_t>(small) & (kPage - 1)) == 0);
     small[0x13FFFFF] = 3;
+
+    // Every kind of memory this library hands out ends below 1 TiB, where the Windows console's memory lies (its
+    // ray-tracing library refuses an address with more than 40 bits set): committed large pages, committed 64 KiB
+    // pages, a range for pages, a placeholder, and XMemAlloc.
+    {
+        const auto below = [](const void* p, std::uintptr_t bytes) {
+            return p && reinterpret_cast<std::uintptr_t>(p) + bytes <= (std::uintptr_t{1} << 40);
+        };
+        CHECK(below(large, 0x400000));
+        CHECK(below(small, 0x1400000));
+        char* range = static_cast<char*>(XMemVirtualAlloc(nullptr, 8 * kPage, kReservePages, 0x21, PAGE_READWRITE));
+        char* holder = static_cast<char*>(XMemVirtualAlloc(nullptr, 4 * kPage, kPlaceholder, 7, PAGE_NOACCESS));
+        void* allocated = XMemAlloc(0x80, 0xF0814000ull);
+        CHECK(below(range, 8 * kPage));
+        CHECK(below(holder, 4 * kPage));
+        CHECK(below(allocated, 0x80));
+        if (range) {
+            CHECK(whiwhi_xmem_virtual_free(range, 0, MEM_RELEASE) == 1);
+        }
+        if (holder) {
+            CHECK(whiwhi_xmem_virtual_free(holder, 0, MEM_RELEASE) == 1);
+        }
+        XMemFree(allocated, 0xF0814000ull);
+    }
     // Not the base of the region: Windows judges it, and refuses.
     CHECK(whiwhi_xmem_virtual_free(small + kPage, 0, MEM_RELEASE) == 0);
     CHECK(find_region(small, record));
