@@ -16,15 +16,15 @@
 //                                          first two arguments swapped, see struct_return_thunk
 //   device slot 73   the console's command-list creating call: a real PC command list, wrapped
 //   device slot 74   pool registration     the pool's own memory is opened as a heap on the PC device (no copy)
-//   device slots 78, 79, 80  the frame clock (interval, event offsets, waiting for a frame event)
+//   device slots 78, 79, 80  the frame clock (interval, event offsets, waiting for a frame event): the frames
+//                                          begin at the screen's refreshes as Windows gives them
 //   device slot 133  a buffer placed at an address of the image's memory: that memory opened as a heap, a PC
 //                                          buffer placed in it (no copy); a texture is a PC texture of its own
 //   queue  slot 16   Signal; slot 18 GetTimestampFrequency; slot 35 the console's submission of command lists
 //   queue  slot 31   CopyPageMappingsBatchX  recorded exactly (which pool page each page of the GPU-only view
 //                                          shows); nothing reads the record yet
 //   queue  slot 32   PresentX              the image's display surface is copied into a swap chain on the
-//                                          window the image created and presented, one picture per interval
-//                                          of the frame clock
+//                                          window the image created and shown at the screen's next refresh
 //   command list     slots written out one by one, each checking its arguments; draws are held while no
 //                                          pipeline state is set (shaders are not translated yet)
 //
@@ -63,6 +63,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <climits>
 #include <condition_variable>
 #include <deque>
 #include <string>
@@ -1332,6 +1333,60 @@ void** table_of(Kind kind) {
         tables[kDxgiOutput][21] = reinterpret_cast<void*>(&display_modes);
     });
     return tables[kind];
+}
+
+// For the screen's beat (the frame clock): Windows' own output behind one of the outputs above, with a reference for
+// the caller, or nullptr when `object` is not one of them.
+IDXGIOutput* windows_output_of(void* object) {
+    auto* o = static_cast<Object*>(object);
+    if (!o || !can_read(o, sizeof(Object)) || o->vt != table_of(kDxgiOutput) || !o->pc) {
+        return nullptr;
+    }
+    o->pc->AddRef();
+    return static_cast<IDXGIOutput*>(o->pc);
+}
+
+// For the screen's beat: Windows' output of the device's own adapter (by its LUID) that shows the main screen, which
+// the program's window covers, with a reference for the caller; when the main screen is not on that adapter, the
+// adapter's first output. nullptr when Windows gives none.
+IDXGIOutput* windows_main_output(ID3D12Device* device) {
+    const LUID luid = device->GetAdapterLuid();
+    using Create = HRESULT(WINAPI*)(REFIID, void**);
+    const HMODULE dxgi = LoadLibraryA("dxgi.dll");
+    const auto create = dxgi ? reinterpret_cast<Create>(GetProcAddress(dxgi, "CreateDXGIFactory1")) : nullptr;
+    IDXGIFactory4* factory = nullptr;
+    if (!create || create(__uuidof(IDXGIFactory4), reinterpret_cast<void**>(&factory)) != 0 || !factory) {
+        return nullptr;
+    }
+    IDXGIAdapter* adapter = nullptr;
+    const HRESULT hr = factory->EnumAdapterByLuid(luid, __uuidof(IDXGIAdapter), reinterpret_cast<void**>(&adapter));
+    factory->Release();
+    if (hr != 0 || !adapter) {
+        return nullptr;
+    }
+    const HMONITOR main_screen = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    IDXGIOutput* first = nullptr;
+    IDXGIOutput* found = nullptr;
+    IDXGIOutput* output = nullptr;
+    for (UINT i = 0; !found && adapter->EnumOutputs(i, &output) == 0 && output; ++i) {
+        DXGI_OUTPUT_DESC desc{};
+        if (output->GetDesc(&desc) == 0 && desc.Monitor == main_screen) {
+            found = output;
+        } else if (!first) {
+            first = output;
+        } else {
+            output->Release();
+        }
+        output = nullptr;
+    }
+    adapter->Release();
+    if (found) {
+        if (first) {
+            first->Release();
+        }
+        return found;
+    }
+    return first;
 }
 
 }  // namespace dxgi_way_back
@@ -10008,8 +10063,18 @@ HRESULT __stdcall w_device_slot73(Wrap* self, const unsigned int* desc, void* al
 //   78 (output, interval length in microseconds, period in intervals, flags)
 //   79 (event type, offset into the interval in microseconds, fence, flags)
 //   80 (event type, timeout in milliseconds, fence, flags, place for a 64-bit frame token)
-// On a PC there is no console frame scheduler, so the weave keeps the clock itself: frame k of event type t
-// happens at origin + k * interval + offset[t], and the token of frame k is k + 1.
+// The frames begin at the screen's refreshes, as Windows gives them (ExCorvus, 2026-12-01: "attach it to windows
+// framerate"). On the Windows console the frame interval the program sets is counted in its screen's refreshes. On
+// the PC the screen's refreshes are Windows': a thread of the weave's waits for each refresh of the screen the
+// program's picture goes to (IDXGIOutput::WaitForVBlank on Windows' output of the main screen, which the program's
+// window covers) and counts them, and every n-th refresh begins a frame, n being the program's interval in whole
+// refreshes at Windows' refresh rate for that screen (the nearest, at least one: 33,333 microseconds at 60 Hz is two).
+// An event of type t comes offset[t] microseconds after the refresh that began its frame, and the token of frame k is
+// k + 1. The weave's part is only the counting. Should the screen give no refresh (Windows answers a failure, or
+// returns at once), the next one is counted on Windows' refresh period; should no frame begin for four frames while
+// the program waits, the wait begins the next one itself; each is said in the log. Until 2026-12-01 the clock was a
+// timer of the weave's own: frame k at origin + k * interval + offset[t]. That stays only for the case that Windows
+// gives no output for the screen, and the log says so.
 //
 // Choices that are ours, not measured console behaviour (each logged when first used):
 //   - a wait hands out the newest event that has already passed and was not handed out yet, else it sleeps
@@ -10028,6 +10093,7 @@ HRESULT __stdcall w_device_slot73(Wrap* self, const unsigned int* desc, void* al
 //     program ran its frame loop about 900 times a second instead of at the interval it set);
 //   - a wait that runs out of time answers the Windows "wait timed out" failure.
 constexpr unsigned kFrameEventTypes = 4;
+constexpr unsigned kFramesKept = 256;
 
 struct FrameClock {
     SRWLOCK lock = SRWLOCK_INIT;
@@ -10038,8 +10104,16 @@ struct FrameClock {
     unsigned offset_us[kFrameEventTypes] = {};
     bool scheduled[kFrameEventTypes] = {};
     unsigned long long handed_out[kFrameEventTypes] = {};  // frame number + 1 of the last event handed out
+    // The screen's beat (all times in microseconds on this clock):
+    bool beat = false;                    // the frames begin at the screen's refreshes
+    long long refresh_us = 0;             // Windows' refresh period of that screen; 0 until known
+    long long beat_started_us = 0;
+    unsigned since_frame = 0;             // refreshes since the last frame began
+    unsigned long long frames_begun = 0;  // frame k began at begun_at[k % kFramesKept]
+    long long begun_at[kFramesKept] = {};
 };
 FrameClock g_clock;
+CONDITION_VARIABLE g_frame_begun = CONDITION_VARIABLE_INIT;
 
 long long clock_now_us() {
     LARGE_INTEGER now;
@@ -10058,6 +10132,108 @@ void sleep_until_us(long long target_us) {
         } else {
             SwitchToThread();
         }
+    }
+}
+
+// ---- the screen's beat ----------------------------------------------------------------------------------------
+
+constexpr unsigned kFirstRefresh = 0xFFFFFFFFu;  // since_frame before the beat's first refresh: it begins frame 0
+
+// The program's interval in whole refreshes of the screen: the nearest, at least one.
+unsigned refreshes_per_frame(unsigned interval_us, long long refresh_us) {
+    if (refresh_us <= 0) {
+        return 1;
+    }
+    const long long n = (static_cast<long long>(interval_us) + refresh_us / 2) / refresh_us;
+    return n < 1 ? 1u : static_cast<unsigned>(n);
+}
+
+// With the clock's lock held: a frame begins at `at`.
+void begin_frame_locked(long long at) {
+    const unsigned long long k = g_clock.frames_begun++;
+    g_clock.begun_at[k % kFramesKept] = at;
+    WakeAllConditionVariable(&g_frame_begun);
+}
+
+unsigned long long g_frames_kept_by_waits = 0;  // frames a wait began because the screen gave none (clock's lock)
+
+// The swap chain's report of the presents that were shown, read at every refresh (defined with the presenter).
+void poll_shown_frames();
+
+// The beat's thread: waits for each refresh of the screen as Windows gives it, counts it, and begins the frames.
+DWORD WINAPI screen_beat(void* argument) {
+    IDXGIOutput* const output = static_cast<IDXGIOutput*>(argument);
+    using Describe = HRESULT(WINAPI*)(HANDLE, PCWSTR);
+    const auto describe =
+        reinterpret_cast<Describe>(GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetThreadDescription"));
+    if (describe) {
+        describe(GetCurrentThread(), L"whiwhi: the screen's beat");
+    }
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    long long last = -1;
+    unsigned long long not_given = 0, kept_seen = 0;
+    std::vector<long long> lengths;  // only while Windows has given no refresh rate for the screen
+    for (;;) {
+        const HRESULT hr = output->WaitForVBlank();
+        long long now = clock_now_us();
+        AcquireSRWLockShared(&g_clock.lock);
+        const long long refresh = g_clock.refresh_us;
+        ReleaseSRWLockShared(&g_clock.lock);
+        unsigned passed = 1;
+        if (refresh > 0 && last >= 0 && (hr != 0 || now - last < refresh / 4)) {
+            if (not_given++ < 4) {
+                logf("the screen's beat: the screen gave no refresh (Windows answered 0x%08lx after %lld microseconds) "
+                     "- the next one is counted on Windows' refresh period, %lld microseconds\n",
+                     static_cast<unsigned long>(hr), now - last, refresh);
+            }
+            sleep_until_us(last + refresh);
+            now = clock_now_us();
+        } else if (refresh > 0 && last >= 0) {
+            // A beat that woke late still counts every refresh that passed.
+            const long long n = (now - last + refresh / 2) / refresh;
+            passed = n < 1 ? 1u : static_cast<unsigned>(n);
+        } else if (refresh == 0 && hr == 0 && last >= 0) {
+            lengths.push_back(now - last);
+            if (lengths.size() == 9) {
+                std::sort(lengths.begin(), lengths.end());
+                AcquireSRWLockExclusive(&g_clock.lock);
+                g_clock.refresh_us = lengths[4];
+                ReleaseSRWLockExclusive(&g_clock.lock);
+                logf("the screen's beat: Windows gave no refresh rate for the screen; its refreshes come every %lld "
+                     "microseconds (the middle of nine)\n",
+                     lengths[4]);
+            }
+        } else if (hr != 0 && refresh <= 0) {
+            // Neither a refresh nor a refresh rate from Windows: ask again after a moment.
+            if (not_given++ < 4) {
+                logf("the screen's beat: the screen gave no refresh (Windows answered 0x%08lx) and Windows gave no "
+                     "refresh rate for it - asked again in 4 ms\n",
+                     static_cast<unsigned long>(hr));
+            }
+            Sleep(4);
+            continue;
+        }
+        last = now;
+        poll_shown_frames();
+        AcquireSRWLockExclusive(&g_clock.lock);
+        if (g_frames_kept_by_waits != kept_seen) {
+            // A wait began a frame while the screen gave none: count on from that frame.
+            kept_seen = g_frames_kept_by_waits;
+            g_clock.since_frame = 0;
+        } else if (g_clock.refresh_us > 0) {
+            if (g_clock.since_frame == kFirstRefresh) {
+                g_clock.since_frame = 0;
+                begin_frame_locked(now);
+            } else {
+                const unsigned n = refreshes_per_frame(g_clock.interval_us, g_clock.refresh_us);
+                g_clock.since_frame += passed;
+                while (g_clock.since_frame >= n) {
+                    g_clock.since_frame -= n;
+                    begin_frame_locked(now);
+                }
+            }
+        }
+        ReleaseSRWLockExclusive(&g_clock.lock);
     }
 }
 
@@ -10174,7 +10350,59 @@ void frame_ledger(const char* what, void* returns_to, unsigned a, unsigned b, un
          GetCurrentThreadId(), what, returns_to, a, b, c, in, out, held_us);
 }
 
-HRESULT __stdcall w_set_frame_interval(Wrap*, void* output, void* length_us, void* period, void* flags, void*,
+// Starts the screen's beat on Windows' output of the screen the program's picture goes to: the output the program
+// names, else the main screen's, with Windows' refresh rate for that screen.
+void start_screen_beat(Wrap* device, void* named_output, unsigned interval_us) {
+    IDXGIOutput* output = dxgi_way_back::windows_output_of(named_output);
+    if (!output && device && device->pc) {
+        output = dxgi_way_back::windows_main_output(static_cast<ID3D12Device*>(device->pc));
+    }
+    if (!output) {
+        logf("the screen's beat: Windows gave no output for the screen - the frame clock runs on Windows' timer at the "
+             "program's interval alone\n");
+        return;
+    }
+    DXGI_OUTPUT_DESC desc{};
+    output->GetDesc(&desc);
+    DEVMODEW mode{};
+    mode.dmSize = sizeof(mode);
+    unsigned hz = 0;
+    long long refresh = 0;
+    if (EnumDisplaySettingsW(desc.DeviceName, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1) {
+        hz = mode.dmDisplayFrequency;
+        refresh = (1000000ll + hz / 2) / hz;
+    }
+    AcquireSRWLockExclusive(&g_clock.lock);
+    g_clock.refresh_us = refresh;
+    g_clock.beat_started_us = clock_now_us();
+    g_clock.since_frame = kFirstRefresh;
+    g_clock.beat = true;
+    ReleaseSRWLockExclusive(&g_clock.lock);
+    const HANDLE thread = CreateThread(nullptr, 0, &screen_beat, output, 0, nullptr);
+    if (!thread) {
+        const unsigned long error = GetLastError();
+        AcquireSRWLockExclusive(&g_clock.lock);
+        g_clock.beat = false;
+        ReleaseSRWLockExclusive(&g_clock.lock);
+        output->Release();
+        logf("the screen's beat: its thread could not be started (Windows' error %lu) - the frame clock runs on "
+             "Windows' timer at the program's interval alone\n",
+             error);
+        return;
+    }
+    CloseHandle(thread);
+    if (hz) {
+        logf("the screen's beat: the frames begin at the refreshes of %ls as Windows gives them; Windows' refresh rate "
+             "for it is %u Hz (%lld microseconds), so the program's interval of %u microseconds is %u refresh(es)\n",
+             desc.DeviceName, hz, refresh, interval_us, refreshes_per_frame(interval_us, refresh));
+    } else {
+        logf("the screen's beat: the frames begin at the refreshes of %ls as Windows gives them; Windows gave no "
+             "refresh rate for it, so the first refreshes say how long one is\n",
+             desc.DeviceName);
+    }
+}
+
+HRESULT __stdcall w_set_frame_interval(Wrap* self, void* output, void* length_us, void* period, void* flags, void*,
                                        void*, void*, void*) {
     const unsigned length = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(length_us));
     if (length == 0) {
@@ -10189,8 +10417,9 @@ HRESULT __stdcall w_set_frame_interval(Wrap*, void* output, void* length_us, voi
         QueryPerformanceCounter(&now);
         g_clock.frequency = f.QuadPart;
         g_clock.origin = now.QuadPart;
-    } else if (g_clock.interval_us != length) {
-        // Keep the frame numbers growing across a change of interval: restart the clock at the current frame.
+    } else if (!g_clock.beat && g_clock.interval_us != length) {
+        // On Windows' timer alone: keep the frame numbers growing across a change of interval, restart the clock at
+        // the current frame. (On the screen's beat the new interval counts from the next refresh on.)
         const unsigned long long frame = static_cast<unsigned long long>(clock_now_us()) / g_clock.interval_us;
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
@@ -10198,12 +10427,17 @@ HRESULT __stdcall w_set_frame_interval(Wrap*, void* output, void* length_us, voi
     }
     g_clock.interval_us = length;
     g_clock.period = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(period));
+    const bool beat = g_clock.beat;
     ReleaseSRWLockExclusive(&g_clock.lock);
-    logf("SetFrameIntervalX: output 0x%llx, interval %u microseconds, period %u, flags 0x%x - the weave's frame "
-         "clock runs at this interval\n",
+    logf("SetFrameIntervalX: output 0x%llx, interval %u microseconds, period %u, flags 0x%x - %s\n",
          static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(output)), length,
          static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(period)),
-         static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(flags)));
+         static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(flags)),
+         first ? "the frames are counted in the screen's refreshes" : beat ? "counted on the screen's beat"
+                                                                         : "the frame clock runs at this interval");
+    if (first) {
+        start_screen_beat(self, output, length);
+    }
     frame_ledger("interval", _ReturnAddress(), length, static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(period)),
                  static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(flags)),
                  static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(output)), 0, 0);
@@ -10237,7 +10471,8 @@ HRESULT __stdcall w_schedule_frame_event(Wrap*, void* type_arg, void* offset_arg
 // and a time at +0x18; type 0x1000 becomes stage 9 and type 0x10000 stage 10 of its frame record, which keeps its other
 // stages in QueryPerformanceCounter ticks. By the order of Microsoft's public type list (inferred, the numbers are not
 // public) 0x1000 is the present and 0x10000 the display. So: a 0x1000 record with the time the frame was handed to the
-// swap chain, a 0x10000 record only when the swap chain reported that present as shown. Type 0x100 is not answered.
+// swap chain, a 0x10000 record only when the swap chain reported that present as shown (its report is read at every
+// refresh of the screen's beat, so each present shown gets its time). Type 0x100 is not answered.
 // A frame with no measured time: no records, S_FALSE ("not available yet" in the public samples).
 HRESULT __stdcall w_device_slot81(Wrap*, void* token_arg, void* types_arg, unsigned* count, void* stats, void*,
                                   void*, void*, void*) {
@@ -10299,7 +10534,11 @@ HRESULT __stdcall w_wait_frame_event(Wrap*, void* type_arg, void* timeout_arg, v
         return 0x887A0001L;  // DXGI_ERROR_INVALID_CALL
     }
     const long long now = clock_now_us();
-    const unsigned long long current = static_cast<unsigned long long>(now) / interval;
+    const bool beat = g_clock.beat;
+    // The newest frame begun: on the screen's beat the frames it began; on Windows' timer alone the intervals passed.
+    const unsigned long long current = beat ? (g_clock.frames_begun ? g_clock.frames_begun - 1 : 0)
+                                            : static_cast<unsigned long long>(now) / interval;
+    const auto begun_at = [](unsigned long long k) { return g_clock.begun_at[k % kFramesKept]; };
     const unsigned long long token_in = *token;
     unsigned long long frame;  // the frame whose event is handed out
     if (flags & 2u) {
@@ -10311,35 +10550,89 @@ HRESULT __stdcall w_wait_frame_event(Wrap*, void* type_arg, void* timeout_arg, v
         frame = token_in;
     } else {
         // The newest event that has passed and was not handed out yet, else the next one.
-        const unsigned long long passed = now >= static_cast<long long>(offset)
-                                              ? static_cast<unsigned long long>(now - offset) / interval
-                                              : 0;
+        unsigned long long passed;
+        if (beat) {
+            passed = g_clock.frames_begun == 0 || current == 0 || begun_at(current) + offset <= now ? current
+                                                                                                : current - 1;
+        } else {
+            passed = now >= static_cast<long long>(offset) ? static_cast<unsigned long long>(now - offset) / interval
+                                                           : 0;
+        }
         frame = passed + 1 > g_clock.handed_out[type] ? passed : g_clock.handed_out[type];
     }
-    const long long when = static_cast<long long>(frame) * interval + offset;
+    const long long deadline =
+        timeout_ms == 0xFFFFFFFFu ? LLONG_MAX : now + static_cast<long long>(timeout_ms) * 1000ll;
+    bool timed_out = false, kept = false;
+    long long when = now;
+    if (flags & 2u) {
+        when = now;  // answered at once
+    } else if (beat) {
+        // The frame begins at the refresh the screen's beat counts it on.
+        while (g_clock.frames_begun <= frame) {
+            const long long length =
+                g_clock.refresh_us > 0
+                    ? static_cast<long long>(refreshes_per_frame(interval, g_clock.refresh_us)) * g_clock.refresh_us
+                    : static_cast<long long>(interval);
+            const long long last_begun =
+                g_clock.frames_begun ? begun_at(g_clock.frames_begun - 1) : g_clock.beat_started_us;
+            const long long t = clock_now_us();
+            if (t >= deadline) {
+                timed_out = true;
+                break;
+            }
+            if (t - last_begun >= 4 * length) {
+                // Four frames without a refresh from the screen: this wait begins the next frame itself.
+                ++g_frames_kept_by_waits;
+                g_clock.since_frame = 0;
+                begin_frame_locked(t);
+                kept = true;
+                continue;
+            }
+            const long long until = (std::min)(deadline, last_begun + 4 * length);
+            SleepConditionVariableSRW(&g_frame_begun, &g_clock.lock,
+                                      static_cast<DWORD>((std::max)(1ll, (until - t + 999) / 1000)), 0);
+        }
+        if (!timed_out) {
+            when = begun_at(frame) + offset;
+        }
+    } else {
+        when = static_cast<long long>(frame) * interval + offset;
+    }
+    const unsigned long long kept_count = g_frames_kept_by_waits;
     ReleaseSRWLockExclusive(&g_clock.lock);
 
+    if (kept) {
+        static std::atomic<int> said{0};
+        if (few(said, 4)) {
+            logf("WaitFrameEventX: no refresh came from the screen for four frames - the wait began the next frame "
+                 "itself (%llu so far)\n",
+                 kept_count);
+        }
+    }
     if (show) {
         logf("WaitFrameEventX: event type %u, timeout %u ms, fence 0x%llx, flags 0x%x, token in 0x%llx -> frame "
-             "%llu, %lld microseconds from now\n",
+             "%llu, %lld microseconds from the call%s\n",
              type, timeout_ms, static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(fence)), flags,
-             token_in, frame, when - now);
+             token_in, frame, when - now, beat ? " (on the screen's beat)" : "");
     }
-    rhythm::note_wait(!(flags & 2u) && when > now
-                          ? (std::min)(when - now, timeout_ms == 0xFFFFFFFFu ? when - now
-                                                                            : static_cast<long long>(timeout_ms) * 1000ll)
-                          : 0);
-    if (!(flags & 2u) && when > now) {
-        if (timeout_ms != 0xFFFFFFFFu && when - now > static_cast<long long>(timeout_ms) * 1000ll) {
-            sleep_until_us(now + static_cast<long long>(timeout_ms) * 1000ll);
-            static std::once_flag once;
-            std::call_once(once, [] {
-                logf("WaitFrameEventX: a wait ran out of time; answered the Windows wait-timed-out failure (what "
-                     "the console answers here is not known)\n");
-            });
-            return 0x80070102L;  // HRESULT_FROM_WIN32(WAIT_TIMEOUT)
-        }
+    if (!timed_out && !(flags & 2u) && when > deadline) {
+        sleep_until_us(deadline);
+        timed_out = true;
+    }
+    if (timed_out) {
+        rhythm::note_wait(clock_now_us() - now);
+        static std::once_flag once;
+        std::call_once(once, [] {
+            logf("WaitFrameEventX: a wait ran out of time; answered the Windows wait-timed-out failure (what "
+                 "the console answers here is not known)\n");
+        });
+        return 0x80070102L;  // HRESULT_FROM_WIN32(WAIT_TIMEOUT)
+    }
+    if (!(flags & 2u)) {
         sleep_until_us(when);
+        rhythm::note_wait(clock_now_us() - now);
+    } else {
+        rhythm::note_wait(0);
     }
     AcquireSRWLockExclusive(&g_clock.lock);
     if (frame + 1 > g_clock.handed_out[type]) {
@@ -15145,6 +15438,21 @@ struct Presenter {
 };
 Presenter g_presenter;
 
+// The swap chain's report of the presents that were shown, handed to the screen's beat once the presenter has it and
+// read at every refresh: the report names only the newest shown present, and on the screen's beat a new picture is
+// shown at most once a refresh, so each shown present gets its time.
+std::atomic<VkSwapChain1Interface*> g_shown_report{nullptr};
+
+void poll_shown_frames() {
+    VkSwapChain1Interface* const report = g_shown_report.load(std::memory_order_acquire);
+    if (!report) {
+        return;
+    }
+    VkFrameStatistics shown{};
+    report->GetFrameStatistics(&shown);
+    note_frame_shown(shown.present_count, shown.present_qpc_time);
+}
+
 // Makes the swap chain and the objects for the copy. Called with the presenter's lock held.
 bool presenter_start(Presenter& p, Wrap* queue, const D3D12_RESOURCE_DESC& surface) {
     if (!g_device) {
@@ -15210,7 +15518,7 @@ bool presenter_start(Presenter& p, Wrap* queue, const D3D12_RESOURCE_DESC& surfa
     p.height = surface.Height;
     p.format = surface.Format;
     logf("PresentX: a swap chain of %u x %u, format %u, is on the image's window; the image's surface is copied "
-         "into it at every present\n",
+         "into it at every present and shown at the screen's next refresh\n",
          desc.Width, desc.Height, static_cast<unsigned>(desc.Format));
     return true;
 }
@@ -15633,8 +15941,11 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
     ID3D12CommandList* const lists[1] = {p.list};
     queue->ExecuteCommandLists(1, lists);
     queue->Signal(p.fence, ++p.copies);
+    // Shown at the screen's next refresh, as Windows shows a picture on the screen's beat (sync interval 1; with 0 the
+    // PC library shows it at once, between two refreshes). The Windows console's screen shows a presented plane at its
+    // next refresh.
     const DXGI_PRESENT_PARAMETERS none{};
-    hr = p.chain->Present(0, 0, &none);
+    hr = p.chain->Present(1, 0, &none);
     if (hr == 0) {
         ++p.shown;
         LARGE_INTEGER presented{};
@@ -15644,6 +15955,7 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
             void* second = nullptr;
             if (p.chain->QueryInterface(kVkSwapChain1Id, &second) == 0 && second) {
                 p.chain1 = static_cast<VkSwapChain1Interface*>(second);
+                g_shown_report.store(p.chain1, std::memory_order_release);
             }
             logf("PresentX: the swap chain %s its frame statistics (when a present was shown)\n",
                  p.chain1 ? "reports" : "does not report");
