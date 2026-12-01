@@ -6,8 +6,8 @@
 // order; the ones not implemented return E_NOTIMPL. Implemented beyond forwarding:
 //
 //   device slot 8    CreateCommandQueue    real PC queue, itself wrapped
-//   device slot 9    CreateCommandAllocator  real PC allocator, itself wrapped (the console allocator has its
-//                                            own method on slot 9 of the allocator, answered as not provided)
+//   device slot 9    CreateCommandAllocator  real PC allocator, itself wrapped (the console allocator's own slot 9
+//                                            names the program's function for the allocator's memory; kept on it)
 //   device slot 14   CreateDescriptorHeap  real PC descriptor heap, itself wrapped
 //   device slot 48   the console's second queue-creating call: a real PC queue of the type and priority asked
 //   queue  slot 10   ExecuteCommandLists   forwarded with each list translated back to its PC object
@@ -25,6 +25,8 @@
 //                                          shows); nothing reads the record yet
 //   queue  slot 32   PresentX              the image's display surface is copied into a swap chain on the
 //                                          window the image created and shown at the screen's next refresh
+//   command list slot 148  upload memory     cut out of the program's own frame memory by the function it named
+//                                          on the list's allocator
 //   command list     slots written out one by one, each checking its arguments; draws are held while no
 //                                          pipeline state is set (shaders are not translated yet)
 //
@@ -918,6 +920,12 @@ struct Wrap {
     unsigned long long requested_attributes = 0;
     // For a fence: the completed value, at an address the image reads by itself (see "fences" below).
     volatile long long live_value = 0;
+    // For a command allocator: the program's own function for the allocator's memory and the context it named with it
+    // (command allocator slot 9); nullptr while the program has named none. For a command list: the allocator it
+    // records with (device slot 73, command list slot 139), whose memory its upload memory comes from (slot 148).
+    std::atomic<void*> memory_function{nullptr};
+    std::atomic<void*> memory_context{nullptr};
+    std::atomic<Wrap*> list_allocator{nullptr};
     // For a command list: whether the PC list behind it is recording (between its start and its Close), and
     // what has been set on it since it started: the PC library reads the root signature and the pipeline state
     // without checking that there is one, so calls that depend on them are not passed on before they are set.
@@ -5964,18 +5972,62 @@ HRESULT __stdcall w_queue_timestamp_frequency(Wrap* self, unsigned long long* fr
 // Command allocator slot 9 (console-only): measured at the image's call (+0x1884fe): (allocator, a function of
 // the image, the image's rendering context); the result is not looked at. The function named (+0x555df10) takes
 // a byte count and an alignment, cuts that much out of the context's frame memory and returns it: on the console
-// the allocator gets the memory for its command buffers from the image through it.
-// This library never needs such memory - the commands arrive as method calls and are recorded by the PC list in
-// the PC device's own memory - so the function is kept on record and never called. That is said once.
+// the allocator gets its memory from the image through it.
+// The commands themselves arrive as method calls and are recorded by the PC list in the PC device's own memory. What
+// the allocator's memory is still asked for is the lists' upload memory (command list slot 148): the function and
+// its context are kept on the allocator for it.
 HRESULT __stdcall w_allocator_memory_function(Wrap* self, void* function, void* context) {
-    (void)self;
+    self->memory_function.store(function);
+    self->memory_context.store(context);
     static std::once_flag once;
     std::call_once(once, [function, context] {
-        logf("command allocator slot 9: the image names its function %p (context %p) for command-buffer memory - "
-             "kept on record and never called: commands are recorded by the PC list in the PC device's memory\n",
+        logf("command allocator slot 9: the image names its function %p (context %p) for the allocator's memory - "
+             "kept on the allocator: the lists' upload memory (slot 148) is cut out of the program's memory through "
+             "it\n",
              function, context);
     });
     return 0;
+}
+
+// Command list slot 148 (console-only): upload memory. Read in the installation's XboxBvhBuilder.dll, which calls it
+// in four places (+0x114a2, +0x14af1, +0x1ce97, +0x20ec9): (list, a byte count, an alignment of 8 or 16); the result
+// is a pointer, checked against 0 (the library has its own way for 0). The library writes its records through the
+// pointer and then names the same number to the list as a graphics address (slot 43): on the Windows console the
+// processor's pointer and the graphics card's address are one. The memory is the allocator's, and the console
+// allocator's memory comes from the program, through the function it named on the allocator (slot 9). The function
+// (read in the program file at +0x555df10) takes the byte count as its fourth argument, the alignment as its fifth
+// (below 16 the power of two, from 16 on the bytes themselves) and its context as its seventh; it cuts the piece out
+// of the context's frame memory (+0x4d9f450), holds the page it lies on and lets go of the one it handed out before.
+// Its other arguments it does not read. So the answer is the program's own memory, cut by the program's own function,
+// kept alive by the program's own frame.
+void* __stdcall w_list_upload_memory(Wrap* self, unsigned bytes, unsigned alignment) {
+    static std::atomic<int> shown{0}, missing{0};
+    Wrap* allocator = self->list_allocator.load();
+    void* function = allocator ? allocator->memory_function.load() : nullptr;
+    if (!function) {
+        if (missing.fetch_add(1) < 6) {
+            logf("command list slot 148: upload memory of %u bytes (alignment %u) asked of list %p, whose allocator %p "
+                 "has no function of the program's named for its memory: not yet - answered 0\n",
+                 bytes, alignment, static_cast<void*>(self), static_cast<void*>(allocator));
+        }
+        return nullptr;
+    }
+    unsigned long long aligned_as = alignment;
+    if (alignment < 16) {
+        aligned_as = 0;
+        while (alignment > 1 && (1u << aligned_as) < alignment) {
+            ++aligned_as;
+        }
+    }
+    using Fn = void*(__fastcall*)(void*, void*, void*, unsigned long long, unsigned long long, void*, void*);
+    void* memory = reinterpret_cast<Fn>(function)(nullptr, nullptr, nullptr, bytes, aligned_as, nullptr,
+                                                  allocator->memory_context.load());
+    if (shown.fetch_add(1) < 8 || (!memory && missing.fetch_add(1) < 6)) {
+        logf("command list slot 148: upload memory of %u bytes (alignment %u) for list %p - cut by the program's own "
+             "function %p out of its frame memory: %p\n",
+             bytes, alignment, static_cast<void*>(self), function, memory);
+    }
+    return memory;
 }
 
 // Command list slot 139 (console-only): measured at the image's one call (+0x2474cce): (list, command allocator,
@@ -6010,6 +6062,7 @@ HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* f
     }
     const HRESULT hr = list->Reset(static_cast<ID3D12CommandAllocator*>(to_pc(allocator)), nullptr);
     if (hr == 0) {
+        self->list_allocator.store(static_cast<Wrap*>(allocator));
         self->recording.store(true);
         self->compute_root.store(false);
         self->graphics_root.store(false);
@@ -6283,7 +6336,8 @@ Wrap* wrap_kind(void* pc, int kind) {
                  {51, reinterpret_cast<void*>(&w_list_clear_depth)},
                  {52, reinterpret_cast<void*>(&w_list_clear_target)},
                  {61, reinterpret_cast<void*>(&w_list_execute_indirect)},
-                 {139, reinterpret_cast<void*>(&w_list_begin)}});
+                 {139, reinterpret_cast<void*>(&w_list_begin)},
+                 {148, reinterpret_cast<void*>(&w_list_upload_memory)}});
             list->recording.store(true);  // a PC list is recording when it is created
             return list;
         }
@@ -10284,6 +10338,9 @@ HRESULT __stdcall w_device_slot73(Wrap* self, const unsigned int* desc, void* al
         return hr != 0 ? hr : 0x80004005L;
     }
     *out = wrap_kind(pc_list, kList);
+    if (kind_of(allocator) == kAllocator) {
+        static_cast<Wrap*>(*out)->list_allocator.store(static_cast<Wrap*>(allocator));
+    }
     static std::atomic<int> shown{0};
     if (shown.fetch_add(1) < 6) {
         logf("device slot 73: description {%u, %u, %u, %u} -> a PC command list of type %u, wrapped (the other three "
