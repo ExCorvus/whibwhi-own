@@ -183,7 +183,10 @@ counts, and inside a beat it can change from run to run.
   and the group memory; the lane count where the code does not show it: not known yet (FINDINGS 2026-12-01 "the
   shader's setup words"). Since 2026-12-01 (after ExCorvus's start of 00:57) the door also reads image accesses with
   16-bit addresses and data, at which it stopped the one calculating job the frames held in that start (FINDINGS
-  2026-12-01 "what the frames run"). Until that night every one was handed back (since the game test of 14:49, by ExCorvus's
+  2026-12-01 "what the frames run"); that job runs since. Since 2026-12-01 02:30 a register counts as given at the
+  shader's start only where no way through the code has written it before the read (ExCorvus: "it needs to 'filter'
+  it by 'layers'"), which turned away 1,214 of the 1,240 lighting-like shaders before (FINDINGS 2026-12-01 "the door's
+  layers"). Until that night every one was handed back (since the game test of 14:49, by ExCorvus's
   afternoon decision, withdrawn by her the same evening: AGENTS.md rule 9, every shader goes through to the
   graphics card): all 2,689 asked in each run, and in the port start of 2026-11-30 15:03 every dispatch that ran
   one was held (8,192 in about five minutes). The program's setter copies two 16-byte blocks of the object into the
