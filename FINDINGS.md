@@ -6038,3 +6038,29 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   but we found approaches idfferently somewhere" - three readings of the program file are not repeatable from
   measure/ yet (where the program keeps FSR; where the length of the streaming range comes from, 2026-11-30; the
   program writes no hardware command words itself); to follow while ExCorvus starts the port.
+## 2026-12-01 - three readings of the program file made repeatable (measure/), and one correction
+
+- **ExCorvus:** "are there things you can commit into measure still? i know we already have solved all of the issues,
+  but we found approaches idfferently somewhere"; then "ok write". Three readings of the program file had been made
+  with tools that are not in the repository or print the program's instructions; each is now a script in measure/
+  that checks the result on one's own copy of the game, read-only, and prints only what is the same or different.
+  Each was run on the port's copy of the executable (1.0.2.1): all the same.
+  - measure/fidelityfx.py (21 checks): where the program keeps FSR (this night's entry "the program's picture of the
+    game read as light ... where the program keeps FSR"). Also checked: the backend description holds the device the
+    program keeps at 0x8759d00, a third description of type 0x1000b is written in the same function (whether the three
+    are chained is not read), and the eight-byte description types the five functions write are exactly 0x10000,
+    0x10001, 0x10004, 0x10005, 0x10008, 0x1000b and 0x1000002.
+  - measure/streaming_range.py (13 checks): the entry of 2026-11-30 "where the length of the range at the stop comes
+    from". Also checked: fn 0x4ecc940 fills the texture description itself (dimension 3) and writes eight zero bytes at
+    its +0x28, the sample quality and the layout (+0x2c): that is how the layout is "left at 0" before the device is
+    asked; before it, the texture library's chooser (XGSuggestSwizzleMode) is asked.
+  - measure/command_words.py (2 checks): the program's code holds none of the words that begin the commands of AMD's
+    public command format that set a shader's registers or start work (SET_SH_REG, SET_SH_REG_INDEX, SET_CONTEXT_REG,
+    SET_UCONFIG_REG, LOAD_SH_REG, DISPATCH_DIRECT, DISPATCH_INDIRECT, EVENT_WRITE), at any byte position; words of the
+    shape of a few other kinds appear a handful of times (NOP 62, SET_SH_REG_OFFSET 3, DRAW_INDEX_AUTO, DRAW_INDEX_2 and
+    WRITE_DATA once each) and are not read as commands. So what the Windows console's system puts into a calculating
+    shader's first registers (s0 to s3) is not written by the program's own code.
+- **Correction of the entry of 2026-11-30** ("the storage device's method +0x228 (fn 0x4ffd520)"): the method +0x228
+  is fn 0x28c9730, the entry +0x228 of a table of methods at 0x62fc550; it calls fn 0x4ffd520, the function that builds
+  the storage requests, which is named in no table of methods. Found when the script checked the sentence as written
+  and it did not hold.
