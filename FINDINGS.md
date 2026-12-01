@@ -7190,3 +7190,23 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   Only part of its pages shown: "a texture in rows behind the page record, only part of whose pages the image has
   shown". weave\build.cmd 27 of 27 (no sample test reaches this road: it needs the program's page record and the
   device). In the port (d3d12_xs.dll).
+## 2026-12-01 - AMD's arrangement in ordinary memory takes the archive road (start 20:17; built, in the port, not started yet)
+
+- **ExCorvus's start of 20:17** (runs/2026-12-01-2017-port), with the rows behind the page record on the rows road:
+  "something is still missing. BUT it does feel like this was the longest one so far". The program asked twice as many
+  texture views as before (65,536 by the weave's last count) and the weave answered 50,089 (31,326 PC textures, 2.5 GB
+  in rows); at 20:04: 12,507 of 32,768. The refusal "layout number 0x100" is gone. On the new road: one-row colour
+  strips (format 29, type 2, 133 to 1025 pixels) and tables of 16 columns in 16-bit floating point (format 10). The end
+  as before (XboxBvhBuilder.dll, about 90 s).
+- **Still turned away:** "layout number 0x105 on a texture in ordinary memory (there the bytes lie in rows)", 11,146
+  times; "a texture only part of whose pages the image has shown", 4,299 times.
+- **Read first:** for a description in one of AMD's block arrangements (layout 0x101 to 0x11f) the weave's layout
+  library answers the program with AMD's arrangement (xg_xs.cpp, make_tiled_plan, from the address library), so the
+  program lays the bytes of such a texture in that arrangement, in ordinary memory too. The rows road (own_rows) read
+  ordinary memory only as rows and refused it.
+- **Built** (ExCorvus: "build it"; weave/d3d12_xs.cpp, answer): where the bytes are found and how they are laid are two
+  questions. A view of a texture in ordinary memory whose description names a block arrangement takes the archive
+  road, with its bytes read from that memory instead of through the page record, and is rearranged by AMD's rule as
+  an archive texture is; the follow reads it again from that memory (follow::Texture in_memory). The weave names up to
+  32 kinds ("a texture in AMD's arrangement in ordinary memory: ..."). weave\build.cmd 27 of 27 (no sample test
+  reaches this road). In the port (d3d12_xs.dll).
