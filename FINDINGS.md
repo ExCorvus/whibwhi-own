@@ -6242,3 +6242,23 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Built** (ExCorvus: "build it"; weave/d3d12_xs.cpp, c6ae2a1): device slot 127 asks the memory library for the size
   it answered for the same description at slot 25 (the surface's rows lie at the block's start); where that answer
   does not hold the rows, it says so and asks for the rows. weave\build.cmd 27 of 27. In the port (weave_files.txt).
+## 2026-12-01 - the first FSR the program ever made, refused by the driver for one word (port start 07:33; built, in the port, not started yet)
+
+- **Her start of 07:33:51** with the screen surfaces' blocks of the told size: ExCorvus: "nope, it's like our fixes from
+  earlier are gone again". Measured: the program passed its block check, made its four screen surfaces, presented
+  1920 x 1080 surfaces from 5.9 s, and at 14.6 s **made FSR for the first time in any start**: create #1, descriptions
+  0x10000 (the upscaler: render size up to 1280 x 720, output 1920 x 1080, flags 0x29) -> 0x1000002 -> 0x1000b. The
+  AMD driver's library (amd_fidelityfx_dx12.dll) answered 1 (FFX_API_RETURN_ERROR): no FSR was made. The program does
+  not test that answer (fn 0x28ef1d0); it asked next for the jitter phase count (0x10004) of the FSR it was not given,
+  and the driver's library read at 0 (amd_fidelityfx_dx12.dll+0x15c3): the fall, two steps after its cause. Nothing of
+  the earlier work was gone: every library in the port was the build, only d3d12_xs.dll new. As a Series S the program
+  walks the road of FSR, which no start had walked.
+- **The one word:** AMD's public headers (FidelityFX SDK, ffx_api.h, dx12/ffx_api_dx12.h, upscalers/ffx_upscale.h):
+  the PC's description of the graphics device is type 0x2 (FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_DX12), a header
+  and then the ID3D12Device; 0x1000b is the public upscaler version description (FFX_API_CREATE_CONTEXT_DESC_TYPE_
+  UPSCALE_VERSION; the program gives version 0x1001001). The program writes its device description as type 0x1000002
+  with the same shape (fn 0x28ef1d0: header, then at +0x10 the device kept at 0x8759d00); in AMD's public numbering the
+  top byte 0x01 is the Vulkan backend's.
+- **Built** (ExCorvus: "build it"; weave/d3d12_xs.cpp, 91cbfb3): the FSR border hands a description of type 0x1000002
+  on as 0x2, beside swapping the device for the PC's; the log line counts it ("device description(s) in the PC's
+  word 0x2"). weave\build.cmd 27 of 27. In the port (weave_files.txt).
