@@ -12320,11 +12320,12 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
 // are copied back from the card after a submission of the program's that ran one of its own calculating jobs (queue
 // slot 35, the program's own way to submit; also the public one, which it does not use): on the same queue, after the
 // program's own lists, so that nothing runs beside the copy; at most every two seconds, at most
-// six textures each time, at most twenty times in a run. Where a texture is held on the card is followed from the
+// six textures each time, at most thirty times in a run. Where a texture is held on the card is followed from the
 // layout the program names when it makes it, through the barriers of list slot 26 (the newer kind of barrier does not
 // pass through the weave). The pictures go to the helper's window (texture_proof.exe): a volume as its slices side by
-// side with a black line between them, a large picture every second or fourth pixel; each when it is first copied and
-// again when it has changed, four times at most. In memory only: nothing of the program is written to disk, and
+// side with a black line between them, a large picture every second or fourth pixel. A picture that has shown content
+// is copied in every round and shown each time it has changed, twelve times at most; one that was empty is shown when
+// first copied and again when it has changed, four times at most. In memory only: nothing of the program is written to disk, and
 // nothing the program is answered changes. On when the file %LOCALAPPDATA%\whiwhi\lens-written exists, or in a
 // measuring run with the lens on.
 namespace written_eye {
@@ -12372,6 +12373,7 @@ struct Watched {
     D3D12_RESOURCE_DESC desc{};
     Held held = Held::kCommon;
     bool gone = false;
+    bool content = false;  // a copy of it held a byte that is not zero: it is looked at again in every round
     int copies = 0, sent = 0;
     std::uint64_t print = 0;
 };
@@ -12401,7 +12403,16 @@ struct Ours {
     ID3D12GraphicsCommandList* list = nullptr;
 };
 
-constexpr int kMostRounds = 20, kMostPieces = 6, kMostSends = 4, kMostCopies = 10;
+// A picture with content (ExCorvus, 2026-12-01: "the video shows them by turning around instead of folding them") is
+// copied in every round and shown each time it has changed, up to twelve times; an empty one is shown once, and again
+// only if it changes.
+constexpr int kMostRounds = 30, kMostPieces = 6, kMostSends = 4, kMostCopies = 10, kMostSendsContent = 12,
+              kMostCopiesContent = 30;
+
+bool looks_again(const Watched& w) {
+    return w.content ? (w.copies < kMostCopiesContent && w.sent < kMostSendsContent)
+                     : (w.copies < kMostCopies && w.sent < kMostSends);
+}
 constexpr unsigned long long kMostReadback = 192ull << 20, kMostPicture = 8ull << 20;
 
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -12626,10 +12637,12 @@ void eye() {
                 for (std::uint8_t b : item.bytes) {
                     print = (print ^ b) * 1099511628211ull;
                 }
+                const bool has = std::any_of(item.bytes.begin(), item.bytes.end(), [](std::uint8_t b) { return b != 0; });
                 bool send = false;
                 AcquireSRWLockExclusive(&g_lock);
                 Watched& w = g_watched[p.index];
-                if (w.sent < kMostSends && (w.sent == 0 || print != w.print)) {
+                w.content = w.content || has;
+                if (w.sent < (w.content ? kMostSendsContent : kMostSends) && (w.sent == 0 || print != w.print)) {
                     w.print = print;
                     ++w.sent;
                     send = true;
@@ -12828,17 +12841,21 @@ void after_execute(ID3D12CommandQueue* queue, unsigned count, void* const* lists
     }
     const double now = flow::run_seconds();
     if (ran && !g_off && !g_in_flight && g_rounds < kMostRounds && (g_last < 0 || now - g_last >= 2.0)) {
-        // Never copied first, then the fewest copies; volumes before flat pictures; the small before the large.
+        // Pictures with content first, in every round; then never copied, then the fewest copies; volumes before flat
+        // pictures; the small before the large.
         std::vector<std::size_t> order;
         for (std::size_t i = 0; i < g_watched.size(); ++i) {
             const Watched& w = g_watched[i];
-            if (!w.gone && w.pc && w.held != Held::kDepth && w.sent < kMostSends && w.copies < kMostCopies) {
+            if (!w.gone && w.pc && w.held != Held::kDepth && looks_again(w)) {
                 order.push_back(i);
             }
         }
         std::stable_sort(order.begin(), order.end(), [](std::size_t a, std::size_t b) {
             const Watched& x = g_watched[a];
             const Watched& y = g_watched[b];
+            if (x.content != y.content) {
+                return x.content;
+            }
             if (x.copies != y.copies) {
                 return x.copies < y.copies;
             }
