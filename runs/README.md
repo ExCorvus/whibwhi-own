@@ -66,3 +66,16 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1728-port` | Agent's start: the program window brought to the front again whenever another took its place: ran normally; the door names what the unnamed user registers are used for (952 shaders); 90 s, closed by the script |
 | `2026-12-01-1741-port` | Agent's start: the door reads the fixed samplers' table in s0:s1; the unnamed-register reason 808 -> 160; closed |
 | `2026-12-01-1754-port` | Agent's start: buffers read by element number; 237 of 2048 made, 279 reached the card; closed |
+| `2026-12-01-1804-port` | Agent's start: scalar registers 102 to 105 read as ordinary registers; 236 of 2048 made, 280 reached the card; closed |
+| `2026-12-01-1807-port` | Agent's start: the door's extra words on the untraced loads (taken out again); the log window in front at the first picture; the pictures stopped at about 9 s; closed |
+| `2026-12-01-1807b-port` | Agent's start: the same; the pictures stopped at about 8 s; closed |
+| `2026-12-01-1811-port` | Agent's start: the heap step (withdrawn); the program in front, the pictures still stopped at about 9 s, cause not known; closed |
+| `2026-12-01-1813-port` | Agent's start: the door's extra words again, as a test; the log window in front; stopped at about 9 s; closed |
+| `2026-12-01-1814-port` | Agent's start: the heap step again (withdrawn); the log window in front; stopped at about 9 s; closed |
+| `2026-12-01-1815-port` | Agent's start: the pipeline cache set aside as a test; the log window in front; stopped after the first present; shows nothing about the cache; closed |
+| `2026-12-01-1816-port` | Agent's start: the same; closed |
+| `2026-12-01-1816b-port` | Agent's start: the start script changed (log window first); the log window still in front; closed |
+| `2026-12-01-1817-port` | Agent's start: the start script changed (program brought to the front); the log window still in front; closed |
+| `2026-12-01-1818-port` | Agent's start: the log window as a plain console window; that window in front; closed |
+| `2026-12-01-1818b-port` | Agent's start: the log window asked to open minimized; still in front; closed. Afterwards everything taken back to the state of 18:04 |
+| `2026-12-01-1829-port` | ExCorvus's port start, back at the state of 18:04: "it was as it was when i left"; 237 of 2048 made, 280 reached the card; ended on the XboxBvhBuilder exception |
