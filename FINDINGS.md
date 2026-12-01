@@ -6335,3 +6335,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   words): time, thread, slot, description, the arrangement the program named and the one answered, the kind (a block
   arrangement the program names = the texture proof's kind; the device chooses; rows), what it is used as, the
   program's flag bits, the size answered (rounded to its alignment), the alignment, the plain rows. In the port.
+## 2026-12-01 - what the Series S texture pool holds: the size readings (port start 13:00)
+
+- **Her start of 13:00:47** with the size readings: the same stop (image+0x2473e88, at 15.9 s). The readings file
+  (on her PC) holds 3,531 size answers; 706 of them on the thread that stopped (the pool's job, 15.61 s to 15.87 s),
+  645 at slot 25 = one per texture (the pool's 644 or 645 textures). As if all lived at once they would take 1,616 MiB;
+  the program's need is the busiest phase, 320 MiB.
+- **ExCorvus's test, the texture proof textures:** 339 of the 645 are of the texture proof's kind (a block arrangement
+  the program names), but together 222 MiB, about 14 % of the pool; almost all are small textures written by shaders,
+  and each answer is almost exactly its plain rows. They are not what makes the pool too large.
+- **By size:** 3840 x 2160: 9 textures, 351 MiB (two depth targets in format 19 at 63.75 MiB; colour targets in formats
+  87, 24 and 26 at 31.88 MiB); 2048 x 2048: 15, 318 MiB (eight of format 28 with 12 levels at 21.38 MiB); 1280 x 720:
+  77, 310 MiB; 1920 x 1080: 14, 129 MiB; then 1024 x 1024, 1280 x 736, 640 x 360. The textures whose arrangement the
+  device chooses are 1,390 MiB of the sum, those drawn into and written by shaders the largest use.
+- **What stands out:** as a Series S the program renders at up to 1280 x 720 and has FSR make 1920 x 1080, yet its pool
+  holds nine textures at 3840 x 2160, the size of the screen the weave reports (Windows' own: 3840 x 2160, 47 display
+  modes, through the weave's display objects). Which screen size a real Series S tells the program is not known.
