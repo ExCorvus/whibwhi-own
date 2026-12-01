@@ -7555,3 +7555,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   always wraps its heaps; the wrapper's slots 9 and 10 answer by themselves; list slot 32 copies the heaps into a list
   of its own and does not change the caller's. How the upscaler came to hold the bare heap is not known yet.
 - Left as it failed. Nothing built.
+## 2026-12-01 - how the upscaler came to hold a bare vkd3d heap: read in the weave's code and the dump, not found (no start)
+
+- ExCorvus: "read it. but carefully. heaps are dangerous for you to read." Read only the path by which objects are
+  handed over, never what is in a heap.
+- **In the weave's code** (weave/d3d12_xs.cpp): no place hands a bare PC object back out: QueryInterface (w_qi) answers
+  with the wrapper; device slot 14 always wraps its heaps; the heap's slots 9 and 10 answer by themselves; every method
+  that names objects inside a structure or array (list slot 32 heaps, slot 26 barriers, slot 16 copies, queue
+  submissions) translates a copy of its own and leaves the caller's memory unchanged. The one path that can leave a
+  caller holding a bare PC object: the slots every object forwards by the public order (3 GetPrivateData, 4
+  SetPrivateData, 5 SetPrivateDataInterface; forward_thunk), which replace a wrapper argument by its PC object on the
+  way in, so an object stored on another one with slot 5 comes back bare from slot 3. Forwarded calls are not written
+  in the log, so whether the upscaler used this path is not known.
+- **In the dump** (stays on the PC): the bare heap's address lies in two places only, both on the faulting thread's
+  stack: the upscaler's own frame (rsp+0x70) and Windows' copy of the registers at the fault (rcx, beside the faulting
+  instruction d3d12core.dll+0x1a28d). The dump holds no other trace of where it came from.
+- Not established; nothing built.
