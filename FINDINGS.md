@@ -7066,3 +7066,44 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   the whole heap from the heap, the way vkd3d answers it in the port; every other binding keeps dxil-spirv's default.
 - Not touched: the weave's own table for the sampler heap (same flaw as the withdrawn heap step), and the tables'
   road, which still refuses a sample through a table place whose class the table does not say.
+## 2026-12-01 - looking for the video's shader; the storage reads the weave turns down (ExCorvus's starts 18:50, 19:02, 19:34; read, nothing built)
+
+- **The starts** (runs/2026-12-01-1850-port, -1902-port, -1934-port): 18:50 before the heap build; 19:02 and 19:34 with
+  it. All three the same as at 18:29: the pictures keep coming, the press-A background, no intro picture, the end on
+  the XboxBvhBuilder.dll exception. ExCorvus at 19:34: "it looked the same". At 18:50 and 19:34 the door counted 0 made:
+  the graphics library took the shaders it had made before from its pipeline cache and asked the door only for the
+  ones not made (the same shaders, byte for byte, from start to start). At 19:02 the new door made the library make
+  every shader anew: no present between 6 s and 55 s.
+- **The heap build at 19:02:** 237 of 2048 made, as before; the untraced scalar load (674) is gone, and in its place
+  "a description taken from the resource heap by number and only read: read-only or writable is not known yet" (591),
+  nearly all of them scalar loads of words (SMEM opcode 9) through a description from the heap.
+- **The light (ExCorvus: ray-traced global illumination and normal shadows):** about sixty of the program's calculating
+  shaders send rays (the door's "ray tests"); none is made: most stop at the thread numbers or at a jump to an address
+  held in registers, and the door would turn down the ray test itself ("a ray intersection test"), a no, not a "not
+  yet". Nearly all of them read the resource heap; the heap is read by about three quarters of all calculating
+  shaders. The light structure is first asked of the installation's XboxBvhBuilder.dll when the world loads, where it
+  throws.
+- **AMD's effects:** the program creates one FidelityFX context in every start: the upscaler (descriptions 0x10000,
+  0x1000002 the backend, 0x1000b the upscaler version, by the numbering of AMD's SDK 2.4.0). No denoiser (ray
+  regeneration, 0x50000) and no radiance cache (0x60000) is asked up to the end of the starts. The installation's
+  amd_fidelityfx_upscaler_xbox.dll names every effect of the SDK in a list of names (FFX_EFFECT_DENOISER, _MLD, _NRC
+  among them); its working parts are the upscaler's. AMD's SDK 2.4.0 ships the denoiser signed only for D3D12
+  (amd_fidelityfx_denoiser_dx12.dll), not for Vulkan.
+- **The video:** the installation's Bink2Scarlett.dll carries no shaders (its card-assisted decoding, BinkGPU, is named,
+  not seen used). The program makes the video's nine one-channel layers (format 61, in rows, on the pool's own pages)
+  after the press-A background is on the screen (19:34: background at 7 s, layers at about 20 s). From then on nothing
+  new is drawn into the large 3840 x 2160 layer: the fold look sees two kinds of draw into it in the whole start, both
+  the plain rectangle of the background (its table holds a constant buffer and the rectangle's corners, no picture).
+  So no drawing shader puts the video into that layer; left is a calculating shader writing into it (the layer is
+  made writable). Not established which one. Whether the views of the layers were answered is not in the log: the
+  weave writes down new kinds of placed-texture views only up to 32, reached before the layers come.
+- **shaders.rpf** (read-only, header and the order of its bytes only): it begins "RPF9"; the table after the header is
+  as disordered as locked data (7.95 bits a byte, almost no zero bytes), the pieces further in are ordered (packed, not
+  locked). It is not opened (safety rule 3): the program unlocks it itself and hands each shader to the device, where
+  the door reads it.
+- **The storage reads the weave turns down** (weave/xcrdapi.cpp, carry_out; the same in 18:29, 19:02 and 19:34, each
+  kind written down at most 24 times): (1) packing kinds 0xe and 0xa (options 0x20000e, 0x20000a; the weave carries out
+  only 0, a copy, and 1, zlib), all from one file the program opens after its first five, read into its graphics pages
+  in pieces of 64 KiB; (2) zlib pieces into pages whose page-table entry is still 0 ("no page that is handed out"), from
+  that file and from three others, two of them over 900 MB into the file. Against rule 2. Which files: not written
+  down (the weave names only the first five files opened). A queue method +0x30 is answered "not implemented", 6 times.
