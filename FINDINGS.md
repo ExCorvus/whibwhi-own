@@ -6571,3 +6571,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
     (21) as nothing, not as a destination (it wrote no scalar register).
   - weave/tests/test_shader_pc.cpp: a program that sets the flat-scratch base, then moves a constant into v3, is written
     and gives the constant. weave\build.cmd 27 of 27; whiwhi_addr.dll rebuilt.
+
+## 2026-12-01 - the same fall without the balanced flag; the save drive emptied (port start 14:42)
+
+- **Her start of 14:42:19 as a Series S** (b42fac1: opt4space out again, the flat-scratch base the driver's): the
+  program fell 22.4 s in, frame 180, at the same place as at 14:35 - a read at 0x2163b20c001 at image+0x27d954, the
+  same unwind. So the balanced flag was not the cause of that fall; the entry before ("the balanced flag undone") read
+  it so and was wrong. runs/2026-12-01-1442-port.
+- What stayed the same between the start that reached loading (14:28) and the two that fall: the saves (the last
+  write, the container 'Player', was at 14:06:47, and the start of 14:28 read it). What changed: the translator (14:35
+  only a reason's wording; 14:42 the flat-scratch answer) and a fresh shader store each time (as at 14:28 too).
+- **The save drive.** The weave keeps the program's saves on T:, the container 'Player' being the drive itself (its
+  root), where the program's own crash notes and crash dumps and its telemetry file land too. T: is a drive of about 2
+  GB; it held 1.11 GB in 65 files, almost all crash dumps (about 40 MB each, from 2026-11-30 01:06 on), so the free
+  space the program is told for its saves (method +0x38) was under half the drive. ExCorvus: "empty it i have thought
+  from the start that it scews our results". Everything on T: (crash dumps, crash notes, telemetrycache.dat, the
+  'Player' pieces in the root, users\ with 'SettingsProfileSettings', studiocache\) was moved to
+  E:\whiwhi-T-drive-before-2026-12-01 (on this PC, not in the repository; the dumps are the only copies of some
+  readings' sources). T: now: 1.98 GB free. The next start meets no saves, as a first start does.
