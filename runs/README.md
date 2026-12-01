@@ -31,3 +31,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-0203-port` | ExCorvus's port start with the lens's window: the cube written (59 % of its bytes not zero) but shown black; everything else copied all zero |
 | `2026-12-01-0213-port` | ExCorvus's port start with the brightened lens: the cube holds red, green, blue and alpha from 0 to 1, the same at every copy |
 | `2026-12-01-0222-port` | ExCorvus's port start with the door's layers: "now it flatlined" - the program fell in its start-up inside dxil-spirv's structurizer, at a loop with two ways in (its crash note) |
+| `2026-12-01-0226-port` | ExCorvus's port start, the same build again: the same fall after 12 s (its crash note) |
+| `2026-12-01-0250-port` | ExCorvus's port start with the front doors: no fall, through the start-up, the cube shader in every frame; black |
