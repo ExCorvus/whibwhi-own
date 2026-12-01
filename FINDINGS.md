@@ -6319,3 +6319,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Built** (ExCorvus: "builf it"; weave/d3d12_xs.cpp, cd72caa): weave_allocation_info writes, once for each
   description, "AN ANSWER OUT OF THE ORDINARY" when its alignment is above 64 KiB or its size more than twice its plain
   rows and at least 1 MiB above them (up to 128 descriptions). In the port (weave_files.txt).
+## 2026-12-01 - no answer out of the ordinary; the pool's room is a Series S constant; the size readings (port start 12:53; built, in the port, not started yet)
+
+- **Her start of 12:53:45:** "crash". Same stop (image+0x2473e88, need 0x14000000, room 0x12900000); FSR create and
+  the jitter question again answered 0 by AMD's Vulkan FSR. **Not one "AN ANSWER OUT OF THE ORDINARY" line:** no
+  texture answer had an alignment above 64 KiB or a size more than twice its rows. The agent's idea that one large
+  alignment padded the whole pool does not hold (left standing).
+- **The room, read:** fn 0x1d488a0 answers 0x1290 pages (297 MiB) when fn 0x75140 says Series S, 0x2c60 (710 MiB)
+  otherwise; fn 0x5b056a0 keeps it at 0x75eaeb8. A fixed Series S amount, so on a real Series S the pool's textures
+  fit 297 MiB. At the stop the pool holds 0x284 = 644 textures (r13).
+- **ExCorvus:** "i think the textureproof textzres might be the key to this. let's test it"; then, to the agent's
+  proposal of a readings file that names each texture's kind: "no, exactly let's buld it".
+- **Built** (weave/d3d12_xs.cpp, a984077): every texture size answer of weave_allocation_info is written to
+  %LOCALAPPDATA%\whiwhi\sizes\sizes-<process>.txt on the PC (never committed as it is; what it shows goes here in
+  words): time, thread, slot, description, the arrangement the program named and the one answered, the kind (a block
+  arrangement the program names = the texture proof's kind; the device chooses; rows), what it is used as, the
+  program's flag bits, the size answered (rounded to its alignment), the alignment, the plain rows. In the port.
