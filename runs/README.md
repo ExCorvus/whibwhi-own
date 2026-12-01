@@ -53,3 +53,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1540-port` | ExCorvus's port start with the door answering the flat-scratch base: 131 s, frame 1028, first mission; ended on the ray-tracing library's 40-bit address check; intro video empty |
 | `2026-12-01-1542-port` | ExCorvus's second port start of the same build: 81 s, frame 1055, first mission; the same 40-bit check; intro video empty |
 | `2026-12-01-1603-port` | ExCorvus's port start with views of the video's layers naming them: intro still empty; 82 s, frame 903, the 40-bit check |
+| `2026-12-01-1609-port` | ExCorvus's port start with plane 1 over plane 0: ended at 6 s, before the intro |
+| `2026-12-01-1612-port` | ExCorvus's port start with the planes swapped: intro still empty; 79 s, frame 964, the 40-bit check |
