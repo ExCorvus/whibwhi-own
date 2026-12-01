@@ -7580,3 +7580,13 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   its AddRef and Release, which the wrapper has. Objects with no PC object behind them keep their answers as before.
   Whether the installation's upscaler took this path to the bare heap of 23:11 is not proven: if the start ends the
   same way, the path is another one. weave\build.cmd 27 of 27; d3d12_xs.dll in the port, weave_files.txt names e20a282.
+## 2026-12-01 - the storing path was not the one: the same end (port start 23:37)
+
+- **ExCorvus's start of 23:37:29** (runs/2026-12-01-2337-port), with e20a282: "it crashed again". The same end as at
+  23:11, at 106.2 s: the upscaler, after its compute shader was handed back and its pipeline slots 6, 11 and list slot
+  53 were answered "not implemented", called a bare vkd3d descriptor heap's CPU start (d3d12core.dll+0x1a28d) from
+  amd_fidelityfx_upscaler_xbox.dll+0x5b81 with no place for the answer. So the upscaler did not get the bare heap
+  through slot 5 / slot 3 (private data); within the weave's code no other path was found (this file, "how the
+  upscaler came to hold a bare vkd3d heap"). Crash note: Game Running 1:40, frame 903. After the fault the driver
+  refused twice to take over 256 MiB of the program's memory (out of memory); no lost device.
+- e20a282 stays (a kept object comes back as the wrapper that went in). Nothing else built.
