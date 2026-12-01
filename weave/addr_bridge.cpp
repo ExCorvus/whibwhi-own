@@ -289,6 +289,13 @@ extern "C" __declspec(dllexport) int whiwhi_addr_choose(const WhiwhiAddrChoice* 
     if (choice->kind != 0) {
         in.forbiddenBlock.linear = 1;
     }
+    // AMD's driver core hands the chooser its tiling mode as flags; its default mode, Balanced (0 in PAL's
+    // TilingOptMode, the default of AMD's Vulkan driver, settings_xgl.json ImageTilingOptMode), sets opt4space
+    // (PAL, addrMgr2.cpp): a larger block is taken only while it wastes at most half again the smallest arrangement's
+    // size. Without it a 256 x 256 BC1 texture of one level (32 KiB) came out in a 64 KiB block, and the program asked
+    // the archive for 64 KiB and stopped itself at image+0x4ffd879 (port start 14:28; ExCorvus, 2026-12-01: "let's go
+    // ahead").
+    in.flags.opt4space = 1;
     const ADDR_E_RETURNCODE r = Addr2GetPreferredSurfaceSetting(lib, &in, &out);
     if (r != ADDR_OK) {
         return static_cast<int>(r);
