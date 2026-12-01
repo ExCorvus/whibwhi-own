@@ -5891,3 +5891,43 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   as up to 64 KiB, the others as far as the committed memory there reaches, at most 256 MiB); slot 47 (the index
   buffer) the same way, with the length its view names; slot 48 (the vertex buffers) is answered always (until now
   only with the first way switched on). weave\build.cmd 27 of 27.
+## 2026-12-01 - the follow: what the program writes into a texture after its view reaches the card's copy (ExCorvus: "a yes that turns into a no when applying the textures"; port start 03:09; built, in the port, not started yet)
+
+- **The start of 03:09:53** (runs/2026-12-01-0309-port), the first with the buffers named by their address answered:
+  ExCorvus: "no paint". It ran about 26 seconds; no crash note. The list's slots 44, 47 and 48 were answered with the
+  PC's address of the same bytes (a drawing shader's read-only buffer of 128 bytes, an index buffer of 393,216 bytes,
+  vertex buffers of 4,080 bytes with 24 bytes a corner); the cube shader ran in every frame, as before.
+- **ExCorvus**, before that start: "we have found out so many weird weird that grapics are drawn that we have
+  forgotten to include the normal road? xD" - the agent: yes; the drawing shaders were made all along (about
+  forty-nine thousand since 2026-11-30), and the buffers they draw with were answered only in the first way's test
+  mode.
+- **ExCorvus:** "i think we somewhere weaved in a yes that turns into a no when applying the textures or smth". In the
+  record: a view of a texture whose bytes lie in the program's memory (an archive texture behind the page record, or a
+  texture the program made itself) is answered with a PC texture filled from those bytes at the moment the view is
+  asked; whether the program writes into them after that was not measured (2026-11-29, and the weave's own comment at
+  the program's own textures). The view is answered yes, and what the program writes later never reaches the card. In
+  the start of 03:09 the weave filled 319 PC textures that way (59 the program made itself, 6 of them all zero when
+  asked; 260 from the archives), 72.6 MB in rows.
+- **ExCorvus:** "that is also what crashed the tool earlier, not? because it was meant to write something about the
+  picture but this in't just black in code this is literal void". The record's fall of that kind: in the port start of
+  2026-11-30 16:50 the program asked eight times for the place of the video's pictures (Map), the weave refused, and
+  the installation's own video library wrote at address 0 shortly after (that it wrote where Map gave no address is an
+  inference). Since that evening Map gives the place of those bytes on the pool's own pages, and the library has not
+  fallen again. The fall of 02:00 tonight was also a write at address 0, on one of the program's job threads; what it
+  was writing is not known.
+- **A plain no in the same start:** 150 of the 512 texture views asked were not answered, each by name: 120 volumes
+  from the archives (only flat ones were proven), 25 stacks and cubes from the archives (2 to 156 slices), 6 views in
+  the shared-exponent colour format (67) of a target the program draws into as 32-bit whole numbers (42), whose PC
+  texture allows only its own family, and 1 texture whose levels the address library and the PC device count
+  differently. Those views stay empty: a shader reading one reads zero.
+- **Built** (ExCorvus: "build yes"; weave/d3d12_xs.cpp, file_textures::follow): every texture the weave fills from the
+  program's memory is followed. Once a second its bytes are read again, the way they were read the first time (through
+  the page record, or in ordinary memory after Windows says they can be read), and compared with a print of all the
+  bytes copied last. A texture whose bytes changed is put into rows again by the same rule and copied onto the card at
+  the program's next submission to a drawing queue, on that queue, before the program's lists (list slot 35, and the
+  public slot 10): after everything the program handed over before, before everything it hands over after. At most a
+  gigabyte of the program's bytes is read in one look, at most 256 MB of rows go in one round. The log names the first
+  sixteen textures that changed, each look that found changes (the first twelve) and every look numbered by a power of
+  two, and the rounds copied. Nothing of the program changes. What is not the same as on the Windows console: the card
+  sees a write up to about a second later, and a calculating job on another queue may read such a texture while the
+  copy writes it. weave\build.cmd 27 of 27.
