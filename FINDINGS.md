@@ -7536,3 +7536,22 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   identifier the PC device does not know is taken as the console's name of the same kind, as at slot 27. The first
   twelve calls are written with their fields. Nothing else changed; only the upscaler calls this slot so far.
   weave\build.cmd 27 of 27; d3d12_xs.dll in the port, weave_files.txt line 1 names c1c42ef.
+## 2026-12-01 - the upscaler's resources made; the start runs to frame 961 and ends in vkd3d's descriptor heap, called by the upscaler on a bare vkd3d heap (port start 23:11)
+
+- **ExCorvus's start of 23:11:00** (runs/2026-12-01-2311-port), device slot 76 answered (c1c42ef): "it sounded like
+  more shaders loaded". The upscaler asked slot 76 21 times (textures of 1920 x 1080, writable by shaders, console
+  layout number 0x101, resource flags 0x4 / 0x5); all made by the PC device, none "not yet". No driver refusal, no
+  failed submission, no lost device. Crash note: "Game Running", 1 min 40 s, frame 961, 647 streaming requests.
+- **Where it ended** (105.96 s): the upscaler made a compute pipeline through device slot 62 (a console compute shader
+  of 5980 bytes, parts SFI0 ISG1 OSG1 PSV0 RTS0 HASH ACCC; the door could not make it, handed back unchanged), called
+  that pipeline's slots 6 and 11 and command list slot 53 (each answered "not provided yet, not implemented"; slot 53's
+  arguments have the shape of the public ClearUnorderedAccessViewUint: GPU handle, CPU handle, resource, values, 0, 0),
+  and then wrote at address 0 inside d3d12core.dll +0x1a28d. Read in our own build of vkd3d (the method table at
+  +0x3d1580 of the object in rcx has eleven entries = a descriptor heap; the fault lies in the ninth, the CPU start
+  handle, which hands its answer back through a place the caller names; rdx, the place, was 0). It was called directly
+  from amd_fidelityfx_upscaler_xbox.dll+0x5b81: the upscaler held a bare vkd3d descriptor heap, not the weave's wrapper,
+  and asked it the Windows console's way (answer in the register).
+- **Checked in the weave, not the cause:** QueryInterface hands back the wrapper, never the bare object; device slot 14
+  always wraps its heaps; the wrapper's slots 9 and 10 answer by themselves; list slot 32 copies the heaps into a list
+  of its own and does not change the caller's. How the upscaler came to hold the bare heap is not known yet.
+- Left as it failed. Nothing built.
