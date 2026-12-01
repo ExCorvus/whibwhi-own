@@ -12949,6 +12949,7 @@ std::uint64_t whole_print(const std::uint8_t* p, std::size_t n) {
 struct Texture {
     ID3D12Resource* pc = nullptr;  // the PC texture (g_made keeps it for the whole run)
     bool archive = false;          // behind the page record in AMD's arrangement; else rows in ordinary memory
+    bool by_record = false;        // rows (not archive) whose bytes are found through the page record
     unsigned long long address = 0;
     std::size_t source_bytes = 0;
     WhiwhiAddrSurface surface{};  // an archive texture's arrangement
@@ -13003,7 +13004,7 @@ void stop(const char* why, HRESULT hr) {
 
 // The bytes of a followed texture as they lie now, read the way they were read the first time.
 bool read_now(const Texture& t, std::vector<std::uint8_t>& bytes) {
-    if (t.archive) {
+    if (t.archive || t.by_record) {
         unsigned named = 0;
         bool in_a_row = true;
         return texture_proof::through_page_record(t.address, t.source_bytes, bytes, named, in_a_row) == t.source_bytes;
@@ -13311,9 +13312,14 @@ void before_execute(ID3D12CommandQueue* queue) {
 // a cube exists only in the view). Not answered here, by name: a layout number that says another arrangement
 // than rows. What the image writes into the memory after the view is made (an empty canvas, counted when all its
 // bytes are zero) reaches the card through the follow (above), once a second. An address where the program placed a
-// texture (device slot 133) does not come here: the view names that texture (named_placed). g_lock held.
+// texture (device slot 133) does not come here: the view names that texture (named_placed). With `by_record` the
+// texture lies behind the program's page record (its view for the graphics side) and says rows (layout 0 or 0x100):
+// its bytes are found through the page record, as the archive textures' are, and laid by the same rows rule; the
+// follow reads them again the same way (ExCorvus, 2026-12-01: "build it, yes"; until then such a view was refused,
+// "layout number 0x100 (not one of AMD's block modes)", thousands of times in each start). g_lock held.
 bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VIEW_DESC view,
-              unsigned long long address, unsigned long long destination, unsigned long long asked) {
+              unsigned long long address, unsigned long long destination, unsigned long long asked,
+              bool by_record = false) {
     WhiwhiXgDescription d{};
     static_assert(sizeof(d) == 0x38, "block A is the layout library's description");
     std::memcpy(&d, block_a, sizeof(d));
@@ -13379,12 +13385,29 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
     }
 
     const long long t0 = ticks();
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(total));
-    const bool read = can_read(reinterpret_cast<const void*>(address), bytes.size()) &&
-                      texture_proof::guarded_copy(bytes.data(), reinterpret_cast<const void*>(address), bytes.size());
-    g_read_ticks += ticks() - t0;
-    if (!read) {
-        return refuse("a texture in ordinary memory whose bytes cannot all be read");
+    std::vector<std::uint8_t> bytes;
+    std::vector<unsigned long long> view_pages;
+    if (by_record) {
+        unsigned named = 0;
+        bool in_a_row = true;
+        const std::size_t have = texture_proof::through_page_record(address, static_cast<std::size_t>(total), bytes,
+                                                                     named, in_a_row);
+        g_read_ticks += ticks() - t0;
+        if (have < total) {
+            return refuse(have ? "a texture in rows behind the page record, only part of whose pages the image has shown"
+                               : "a texture in rows behind the page record, none of whose pages the image has shown");
+        }
+        for (unsigned long long page = address >> 16; page <= (address + total - 1) >> 16; ++page) {
+            view_pages.push_back(page);
+        }
+    } else {
+        bytes.resize(static_cast<std::size_t>(total));
+        const bool read = can_read(reinterpret_cast<const void*>(address), bytes.size()) &&
+                          texture_proof::guarded_copy(bytes.data(), reinterpret_cast<const void*>(address), bytes.size());
+        g_read_ticks += ticks() - t0;
+        if (!read) {
+            return refuse("a texture in ordinary memory whose bytes cannot all be read");
+        }
     }
     std::uint64_t print = 1469598103934665603ull;
     bool all_zero = true;
@@ -13395,7 +13418,8 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
         }
     }
     char key[160];
-    std::snprintf(key, sizeof(key), "own|%llx|%u|%llu|%u|%u|%u|%u|%llx", address, d.type, d.width, height,
+    std::snprintf(key, sizeof(key), "%s|%llx|%u|%llu|%u|%u|%u|%u|%llx", by_record ? "rec" : "own", address, d.type,
+                  d.width, height,
                   static_cast<unsigned>(d.depth_or_array), mips, d.format, static_cast<unsigned long long>(print));
     Made& made = g_made[key];
     const bool again = made.pc != nullptr;
@@ -13442,8 +13466,9 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
         g_row_bytes += rows_bytes;
         if (lens::on() && row_counts[0] && d.width) {  // its first slice's largest level, as it was handed to the card
             char who[140];
-            std::snprintf(who, sizeof(who), "made by the image itself, handed on as it lies (type %u, %u slice%s, %u level%s)",
-                          d.type, slices, slices == 1 ? "" : "s", mips, mips == 1 ? "" : "s");
+            std::snprintf(who, sizeof(who), "%s, handed on as it lies (type %u, %u slice%s, %u level%s)",
+                          by_record ? "rows behind the page record" : "made by the image itself", d.type, slices,
+                          slices == 1 ? "" : "s", mips, mips == 1 ? "" : "s");
             lens::rows(who, static_cast<unsigned>(d.width), height, d.format,
                        static_cast<unsigned>(row_sizes[0] / d.width), places[0].Footprint.RowPitch,
                        rows.data() + places[0].Offset,
@@ -13453,8 +13478,13 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
         }
         ++g_own_made;
         g_own_zero += all_zero;
+        if (by_record) {
+            std::lock_guard<std::mutex> pages(g_pages_lock);
+            g_pages_under.insert(view_pages.begin(), view_pages.end());
+        }
         follow::Texture followed;
         followed.pc = pc;
+        followed.by_record = by_record;
         followed.address = address;
         followed.source_bytes = bytes.size();
         followed.parts = std::move(parts);
@@ -13471,12 +13501,27 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
     }
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     device->CreateShaderResourceView(made.pc, &view, at);
-    look::note(at.ptr, look::of_resource(1, "a texture the program made itself, copied from its memory", made.pc,
-                                         static_cast<unsigned>(view.Format), static_cast<unsigned>(view.ViewDimension),
-                                         address));
+    look::note(at.ptr, look::of_resource(1, by_record ? "a texture in rows behind the page record, copied from its pages"
+                                                      : "a texture the program made itself, copied from its memory",
+                                         made.pc, static_cast<unsigned>(view.Format),
+                                         static_cast<unsigned>(view.ViewDimension), address));
     speak_slots(destination, 1, 70);
     ++g_answered;
-    if (++g_own_answered <= 40) {
+    if (by_record) {
+        static std::set<std::string> kinds;
+        char kind[96];
+        std::snprintf(kind, sizeof(kind), "%u|%llu|%u|%u|%u|%u", d.type, d.width, height,
+                      static_cast<unsigned>(d.depth_or_array), mips, d.format);
+        if (kinds.size() < 32 && kinds.insert(kind).second) {
+            logf("[file textures] view %llu answered, a texture in rows behind the page record: type %u, %llu x %u x %u, "
+                 "%u level(s), format %u, layout number 0x%x, flags 0x%x, %llu bytes found through the page record at "
+                 "0x%llx%s - %s; the view (dimension %u, format %u) written where the image named\n",
+                 asked, d.type, d.width, height, static_cast<unsigned>(d.depth_or_array), mips, d.format, d.layout,
+                 d.flags, total, address, all_zero ? " (all zero now)" : "",
+                 again ? "the PC texture already made for it is taken again" : "a PC texture made and filled, nothing rearranged",
+                 dimension, view_format);
+        }
+    } else if (++g_own_answered <= 40) {
         logf("[file textures] view %llu answered, a texture the image made itself: type %u, %llu x %u x %u, %u "
              "level(s), format %u, layout number 0x%x, flags 0x%x, %llu bytes in rows in ordinary memory at 0x%llx%s - "
              "%s; the view (dimension %u, format %u) written where the image named\n",
@@ -13809,6 +13854,11 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         logf("[file textures] view %llu: a texture the program placed lies at 0x%llx, an address behind a page record "
              "too - answered from the page record, as before\n",
              asked, address);
+    }
+    // Rows behind the page record (layout 0 or 0x100: the program's own rows, xg_xs.cpp): the rows road, with the
+    // bytes found through the page record (own_rows, by_record). The block arrangements below are AMD's modes.
+    if (on_page && (mode == 0 || mode == 0x100)) {
+        return own_rows(self, block_a, view, address, destination, asked, true);
     }
     // Flat textures and stacks of them (type 3; a cube's six faces are six slices of a stack) and volumes (type 4),
     // in AMD's block modes. Stacks, cubes and volumes since 2026-12-01 (ExCorvus: "let's build it"); until then
