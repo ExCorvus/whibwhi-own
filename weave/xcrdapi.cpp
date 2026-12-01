@@ -177,6 +177,36 @@ bool measuring() {
     return on;
 }
 
+// A request's options in the words of Microsoft's public documentation of DSTORAGE_REQUEST_OPTIONS (dstorage_xs.h,
+// docs.xbox.com): bit 0 ZlibDecompress; bits 1-4 BcpackMode (1 BC1 ... 5 BC5, 6 BC6H, 7 BC7); bits 5-20 SwizzleMode;
+// bit 21 DestinationIsPhysicalPages; bit 22 SourceType (1 memory); bit 23 SourceIsPhysicalPages.
+std::string options_in_words(unsigned long long options) {
+    static const char* const kBc[] = {"none", "BC1", "BC2", "BC3", "BC4", "BC5", "BC6H", "BC7"};
+    std::string words = (options & 1) ? "zlib" : "no zlib";
+    const unsigned bcpack = static_cast<unsigned>((options >> 1) & 0xF);
+    if (bcpack) {
+        char part[48];
+        std::snprintf(part, sizeof(part), ", BCPack %s (mode %u)", bcpack < 8 ? kBc[bcpack] : "of an unknown mode", bcpack);
+        words += part;
+    }
+    const unsigned swizzle = static_cast<unsigned>((options >> 5) & 0xFFFF);
+    if (swizzle) {
+        char part[40];
+        std::snprintf(part, sizeof(part), ", swizzle mode %u", swizzle);
+        words += part;
+    }
+    if (options & (1ull << 21)) {
+        words += ", into physical pages";
+    }
+    if (options & (1ull << 22)) {
+        words += ", from memory";
+    }
+    if (options & (1ull << 23)) {
+        words += ", from physical pages";
+    }
+    return words;
+}
+
 // The video archive (ExCorvus, 2026-12-01: "the intro video isn't a file. it is the shader"): every read the program
 // asks of this library from movies.rpf is written down, the first eight and then at every power of two, with its size
 // and its place in the file, whether or not it is carried out after. Counts only. The program's plain Windows reads of
@@ -261,6 +291,15 @@ bool is_object(const std::set<const void*>& set, const void* object) {
     return set.count(object) != 0;
 }
 
+// The name of one of this library's open files, for the log ("not one of this library's files" for anything else).
+const wchar_t* file_name(const File* file) {
+    if (!file || !is_object(g_files, file)) {
+        return L"not one of this library's files";
+    }
+    const wchar_t* name = wcsrchr(file->path.c_str(), L'\\');
+    return name ? name + 1 : file->path.c_str();
+}
+
 File* make_file(HANDLE h, const std::wstring& path);
 StatusArray* make_status_array(unsigned long capacity);
 Queue* make_queue(const unsigned char* desc);
@@ -298,13 +337,15 @@ long __stdcall f_openfile(Factory* self, const wchar_t* path, const GUID* riid, 
     }
     bool existed = false;
     const std::wstring mapped = map_path(path, existed);
-    if (shown.fetch_add(1) < 5) {
+    // Every file the program opens is named (up to 64; until 2026-12-01 only the first five, so that a read turned
+    // down from a later file could not be told by its file).
+    if (shown.fetch_add(1) < 64) {
         logf("OpenFile: \"%ls\" -> \"%ls\" (%s)\n", path, mapped.c_str(), existed ? "found" : "NOT found");
     }
     HANDLE h = CreateFileW(mapped.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
-        if (shown.load() <= 5) {
+        if (shown.load() <= 64) {
             logf("OpenFile: CreateFileW failed, error %lu\n", GetLastError());
         }
         return 0x80004005L;  // E_FAIL
@@ -748,11 +789,11 @@ long carry_out_into_pages(const unsigned char* r, unsigned long long number, con
     }
     if (!write_pages()(entries, place, plain.data(), produced)) {
         static std::atomic<int> refused{0};
-        if (refused.fetch_add(1) < 24) {
+        if (refused.fetch_add(1) < 64) {
             logf("request #%llu NOT carried out (the page-table entries name no physical page that is handed out; "
-                 "xmem.dll says which): %016llx %016llx %016llx %016llx %016llx %016llx %016llx %016llx\n",
-                 number, rd64(r), rd64(r + 8), rd64(r + 0x10), rd64(r + 0x18), rd64(r + 0x20), rd64(r + 0x28),
-                 rd64(r + 0x30), rd64(r + 0x38));
+                 "xmem.dll says which), from \"%ls\": %016llx %016llx %016llx %016llx %016llx %016llx %016llx %016llx\n",
+                 number, file_name(file), rd64(r), rd64(r + 8), rd64(r + 0x10), rd64(r + 0x18), rd64(r + 0x20),
+                 rd64(r + 0x28), rd64(r + 0x30), rd64(r + 0x38));
         }
         return kFail;
     }
@@ -809,26 +850,28 @@ long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
     const bool by_entries = (options & kOptionPageEntry) != 0;
     const unsigned long long coding = options & ~kOptionPageEntry;
     const unsigned long long place = by_entries ? (word2 & 0xFFFF) : 0;
+    const auto* file = reinterpret_cast<const File*>(file_word);
     (void)q;
 
+    // Each read turned down says its file and its options in the public words (options_in_words).
     const auto refuse = [&](const char* why, long code) {
         static std::atomic<int> shown{0};
-        if (shown.fetch_add(1) < 24) {
-            logf("request #%llu NOT carried out (%s): %016llx %016llx %016llx %016llx %016llx %016llx %016llx "
-                 "%016llx\n",
-                 number, why, rd64(r), rd64(r + 8), rd64(r + 0x10), rd64(r + 0x18), rd64(r + 0x20), rd64(r + 0x28),
-                 rd64(r + 0x30), rd64(r + 0x38));
+        if (shown.fetch_add(1) < 64) {
+            logf("request #%llu NOT carried out (%s), from \"%ls\", %lu bytes at offset 0x%llx (%s): %016llx %016llx "
+                 "%016llx %016llx %016llx %016llx %016llx %016llx\n",
+                 number, why, file_name(file), source_bytes, offset, options_in_words(options).c_str(), rd64(r),
+                 rd64(r + 8), rd64(r + 0x10), rd64(r + 0x18), rd64(r + 0x20), rd64(r + 0x28), rd64(r + 0x30),
+                 rd64(r + 0x38));
         }
         return code;
     };
 
     if (coding != 0 && coding != kOptionInflate) {
-        return refuse("option bits this library does not carry out", kNotImplemented);
+        return refuse("a packing this library does not carry out yet", kNotImplemented);
     }
     if ((by_entries ? (word2 >> 16) != 0 : word2 != 0) || word3_high || word6_high || word7) {
         return refuse("a field that was zero in every request seen is not zero", kNotImplemented);
     }
-    const auto* file = reinterpret_cast<const File*>(file_word);
     if (!is_object(g_files, file) || !file->handle) {
         return refuse("the file is not an open file of this library", kInvalidArgument);
     }
