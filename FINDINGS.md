@@ -6470,3 +6470,48 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   answered with its address too; that its writes are not carried yet is said by name in the log ("[file textures] Map:").
   The follow holds a reference of its own on each such texture for the rest of the run. weave\build.cmd 27 of 27. In the
   port (d3d12_xs.dll).
+
+## 2026-12-01 - the intro empty, the loading stopped: a compressed texture one block high answered in rows; the program's drawing shaders refused (port start 14:06; built, in the port, not started yet)
+
+- **Her start of 14:06:06 as a Series S** (0289297): "i heard the intro. i head all the soundeffects. i saw the prompt
+  with A in the start. then the empy intro. afterwards the settings, everything has graphics. then the loading screen,
+  visible too." The Maps of the 128 x 72 textures were answered with their addresses and five of them joined the follow.
+  The program stopped itself 42.7 s in at its own check image+0x4ffd879 (0x80000003) in the storage request builder
+  fn 0x4ffd520, the stop of the starts of 2026-11-30 19:19 to 21:25. runs/2026-12-01-1406-port.
+- **The request at the stop**, read from the program's own crash dump with workbench/storage/dump_texture_entry.py:
+  texture 757 of its table (until now 609), one page (0x1000) asked. The last size question of the faulting thread,
+  0.0002 s before: a texture of 256 x 4, format 95 (BC6H), one level, layout left to the device - answered by the
+  weave in rows, 4096 bytes; the two before it (4 x 4, formats 95 and 98) the same. Every larger texture of that thread
+  was answered in AMD's 4 KiB block arrangement (layout number 0x116).
+- **Why rows:** the weave's chooser (weave/addr_bridge.cpp, whiwhi_addr_choose) let AMD's address library consider rows,
+  and the library drops rows only for a texture taller than one row of elements (gfx10addrlib.cpp, "Always ignore linear
+  swizzle mode if ... height > 1"): a compressed texture one block high came out in rows. "The device chooses" is a
+  tiled arrangement: AMD's open driver asks this chooser only "when expecting a tiled layout" (Mesa, ac_surface.c), and
+  AMD's driver core keeps a compressed texture in rows only as a staging resource ("A linear block compressed image can
+  only be used as staging resource", PAL, addrMgr2.cpp). In AMD's 4 KiB arrangement 256 x 4 BC6H is four blocks: 16 KiB,
+  the shape of the 2026-11-30 stop too (one page asked of a packed piece of 16 KiB).
+- **ExCorvus** read it with the intro: "i am remembering in the early attemps, when the intro was drawn it was always
+  sorta like there are rows of picture that aren't in sync, and what you describe sounds like something that can cause
+  that". Checked for the video's own layers (3840 x 2160 and 1920 x 1080, format 61, described by the program as rows,
+  0x100): the row length the layout library gives the program and the rows the texture on the pool's pages is read with
+  agree (3840, 1920). The open mismatch of the same kind stays: XGSuggestSwizzleMode answers rows while archive bytes
+  arrive in the console's arrangement (entry "the size of a texture whose arrangement the device chooses").
+  ExCorvus on the rules: "we have the weave to make the game actually run itself from the original exe now" - the
+  program plays its intro itself (its video library, its layers, its shader); an empty intro is a call on that path
+  without its answer.
+- **The program's drawing shaders refused** (the weave's shader store of this start, translator 4e5065f695f03c87:
+  2,082 different shaders, 1,202 refusals): pixel 920 (503 written, 417 refused), vertex 1,162 (377 written, 785
+  refused). The largest reason by far: SOPK 21 (s_setreg_imm32_b32, a hardware register's field set to a constant
+  word), 401 vertex and 105 pixel shaders; then MIMG 32 / 39 with a fixed sampler (96 pixel), SOP1 11 (44 pixel),
+  vertex shaders reading v3 before a write (122) and s12 holding a binding's address read as a number (74). The log
+  counted 49,569 drawing pipelines made and 16,384 not. Not shown: which of them draws the video; very likely among
+  the refused (rule 9).
+- **Built** (ExCorvus: "go ahead"):
+  - weave/addr_bridge.cpp: the chooser forbids rows for a flat texture or a volume (forbiddenBlock.linear); a
+    one-dimensional texture keeps rows. 256 x 4 BC6H is now 0x116, 16,384 bytes; 4 x 4 one 4 KiB block; larger
+    textures unchanged. whiwhi_addr.dll rebuilt with scripts/setup_addrlib.ps1.
+  - weave/shader_pc.cpp: SOPK 21 is still refused, its reason now names the hardware register, its bits and the value
+    set ("hardware register 1 (MODE), bits a to b, set to 0x..."), so that the store of the next start lists what the
+    program's shaders set. The translator's own hash changes: the next start writes a new store, every shader once on
+    the program's clock.
+  - weave/tests/test_xg.cpp: 256 x 4 BC6H 0x116 and 16 KiB, 4 x 4 BC7 0x116, a line in rows. weave\build.cmd 27 of 27.
