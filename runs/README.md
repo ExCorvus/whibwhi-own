@@ -79,3 +79,6 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1818-port` | Agent's start: the log window as a plain console window; that window in front; closed |
 | `2026-12-01-1818b-port` | Agent's start: the log window asked to open minimized; still in front; closed. Afterwards everything taken back to the state of 18:04 |
 | `2026-12-01-1829-port` | ExCorvus's port start, back at the state of 18:04: "it was as it was when i left"; 237 of 2048 made, 280 reached the card; ended on the XboxBvhBuilder exception |
+| `2026-12-01-1850-port` | ExCorvus's port start, the state of 18:04; its shaders from the cache (the door counted 0 made); the XboxBvhBuilder exception |
+| `2026-12-01-1902-port` | ExCorvus's port start with the resource heap taken by number; 237 of 2048 made, the heap's plain reads "not yet"; the XboxBvhBuilder exception |
+| `2026-12-01-1934-port` | ExCorvus's port start, the same build: "it looked the same"; the XboxBvhBuilder exception |
