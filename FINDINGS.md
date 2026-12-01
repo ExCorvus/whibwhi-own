@@ -6812,3 +6812,25 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **The rectangle that draws into plane 1** reads four places of its table that no view of the weave's wrote (the
   program wrote or copied them itself), at 15, 24 and 42 s as at 6 s; no view of the video's layers was answered by
   the weave.
+
+## 2026-12-01 - HDR on, as on the Windows console; "not yet" instead of "no" (built, in the port, not started yet)
+
+- ExCorvus: "it doesn't matter if my monitor uses it, the HDR is essential. it is the canvass probably. the weave is
+  never supposed to give a clear no as a correct answer, it is supposed to say 'not yet'".
+- **Built** (weave/xgameruntime.cpp, namespace display): the weave stands in front of Windows' display mode object
+  {03f0fe74-...}/{35f07670-...} and answers its method +0x20, "try to switch HDR on", as the Windows console's display
+  with HDR on: 1 (Enabled), and where a place is given the three numbers of Microsoft's public documentation of
+  XDisplayTryEnableHdrMode, 0.01, 1000 and 1000 nits. Every other method is Windows' own. By the record (fn 0x5a38910)
+  the program sets its HDR mark (4) and keeps the three numbers on the answer 1.
+- **Built** (weave/xgameruntime.cpp, QueryApiImpl): a pair the weave does not answer itself is asked of Windows' own
+  runtime; where Windows gives no object, the answer is "not yet" (E_PENDING), never "no such interface"
+  (E_NOINTERFACE, until now). The store {0dd112ac-...} is answered "not yet" without asking Windows' store.
+- **Built** (weave/d3d12_xs.cpp, PresentX and its pass): a plane in the HDR colour space (12, PQ in BT.2020) goes
+  through the pass, one plane or more, and is made the plain picture for the PC's screen, as the console's hardware
+  makes it for recording: PQ to nits, BT.2020 to BT.709, plain white at 200 nits with the display's 1000 nits kept
+  apart (an extended Reinhard curve), the 2.2 curve. A plane of another format than the swap chain's is laid through
+  the pass instead of "not shown". The pass's shaders compile with Windows' compiler (fxc 10.0.26100, ps_5_0, vs_5_0).
+- weave/tests/test_gfx_stubs.cpp: "not yet" for a pair Windows has no object for and for the store; the display's
+  "try to switch HDR on" through Windows' real object answers 1 and the three numbers. weave\build.cmd 27 of 27. In
+  the port: d3d12_xs.dll (16:23) and xgameruntime.dll (16:22). The plane order stays swapped (entry above).
+- Filed: the starts of 16:09 (ended at 6 s, before the intro) and 16:12 (the planes swapped, no video, 79 s).
