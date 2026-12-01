@@ -95,3 +95,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-2158-port` | ExCorvus's port start with the memory below 1 TiB again: the audio heap found no room below 4 GiB, the program stopped in its start |
 | `2026-12-01-2159-port` | ExCorvus's port start: no XboxBvhBuilder exception, no driver refusal; the library's upload memory (command list slot 148) answered not implemented |
 | `2026-12-01-2213-port` | ExCorvus's port start: the upload memory handed out, the audio heap's room; after the upscaler's first dispatch the driver refused the program's memory, out of device memory, DRIVER RESET |
+| `2026-12-01-2302-port` | ExCorvus's port start, the installation's own FSR and the lens off: the upscaler called device slot 76, answered not implemented, and threw; the program stopped in Game Init |
+| `2026-12-01-2302b-port` | ExCorvus's port start, the same again: device slot 76 not implemented, the upscaler threw, Game Init |
