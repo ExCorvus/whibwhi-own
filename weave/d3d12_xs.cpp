@@ -1474,9 +1474,6 @@ ULONG __stdcall w_release(Wrap* self) {
         if (self->kind_id == kHeap) {
             forget_descriptor_heap(self);
         }
-        if (self->requested_block) {
-            give_back_requested_block(self);
-        }
         if (self->kind_id == kPipeline) {
             note_pipeline_let_go();
             if (self->handed_back) {
@@ -1490,6 +1487,10 @@ ULONG __stdcall w_release(Wrap* self) {
             reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][2])(self->pc);
         } else {
             forget_console_signature(self);  // the one kind of object with no PC object behind it
+        }
+        // After the PC surface: a screen surface can lie on its block, which it lets go of first.
+        if (self->requested_block) {
+            give_back_requested_block(self);
         }
         delete[] self->vt;
         delete self;
@@ -2330,8 +2331,9 @@ void present(const Wrap* surface) {
     const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(surface->pc)->GetDesc();
     char what[240];
     if (surface->requested_block) {
-        std::snprintf(what, sizeof(what), "%llu x %u, format %u, made at device slot 127 (a block of the memory library "
-                      "at 0x%llx)", static_cast<unsigned long long>(d.Width), d.Height, static_cast<unsigned>(d.Format),
+        std::snprintf(what, sizeof(what), "%llu x %u, format %u, made at device slot 127 (%s a block of the memory "
+                      "library at 0x%llx)", static_cast<unsigned long long>(d.Width), d.Height,
+                      static_cast<unsigned>(d.Format), surface->over_image_memory ? "lying on" : "beside",
                       surface->requested_block);
     } else if (surface->title_address) {
         std::snprintf(what, sizeof(what), "%llu x %u, format %u, placed by the program at 0x%llx",
@@ -14714,8 +14716,12 @@ void* __stdcall w_device_allocation_info2(void* place, Wrap* self, unsigned int 
 // XMemAlloc for each such surface's memory. This library does the same: one request per surface, of width x
 // height x array size x bytes per pixel, with attributes 0x00808000.
 // What is ours and not measured: the exact size and the low attribute bits the console's library asks with (the
-// image accepts a range of sizes that contains the plain pixel size). And what is NOT done: the pixels are in
-// the PC device's memory, not in that block - nothing is stored in the block and nothing reads it.
+// image accepts a range of sizes that contains the plain pixel size).
+// The surface lies on that block (ExCorvus, 2026-12-01: the program's memory and the weave's are not pushed into
+// different heaps; what they make draws the frame together into the one pool). Until then the pixels were in the PC
+// device's memory and the block stood empty beside them: held twice. The fork makes the PC surface on the block in
+// rows, drawn into and written by shaders as its description allows (display_surface_on_block). Where it cannot, that
+// is said and the surface is the PC device's own as before.
 constexpr unsigned long long kDisplaySurfaceAttributes = 0x00808000ull;
 
 // Bytes per pixel of the formats a displayable surface can have here; 0 for a format not in the list.
@@ -14739,6 +14745,84 @@ unsigned display_pixel_bytes(DXGI_FORMAT format) {
     default:
         return 0;
     }
+}
+
+// The PC surface made on the surface's own block, in rows of the program's width, with one reference for the caller;
+// nullptr with the reason in `why` where it is not. The block is read through the page record first, as every picture
+// on the program's memory is (texture_in_program_memory): when its pages are the pool's, the surface is made on the
+// pool heap's own memory there and `pool_bytes_at` names that place.
+ID3D12Resource* display_surface_on_block(Wrap* self, unsigned long long block, unsigned long long bytes,
+                                         const D3D12_RESOURCE_DESC1& pc_desc, unsigned layout,
+                                         unsigned long long& pool_bytes_at, std::string& why) {
+    pool_bytes_at = 0;
+    if (block & 0xFFFull) {
+        why = "its block does not start on a 4 KiB boundary";
+        return nullptr;
+    }
+    if (pc_desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || pc_desc.MipLevels != 1 ||
+        pc_desc.DepthOrArraySize != 1 || pc_desc.SampleDesc.Count != 1) {
+        why = "it is not a two-dimensional surface of one level, one slice and one sample";
+        return nullptr;
+    }
+    D3D12_RESOURCE_DESC1 rows = pc_desc;
+    rows.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    rows.Flags = static_cast<D3D12_RESOURCE_FLAGS>(static_cast<unsigned>(rows.Flags) |
+                                                   D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER);
+    // The slot's fourth argument is a layout number of the newer calls; the fork's calls take the older state.
+    const D3D12_RESOURCE_STATES state =
+        layout == D3D12_BARRIER_LAYOUT_RENDER_TARGET       ? D3D12_RESOURCE_STATE_RENDER_TARGET
+        : layout == D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS  ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS
+        : layout == D3D12_BARRIER_LAYOUT_SHADER_RESOURCE   ? D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE
+        : layout == D3D12_BARRIER_LAYOUT_GENERIC_READ      ? D3D12_RESOURCE_STATE_GENERIC_READ
+        : layout == D3D12_BARRIER_LAYOUT_COPY_SOURCE       ? D3D12_RESOURCE_STATE_COPY_SOURCE
+        : layout == D3D12_BARRIER_LAYOUT_COPY_DEST         ? D3D12_RESOURCE_STATE_COPY_DEST
+                                                           : D3D12_RESOURCE_STATE_COMMON;
+    const HMODULE core = GetModuleHandleA("d3d12core.dll");
+    unsigned long long pool_address = 0;
+    const char* record_why = nullptr;
+    const record_road::Road road = record_road::place(block, bytes, pool_address, record_why, false);
+    if (road == record_road::Road::kRefused) {
+        why = std::string("its block lies where the page record maps onto the pool, but: ") +
+              (record_why ? record_why : "no reason given");
+        return nullptr;
+    }
+    ID3D12Resource* surface = nullptr;
+    HRESULT made = 0;
+    if (road == record_road::Road::kOnPool) {
+        using OnHeap = HRESULT(__stdcall*)(ID3D12Device*, const D3D12_RESOURCE_DESC1*, ID3D12Heap*, UINT64,
+                                           D3D12_RESOURCE_STATES, REFIID, void**);
+        const auto on_heap = core ? reinterpret_cast<OnHeap>(GetProcAddress(core, "vkd3d_xbox_texture_on_heap")) : nullptr;
+        if (!on_heap) {
+            why = "its block is the pool's, and the graphics library has no texture on a heap";
+            return nullptr;
+        }
+        const unsigned long long offset = pool_address - reinterpret_cast<std::uintptr_t>(g_pool_address);
+        made = on_heap(static_cast<ID3D12Device*>(self->pc), &rows, g_pool_heap, offset, state,
+                       __uuidof(ID3D12Resource), reinterpret_cast<void**>(&surface));
+        if (made == 0 && surface) {
+            record_road::mark(block, bytes);
+            pool_bytes_at = pool_address;
+        }
+    } else {
+        using OnMemory = HRESULT(__stdcall*)(ID3D12Device*, const D3D12_RESOURCE_DESC1*, void*, D3D12_RESOURCE_STATES,
+                                             REFIID, void**);
+        const auto on_memory =
+            core ? reinterpret_cast<OnMemory>(GetProcAddress(core, "vkd3d_xbox_texture_on_memory")) : nullptr;
+        if (!on_memory) {
+            why = "the graphics library has no texture on memory";
+            return nullptr;
+        }
+        made = on_memory(static_cast<ID3D12Device*>(self->pc), &rows, reinterpret_cast<void*>(block), state,
+                         __uuidof(ID3D12Resource), reinterpret_cast<void**>(&surface));
+    }
+    if (made != 0 || !surface) {
+        char text[160];
+        std::snprintf(text, sizeof(text), "the graphics library did not make it there (0x%lx; its own line in the log "
+                      "says why)", static_cast<unsigned long>(made));
+        why = text;
+        return nullptr;
+    }
+    return surface;
 }
 
 HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* properties, unsigned int heap_flags,
@@ -14778,17 +14862,17 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
     pc_desc.Layout = public_texture_layout(static_cast<unsigned>(desc->Layout), "device slot 127");
     pc_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(
         public_resource_flags(static_cast<unsigned>(desc->Flags), "device slot 127"));
+    const auto give_back = [](unsigned long long at) {
+        if (const auto release = reinterpret_cast<void (*)(void*, unsigned long long)>(xmem_function("XMemFree"))) {
+            release(reinterpret_cast<void*>(at), kDisplaySurfaceAttributes);
+        }
+    };
     ID3D12Resource* resource = nullptr;
-    const HRESULT hr = device->CreateCommittedResource3(properties, static_cast<D3D12_HEAP_FLAGS>(heap_flags), &pc_desc,
-                                                        static_cast<D3D12_BARRIER_LAYOUT>(layout), clear, nullptr, 0,
-                                                        nullptr, __uuidof(ID3D12Resource),
-                                                        reinterpret_cast<void**>(&resource));
-    if (hr != 0 || !resource) {
-        logf("device slot 127: the PC device refused the committed resource (0x%lx)\n", static_cast<unsigned long>(hr));
-        return hr ? hr : 0x80004005L;
-    }
     unsigned long long block = 0;
     unsigned long long block_bytes = 0;
+    unsigned long long pool_bytes_at = 0;
+    bool on_block = false;
+    std::string why;
     if (heap_flags & D3D12_HEAP_FLAG_ALLOW_DISPLAY) {
         const unsigned pixel = display_pixel_bytes(desc->Format);
         const auto allocate =
@@ -14797,7 +14881,6 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
             logf("device slot 127: a displayable surface of format %d, dimension %d - its memory request cannot be "
                  "made (unknown pixel size, or no memory library); answered not implemented\n",
                  static_cast<int>(desc->Format), static_cast<int>(desc->Dimension));
-            resource->Release();
             return 0x80004001L;
         }
         block_bytes = desc->Width * desc->Height * desc->DepthOrArraySize * pixel;
@@ -14806,24 +14889,59 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
             logf("device slot 127: XMemAlloc refused the %llu bytes of a displayable surface; answered out of "
                  "memory\n",
                  block_bytes);
-            resource->Release();
             return 0x8007000EL;  // E_OUTOFMEMORY
+        }
+        resource = display_surface_on_block(self, block, block_bytes, pc_desc, layout, pool_bytes_at, why);
+        on_block = resource != nullptr;
+    }
+    if (!resource) {
+        const HRESULT hr = device->CreateCommittedResource3(properties, static_cast<D3D12_HEAP_FLAGS>(heap_flags),
+                                                            &pc_desc, static_cast<D3D12_BARRIER_LAYOUT>(layout), clear,
+                                                            nullptr, 0, nullptr, __uuidof(ID3D12Resource),
+                                                            reinterpret_cast<void**>(&resource));
+        if (hr != 0 || !resource) {
+            logf("device slot 127: the PC device refused the committed resource (0x%lx)\n",
+                 static_cast<unsigned long>(hr));
+            if (block) {
+                give_back(block);
+            }
+            return hr ? hr : 0x80004005L;
         }
     }
     Wrap* wrapped = wrap_kind(resource, kResource);
     wrapped->requested_block = block;
     wrapped->requested_bytes = block_bytes;
     wrapped->requested_attributes = kDisplaySurfaceAttributes;
+    if (on_block) {
+        // On its block, as every picture on the program's memory: its address is that memory (Map, the GPU address),
+        // and a view the program asks for at that address names this surface (placed_textures).
+        wrapped->title_address = block;
+        wrapped->title_bytes = block_bytes;
+        wrapped->over_image_memory = true;
+        wrapped->pool_bytes_at = pool_bytes_at;
+        placed_textures::note(wrapped);
+    }
     *out = wrapped;
-    if (show) {
-        if (block) {
-            logf("device slot 127: a real PC surface was created and wrapped; %llu bytes were asked of XMemAlloc for "
-                 "it as the console's library does (answered 0x%llx) - the pixels are in the PC device's memory, "
-                 "nothing is stored in that block\n",
-                 block_bytes, block);
-        } else {
-            logf("device slot 127: a real PC resource was created and wrapped\n");
+    if (block) {
+        // Every screen surface says where it lies (the program makes two).
+        static std::atomic<int> told{0};
+        if (told.fetch_add(1) < 8) {
+            if (on_block) {
+                logf("device slot 127: the screen surface (%llu x %u, format %d) lies on its own block of the memory "
+                     "library at 0x%llx (%llu bytes)%s, in rows - drawn into and written there, one memory, nothing "
+                     "held twice\n",
+                     static_cast<unsigned long long>(desc->Width), desc->Height, static_cast<int>(desc->Format), block,
+                     block_bytes, pool_bytes_at ? ", on the pool's own pages" : "");
+            } else {
+                logf("device slot 127: the screen surface (%llu x %u, format %d) is NOT on its block of the memory "
+                     "library at 0x%llx: %s - a PC surface of its own instead, the block stands empty beside it (held "
+                     "twice)\n",
+                     static_cast<unsigned long long>(desc->Width), desc->Height, static_cast<int>(desc->Format), block,
+                     why.c_str());
+            }
         }
+    } else if (show) {
+        logf("device slot 127: a real PC resource was created and wrapped\n");
     }
     return 0;
 }
