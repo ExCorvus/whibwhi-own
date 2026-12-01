@@ -43,16 +43,17 @@ type in a copy of the source, as the library's own comments name it, and leaves 
 
 ## Third-party library used at run time: AMD's FSR (AMD's binary licence)
 
-Since 2026-12-02 the port places **AMD's D3D12 FSR** beside the program (docs/BUILD-AND-RUN.md, "The upscaler"), and
-the program's upscaler calls (FidelityFX: create, query, dispatch, destroy) are answered by it: the signed
-`amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll`. Where only **AMD's Vulkan FSR** is placed, it
-answers instead: the signed `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`. Both pairs come from AMD's FSR SDK
+The port places **AMD's Vulkan FSR** beside the program (docs/BUILD-AND-RUN.md, "The upscaler"), and the program's
+upscaler calls (FidelityFX: create, query, dispatch, destroy) are answered by it: the signed
+`amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`. The weave can also hand them to **AMD's D3D12 FSR**
+(`amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll`) when that is placed instead; the port does not
+place it. Both come from AMD's FSR SDK
 (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>, release v2.4.0, `Kits/FidelityFX/signedbin`). They are
 copyright Advanced Micro Devices, Inc. and licensed under AMD's licence for those binaries (`docs/license.md` of the
 SDK): installing, copying and distributing them in binary form is allowed, with AMD's notice and disclaimers kept;
 reverse engineering, decompiling or disassembling them is not. The weave only calls their public functions
 (`weave/d3d12_xs.cpp`, the FidelityFX border). They are not vendored into this repository: get the SDK release
-yourself (see `docs/BUILD-AND-RUN.md`) and place the two files of the pair beside the game's program file.
+yourself (see `docs/BUILD-AND-RUN.md`) and place the loader and its upscaler beside the game's program file.
 
 ## Third-party library used at run time: bcpack-rs (MIT OR Apache-2.0)
 
