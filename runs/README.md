@@ -26,3 +26,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-0024-port` | ExCorvus's port start: sixteen calculating shaders on the graphics card, the first ever; about nine minutes, more than 8,192 frames; no picture |
 | `2026-12-01-0036-port` | ExCorvus's port start with the setup words: 107 of the first 2,048 calculating shaders made; one rectangle draw a frame, one or two held jobs; no picture |
 | `2026-12-01-0057-port` | ExCorvus's port start with the door's analysis and the frame's jobs named: three calculating shaders run by the frames, one held in nearly every frame (a volume of 33 x 33 x 33) |
+| `2026-12-01-0155-port` | ExCorvus's port start with 16-bit image reads, the lens's new eye and FSR by the driver: the cube shader runs in every frame; no FSR call; the lens made no copy (wrong submit way); no picture |
