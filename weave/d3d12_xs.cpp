@@ -986,6 +986,19 @@ struct Wrap {
     std::atomic<unsigned long long> sampler_heap_gpu{0};
     std::atomic<UINT> graphics_heap_parameter{UINT_MAX};
     std::atomic<UINT> compute_heap_parameter{UINT_MAX};
+    // For a command list, for the rectangle look (look): the PC handles of the render targets and the depth target set
+    // last, and the graphics root arguments set since the graphics root signature, by parameter (kind 1 a table, by
+    // the PC's shader-visible handle; 2 root constants; 3, 4, 5 a constant, read-only or writable buffer by the
+    // program's address).
+    unsigned long long look_targets[8] = {};
+    unsigned look_target_count = 0;
+    unsigned long long look_depth = 0;
+    struct LookArgument {
+        int kind = 0;
+        unsigned long long value = 0;
+        std::vector<std::uint32_t> constants;
+    };
+    std::map<unsigned, LookArgument> look_arguments;
 
     Wrap(void* pc_object, int kind_number, const char* kind_name)
         : vt(nullptr), image_area{}, pc(pc_object), refs(1), kind_id(kind_number), kind(kind_name) {}
@@ -1381,6 +1394,7 @@ void forget(Wrap* texture);
 }
 // The lens's eye on what the program's shaders write (defined after the file textures, further down).
 namespace written_eye {
+bool on();
 void forget(const void* pc);
 void note_barriers(const void* list, const D3D12_RESOURCE_BARRIER* pc, unsigned count);
 void note_job(const void* list);
@@ -1979,6 +1993,241 @@ void speak_slots(unsigned long long program_handle, unsigned count, int by) {
     ReleaseSRWLockShared(&g_heaps_lock);
 }
 
+// ---- the rectangle look ------------------------------------------------------------------------------------------
+//
+// ExCorvus, 2026-12-01: "yes, we should look at the rectangle". In every frame the program runs three calculating jobs
+// and draws one rectangle over the whole picture (through the rectangle pipeline, see "rectangles"), and the screen
+// stays black. The look says at that draw what the rectangle draws into and what the root parameters of its drawing
+// shaders name: of each table its first places (the view written there through this library: which picture, its size
+// and format, which way it was made; or a constant buffer with its first numbers as they lie in the program's memory
+// now), the root constants, and the buffers named by their address. At the first four rectangles and at every power of
+// two up to 4096. Words only: nothing the program is answered changes. On with the lens's eye (the file
+// %LOCALAPPDATA%\whiwhi\lens-written).
+namespace look {
+
+struct Seen {
+    int kind = 0;  // 1 a picture to read, 2 a writable view, 3 constants, 4 a view of nothing, 5 a render target, 6 a depth
+    const char* source = "";
+    unsigned view_format = 0, view_dimension = 0, format = 0, height = 0, depth = 0;
+    unsigned long long width = 0, address = 0, bytes = 0;
+};
+
+SRWLOCK g_lock = SRWLOCK_INIT;
+std::unordered_map<unsigned long long, Seen> g_views;  // by the handle the PC library was given
+
+bool on() {
+    return written_eye::on();
+}
+
+void note(unsigned long long pc_handle, const Seen& seen) {
+    if (!on() || !pc_handle) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    if (g_views.size() < 2000000 || g_views.count(pc_handle)) {
+        g_views[pc_handle] = seen;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// A view of this PC resource, or of nothing, with the view's own format and dimension.
+Seen of_resource(int kind, const char* source, ID3D12Resource* resource, unsigned view_format, unsigned view_dimension,
+                 unsigned long long address) {
+    Seen s;
+    s.kind = resource ? kind : 4;
+    s.source = source;
+    s.view_format = view_format;
+    s.view_dimension = view_dimension;
+    s.address = address;
+    if (resource) {
+        const D3D12_RESOURCE_DESC d = resource->GetDesc();
+        s.format = static_cast<unsigned>(d.Format);
+        s.width = d.Width;
+        s.height = d.Height;
+        s.depth = d.DepthOrArraySize;
+        if (d.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER) {
+            s.bytes = d.Width;
+        }
+    }
+    return s;
+}
+
+// The program's copies of descriptors: what was written at each source is written at its target.
+void copy(const std::vector<unsigned long long>& to, const std::vector<unsigned long long>& from) {
+    if (!on()) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    for (std::size_t i = 0; i < to.size() && i < from.size(); ++i) {
+        const auto found = g_views.find(from[i]);
+        if (found == g_views.end()) {
+            g_views.erase(to[i]);
+            continue;
+        }
+        const Seen value = found->second;
+        if (g_views.size() < 2000000 || g_views.count(to[i])) {
+            g_views[to[i]] = value;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+void copy_run(unsigned long long to, unsigned long long from, unsigned count, unsigned step) {
+    if (!on() || !step) {
+        return;
+    }
+    std::vector<unsigned long long> t, f;
+    for (unsigned i = 0; i < count && i < 65536u; ++i) {
+        t.push_back(to + static_cast<unsigned long long>(i) * step);
+        f.push_back(from + static_cast<unsigned long long>(i) * step);
+    }
+    copy(t, f);
+}
+
+}  // namespace look
+namespace texture_proof {
+std::size_t through_page_record(unsigned long long address, std::size_t want, std::vector<std::uint8_t>& bytes,
+                                unsigned& named, bool& in_a_row);
+}
+namespace look {
+
+// The first numbers at an address of the program's memory, as floating-point numbers: read where the processor can
+// read them, or through the program's page record when they lie in its view for the graphics side only.
+std::string numbers_at(unsigned long long address, unsigned long long bytes) {
+    const unsigned words = static_cast<unsigned>((std::min)(bytes ? bytes / 4 : 16ull, 16ull));
+    std::vector<std::uint8_t> got;
+    const char* how = "";
+    if (address && words && can_read(reinterpret_cast<const void*>(address), words * 4u)) {
+        got.resize(words * 4u);
+        std::memcpy(got.data(), reinterpret_cast<const void*>(address), got.size());
+    } else if (address && words) {
+        unsigned named = 0;
+        bool in_a_row = true;
+        if (texture_proof::through_page_record(address, words * 4u, got, named, in_a_row) != words * 4u) {
+            got.clear();
+        }
+        how = " (through the page record)";
+    }
+    if (got.empty()) {
+        return " (its memory cannot be read now)";
+    }
+    std::string out = std::string("; now") + how + ":";
+    for (unsigned i = 0; i < words; ++i) {
+        float value;
+        std::memcpy(&value, got.data() + i * 4u, 4);
+        char one[32];
+        std::snprintf(one, sizeof(one), "%s%.4g", i % 4 == 0 ? (i ? " / " : " ") : " ", static_cast<double>(value));
+        out += one;
+    }
+    return out;
+}
+
+std::string words(const Seen& s) {
+    char text[320];
+    switch (s.kind) {
+    case 1:
+    case 2:
+    case 5:
+    case 6: {
+        const char* what = s.kind == 1 ? "a picture to read" : s.kind == 2 ? "a picture its shaders write" :
+                           s.kind == 5 ? "a render target" : "a depth target";
+        if (s.bytes) {
+            std::snprintf(text, sizeof(text), "%s: a buffer of %llu bytes (view format %u; %s)", what, s.bytes,
+                          s.view_format, s.source);
+        } else {
+            char at[48] = "";
+            if (s.address) {
+                std::snprintf(at, sizeof(at), " at the program's 0x%llx", s.address);
+            }
+            std::snprintf(text, sizeof(text), "%s: %llu x %u x %u, format %u%s (view format %u, dimension %u; %s)", what,
+                          s.width, s.height, s.depth, s.format, at, s.view_format, s.view_dimension, s.source);
+        }
+        return text;
+    }
+    case 3:
+        std::snprintf(text, sizeof(text), "constants: %llu bytes at the program's 0x%llx", s.bytes, s.address);
+        return text + numbers_at(s.address, s.bytes);
+    case 4:
+        std::snprintf(text, sizeof(text), "a view of nothing (view format %u, dimension %u; %s)", s.view_format,
+                      s.view_dimension, s.source);
+        return text;
+    default:
+        return "no view was written here through this library";
+    }
+}
+
+std::string at_handle(unsigned long long pc_handle) {
+    AcquireSRWLockShared(&g_lock);
+    const auto found = g_views.find(pc_handle);
+    const std::string out = found != g_views.end() ? words(found->second) : words(Seen{});
+    ReleaseSRWLockShared(&g_lock);
+    return out;
+}
+
+// The rectangle's draw: what it draws into and what its root parameters name.
+void report(Wrap* list, unsigned long long n) {
+    if (!on() || !(n <= 4 || ((n & (n - 1)) == 0 && n <= 4096))) {
+        return;
+    }
+    std::string out;
+    char head[200];
+    std::snprintf(head, sizeof(head), "[rectangle look] rectangle %llu (at %.1f s), %u render target(s)", n,
+                  flow::run_seconds(), list->look_target_count);
+    out = head;
+    for (unsigned i = 0; i < list->look_target_count && i < 8; ++i) {
+        out += "; target " + std::to_string(i) + ": " + at_handle(list->look_targets[i]);
+    }
+    out += list->look_depth ? "; depth: " + at_handle(list->look_depth) : std::string("; no depth target");
+    logf("%s\n", out.c_str());
+    for (const auto& entry : list->look_arguments) {
+        const Wrap::LookArgument& a = entry.second;
+        std::snprintf(head, sizeof(head), "[rectangle look]   parameter %u: ", entry.first);
+        std::string line = head;
+        if (a.kind == 1) {
+            unsigned long long cpu = 0;
+            unsigned step = 0, type = 0;
+            AcquireSRWLockShared(&g_heaps_lock);
+            for (const HeapRange& r : g_heaps) {
+                if (r.pc_gpu && a.value >= r.pc_gpu && a.value < r.pc_gpu + r.bytes) {
+                    cpu = r.pc_cpu + (a.value - r.pc_gpu);
+                    type = r.type;
+                    step = r.type == 1 ? 16u : 32u;
+                    break;
+                }
+            }
+            ReleaseSRWLockShared(&g_heaps_lock);
+            if (!cpu) {
+                line += "a table in no heap shaders see";
+            } else {
+                char t[96];
+                std::snprintf(t, sizeof(t), "a table of a heap of type %u, its first places: ", type);
+                line += t;
+                for (unsigned k = 0; k < 8; ++k) {
+                    line += (k ? " | " : "") + std::to_string(k) + ": " +
+                            at_handle(cpu + static_cast<unsigned long long>(k) * step);
+                }
+            }
+        } else if (a.kind == 2) {
+            line += "root constants:";
+            for (std::size_t k = 0; k < a.constants.size() && k < 32; ++k) {
+                float f;
+                std::memcpy(&f, &a.constants[k], 4);
+                char one[48];
+                std::snprintf(one, sizeof(one), " 0x%x (%.4g)", a.constants[k], static_cast<double>(f));
+                line += one;
+            }
+        } else {
+            static const char* const kinds[3] = {"a constant buffer", "a read-only buffer", "a writable buffer"};
+            char t[120];
+            std::snprintf(t, sizeof(t), "%s by its address, the program's 0x%llx", kinds[(a.kind - 3) % 3], a.value);
+            line += t + numbers_at(a.value, 64);
+        }
+        logf("%s\n", line.c_str());
+    }
+}
+
+}  // namespace look
+
 // For the wants ledger: where a handle the program hands over lies, in words - inside a heap this library made,
 // as the program sees that heap or as the PC sees it, or in none.
 std::string handle_place(unsigned long long handle) {
@@ -2379,6 +2628,29 @@ void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
     }
     using Fn = void(__stdcall*)(void*, void*, void*, void*, void*, void*, void*);
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a[1], a[2], a[3], a[4], a[5], a[6]);
+    if (look::on() && Slot >= 18 && Slot <= 21) {
+        // The view as the rectangle look tells it: (resource, description, handle), the writable one (resource,
+        // counter, description, handle). The description starts with its format and its dimension.
+        const void* description = Slot == 19 ? a3 : a2;
+        unsigned view_format = 0, view_dimension = 0;
+        if (description && can_read(description, 8)) {
+            std::memcpy(&view_format, description, 4);
+            std::memcpy(&view_dimension, static_cast<const unsigned char*>(description) + 4, 4);
+        }
+        static const int kinds[4] = {1, 2, 5, 6};
+        static const char* const sources[4] = {"a view made at device slot 18", "a view made at device slot 19",
+                                               "a view made at device slot 20", "a view made at device slot 21"};
+        look::note(reinterpret_cast<unsigned long long>(a[First]),
+                   look::of_resource(kinds[Slot - 18], sources[Slot - 18], static_cast<ID3D12Resource*>(a[1]), view_format,
+                                     view_dimension,
+                                     a1 && is_wrap(a1) ? static_cast<const Wrap*>(a1)->title_address : 0ull));
+    } else if (look::on() && Slot == 24) {
+        const unsigned type = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(a[4]));
+        look::copy_run(reinterpret_cast<unsigned long long>(a[2]), reinterpret_cast<unsigned long long>(a[3]),
+                       static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(a[1])),
+                       static_cast<ID3D12Device*>(self->pc)->GetDescriptorHandleIncrementSize(
+                           static_cast<D3D12_DESCRIPTOR_HEAP_TYPE>(type)));
+    }
     if (Slot == 17 || Slot == 18 || Slot == 19 || Slot == 22) {
         if (Slot == 18 && writers::on()) {
             tell_shown_resource(a1, a[2]);
@@ -2436,6 +2708,22 @@ void __stdcall w_device_copy_descriptors(Wrap* self, unsigned int dest_count, co
                                                           source_sizes, static_cast<D3D12_DESCRIPTOR_HEAP_TYPE>(type));
     for (std::size_t i = 0; dest_starts && i < dest.size(); ++i) {
         speak_slots(dest_starts[i], dest_sizes ? dest_sizes[i] : 1u, 23);
+    }
+    if (look::on()) {
+        // For the rectangle look: what was written at each source is written at its target, both lists in step.
+        const unsigned step = static_cast<ID3D12Device*>(self->pc)->GetDescriptorHandleIncrementSize(
+            static_cast<D3D12_DESCRIPTOR_HEAP_TYPE>(type));
+        const auto positions = [step](const std::vector<D3D12_CPU_DESCRIPTOR_HANDLE>& starts, const unsigned int* sizes) {
+            std::vector<unsigned long long> out;
+            for (std::size_t i = 0; i < starts.size(); ++i) {
+                const unsigned n = sizes ? sizes[i] : 1u;
+                for (unsigned j = 0; j < n && out.size() < 65536u; ++j) {
+                    out.push_back(starts[i].ptr + static_cast<unsigned long long>(j) * step);
+                }
+            }
+            return out;
+        };
+        look::copy(positions(dest, dest_sizes), positions(source, source_sizes));
     }
     if (is_target_heap_type(type)) {
         // A copied render-target or depth view is a view where it lands: walk both lists of ranges in step.
@@ -2775,6 +3063,7 @@ void __stdcall w_list_root_signature(Wrap* self, void* signature) {
         list->SetGraphicsRootSignature(pc);
         self->graphics_root.store(true);
         self->graphics_heap_parameter.store(static_cast<Wrap*>(signature)->sampler_heap_parameter);
+        self->look_arguments.clear();
         if (first_way::on()) {
             self->graphics_root_wrap.store(static_cast<Wrap*>(signature));
             self->graphics_root_pc.store(pc);
@@ -2874,6 +3163,12 @@ void __stdcall w_list_root_table(Wrap* self, unsigned int index, unsigned long l
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     if (Graphics) {
         list->SetGraphicsRootDescriptorTable(index, base);
+        if (look::on()) {
+            Wrap::LookArgument& a = self->look_arguments[index];
+            a.kind = 1;
+            a.value = pc;
+            a.constants.clear();
+        }
         if (first_way::on()) {
             remember_graphics_argument(self, Wrap::RootArgument{0, index, 0, pc, {}});
         }
@@ -2906,6 +3201,14 @@ void __stdcall w_list_root_constant(Wrap* self, unsigned int index, unsigned int
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     if (Graphics) {
         list->SetGraphicsRoot32BitConstant(index, value, position);
+        if (look::on()) {
+            Wrap::LookArgument& a = self->look_arguments[index];
+            a.kind = 2;
+            if (a.constants.size() <= position) {
+                a.constants.resize(position + 1, 0u);
+            }
+            a.constants[position] = value;
+        }
         if (first_way::on()) {
             remember_graphics_argument(self, Wrap::RootArgument{1, index, position, 0, {value}});
         }
@@ -2939,6 +3242,14 @@ void __stdcall w_list_root_constants(Wrap* self, unsigned int index, unsigned in
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     if (Graphics) {
         list->SetGraphicsRoot32BitConstants(index, count, values, position);
+        if (look::on()) {
+            Wrap::LookArgument& a = self->look_arguments[index];
+            a.kind = 2;
+            if (a.constants.size() < position + count) {
+                a.constants.resize(position + count, 0u);
+            }
+            std::memcpy(a.constants.data() + position, values, count * 4u);
+        }
         if (first_way::on()) {
             Wrap::RootArgument argument{2, index, position, 0, {}};
             argument.values.resize(count);
@@ -3007,6 +3318,12 @@ void __stdcall w_list_root_view(Wrap* self, unsigned int index, unsigned long lo
     case 44: list->SetGraphicsRootShaderResourceView(index, pc); break;
     case 45: list->SetComputeRootUnorderedAccessView(index, pc); break;
     default: list->SetGraphicsRootUnorderedAccessView(index, pc); break;
+    }
+    if (graphics && look::on()) {
+        Wrap::LookArgument& a = self->look_arguments[index];
+        a.kind = 3 + kind;
+        a.value = address;
+        a.constants.clear();
     }
     if (few(shown)) {
         logf("command list slot %d: %s root %s set (parameter %u): the program's memory at 0x%llx, %llu bytes of it "
@@ -3121,6 +3438,18 @@ void __stdcall w_list_set_render_targets(Wrap* self, unsigned int count, const u
     }
     static_cast<ID3D12GraphicsCommandList*>(self->pc)->OMSetRenderTargets(count, count ? pc_targets : nullptr,
                                                                           single_range, depth ? &pc_depth : nullptr);
+    if (look::on()) {
+        const unsigned step = single_range && count > 1 && g_device
+                                  ? static_cast<ID3D12Device*>(g_device->pc)->GetDescriptorHandleIncrementSize(
+                                        D3D12_DESCRIPTOR_HEAP_TYPE_RTV)
+                                  : 0u;
+        self->look_target_count = count;
+        for (unsigned int i = 0; i < count; ++i) {
+            self->look_targets[i] = single_range ? pc_targets[0].ptr + static_cast<unsigned long long>(i) * step
+                                                 : pc_targets[i].ptr;
+        }
+        self->look_depth = depth ? pc_depth.ptr : 0;
+    }
     if (few(shown)) {
         logf("command list slot 50: %u render target(s)%s set on the PC list\n", count, depth ? " and a depth target" : "");
     }
@@ -4993,6 +5322,7 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
         reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a1, a2, a3, a4, a5);
         list->SetPipelineState(static_cast<ID3D12PipelineState*>(program_pipeline));
         const unsigned long long n = ++rectangles::g_draws;
+        look::report(self, n);
         if ((n & (n - 1)) == 0) {
             logf("rectangles: draw %llu (%s, %llu and %llu as numbers) through the rectangle pipeline\n", n,
                  Slot == 13 ? "indexed" : "plain", reinterpret_cast<unsigned long long>(a1),
@@ -5339,6 +5669,9 @@ HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* f
         self->graphics_root_pc.store(nullptr);
         self->vertex_buffers.store(false);
         self->graphics_arguments.clear();
+        self->look_target_count = 0;
+        self->look_depth = 0;
+        self->look_arguments.clear();
     }
     const int n = shown.fetch_add(1);
     if (hr != 0 || n < 3) {
@@ -10319,6 +10652,18 @@ void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC
     }
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     static_cast<ID3D12Device*>(self->pc)->CreateConstantBufferView(given, at);
+    if (look::on()) {
+        look::Seen seen;
+        seen.source = "constants named at device slot 17";
+        if (description && description->BufferLocation) {
+            seen.kind = 3;
+            seen.address = description->BufferLocation;
+            seen.bytes = description->SizeInBytes;
+        } else {
+            seen.kind = 4;
+        }
+        look::note(at.ptr, seen);
+    }
     if (writers::on() && description) {
         char told[160];
         std::snprintf(told, sizeof(told), "constants of %u bytes at the program's 0x%llx%s", description->SizeInBytes,
@@ -12502,6 +12847,9 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
     }
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     device->CreateShaderResourceView(made.pc, &view, at);
+    look::note(at.ptr, look::of_resource(1, "a texture the program made itself, copied from its memory", made.pc,
+                                         static_cast<unsigned>(view.Format), static_cast<unsigned>(view.ViewDimension),
+                                         address));
     speak_slots(destination, 1, 70);
     ++g_answered;
     if (++g_own_answered <= 40) {
@@ -12699,6 +13047,9 @@ bool named_placed(Wrap* self, const std::vector<ID3D12Resource*>& placed, const 
         auto* device = static_cast<ID3D12Device*>(self->pc);
         const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
         device->CreateShaderResourceView(pc, &view, at);
+        look::note(at.ptr, look::of_resource(1, "the texture the program placed at this address", pc,
+                                             static_cast<unsigned>(view.Format), static_cast<unsigned>(view.ViewDimension),
+                                             address));
         speak_slots(destination, 1, 70);
         ++g_answered;
         ++g_placed_named;
@@ -12773,6 +13124,9 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         auto* device = static_cast<ID3D12Device*>(self->pc);
         const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
         device->CreateShaderResourceView(nullptr, &view, at);
+        look::note(at.ptr, look::of_resource(1, "the program named no texture", nullptr,
+                                             static_cast<unsigned>(view.Format), static_cast<unsigned>(view.ViewDimension),
+                                             0));
         speak_slots(destination, 1, 70);
         ++g_answered;
         if (++g_null_views <= 4) {
@@ -12987,6 +13341,9 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
 
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     device->CreateShaderResourceView(made.pc, &view, at);
+    look::note(at.ptr, look::of_resource(1, volume ? "an archive volume" : slices > 1 ? "an archive stack" : "an archive texture",
+                                         made.pc, static_cast<unsigned>(view.Format),
+                                         static_cast<unsigned>(view.ViewDimension), address));
     speak_slots(destination, 1, 70);
     // Every view's description begins with its first level and its count of levels, whatever its dimension.
     if (++g_answered <= 12) {
