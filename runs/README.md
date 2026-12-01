@@ -94,3 +94,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-2148-port` | ExCorvus's port start: every read that waited for its page placed after the program named it; the XboxBvhBuilder exception |
 | `2026-12-01-2158-port` | ExCorvus's port start with the memory below 1 TiB again: the audio heap found no room below 4 GiB, the program stopped in its start |
 | `2026-12-01-2159-port` | ExCorvus's port start: no XboxBvhBuilder exception, no driver refusal; the library's upload memory (command list slot 148) answered not implemented |
+| `2026-12-01-2213-port` | ExCorvus's port start: the upload memory handed out, the audio heap's room; after the upscaler's first dispatch the driver refused the program's memory, out of device memory, DRIVER RESET |
