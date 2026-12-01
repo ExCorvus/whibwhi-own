@@ -6134,3 +6134,32 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   page behind an address), weave/tests/test_xmem.cpp (its check), weave/d3d12_xs.cpp (one_memory: the display
   surfaces noted with their memory, a texture placed for drawing into handed a surface's picture). The entry above
   ("the press-A screen's background; one picture for one memory") stays as it was written.
+## 2026-12-01 - the frames on the screen's beat: attached to Windows' frame rate (built, in the port, not started yet)
+
+- **ExCorvus**, after the agent's account of where the weave still answered in Windows' place on the way to the
+  screen: "yes build the thing. attach it to windows framerate".
+- **What was the weave's own until now:** the frame clock (device slots 78, 79 and 80) was a timer of the weave's, on
+  Windows' clock but not on the screen ([docs/SEQUENCE.md](docs/SEQUENCE.md), strand T: OWN). The present went to the
+  swap chain with sync interval 0, which the PC library shows at once, between two refreshes. The frame statistics
+  (device slot 81) named a shown time only for the presents the swap chain reported as its newest when the next
+  present came (SEQUENCE: NO).
+- **Windows, on this PC:** the main screen, which the program's window covers, is on the graphics card the device
+  runs on (Windows' output `\\.\DISPLAY1`, 3840 x 2160), at 60 Hz. The program sets an interval of 33,333
+  microseconds: two refreshes.
+- **Built**, weave/d3d12_xs.cpp:
+  - the screen's beat: at the program's first SetFrameIntervalX the weave asks Windows for the output of the screen
+    the program's picture goes to (the output the program names, else the main screen's output on the device's own
+    adapter) and for Windows' refresh rate of that screen. A thread of the weave's waits for each refresh of that
+    screen (IDXGIOutput::WaitForVBlank) and counts it; every n-th refresh begins a frame, n being the program's
+    interval in whole refreshes (the nearest, at least one). WaitFrameEventX hands out the frames by the same rules as
+    before, now as the screen begins them; an event comes its offset after the refresh that began its frame. Should
+    the screen give no refresh, the next one is counted on Windows' refresh period; should no frame begin for four
+    frames while the program waits, the wait begins the next one itself; both are said in the log. The weave's timer
+    stays only for the case that Windows gives no output for the screen.
+  - the present: sync interval 1, so the swap chain shows the program's picture at the screen's next refresh, as the
+    Windows console's screen shows a presented plane at its next refresh.
+  - the frame statistics: the swap chain's report of the presents shown is read at every refresh, so each present
+    shown gets its time. Type 0x100 is still not answered.
+  - new log lines: "the screen's beat: ..." (which screen, Windows' refresh rate for it, how many refreshes the
+    program's interval is); "WaitFrameEventX: ... (on the screen's beat)".
+  - weave\build.cmd 27 of 27.
