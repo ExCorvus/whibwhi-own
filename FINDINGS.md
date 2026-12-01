@@ -5819,3 +5819,40 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   ("the program reads a user register its table does not name; s0", "... a register at its start that its setup words
   do not give it; s8 s9 s10 s11"). spirv-val accepts all nine shaders made. The shader that reads s0 before anything
   writes it is still turned away.
+## 2026-12-01 - the tetromino: a loop with two ways in; each such loop gets a front door (port starts 02:13 and 02:22; built, in the port, not started yet)
+
+- **The start of 02:13:30** (runs/2026-12-01-0213-port; the brightened lens, before the door's layers): the volume the
+  cube shader writes holds red, green, blue and alpha from 0 to 1, with 59 % of its bytes not zero, and it was the same
+  at every copy (shown once). ExCorvus did not say what she saw in it.
+- **The start of 02:22:13** with the door's layers (runs/2026-12-01-0222-port): ExCorvus: "now it flatlined". The
+  program stopped 57 seconds in, still in its start-up (its crash note: "Game Init", frame 0): a write at address 0x20
+  at d3d12core.dll+0xC0E6D. Windows' system log has no event of the graphics driver. Read in our own built library at
+  that place (REA with Ghidra; this PC has no symbols for it and no Windows debugger): dxil-spirv's structurizer, the
+  part that turns the door's blocks into SPIR-V's structured loops, in `CFGStructurizer::enter_succ`:
+  `find_scope_for_block(node)->visited_continue_block = true` for a block with a way back that belongs to no loop it
+  knows (the record's flag lies at +0x20); called from `d3d12_pipeline_state_create` through
+  `vkd3d_compile_shader_stage`. The door at 2,048 shaders: 126 made; "a user register its table does not name" no longer
+  among the first reasons; new at their top: 207 "reads a thread number its setup words do not give it" (the vector
+  side of the same every-way rule; not changed yet).
+- **ExCorvus**, on the agent's proposal to fence the error in where it showed: "the errors point away from the cause
+  and things that happen later might break the entire system early" - and: "hunt the tetromino, let's get get a
+  tetris".
+- **The hunt, without the game:** hand-made shaders with the shapes of the loops the lighting shaders are full of, in
+  the door's test: a loop that runs lane by lane, an end of the program inside a loop, a skip to the loop's latch, a
+  break when no lane is left, an inner loop jumping straight to the outer loop's start, two ways back to a loop's start,
+  a jump into the middle of a loop, and the same inside another loop. In the first full run the test program died just
+  after printing the name of the break shape; alone and in pairs that shape did not crash: the program's output was
+  held in a buffer, and the crash came later. The jump into the middle of a loop crashed it alone, every time, at the
+  same instruction of the same function as in ExCorvus's start (Windows' error report gave the place in the test
+  program; read there the same way). The piece: **a loop with two ways in**. A program compiled from HLSL never has
+  one; the Windows console chip's code can, and the structurizer has no way to place it. (Three of the shapes first
+  stopped at the door because the tests themselves read a vector register before writing it; corrected.)
+- **Built in the door** (dxil-spirv-xbox, vkd3d-xbox; ExCorvus: "let's get a tetris"): each loop the program can enter
+  at more than one place gets one front door. Every way into the loop, from outside it and from inside it, passes
+  through a block of its own that notes which way it came (a number in a variable of its own) and goes to the front
+  door, which goes on there. The loop is then entered at one place; its blocks, their order of work and the values in
+  the registers stay the program's. Found by the loops' strongly connected parts (Tarjan); the loops inside a loop are
+  looked at again inside it (ExCorvus: "filter it by layers"). LLVM does the same for such loops (FixIrreducible).
+- **The door's test, 20 of 20:** the old door crashed on both loops with two ways in (alone, every time); the new door
+  makes them, and the made shader has one structured loop whose head is the front door. spirv-val accepts all 17
+  shaders made.
