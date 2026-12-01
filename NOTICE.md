@@ -41,6 +41,17 @@ own small interface to it (`weave/addr_bridge.cpp`), into `whiwhi_addr.dll` besi
 builds as it is only with GNU-style compilers; the script makes the Windows compiler's choice of 64-bit integer
 type in a copy of the source, as the library's own comments name it, and leaves the checkout untouched.
 
+## Third-party library used at run time: AMD's Vulkan FSR (AMD's binary licence)
+
+The program's upscaler calls (FidelityFX: create, query, dispatch, destroy) are answered by **AMD's Vulkan FSR**: the
+signed `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll` from AMD's FSR SDK
+(<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>, release v2.4.0, `Kits/FidelityFX/signedbin`). They are
+copyright Advanced Micro Devices, Inc. and licensed under AMD's licence for those binaries (`docs/license.md` of the
+SDK): installing, copying and distributing them in binary form is allowed, with AMD's notice and disclaimers kept;
+reverse engineering, decompiling or disassembling them is not. The weave only calls their public functions
+(`weave/d3d12_xs.cpp`, the FidelityFX border). They are not vendored into this repository: get the SDK release
+yourself (see `docs/BUILD-AND-RUN.md`) and place the two files beside the game's program file.
+
 ## Required credit (additional term under GNU GPL v3 §7(b)–(c))
 
 This program is free software under the GNU General Public License v3 (or later). In addition, as permitted
