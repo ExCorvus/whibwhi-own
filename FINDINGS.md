@@ -7436,3 +7436,31 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   start of 21:59 the program named its function (0x7ff6d932df10, the image at 0x7ff6d3dd0000: +0x555df10).
 - weave\build.cmd 27 of 27; no check of its own for slot 148 (it needs the program's function). In the port:
   d3d12_xs.dll, with xmem.dll of the step before (memory between 4 GiB and 1 TiB).
+## 2026-12-01 - DRIVER RESET at the port start of 22:13 (written first, safety rule 6; causes not established)
+
+- **ExCorvus:** "driver reset. but it still felt like a long start". Her port start of 22:13:00 with whiwhi 78b6a56
+  (the program's memory between 4 GiB and 1 TiB; the lists' upload memory cut out of the program's frame memory) and
+  vkd3d-xbox 581dfd5f (no second memory). The graphics driver reset; the machine stayed up. The weave's log was last
+  written at 22:14:54; the program left its crash note and a dump on T:\ at 22:14:54. What the log shows follows in
+  the next entry; no other run is started before it is read.- **What the weave's log of 22:13 shows** (runs/2026-12-01-2213-port; read only the named lines): the audio heap
+  found its room (at 0xF0100000). The lists' upload memory was handed out (command list slot 148: 640 bytes with
+  alignment 16 seven times, 56 bytes with alignment 8 once, all from list 0x17524610b60), cut by the program's function
+  at 0x7ff6d932dea0 = +0x555dea0. That is not the function read before (+0x555df10, the one the weave's slot-9 line
+  shows, said once): the allocator of that list named a sister function. Read at once in the program file: +0x555dea0
+  has the same shape (fourth argument the byte count, fifth the alignment, seventh the context), cuts from another
+  frame memory of the context (+0x4e32440, context+0x12318) and holds and lets go of pages the same way; the pointers
+  it gave are in order, each 0x280 below the one before. No C++ exception of XboxBvhBuilder.dll.
+- **The order at the end:** at 104.5 s the program's first upscaler dispatch (AMD's Vulkan FSR through the weave's
+  border; 1 command buffer, 6 images or buffers); seven lines later the first refusal of the driver to take over the
+  program's memory: 256 MiB + 64 KiB (268,500,992 bytes) of write-combined memory (protect 0x404) inside one
+  allocation from 0x948A00000, VK_ERROR_INVALID_EXTERNAL_HANDLE for both memory types the driver named for it (1 and
+  5; the resource allowed 0xaa, the memory 0x2222), "No second memory is made"; 289 such refusals, at 46 different
+  addresses, the same address asked again and again. Then "Failed to submit queue(s), vr -2" (out of device memory),
+  "the graphics device is gone (0x887a0005)", and the program stopped on a breakpoint of its own at 114.7 s
+  (image+0x2474606).
+- **Across the day's starts** (15:07, 15:17, 21:37, 21:48, 21:59, 22:13): the upscaler's first dispatch ran only at
+  15:17 (78.0 s) and 22:13 (104.5 s), and only these two have refusals to take over memory (the one of 21:59 was the
+  "not implemented" answer taken as an address) and failed submissions; at 15:17 the first refusal is the line right
+  after the dispatch. Without the second memory the device still ran out of memory, so the second memory was not
+  the whole cause. ExCorvus: "it could be that the driver reset is cause later along in the bloodstream". Not
+  established: what after the upscaler's first dispatch takes the driver's memory, and why the driver refuses.
