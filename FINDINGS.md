@@ -7682,3 +7682,22 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   the weave's thin file -> back into the console's terms -> the game's own upscaler.
 - **Not known before the start:** whether the loader asks for these five names; whether it opens an upscaler file that
   is not signed by AMD; whether the loader itself asks AMD's driver (amdxc64.dll) before it opens the file.
+## 2026-12-02 - our loader reaches the game's own FSR; the clear it asks before its first dispatch answered (port start 00:33; built, in the port, not started yet)
+
+- **ExCorvus's start of 00:33:16** (runs/2026-12-02-0033-port), with babf3a3: "ok, it crashed again". The chain
+  worked as far as the game's FSR: AMD's D3D12 loader opened the weave's thin file (an unsigned file, by the five
+  public names; no amdxc64.dll wall in the loader), and make and ask, translated back into the console's terms, were
+  answered 0 by the installation's own upscaler. At its first dispatch the same sequence as at 23:11 and 23:37: its
+  compute pipeline through device slot 62 handed back unchanged (the door cannot read it yet), that pipeline's slots 6
+  and 11 and command list slot 53 answered "not provided yet, not implemented", then the bare vkd3d heap's CPU start
+  called from amd_fidelityfx_upscaler_xbox.dll+0x5b81 (94.2 s). Crash note: Game Running 1:30, frame 883.
+- **Read:** everything the weave hands the game's FSR is now one of its wrappers (device, lists, pictures), so the bare
+  heap does not come in through the weave's hands; it appears inside the game FSR's first dispatch, right after the
+  weave's three "no"s. Command list slot 53 has the argument shape of the public ClearUnorderedAccessViewUint (method 49,
+  four places on as the other list slots): a place 0x120 into a heap as shaders see it (0x900000120) and as the
+  processor sees it (0xACF780120), a resource, four numbers, no rectangles. It is the last call before the fault and the
+  one that names a place in a heap.
+- **Built** (ExCorvus: "yes, your suggestion is good"; e413505; weave/d3d12_xs.cpp, w_list_clear_writable_uint): list
+  slot 53 clears on the PC list with both places translated to the PC heap's (gpu_handle_in_heap, cpu_handle_in_heap)
+  and the resource to its PC object; where one does not hold the log says "not yet" and which. The pipeline's slots 6
+  and 11 and the FSR shader stay as they are for now. 27 of 27; d3d12_xs.dll in the port, weave_files.txt names e413505.
