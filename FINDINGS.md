@@ -6886,3 +6886,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   took over as the GPU's descriptor heap (the record's "not established" of 2026-11-28 is now established for this
   table). The PC driver reads that memory in its own form. Where the address 0x2_03c9ff80 comes from is not known (not in
   the weave's log).
+
+## 2026-12-01 - correction: the PC driver reads the program's buffer description where the program wrote it (read in the fork)
+
+- ExCorvus: "the adress schould be valid on my card, they both are rdna"; then "one after another. go ahead" (to: the
+  translated shaders read the descriptions themselves, constant buffers first).
+- **Withdrawn before anything was built:** the agent's account that the PC driver reads a constant-buffer description
+  at the start of a 32-byte place while the program wrote it in the second half. Read in the vkd3d fork
+  (libs/vkd3d/resource.c d3d12_desc_create_cbv_heap / _embedded, libs/vkd3d/state.c): the graphics library itself
+  writes every constant-buffer (and raw buffer) description at packed_raw_buffer_offset = max(the driver's smallest
+  buffer offset, half the place) = 16 bytes into a 32-byte place ("RDNA2 consideration" in its own comment), the first
+  half holding the typed part. That is where the program wrote its V# (16 zero bytes, then the description). So the
+  driver reads the program's description where the program put it, in the AMD form the program wrote: both are RDNA,
+  as ExCorvus said. The address in it (0x2_03c9ff80) is of the same kind as the card handles the weave gives (0x3_00...),
+  not one of the program's memory addresses. Nothing to build for constant buffers in tables.
+- What the rectangle draws with those constants is therefore not known to be wrong: the flat colour of the press-A
+  screen (red 32, green 32, blue 44) over the whole plain plane may be its own picture.
