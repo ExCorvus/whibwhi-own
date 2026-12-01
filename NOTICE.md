@@ -52,6 +52,18 @@ reverse engineering, decompiling or disassembling them is not. The weave only ca
 (`weave/d3d12_xs.cpp`, the FidelityFX border). They are not vendored into this repository: get the SDK release
 yourself (see `docs/BUILD-AND-RUN.md`) and place the two files beside the game's program file.
 
+## Third-party library used at run time: bcpack-rs (MIT OR Apache-2.0)
+
+Textures the program reads packed with BCPack (Microsoft's public `DSTORAGE_REQUEST_OPTIONS`, `BcpackMode`; on the
+Windows console its hardware unpacks them while reading) are unpacked by **bcpack-rs**, Ahmet Dedeler's decoder
+(<https://github.com/Ahmet-Dedeler/bcpack-rs>, commit `c23cf5cef7e4aa94f505734a76ebb25c42dc5621`), licensed **MIT OR
+Apache-2.0**; its entropy layer comes from Microsoft's MIT-licensed `silicon-rans`
+(<https://github.com/microsoft/silicon-rans>), and its credits name the projects its findings build on. The method is
+described in Microsoft's patent US 11,234,023 B2 and its family (EP 3 991 303 B1 in Europe); this project uses it
+privately, for interoperability with the user's own copy, not commercially. bcpack-rs is not vendored into this
+repository and neither are its tables: you clone it yourself, and the weave's own small entry point
+(`weave/bcpack_bridge`, MIT) is built with it into `whiwhi_bcpack.dll` beside the weave (see `docs/BUILD-AND-RUN.md`).
+
 ## Required credit (additional term under GNU GPL v3 §7(b)–(c))
 
 This program is free software under the GNU General Public License v3 (or later). In addition, as permitted
