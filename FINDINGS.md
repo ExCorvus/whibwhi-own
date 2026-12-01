@@ -6081,3 +6081,38 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   note the look says whether the place's 32 bytes in the heap's memory (the program's own, which the card reads) are
   zero or not; and at the first four presents and every power of two up to 4096 it says which surface PresentX shows
   and whether it is the picture the last rectangle drew into. Words only. weave\build.cmd 27 of 27.
+## 2026-12-01 - the press-A screen's background; one picture for one memory (port start 04:58; built, in the port, not started yet)
+
+- **The start of 04:58:27** (runs/2026-12-01-0458-port), with the rectangle look comparing the presented surface:
+  ExCorvus: "it started, i played it for a minute and at some point it showed the background of the screen with the A
+  button". The first picture of the program's own on her screen.
+- **What the look said:** every sampled present shows one of the program's two display surfaces (device slot 127,
+  3840 x 2160, format 28; their blocks at 0x2159fa40000 and 0x215a19f0000, shown in turn), and none of them is the
+  picture the last rectangle drew into: the rectangle draws into a texture of the same size and format that the
+  program placed at an address of its own (device slot 133; 0x1d47df50000, from about 26 s 0x219292a0000). No copy of
+  that picture onto a display surface was seen. The places of the rectangle's table hold descriptors (their bytes are
+  not zero) written by a way the look does not follow - by the program's own copies, by inference. So the press-A
+  background was drawn straight onto a display surface by another draw, and the rectangle's picture never reached the
+  screen.
+- **The addresses:** the program's page pool is at 0x215a6b50000 (6,236 MiB); the surfaces' blocks lie just below it;
+  the rectangle's pictures lie elsewhere. By address none of them meet.
+- **ExCorvus:** "could it be that you apply the fixes where the game stops or something? instead of at the source" -
+  the agent: yes, that is the pattern: the weave keeps two of many things the Windows console has one of (the program's
+  bytes and a copy on the card; a display surface and a separate picture to draw into) and the fixes then close the gap
+  downstream (the follow is one of them). - "we have decoded that before. what the 2 parts are" - the record: the
+  program's memory has two views and one page can be mapped at two addresses (2026-11-26/27); a view is an address and
+  a description, "so both are the same memory; on the PC the view has to attach to the texture that already exists, not
+  to a new one" (2026-11-29); the drawing targets exist twice (2026-11-29); the display surfaces' memory is a block the
+  game budgets, requested and left unused by the weave (2026-11-26). - "they don't need to match at first glance, they
+  need to match in the end".
+- **Built:**
+  - weave/xmem.cpp, xmem.h: whiwhi_xmem_page_number(address) names the physical page the memory library mapped at an
+    address of a region physical pages are mapped into (or none). weave/tests/test_xmem.cpp: one page mapped at two
+    addresses is named the same at both; none where no page is mapped or outside the library's regions.
+  - weave/d3d12_xs.cpp (one_memory): the memory an address ends at - through the page record to the pool when it lies
+    in the view for the graphics side, then the physical page behind it; an address with no physical page behind it
+    ends at itself. Each display surface is noted with the memory its block's first and last byte end at
+    ("[one memory]" lines). A texture the program places for drawing into whose first and last byte end at a surface's
+    memory, with the same size and format, is handed that surface's PC picture: one picture for both names. The first
+    twelve such textures say either way whether they met a surface's memory (device slot 133 lines).
+  - weave\build.cmd 27 of 27.
