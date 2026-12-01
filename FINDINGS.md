@@ -6393,3 +6393,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   "[fold look]" with the drawing area, the cutting rectangle and the draw's numbers, once for each combination (up to
   96), and the count at powers of two; at every copy into or out of such a picture, where it lands and the box it
   takes (up to 64). In the port.
+## 2026-12-01 - the fold look's answer, and the depth pictures answered as one 64-bit picture (port start 13:28; built, in the port, not started yet)
+
+- **Her start of 13:28:59 as a Series X** with the fold look: "the intro video played again" - heard, not seen
+  (asked). Every draw into a picture of 3840 x 2160 was the one full-screen rectangle (three corners, one instance)
+  over the whole picture: drawing area 0,0 3840 x 2160, cutting rectangle the same; 8,192 such draws in about fifty
+  seconds into two different pictures (format 28, at the program's addresses, each with a depth target of that size);
+  no copy into or out of such a picture. So the 4K pictures are not filled in quarters or tiles; whatever is folded is
+  folded inside the rectangle's drawing (its shader reads a table of eight places, entry "the rectangle look's first
+  words").
+- **ExCorvus** on handing the program FSR: "the console's own upscaler is just renamed FSR4.1". Read before: which
+  upscaler is the program's own choice (fn 0x7e93f0: the device type and a settings bit); as a Series X it calls no
+  FSR, and as a Series S AMD's Vulkan FSR answered yes to its version. She chose the Series S road again.
+- **Found in the weave:** the texture layout library (weave/xg_xs.cpp) answered formats 19 to 22 (32-bit depth with
+  8-bit stencil, R32G8X24 and its views) as one plane of 64-bit elements. On AMD's GPUs depth and stencil are two
+  planes, a 32-bit depth plane and an 8-bit stencil plane, each in its own arrangement (AMD's public address library
+  lays a depth surface and its stencil surface apart): 40 bits a pixel. The Series S pool's 16 textures of format 19
+  were answered 231 MiB (about 144 MiB as two planes); its two 4K depth targets 63.75 MiB each (about 40 MiB as two
+  planes). The pool was 23 MiB over its room at its busiest phase.
+- **Built** (ExCorvus: "let's go"; weave/xg_xs.cpp, weave/tests/test_xg.cpp, 14e8dcb): a texture of formats 19 to 22
+  is planned as its depth plane (32-bit elements; plane 0, its mips and offsets, what the program can name) followed by
+  its stencil plane (8-bit elements, the same kind of arrangement), aligned to the larger alignment; AMD's chooser is
+  asked for the depth plane. whiwhi_xg_bits_per_pixel keeps 64 for these formats (the view's size). The test checks
+  3840 x 2160 of format 19 in rows = 33,177,600 + 8,294,400 bytes, plane 0's rows 15,360 bytes, and format 10 (64-bit
+  colour) one plane. weave\build.cmd 27 of 27. In the port (xg_xs.dll).
