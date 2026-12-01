@@ -34,3 +34,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-0226-port` | ExCorvus's port start, the same build again: the same fall after 12 s (its crash note) |
 | `2026-12-01-0250-port` | ExCorvus's port start with the front doors: no fall, through the start-up, the cube shader in every frame; black |
 | `2026-12-01-0309-port` | ExCorvus's port start with the buffers named by their address answered by Windows' library: "no paint" |
+| `2026-12-01-0331-port` | ExCorvus's short port start to collect a log, with the follow: twelve archive textures copied empty were filled a moment later and copied again |
