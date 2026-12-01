@@ -6589,3 +6589,30 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   'Player' pieces in the root, users\ with 'SettingsProfileSettings', studiocache\) was moved to
   E:\whiwhi-T-drive-before-2026-12-01 (on this PC, not in the repository; the dumps are the only copies of some
   readings' sources). T: now: 1.98 GB free. The next start meets no saves, as a first start does.
+
+## 2026-12-01 - the save drive emptied: the program reaches loading again; the archive's piece says 32 KiB (port start 14:47; built, in the port, not started yet)
+
+- **Her start of 14:47:13 as a Series S**, the same libraries as 14:42, the save drive emptied: no fall after the
+  press-A prompt. The program found no saves ('SettingsProfileSettings' not there), wrote its 'Player' save, went to
+  the loading and stopped itself 59.5 s in, the furthest yet, at image+0x4ffd879. So the fall at image+0x27d954 (14:35,
+  14:42) came from what lay on the save drive, as ExCorvus had thought, not from the weave's answers.
+  runs/2026-12-01-1447-port.
+- **ExCorvus:** "i see that something is different from the texture proof program that opens by itself. earlier they
+  wer all black frames, but now some of them contain shaders." The first start with the flat-scratch base answered as
+  the driver's after 14:42.
+- **The request at the stop** (crash dump, dump_texture_entry.py): texture 29 again, 0x10000 asked from 0x4dd73000 -
+  the same texture and length as at 14:28. **The archive's piece table** (the four 8-byte entries rdi points at in the
+  fault report, decoded by the format in docs/console-libs/xcrdapi-dstorage.md section 10): the first piece starts at
+  page 318835 (0x4dd73000, the start asked), kind 8, and the next at page 318843: the texture's level is one packed
+  piece of 8 pages, 32 KiB. The next pieces (4 pages, then 64 pages, kind 8) are not this texture's. The weave had
+  answered 64 KiB (AMD's 64 KiB block), the program asked 64 KiB, the range ended inside the third packed piece, and
+  the program stopped itself. Shown by the archive, not by timing: the Windows console's device answers 32 KiB here.
+  The last size asked on the faulting thread was a 256 x 256 BC1 texture of one level (32,768 bytes as such).
+- **Built** (ExCorvus: "can you automatically move these dumps after each start. we made T: specifically so the game
+  has a savefolder it expects, so that is ok"; "yes, let's try it"):
+  - weave/xmem_start.cpp: when the weave attaches to the program, before its first instruction, the crash dumps and
+    crash notes of earlier starts (*.dmp, *.crash.log in the root of the save drive) are moved to
+    %LOCALAPPDATA%\whiwhi\crash-notes, with a log line; saves and the program's other files stay.
+  - weave/addr_bridge.cpp: opt4space set again (AMD's Balanced mode). 256 x 256 BC1 one level: 0x116, 32,768 bytes;
+    with 7 levels 0x11a, 64 KiB, unchanged. whiwhi_addr.dll rebuilt.
+  - weave/tests/test_xg.cpp: those two. weave\build.cmd 27 of 27.
