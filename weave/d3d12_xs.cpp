@@ -15483,6 +15483,11 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
     }
     *out = wrapped;
     if (block) {
+        // The lens's eye watches the screen surfaces too (ExCorvus, 2026-12-01: "start it", to see the HDR scene plane
+        // on its own): only looked at, nothing changes.
+        written_eye::watch(resource, block, pc_desc, layout);
+    }
+    if (block) {
         // Every screen surface says where it lies (the program makes two).
         static std::atomic<int> told{0};
         if (told.fetch_add(1) < 8) {
