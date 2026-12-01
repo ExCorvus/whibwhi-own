@@ -12,13 +12,20 @@ here decrypts or bypasses any protection.
 
 ## In short
 
-- **The Xbox Series is a Windows machine.** A game made for it is an ordinary Windows program. It only asks its
-  system for a handful of libraries that a PC does not have.
-- **whibwhi is those missing libraries**, written new for a PC. They are placed beside the game's program file.
-  Nothing of the game is changed or replaced.
+- **The Xbox Series is a Windows machine.** A game made for it is an ordinary Windows program. Most of what it
+  asks of its system, a PC has as well.
+- **whibwhi is the shell in between.** It does not replace the libraries the game asks for. It talks to what a PC
+  has, and passes each call on to whoever answers it there: Windows, the libraries the game's installation ships,
+  and public libraries. It answers by itself only where a PC has nothing to talk to: the Windows console's own
+  hardware and system (its memory pages, its file-reading queue, its sound chip, its texture arrangement, the user
+  and the saves). It also brings an open source graphics runtime, and the game's shaders written again for the
+  PC's graphics card. Nothing of the game is changed or replaced.
 - **It is not an emulator.** No console hardware is imitated.
-- **It is not a port.** The game's code is not rewritten or rebuilt.
+- **It is not a rewrite.** The game's code is not rewritten or rebuilt: the game itself is ported, with the weave
+  applied.
 - **It is tested with one game so far:** Grand Theft Auto VI (Xbox Series 1.0.2.1), chosen as the hardest case.
+- **It is tested on Zen 5 and RDNA 4 only:** one PC, with an AMD Ryzen 9 9950X3D processor and an AMD Radeon
+  RX 9070 XT graphics card. Other processors and graphics cards have not been tried.
 - **It does not show the game yet.** See [Where it stands](#where-it-stands).
 
 ## The idea
