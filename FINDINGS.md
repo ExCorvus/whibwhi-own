@@ -7240,3 +7240,23 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   filled after queueing and before the go counts; the automatic go of a queue of 4 at its third request; failures in
   order through the status. Its log: "a queue's reads go to Windows' I/O ring: made". In the port (xcrdapi.dll,
   xmem.dll).
+## 2026-12-01 - the storage tally without a cap (starts 20:24 and 20:48; built, in the port, not started yet)
+
+- **ExCorvus's start of 20:24** (runs/2026-12-01-2024-port): "nothing is changed. did you do patchwork instead of
+  working at the source for the screen layour, maybe? are you making it draw reverse and then flip?" Nothing is drawn
+  upside down; the order of the present's planes is a rule of the weave's own ("the last plane at the bottom", set at
+  16:10 before HDR was on; with HDR the program hands plane 0 as the 4K plain layer and plane 1 as the smaller HDR
+  layer), not the display's: no public source gives this program's order. A texture in AMD's arrangement in ordinary
+  memory: none answered, 3,430 times "whose bytes cannot all be read".
+- **ExCorvus's start of 20:48** (runs/2026-12-01-2048-port), with the storage queue holding until the go: Windows' I/O
+  ring read in every round; the program's Submit came each time, once the automatic go past half a queue's places
+  (2,080 requests); over 8,192 reads into physical pages. The memory library still wrote 64 times "entry 0 (0x0) names no
+  page that is handed out" when a zlib piece was to go into its page, after the go: for those reads the program had not
+  filled its entries even at its go; the timing was not their cause. The storage library's 64 lines of requests not
+  carried out all went to BCPack, and its statuses carry only the first failure of each round (BCPack), so the empty
+  entries were counted nowhere.
+- **Built** (ExCorvus: "do it"; weave/xcrdapi.cpp): the storage library keeps a tally of the whole start without a cap,
+  every request not carried out under its reason and its file, every request carried out under its file and kind
+  (plain or zlib, into the program's memory or into physical pages), and says it in full ("storage, the whole start so
+  far: ...") whenever a reason and a file appear together for the first time and whenever the number not carried out
+  reaches a power of two. Nothing carried out differently. weave\build.cmd 27 of 27. In the port (xcrdapi.dll).
