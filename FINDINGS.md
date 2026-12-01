@@ -5767,3 +5767,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   its lists through queue slot 35, its own way, which the weave's own comment at that slot says ("the public
   ExecuteCommandLists is never called"). So the eye never learned that a job had run, no round was copied and the
   helper's window never opened. Since this entry the eye follows slot 35 as well.
+## 2026-12-01 - the lens shows the cube written, too dark to see (port starts 02:00 and 02:03); the lens made able to see it
+
+- **Two starts by ExCorvus with the lens on the program's own way to submit** (whiwhi 939c5d1; runs/2026-12-01-0200-port
+  and runs/2026-12-01-0203-port). Her words on the start before (01:55): "i did hear the video, yes. but it showed
+  black" - the intro played while the program asked no read of the video archive through the storage library (the
+  weave does not see plain Windows reads of it in the port; the intro's sound could come from the sound archive).
+- **The start of 02:00:58 stopped after 65 seconds** (frame 1544, the program's own crash note in the run's folder): an
+  access violation, a write at address 0 at image+0x3259358 (rcx 0), on one of the program's job threads (its unwind
+  +0x3d95e49, +0x63e78, +0x4eaa05a, +0x221c29c, +0x2215eca). A place never seen before. Its crash note shows the program
+  in its running state with one person in the world (the player, at 0, 0, 1; the camera 3 m behind, looking along y),
+  233 streaming requests, 637 MB of its tile heap used. Left standing (one of two starts; the start after it did not
+  stop). The lens only copies on the card and changes no answer; that it plays no part is not shown.
+- **The start of 02:03:28** ran about 40 seconds and was closed; ExCorvus: "i started it. the lens showed black still."
+- **What the lens copied (its numbers, both starts alike):** the volume of 33 x 33 x 33 the cube shader writes held
+  bytes that are not zero (59 % of them) at its first copy, at 13 s; every other picture copied was all zero: small
+  pictures (64 x 2, 64 x 64, three of 160 x 90) and volumes (8 x 8 x 40, 32 x 16 x 64, 40 x 23 x 32, 32 x 32 x 64,
+  32 x 32 x 36, 80 x 45 x 64, 64 x 64 x 64, 64 x 64 x 32). The cube was copied once in each start: the lens went through
+  the pictures it had not seen first. So it was written, and shown black: its colours lie far below the brightest the
+  window shows, or in its fourth channel. The bet stays open.
+- **Built (ExCorvus: "yes change it"):** weave/tools/texture_proof.cpp shows pictures of floating-point colours
+  stretched from their darkest to their brightest red, green and blue, and writes each channel's smallest and largest
+  value to its numbers (values that are not numbers are counted and left out). weave/d3d12_xs.cpp: a picture whose copy
+  held content is copied again in every round and shown each time it has changed, up to twelve times; at most thirty
+  rounds.
