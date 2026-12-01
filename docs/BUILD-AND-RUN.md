@@ -242,6 +242,16 @@ The script builds only the XMA1/XMA2 decoders (no programs, no network, no assem
 `weave\build.cmd`: the build takes FFmpeg's headers from there. Without FFmpeg the weave still builds, and its sound
 chip answers "not implemented".
 
+## The upscaler: AMD's Vulkan FSR
+
+The program makes and runs FSR where it believes it runs on a Series S (Windows' value `ConsoleMode` 0x60 under
+`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OEM`; 0x64 is the Series X, which uses the program's own upscaler).
+The weave hands those calls to AMD's Vulkan FSR with the Vulkan objects behind vkd3d's D3D12 ones. Get AMD's FSR SDK
+release v2.4.0 (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0>, the minimal
+package) and copy, from `Kits/FidelityFX/signedbin`, `amd_fidelityfx_loader_vk.dll` and
+`amd_fidelityfx_upscaler_vk.dll` beside the game's program file (AMD's binary licence, see `NOTICE.md`). Without them
+the program's FSR calls go to the installation's own loader, as Windows connects them.
+
 ## What you will see
 
 A window titled "Americas" opens (the game creates it; the weave shows it) and stays black: the game clears its
