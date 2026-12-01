@@ -7969,8 +7969,8 @@ HMODULE pc_d3d12();
 // have no end: on the console a table is the address the program sets, and its shaders read the place their own
 // tables give, past the end of the root signature's ranges too (the shader table check, FINDINGS 2026-11-28: of
 // 3,856 table resources, 2,255 sit at a place the named table's ranges do not have). Root constants, root buffers: register
-// 0 of space p. The fixed samplers: register i of the space after the last parameter (how a console program
-// receives one is not read yet; the pass refuses them). Returns an empty blob, with the reason, when the
+// 0 of space p. The fixed samplers: register i of space 1024 (a calculating shader receives them as a table in s0:s1,
+// which the door names in that space; the drawing pass refuses them). Returns an empty blob, with the reason, when the
 // description cannot be read or written.
 // shape gets one letter for each parameter (c root constants, b t u a root buffer, T a table of resources, S a
 // table of samplers) and places each table's N.
@@ -8065,10 +8065,14 @@ std::vector<std::uint8_t> program_layout_signature(const void* blob, std::size_t
             break;
         }
     }
+    // Fixed sampler number s of the program's list: register s of space kFixedSamplerSpace, the space the door names
+    // the console system's table of fixed samplers in (s0:s1 of a calculating shader; dxil-spirv bc/module_xbox_ir.cpp
+    // fixed_sampler_table). Until 2026-12-01 the space after the last parameter.
+    constexpr UINT kFixedSamplerSpace = 1024;
     std::vector<D3D12_STATIC_SAMPLER_DESC> fixed(r.pStaticSamplers, r.pStaticSamplers + r.NumStaticSamplers);
     for (UINT s = 0; s < r.NumStaticSamplers; ++s) {
         fixed[s].ShaderRegister = s;
-        fixed[s].RegisterSpace = r.NumParameters;
+        fixed[s].RegisterSpace = kFixedSamplerSpace;
     }
     // The sampler heap, indexed directly (FINDINGS 2026-11-28): when the description carries Windows' flag
     // SAMPLER_HEAP_DIRECTLY_INDEXED, the program's shaders take their samplers straight from the sampler heap set on
@@ -9415,8 +9419,7 @@ std::string try_make(Kept& kept) {
         return "input layout: " + why;
     }
     // Where the samplers a program brings in its code are named: a sampler space of its own for each stage, past the
-    // program's parameters and its fixed samplers (program_layout_signature gives those the space after the last
-    // parameter).
+    // program's parameters (program_layout_signature gives its fixed samplers space 1024).
     const unsigned vertex_space = static_cast<unsigned>(root->layout_shape.size()) + 1, pixel_space = vertex_space + 1;
 
     // The vertex program: its inputs are the layout's elements (fetched by the PC's input stage) and the vertex
