@@ -7157,6 +7157,92 @@ void stream(const std::vector<std::uint8_t>& copy, HRESULT vkd3d) {
 
 void note_compute_ray_census(const void* bytes, unsigned long long length);
 
+// The game's own FSR's calculating shader (ExCorvus, 2026-12-02: "the shader has it's own function it solely hands to
+// fsr, which is the denoiser i thought it was earlier"; "because the door is IN THE WAY! there is no real translat
+// necessary between fsr, because the shader itself is a GIANT AI function-> potentially an AI in itself"; "2"). A
+// compute pipeline the installation's upscaler (amd_fidelityfx_upscaler_xbox.dll) asks at device slot 62 is not handed
+// to the door: the shader is kept exactly as FSR gave it and FSR gets back the object of the shaders handed back
+// unchanged. On that object two of FSR's own questions are answered here instead of "not implemented": slot 6 (a name
+// given to the object: kept and written once) and slot 11, where the shader hands FSR its function - its answer's form
+// is not known yet, so for now it writes down what FSR hands over and what lies behind each argument, writes nothing
+// back and answers "not yet" (E_PENDING). Seen in every start with the game's FSR: slot 62 (5980 bytes, parts SFI0 ISG1
+// OSG1 PSV0 RTS0 HASH ACCC), slots 6 and 11 on its object, then its first dispatch.
+namespace fsr_shader {
+
+bool from_game_fsr(void* returns_to) {
+    static const HMODULE game_fsr = GetModuleHandleA("amd_fidelityfx_upscaler_xbox.dll");
+    const HMODULE now = game_fsr ? game_fsr : GetModuleHandleA("amd_fidelityfx_upscaler_xbox.dll");
+    HMODULE caller = nullptr;
+    return now &&
+           GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              static_cast<const char*>(returns_to), &caller) &&
+           caller == now;
+}
+
+std::string bytes_behind(const void* p) {
+    if (reinterpret_cast<std::uintptr_t>(p) < 0x10000 || !can_read(p, 64)) {
+        return "(nothing readable)";
+    }
+    std::string out;
+    const unsigned char* b = static_cast<const unsigned char*>(p);
+    char t[4];
+    for (int i = 0; i < 64; ++i) {
+        std::snprintf(t, sizeof(t), "%02x", b[i]);
+        out += t;
+        if (i % 8 == 7 && i != 63) {
+            out += ' ';
+        }
+    }
+    return out;
+}
+
+std::string where(const void* p) {
+    HMODULE m = nullptr;
+    char file[MAX_PATH] = {};
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           static_cast<const char*>(p), &m) &&
+        GetModuleFileNameA(m, file, sizeof(file))) {
+        const char* name = std::strrchr(file, '\\');
+        char t[MAX_PATH + 32];
+        std::snprintf(t, sizeof(t), " (in %s +0x%llx)", name ? name + 1 : file,
+                      static_cast<unsigned long long>(reinterpret_cast<const char*>(p) - reinterpret_cast<const char*>(m)));
+        return t;
+    }
+    return {};
+}
+
+HRESULT __stdcall name_it(Wrap* self, const wchar_t* name) {
+    static std::atomic<int> shown{0};
+    if (!name || !can_read(name, sizeof(wchar_t))) {
+        logf("[fsr shader] object %p, slot 6: no readable name was given - not yet\n", static_cast<void*>(self));
+        return static_cast<HRESULT>(0x8000000AL);
+    }
+    std::string text;
+    for (int i = 0; i < 120 && can_read(name + i, sizeof(wchar_t)) && name[i]; ++i) {
+        text += name[i] < 0x80 ? static_cast<char>(name[i]) : '?';
+    }
+    if (shown.fetch_add(1) < 16) {
+        logf("[fsr shader] object %p, slot 6: named \"%s\" - kept\n", static_cast<void*>(self), text.c_str());
+    }
+    return 0;
+}
+
+HRESULT __stdcall slot11(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6) {
+    static std::atomic<int> shown{0};
+    if (shown.fetch_add(1) < 8) {
+        void* const a[6] = {a1, a2, a3, a4, a5, a6};
+        logf("[fsr shader] object %p, slot 11 (returns to %p%s): FSR hands over %p %p %p %p %p %p\n",
+             static_cast<void*>(self), _ReturnAddress(), where(_ReturnAddress()).c_str(), a1, a2, a3, a4, a5, a6);
+        for (int i = 0; i < 6; ++i) {
+            logf("[fsr shader]   argument %d %p%s: %s\n", i + 1, a[i], where(a[i]).c_str(), bytes_behind(a[i]).c_str());
+        }
+        logf("[fsr shader]   nothing written back; answered \"not yet\" (E_PENDING) - the answer's form is not known yet\n");
+    }
+    return static_cast<HRESULT>(0x8000000AL);
+}
+
+}  // namespace fsr_shader
+
 HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, void* zero2, void* identifier,
                                   void** out) {
     if (out) {
@@ -7192,6 +7278,24 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
         log_console_shader_parts(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         note_compute_ray_census(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         const unsigned long long bytes = static_cast<unsigned long long>(pc.CS.BytecodeLength);
+        if (fsr_shader::from_game_fsr(_ReturnAddress())) {
+            bool copied = false;
+            unsigned long long n = 0;
+            Wrap* const kept = unchanged::hand_back(pc.CS.pShaderBytecode, bytes, copied, n);
+            kept->kind = "pipeline state (the game's FSR's own shader, kept as FSR gave it)";
+            kept->vt[6] = reinterpret_cast<void*>(&fsr_shader::name_it);
+            kept->vt[11] = reinterpret_cast<void*>(&fsr_shader::slot11);
+            *out = kept;
+            static std::atomic<int> said{0};
+            if (said.fetch_add(1) < 8) {
+                logf("[fsr shader] device slot 62 (returns to %p%s): the game's FSR's own calculating shader (%llu "
+                     "bytes%s) - the door is not asked; kept as FSR gave it, object %p\n",
+                     _ReturnAddress(), fsr_shader::where(_ReturnAddress()).c_str(), bytes,
+                     copied ? "" : ", its bytes could not be copied", static_cast<void*>(kept));
+            }
+            flow::done(0, timer, key, program_signature, 0, true, false);
+            return 0;
+        }
         static std::once_flag once;
         void* const returns_to = _ReturnAddress();
         std::call_once(once, [&] {
