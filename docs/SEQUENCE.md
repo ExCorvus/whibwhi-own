@@ -58,7 +58,9 @@ inside it. Agreed with her the same evening ("yes, good recommendation"); the op
 2. **Storage: the data coming in (S).** Reads turned down by the weave's storage library while loading: BCPack BC5 and
    BC7 textures (ttdb_graphics.ttpf), zlib pieces into pages whose page-table entry is still empty (the props, maps,
    interiors and graphics texture databases), and the queue's method +0x30 ("not implemented"). NO. FINDINGS
-   2026-12-01, "the turned-down reads by file".
+   2026-12-01, "the turned-down reads by file". Since 2026-12-01 evening the queue holds until the program's go
+   (+0x30 is Submit), Windows' I/O ring reads, and the page-table entries are looked up at the go (FINDINGS, "the
+   storage queue holds until the program's go"): built, not yet seen. BCPack stays open.
 3. **Views: the shaders' windows onto the data (G).** In every start the weave turns away thousands of texture views
    while loading, most of them "layout number 0x100 (not one of AMD's block modes)": a texture in rows behind the
    page record; besides them textures only part of whose pages are shown, a layout 0x105 on a texture in ordinary
