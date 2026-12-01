@@ -18086,6 +18086,205 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxConfigure(void* cont
     return r;
 }
 
+// The way back into the game's own FSR (ExCorvus, 2026-12-02: "our weave needs to translate from our loader into the
+// game's fsr"; "yes, the d3d12"; "we can just translate, because we understand both sides too, we don't need to look
+// behind either"; "buiild it"). AMD's D3D12 loader (amd_fidelityfx_loader_dx12.dll, the agent the border hands the
+// program's calls to) opens its upscaler by the file name amd_fidelityfx_upscaler_dx12.dll (AMD's ffx-api.md, "Effect
+// DLL lookup": a module of that name already in the process, else the program's folder, else the loader's). In the
+// port that name is the weave's thin file (weave/fsr_upscaler_door.cpp), which hands the five public calls here. AMD's
+// open source of an effect's inside (api/internal/ffx_api.cpp, MIT) offers exactly these five under their public names;
+// that the loader asks for them is not seen yet. Here each call goes to the installation's own upscaler
+// (amd_fidelityfx_upscaler_xbox.dll, the game's FSR) by the same public names, with the description chain copied and
+// translated back: the device description under the public D3D12 number (0x2) is the program's again (0x1000002) with
+// the weave's wrapper of that device, and every other value that is a PC object behind one of the weave's live wrappers
+// is that wrapper - the game's FSR is handed the Windows console's objects, as the program handed them. Nothing of
+// either library is read; the game's upscaler is found by its file name in the program's folder.
+namespace ffx_way_back {
+
+HMODULE game_upscaler() {
+    static HMODULE m = [] {
+        if (const HMODULE loaded = GetModuleHandleA("amd_fidelityfx_upscaler_xbox.dll")) {
+            logf("[fidelityfx] the game's own upscaler is in the process already\n");
+            return loaded;
+        }
+        char program[MAX_PATH] = {};
+        const DWORD n = GetModuleFileNameA(nullptr, program, MAX_PATH);
+        if (!n || n >= MAX_PATH) {
+            return static_cast<HMODULE>(nullptr);
+        }
+        std::string path(program, n);
+        path.erase(path.find_last_of("\\/") + 1);
+        path += "amd_fidelityfx_upscaler_xbox.dll";
+        const HMODULE loaded = LoadLibraryExA(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        logf("[fidelityfx] the game's own upscaler %s: %s\n", path.c_str(),
+             loaded ? "loaded - our loader's calls go to it" : "NOT loaded - every call from our loader answers 1");
+        return loaded;
+    }();
+    return m;
+}
+
+template <typename F>
+F game_fn(const char* name) {
+    const HMODULE m = game_upscaler();
+    const F fn = m ? reinterpret_cast<F>(GetProcAddress(m, name)) : nullptr;
+    if (m && !fn) {
+        logf("[fidelityfx] the game's own upscaler offers no function named %s\n", name);
+    }
+    return fn;
+}
+
+// Each PC object behind one of the weave's live wrappers, and that wrapper.
+std::unordered_map<const void*, Wrap*> wrappers_by_pc() {
+    std::unordered_map<const void*, Wrap*> out;
+    AcquireSRWLockShared(&g_wraps_lock);
+    out.reserve(g_wraps.size());
+    for (const void* w : g_wraps) {
+        Wrap* wrap = static_cast<Wrap*>(const_cast<void*>(w));
+        if (wrap->pc) {
+            out.emplace(wrap->pc, wrap);
+        }
+    }
+    ReleaseSRWLockShared(&g_wraps_lock);
+    return out;
+}
+
+struct Back {
+    std::vector<std::vector<unsigned char>> nodes;
+    void* head = nullptr;
+    unsigned backends = 0, objects = 0, devices_missing = 0;
+};
+
+Back translate_back(const void* desc) {
+    Back b;
+    if (!desc) {
+        return b;
+    }
+    const std::unordered_map<const void*, Wrap*> by_pc = wrappers_by_pc();
+    b.nodes.reserve(16);
+    const unsigned char* p = static_cast<const unsigned char*>(desc);
+    unsigned char* before = nullptr;
+    for (int i = 0; p && i < 16; ++i) {
+        std::size_t n = ffx_border::kMostDescription;
+        while (n > 16 && !can_read(p, n)) {
+            n -= 16;
+        }
+        if (n < 16 || !can_read(p, n)) {
+            break;
+        }
+        b.nodes.emplace_back(ffx_border::kMostDescription, 0);
+        unsigned char* mine = b.nodes.back().data();
+        std::memcpy(mine, p, n);
+        unsigned long long type = 0;
+        std::memcpy(&type, mine, 8);
+        if (type == ffx_border::kDx12Backend && n >= 24) {
+            void* named = nullptr;
+            std::memcpy(&named, mine + 16, 8);
+            const auto found = by_pc.find(named);
+            if (found != by_pc.end()) {
+                std::memcpy(mine, &ffx_border::kConsoleBackend, 8);
+                void* wrap = found->second;
+                std::memcpy(mine + 16, &wrap, 8);
+                ++b.backends;
+            } else {
+                ++b.devices_missing;
+            }
+        } else {
+            for (std::size_t at = 16; at + 8 <= n; at += 8) {
+                void* value = nullptr;
+                std::memcpy(&value, mine + at, 8);
+                if (reinterpret_cast<std::uintptr_t>(value) < 0x10000) {
+                    continue;
+                }
+                const auto found = by_pc.find(value);
+                if (found == by_pc.end()) {
+                    continue;
+                }
+                void* wrap = found->second;
+                std::memcpy(mine + at, &wrap, 8);
+                ++b.objects;
+            }
+        }
+        const unsigned char* next = nullptr;
+        std::memcpy(&next, mine + 8, 8);
+        if (before) {
+            std::memcpy(before + 8, &mine, 8);
+        } else {
+            b.head = mine;
+        }
+        before = mine;
+        p = next;
+    }
+    return b;
+}
+
+void note(const char* call, std::atomic<unsigned long long>& count, const void* desc, const Back* back,
+          unsigned int answer) {
+    const unsigned long long n = ++count;
+    if (n > 8 && (n & (n - 1)) != 0) {
+        return;
+    }
+    const std::string types = desc ? ffx_border::chain(desc) : std::string("-");
+    char objects[200] = "";
+    if (back) {
+        std::snprintf(objects, sizeof(objects),
+                      "; handed back as the Windows console's: %u device description(s) under the program's number, "
+                      "%u object(s) in the weave's wrappers; %u device description(s) with no wrapper",
+                      back->backends, back->objects, back->devices_missing);
+    }
+    logf("[fidelityfx] %.1f s: our loader -> the game's upscaler: %s #%llu, descriptions %s%s - the game's upscaler "
+         "answered 0x%x\n",
+         flow::run_seconds(), call, n, types.c_str(), objects, answer);
+}
+
+std::atomic<unsigned long long> g_create{0}, g_destroy{0}, g_dispatch{0}, g_query{0}, g_configure{0};
+
+}  // namespace ffx_way_back
+
+extern "C" __declspec(dllexport) unsigned int whiwhi_up_ffxCreateContext(void* context, void* desc,
+                                                                        const void* callbacks) {
+    using F = unsigned int (*)(void*, void*, const void*);
+    static const F fn = ffx_way_back::game_fn<F>("ffxCreateContext");
+    ffx_way_back::Back b = ffx_way_back::translate_back(desc);
+    const unsigned int r = fn ? fn(context, b.head ? b.head : desc, callbacks) : 1u;
+    ffx_way_back::note("create", ffx_way_back::g_create, desc, &b, r);
+    return r;
+}
+
+extern "C" __declspec(dllexport) unsigned int whiwhi_up_ffxDestroyContext(void* context, const void* callbacks) {
+    using F = unsigned int (*)(void*, const void*);
+    static const F fn = ffx_way_back::game_fn<F>("ffxDestroyContext");
+    const unsigned int r = fn ? fn(context, callbacks) : 1u;
+    ffx_way_back::note("destroy", ffx_way_back::g_destroy, nullptr, nullptr, r);
+    return r;
+}
+
+extern "C" __declspec(dllexport) unsigned int whiwhi_up_ffxConfigure(void* context, const void* desc) {
+    using F = unsigned int (*)(void*, const void*);
+    static const F fn = ffx_way_back::game_fn<F>("ffxConfigure");
+    ffx_way_back::Back b = ffx_way_back::translate_back(desc);
+    const unsigned int r = fn ? fn(context, b.head ? b.head : desc) : 1u;
+    ffx_way_back::note("configure", ffx_way_back::g_configure, desc, &b, r);
+    return r;
+}
+
+extern "C" __declspec(dllexport) unsigned int whiwhi_up_ffxQuery(void* context, void* desc) {
+    using F = unsigned int (*)(void*, void*);
+    static const F fn = ffx_way_back::game_fn<F>("ffxQuery");
+    ffx_way_back::Back b = ffx_way_back::translate_back(desc);
+    const unsigned int r = fn ? fn(context, b.head ? b.head : desc) : 1u;
+    ffx_way_back::note("query", ffx_way_back::g_query, desc, &b, r);
+    return r;
+}
+
+extern "C" __declspec(dllexport) unsigned int whiwhi_up_ffxDispatch(void* context, const void* desc) {
+    using F = unsigned int (*)(void*, const void*);
+    static const F fn = ffx_way_back::game_fn<F>("ffxDispatch");
+    ffx_way_back::Back b = ffx_way_back::translate_back(desc);
+    const unsigned int r = fn ? fn(context, b.head ? b.head : desc) : 1u;
+    ffx_way_back::note("dispatch", ffx_way_back::g_dispatch, desc, &b, r);
+    return r;
+}
+
 // The shader store is loaded when this library starts (ExCorvus, 2026-11-30: "the shaders draw the first frame..."):
 // Windows' loader starts the library before the program's entry point when the program file is started by itself,
 // and the boot tool's loader starts it while it connects the program's imports, so in both ways of starting the
