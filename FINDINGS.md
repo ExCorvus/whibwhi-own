@@ -6377,3 +6377,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   the pool's job thread. The size readings of the pool (645 at slot 25) are the same as at 13:00 to the texture: 3840 x
   2160 nine, 351 MiB; 2048 x 2048 fifteen, 318 MiB; 1280 x 720 seventy-seven, 310 MiB; 1920 x 1080 fourteen, 129 MiB.
   So the program's 4K textures do not follow the screen's size; they come from inside the program (entry before).
+## 2026-12-01 - the fold look (built, in the port, not started yet)
+
+- **ExCorvus:** "they are not really 4k, isn't it... they are folded"; "the video is drawn with the textures, not with
+  a video file... it continuously folders them to the front of the screen. we need to test it". Of the Series S pool's
+  645 textures, 90 (592 MiB) carry the console-only flag bits 0xc00000, 19 (176 MiB, the depth targets) 0x800000, 8
+  0x80300000, 523 0x300000; six of the nine 4K textures carry 0xc00000 or 0x800000. The weave has dropped these bits
+  since 2026-11-26 ("not understood") and answers every texture as a plain one of its described size; their meaning
+  is not in the record. 3840 x 2160 is two by two of 1920 x 1080, the size FSR makes as a Series S.
+- **For the test** ExCorvus switched Windows back to the Series X (ConsoleMode 0x64), where the pool fits and the
+  program draws for minutes, with the same 4K pictures.
+- **Built** (weave/d3d12_xs.cpp, 96b75fc): list slots 21 and 22 (drawing area, cutting rectangles) keep their first
+  area for the fold look and go on unchanged; at every draw into a picture of 3840 x 2160 or larger (its render or
+  depth target, known through the rectangle look's notes, on with %LOCALAPPDATA%\whiwhi\lens-written) the weave writes
+  "[fold look]" with the drawing area, the cutting rectangle and the draw's numbers, once for each combination (up to
+  96), and the count at powers of two; at every copy into or out of such a picture, where it lands and the box it
+  takes (up to 64). In the port.
