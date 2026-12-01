@@ -64,6 +64,11 @@ What works today, and where a run currently stops, is in the **Current state** b
     views, tables, the frame's lists) are the frames the program throws at the graphics card. They stay empty while
     something they all need is missing (until 2026-11-30 evening: the shaders). Do not read them line by line and do
     not fix them one by one: find the one missing piece they all wait for.
+11. **Two addresses, one mosaic.** The weave may hand out two different memory addresses for the same thing, as long
+    as it does not sort them artificially into RAM and VRAM heaps. They all go into the CPU together, "like a mosaik
+    but drawn from different spots all over the application" (ExCorvus, 2026-12-01: "the rule has to be adapted to say
+    that the weave itself can send out 2 different memory adresses as long as they don't artificially sort it into ram
+    and vram heaps - they are all meant to go into the cpu togehter").
 
 ## Safety (unchanged)
 
