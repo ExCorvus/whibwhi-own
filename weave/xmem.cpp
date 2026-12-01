@@ -6,7 +6,11 @@
 //     it and replaces that with a view of the page; unmapping turns the view back into a placeholder and merges
 //     it with its free neighbours. Each page is its own view, so changing one page never disturbs another.
 //   - Committed regions and XMemAlloc allocations are ordinary committed memory.
-//   - All of it lies below 1 TiB, where the Windows console's memory lies (below_the_line).
+//   - Where Windows places it is Windows' choice (about 2 TiB up on this PC). The Windows console's memory lies within
+//     40 bits (its ray-tracing library refuses more); asking Windows for all of it below 1 TiB was built (27e2d17) and
+//     taken out again: in the port start of 2026-12-01 15:17 the graphics driver refused to take over the memory at
+//     the low addresses (about 970 times) and then timed out (FINDINGS, "DRIVER TIMEOUT"). Open until the driver's
+//     reason is known (ExCorvus: "yes your recommendation").
 #include "xmem.h"
 #include "own_log.hpp"
 
@@ -32,25 +36,6 @@ constexpr std::uint32_t kSlabPages = 4096;    // 256 MiB of physical pages per s
 constexpr std::uint32_t kMaxPages = 0x1FFFFE; // an image keeps a page number in 21 bits, all ones meaning none
 constexpr unsigned long kPageModes = MEM_LARGE_PAGES | MEM_PHYSICAL | MEM_4MB_PAGES;
 constexpr unsigned kMaxNotes = 64;
-
-// The Windows console's memory lies within 40 bits: its own ray-tracing library (the installation's
-// XboxBvhBuilder.dll) refuses a destination address with more set ("D3D12 XDXR Error: DestAccelerationStructureData can
-// not have more than 40b of address set", read in the library at +0xc9da) and threw at the port start of 2026-12-01
-// 15:07, when Windows had placed the memory this library hands out about 2 TiB up. So every range, committed region
-// and XMemAlloc allocation is asked of Windows below 1 TiB (ExCorvus, 2026-12-01: "build it"), with Windows' own
-// address requirement; a resource placed at such an address has it as its graphics address (d3d12_xs.cpp, resource
-// slot 11).
-constexpr std::uint64_t kHighestAddress = (1ull << 40) - 1;
-
-void* below_the_line(std::uint64_t bytes, ULONG type, ULONG protect, std::uint64_t alignment) {
-    MEM_ADDRESS_REQUIREMENTS requirements{};
-    requirements.HighestEndingAddress = reinterpret_cast<void*>(kHighestAddress);
-    requirements.Alignment = alignment > kPage ? alignment : 0;
-    MEM_EXTENDED_PARAMETER parameter{};
-    parameter.Type = MemExtendedParameterAddressRequirements;
-    parameter.Pointer = &requirements;
-    return VirtualAlloc2(GetCurrentProcess(), nullptr, static_cast<SIZE_T>(bytes), type, protect, &parameter, 1);
-}
 
 struct PhysicalPage {
     bool allocated = false;
@@ -404,7 +389,8 @@ void* virtual_alloc(void* address, unsigned long long size, unsigned long type, 
     const bool pages = !address && mode == MEM_64K_PAGES && what == MEM_RESERVE;
     if (placeholder || pages) {
         region.bytes = round_up(size, kPage);
-        void* base = below_the_line(region.bytes, MEM_RESERVE | MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS, 0);
+        void* base = VirtualAlloc2(GetCurrentProcess(), nullptr, region.bytes, MEM_RESERVE | MEM_RESERVE_PLACEHOLDER,
+                                   PAGE_NOACCESS, nullptr, 0);
         if (!base) {
             return refuse_virtual_alloc(GetLastError(), "could not be reserved", address, size, type, attributes,
                                         protect);
@@ -443,7 +429,14 @@ void* virtual_alloc(void* address, unsigned long long size, unsigned long type, 
         (what == MEM_COMMIT || what == (MEM_RESERVE | MEM_COMMIT))) {
         const std::uint64_t alignment = mode == MEM_LARGE_PAGES ? kLargePage : kPage;
         region.bytes = round_up(size, alignment);
-        void* base = below_the_line(region.bytes, MEM_RESERVE | MEM_COMMIT, access, alignment);
+        MEM_ADDRESS_REQUIREMENTS requirements{};
+        requirements.Alignment = alignment;
+        MEM_EXTENDED_PARAMETER parameter{};
+        parameter.Type = MemExtendedParameterAddressRequirements;
+        parameter.Pointer = &requirements;
+        const bool aligned = alignment > kPage;
+        void* base = VirtualAlloc2(GetCurrentProcess(), nullptr, region.bytes, MEM_RESERVE | MEM_COMMIT, access,
+                                   aligned ? &parameter : nullptr, aligned ? 1 : 0);
         if (!base) {
             return refuse_virtual_alloc(GetLastError(), "could not be committed", address, size, type, attributes,
                                         protect);
@@ -659,11 +652,11 @@ void* heap_alloc(unsigned long long size, unsigned long long attributes) {
     }
     Region region;
     region.bytes = round_up(size ? size : 1, 0x1000);
-    void* base = below_the_line(region.bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, 0);
+    void* base = VirtualAlloc(nullptr, region.bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (!base) {
         const DWORD error = GetLastError();
         ++s.stats.refused;
-        note("XMemAlloc: Windows has no memory for 0x%llx bytes below 1 TiB (error %lu)", size, error);
+        note("XMemAlloc: Windows has no memory for 0x%llx bytes (error %lu)", size, error);
         SetLastError(error);
         return nullptr;
     }
