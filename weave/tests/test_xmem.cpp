@@ -294,11 +294,13 @@ static void test_committed() {
     small[0x13FFFFF] = 3;
 
     // Every kind of memory this library hands out ends below 1 TiB, where the Windows console's memory lies (its
-    // ray-tracing library refuses an address with more than 40 bits set): committed large pages, committed 64 KiB
-    // pages, a range for pages, a placeholder, and XMemAlloc.
+    // ray-tracing library refuses an address with more than 40 bits set), and starts at or above 4 GiB, which stays
+    // for the audio chip's heap: committed large pages, committed 64 KiB pages, a range for pages, a placeholder, and
+    // XMemAlloc.
     {
         const auto below = [](const void* p, std::uintptr_t bytes) {
-            return p && reinterpret_cast<std::uintptr_t>(p) + bytes <= (std::uintptr_t{1} << 40);
+            const std::uintptr_t at = reinterpret_cast<std::uintptr_t>(p);
+            return p && at >= (std::uintptr_t{1} << 32) && at + bytes <= (std::uintptr_t{1} << 40);
         };
         CHECK(below(large, 0x400000));
         CHECK(below(small, 0x1400000));
