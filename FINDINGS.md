@@ -6351,3 +6351,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **What stands out:** as a Series S the program renders at up to 1280 x 720 and has FSR make 1920 x 1080, yet its pool
   holds nine textures at 3840 x 2160, the size of the screen the weave reports (Windows' own: 3840 x 2160, 47 display
   modes, through the weave's display objects). Which screen size a real Series S tells the program is not known.
+## 2026-12-01 - where the program's 4K comes from: not the window, not Windows' mode list, its own display object (read in the program file)
+
+- **ExCorvus:** "i think we made it answer by force.. but let's check where it's from".
+- **The window:** as a Series X the program asks CreateWindowExA for 3840 x 2160, as a Series S for 1920 x 1080; the
+  weave (weave/console.cpp) makes it without a frame over the whole main screen, 3840 x 2160, in both (FINDINGS / WIN
+  report). Read in the program's imports: it has no function that reads a window's size back (no GetClientRect, no
+  screen metrics, no monitor questions; only CreateWindowExA, DefWindowProcA, ShowWindow). So the forced size reaches
+  only the weave's own presenting, not the program's sizes.
+- **Windows' mode list** (the weave's IDXGIOutput +0xa8, 47 modes from Windows): by the record (2026-11-27, fn
+  0x2481ca0) the program reads it only for whether a mode has 120 Hz, to choose its frame interval.
+- **The program's own modes:** one table in its data, 0x615c0c0: 1280 x 720, 1664 x 936, 1920 x 1080, 2560 x 1440,
+  3840 x 2160, each at 60/1 (the only place holding the pair 3840, 2160). The constructor fn 0x5a38870 (method table
+  0x61e0530, no class name kept) calls fn 0x5a38910, which first asks the runtime's display mode interface through the
+  wrapper fn 0x55dcdfc (method +0x20, two arguments: by its shape the public "try to switch on HDR", which answers a
+  result and three numbers; on the answer 1 it sets a flag 4 and keeps the three numbers), then fills the object's
+  list with the five modes. The object's first method fn 0x2475c50 finds, for a wanted mode (width, height, refresh),
+  the exact one or the closest by shape and size, else the nearest. Which mode is wanted, and what chooses 4K as a
+  Series S: not read yet.
