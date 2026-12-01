@@ -181,7 +181,9 @@ counts, and inside a beat it can change from run to run.
   00:24 sixteen reached the graphics card. Since 00:34 the door reads the shader's setup words (COMPUTE_PGM_RSRC2 and
   the thread counts, kept before the code): WHOLE for the group number, the wave count and place, the thread numbers
   and the group memory; the lane count where the code does not show it: not known yet (FINDINGS 2026-12-01 "the
-  shader's setup words"). Until that night every one was handed back (since the game test of 14:49, by ExCorvus's
+  shader's setup words"). Since 2026-12-01 (after ExCorvus's start of 00:57) the door also reads image accesses with
+  16-bit addresses and data, at which it stopped the one calculating job the frames held in that start (FINDINGS
+  2026-12-01 "what the frames run"). Until that night every one was handed back (since the game test of 14:49, by ExCorvus's
   afternoon decision, withdrawn by her the same evening: AGENTS.md rule 9, every shader goes through to the
   graphics card): all 2,689 asked in each run, and in the port start of 2026-11-30 15:03 every dispatch that ran
   one was held (8,192 in about five minutes). The program's setter copies two 16-byte blocks of the object into the
@@ -210,8 +212,16 @@ counts, and inside a beat it can change from run to run.
   program only reads: WHOLE. In ExCorvus's port start of 16:50 a stream opened for the first time and fell at its
   first packet, because that area was missing; a stream with the area is not seen yet (the boot tool's runs end
   before one opens). FINDINGS 2026-11-30 "the port start of 16:50" and "the sound area".
-- **V** The decoder is handed the program's own file and memory functions. Never asked to open: IDLE.
-  FINDINGS 2026-11-29 "the black frame is the program's own, and nobody has asked for the video".
+- **V** The decoder is handed the program's own file and memory functions. Never asked to open in the boot tool's
+  runs: IDLE. FINDINGS 2026-11-29 "the black frame is the program's own, and nobody has asked for the video".
+  ExCorvus, 2026-12-01: "the intro video isn't a file. it is the shader". Since then the storage library writes down
+  every read the program asks of the video archive in the port (FINDINGS 2026-12-01 "what the frames run").
+- **G** FidelityFX (FSR 4, the last lens on the program's frames): since 2026-12-01 (ExCorvus: "do not adapt the
+  inside FSR, weave in the driver FSR") the program's four calls go to the AMD driver's own library, which Windows
+  has, with the PC objects in place of the Windows console's ones; from 2026-11-30 the installation's own loader
+  answered, whose FSR 4 brings its shaders as finished code for the first road (not built). Whether the program makes
+  an upscaler in the port: not seen yet. FINDINGS 2026-11-28 "the installation's FidelityFX library names the first
+  compute way", 2026-12-01 "what the frames run".
 - **S** Page mappings and streaming requests begin. The page record is kept exactly; the PC's graphics side does
   not follow it by itself, the weave reads it when a texture is asked for, for a buffer named in the view for
   the graphics side only, and for a texture in rows placed at an address it maps onto the pool. The program also reads the beginning of every archive with plain Windows reads.
