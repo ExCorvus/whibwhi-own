@@ -52,13 +52,36 @@ long __stdcall game_input_create(void** out) {
     return current ? current(out) : static_cast<long>(0x80004005L);
 }
 
-// FidelityFX (ExCorvus, 2026-11-30: the game's own pieces do their own work): the program's FidelityFX calls stay
-// with the installation's own loader (amd_fidelityfx_loader_xbox.dll), as Windows connected them.
+// FidelityFX (ExCorvus, 2026-12-01: "do not adapt the inside FSR, weave in the driver FSR"): the program's FidelityFX
+// calls go to the AMD driver's own library (amd_fidelityfx_dx12.dll in System32, which brings the driver's FSR 4),
+// through the graphics library's border (d3d12_xs.dll, whiwhi_ffx_*), which hands the driver the PC objects in place of
+// the Windows console's ones the program names. Only when Windows has that library; otherwise the installation's own
+// loader (amd_fidelityfx_loader_xbox.dll) answers, as Windows connected it (as from 2026-11-30 to 2026-12-01).
+void* fidelityfx_answer(const std::string& function) {
+    if (function != "ffxCreateContext" && function != "ffxDestroyContext" && function != "ffxDispatch" &&
+        function != "ffxQuery" && function != "ffxConfigure") {
+        return nullptr;
+    }
+    char system[MAX_PATH] = {};
+    const UINT n = GetSystemDirectoryA(system, MAX_PATH);
+    if (!n || n >= MAX_PATH ||
+        GetFileAttributesA((std::string(system) + "\\amd_fidelityfx_dx12.dll").c_str()) == INVALID_FILE_ATTRIBUTES) {
+        return nullptr;
+    }
+    const HMODULE graphics = GetModuleHandleA("d3d12_xs.dll");
+    return graphics ? reinterpret_cast<void*>(GetProcAddress(graphics, ("whiwhi_ffx_" + function).c_str())) : nullptr;
+}
+
 void* answer_for(const std::string& library, const ImportedFunction& fn, void* connected_by_windows) {
     const std::string name = lower(library.c_str());
     if (name == "gameinput.dll" && (fn.by_ordinal ? fn.ordinal == 1 : fn.name == "GameInputCreate")) {
         g_windows_game_input = reinterpret_cast<GameInputCreateFn>(connected_by_windows);
         return reinterpret_cast<void*>(&game_input_create);
+    }
+    if (name == "amd_fidelityfx_loader_xbox.dll" && !fn.by_ordinal) {
+        if (void* border = fidelityfx_answer(fn.name)) {
+            return border;
+        }
     }
     return weave_answer_in_own_process(library, fn);
 }
