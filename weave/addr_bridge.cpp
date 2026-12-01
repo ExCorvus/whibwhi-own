@@ -307,6 +307,46 @@ extern "C" __declspec(dllexport) int whiwhi_addr_choose(const WhiwhiAddrChoice* 
     return 0;
 }
 
+// Where one element lies, in bytes from the start of the texture's memory: AMD's library's own answer for the element
+// at x, y (in elements) of a level, in an array slice or a volume's layer - the same call the self-check below compares
+// every copied element with.
+extern "C" __declspec(dllexport) int whiwhi_addr_place(const WhiwhiAddrSurface* surface, std::uint32_t level,
+                                                       std::uint32_t x, std::uint32_t y, std::uint32_t slice,
+                                                       std::uint64_t* offset) {
+    if (!good(surface) || !offset || level >= surface->levels) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> hold(g_lock);
+    ADDR_HANDLE lib = library();
+    if (!lib) {
+        return -1;
+    }
+    ADDR2_COMPUTE_SURFACE_ADDRFROMCOORD_INPUT in = {};
+    ADDR2_COMPUTE_SURFACE_ADDRFROMCOORD_OUTPUT out = {};
+    in.size = sizeof(in);
+    out.size = sizeof(out);
+    in.x = x;
+    in.y = y;
+    in.slice = slice;
+    in.mipId = level;
+    in.swizzleMode = static_cast<AddrSwizzleMode>(surface->mode);
+    in.flags.texture = 1;
+    in.resourceType = static_cast<AddrResourceType>(surface->kind);
+    in.bpp = surface->element_bits;
+    in.unalignedWidth = surface->width;
+    in.unalignedHeight = surface->height;
+    in.numSlices = surface->slices;
+    in.numMipLevels = surface->levels;
+    in.numSamples = 1;
+    in.numFrags = 1;
+    const ADDR_E_RETURNCODE r = Addr2ComputeSurfaceAddrFromCoord(lib, &in, &out);
+    if (r != ADDR_OK) {
+        return static_cast<int>(r);
+    }
+    *offset = out.addr;
+    return 0;
+}
+
 // A made-up texture of 32-bit elements in which every element of the memory holds its own number: each level of each
 // slice (of a volume: each layer of the level's depth) is copied into rows, and every element of the rows must be the
 // number of the place the library names for it one by one. The count of those that are not, or 1010 and up when a
