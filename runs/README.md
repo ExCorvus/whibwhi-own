@@ -29,3 +29,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-0155-port` | ExCorvus's port start with 16-bit image reads, the lens's new eye and FSR by the driver: the cube shader runs in every frame; no FSR call; the lens made no copy (wrong submit way); no picture |
 | `2026-12-01-0200-port` | ExCorvus's port start with the lens copying: the program stopped after 65 s, a write at address 0 at image+0x3259358 on a job thread (its crash note) |
 | `2026-12-01-0203-port` | ExCorvus's port start with the lens's window: the cube written (59 % of its bytes not zero) but shown black; everything else copied all zero |
+| `2026-12-01-0213-port` | ExCorvus's port start with the brightened lens: the cube holds red, green, blue and alpha from 0 to 1, the same at every copy |
+| `2026-12-01-0222-port` | ExCorvus's port start with the door's layers: "now it flatlined" - the program fell in its start-up inside dxil-spirv's structurizer, at a loop with two ways in (its crash note) |
