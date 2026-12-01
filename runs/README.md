@@ -38,3 +38,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-0345-port` | ExCorvus's port start with the archive's volumes, stacks and cubes answered: black; six readings of the program's picture of the game still refused |
 | `2026-12-01-0418-port` | ExCorvus's port start with the program's textures readable in every format of their size: black; the frames' three calculating jobs all of the 64-lane kind |
 | `2026-12-01-0447-port` | ExCorvus's port start with the rectangle look: the rectangle draws into a 3840 x 2160 picture the program placed; no view noted in its table |
+| `2026-12-01-0458-port` | ExCorvus's port start, played for a minute: at some point the background of the press-A screen; the surface shown is never the rectangle's picture |
