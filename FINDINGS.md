@@ -6734,3 +6734,28 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
     it is refused, named. The door test: all as expected (exit 0); spirv-val accepts all 18 shaders it wrote. (The
     test's build script returns 1 at its end from its own error check, not from the test or spirv-val.)
 - In the port: d3d12core.dll of vkd3d-xbox 93dffe82.
+
+## 2026-12-01 - the video draws into the shown layer; its layers' views took the archive road and were refused (port starts 15:40 and 15:42; built, in the port, not started yet)
+
+- **The starts of 15:40:11 and 15:42:40** (runs/2026-12-01-1540-port, runs/2026-12-01-1542-port), with the door
+  answering the flat-scratch base: both into the first mission (131 s, frame 1028; 81 s, frame 1055), both ended on
+  the ray-tracing library's 40-bit address check, as at 15:07; the graphics driver stayed well. ExCorvus: still no
+  intro video ("i think these new things may get triggered too late, or after the fact").
+- **Withdrawn:** "the rectangle's picture never reaches the screen". The rectangle look compares only plane 0 of the
+  present (1920 x 1080). The rectangle draws into the program's two 3840 x 2160 screen surfaces (device slot 127, on
+  their blocks at 0x27637170000 and 0x27639150000), and those are plane 1, the layer laid over the scene. The
+  picture and the screen were already one memory.
+- **The video's layers:** the video is 3840 x 2160. The program places nine one-channel textures (format 61) in rows,
+  three sets of one 3840 x 2160 and two 1920 x 1080 (brightness and the two colour layers), at about 13 s, in its view
+  for the graphics side only; the weave made each on the pool's own pages the page record names (one memory) and
+  answered the program's Map of each with those pool pages, where the processor writes the decoded frames.
+- **The gap:** a view the program asks by address (device slot 70) at an address behind the page record went to the
+  archive road even when a texture the program placed lies there; that road reads only AMD's block modes, so a view
+  of a texture in rows was refused, "layout number 0x100 (not one of AMD's block modes)": 14,934 times in each start,
+  from about 33 s on. The draw that composes the video never got its layers.
+- **Built** (weave/d3d12_xs.cpp, whiwhi b7e21be; ExCorvus: "send those 4 preprocessed videolayers to the cpu
+  unchanged. let it do the bink instructions that this code already carries by itself"): at such an address, when a
+  texture in rows lies there on exactly the pool page the record shows now, the view names that very texture
+  (named_placed, its own format only): one memory, nothing copied, nothing laid anew; the program's own shader does
+  the rest. A texture whose page the record has since moved, and every texture in AMD's block modes there, take the
+  archive road as before. weave\build.cmd 27 of 27. In the port.
