@@ -6616,3 +6616,34 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   - weave/addr_bridge.cpp: opt4space set again (AMD's Balanced mode). 256 x 256 BC1 one level: 0x116, 32,768 bytes;
     with 7 levels 0x11a, 64 KiB, unchanged. whiwhi_addr.dll rebuilt.
   - weave/tests/test_xg.cpp: those two. weave\build.cmd 27 of 27.
+
+## 2026-12-01 - into the first mission; the texel place answered (port start 14:55; built, in the port, not started yet)
+
+- **Her start of 14:55:45 as a Series S** (5da2374): "visibly unchanged, data will say what is up". The weave's first
+  line: "the save drive T:\: 2 crash file(s) of earlier starts (42107836 bytes) moved to
+  %LOCALAPPDATA%\whiwhi\crash-notes" - the mover works. The program did not stop at its loading check (texture 29
+  answered 32 KiB, as its archive piece). It ran 107.9 s, the furthest ever: its crash note says frame 1733, "Game
+  Running", a mission running (0x98c85f2a), five script threads, the player at (-1782.7, -1913.0, 5.0), the camera at
+  (1847.0, 147.3, 5.4), 2,310 streaming requests, 2,463 MB of its tile heap in use. Nothing of it on the screen.
+  runs/2026-12-01-1455-port.
+- **The fall:** an access violation reading at 0x2066ecac001 at image+0x51df08a (fn 0x51df030). The function calls the
+  texture layout library object's method +0x30 and reads a 16-bit value at the texture's address plus the answer,
+  scaled into a float. The weave's library answered +0x30 "not implemented" (0x80004001, rax at the fault), and the
+  program read at its address plus that. The log's note: "the texture object's method at offset 0x30 was called
+  (returns to image+0x5151e81) - not provided, answered not implemented [texture 128 x 4, format code 11]". The record
+  (docs/console-libs/xg-xs.md section 5) had +0x30 as never called by the four known users; fn 0x5151c90 (call at
+  image+0x5151e7d) and fn 0x51df030 (at image+0x51df086) call it through the program's own wrapper (+0x08 the object,
+  +0x14 the level, +0x1c the slice): plane 0, the level, x (64-bit), y, the slice or layer, a sample 0, a place for a
+  bit position (none) - and use the answer as a byte offset. A table of curves, 128 x 4 texels of four 16-bit values,
+  read by the processor.
+- **Built** (ExCorvus: "yes, let's build it, woohoo"):
+  - weave/xg_xs.cpp: the object's +0x30 answers the texel's place in the layout the library gives the program: in rows
+    the level's start, the slice's (or a volume layer's) start, the row and the column; in AMD's block modes AMD's own
+    library's place for the element; a block-compressed texel lies in its 4 x 4 block; a depth texture's plane 1 is its
+    stencil plane after the depth plane; a bit position asked for is 0. A plane or level the texture does not have is
+    answered 0 and said in the log.
+  - weave/addr_bridge.cpp, addr_bridge.h: whiwhi_addr_place, AMD's library's place for one element
+    (Addr2ComputeSurfaceAddrFromCoord, the call its self-check compares with). whiwhi_addr.dll rebuilt.
+  - weave/tests/test_xg.cpp: in a 512 x 512 BC1 texture of 10 levels in mode 10, the place named for every third and
+    fifth texel of level 2 holds the 8 bytes of its block as the copy method put them; a 128 x 4 texture of format 11
+    in rows: texel 5 of row 2 at byte 2,088, texel 127 of row 3 at byte 4,088. weave\build.cmd 27 of 27.
