@@ -146,6 +146,13 @@ WHIWHI_XMEM_API void whiwhi_xmem_statistics(WhiwhiXmemStatistics* out);
 WHIWHI_XMEM_API int __stdcall whiwhi_xmem_write_pages(const unsigned long long* entries, unsigned long long place,
                                                       const void* bytes, unsigned long long count);
 
+// Where the physical pages named by `count` consecutive entries lie in this library's own memory, so that a reader
+// (Windows' I/O ring, for the storage library) can put file bytes straight into them: `memory[i]` is the start of
+// the 64 KiB page entry i names, valid while the page is handed out or mapped. The pages count as written. All or
+// nothing: returns 1, or 0 with nothing given when an entry names no page that is handed out.
+WHIWHI_XMEM_API int __stdcall whiwhi_xmem_page_memory(const unsigned long long* entries, unsigned long long count,
+                                                      void** memory);
+
 #ifdef __cplusplus
 }
 #endif
