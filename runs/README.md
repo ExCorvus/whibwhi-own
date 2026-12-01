@@ -83,3 +83,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1902-port` | ExCorvus's port start with the resource heap taken by number; 237 of 2048 made, the heap's plain reads "not yet"; the XboxBvhBuilder exception |
 | `2026-12-01-1934-port` | ExCorvus's port start, the same build: "it looked the same"; the XboxBvhBuilder exception |
 | `2026-12-01-1946-port` | ExCorvus's port start: the storage reads turned down named by file (BCPack from ttdb_graphics, empty pages from the props, maps, interiors and graphics texture databases); the XboxBvhBuilder exception |
+| `2026-12-01-1955-port` | ExCorvus's port start, played until it stopped by itself: the door named 16 shaders by brightness weights (a check too loose), none with the video's numbers; the XboxBvhBuilder exception |
