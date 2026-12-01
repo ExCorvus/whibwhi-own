@@ -7571,3 +7571,12 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   stack: the upscaler's own frame (rsp+0x70) and Windows' copy of the registers at the fault (rcx, beside the faulting
   instruction d3d12core.dll+0x1a28d). The dump holds no other trace of where it came from.
 - Not established; nothing built.
+## 2026-12-01 - an object kept on another one is kept as the wrapper the caller gave (built, in the port, not started yet)
+
+- **Built** (ExCorvus chose it: "1"; weave/d3d12_xs.cpp, w_set_private_interface, e20a282): slot 5 of every object
+  with a PC object behind it (SetPrivateDataInterface, the public order) hands the object to keep to the PC object as
+  the caller gave it, the weave's wrapper included; until now it was replaced by its PC object on the way in (as every
+  forwarded slot does), so slot 3 (GetPrivateData) gave it back bare. The PC library holds the kept object through
+  its AddRef and Release, which the wrapper has. Objects with no PC object behind them keep their answers as before.
+  Whether the installation's upscaler took this path to the bare heap of 23:11 is not proven: if the start ends the
+  same way, the path is another one. weave\build.cmd 27 of 27; d3d12_xs.dll in the port, weave_files.txt names e20a282.
