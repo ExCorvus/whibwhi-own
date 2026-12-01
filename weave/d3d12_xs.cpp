@@ -2188,6 +2188,13 @@ std::size_t through_page_record(unsigned long long address, std::size_t want, st
 }
 namespace look {
 
+// The table a looked-at rectangle reads (its place in the program's memory and its step), read again at the next
+// present: the look reads a table when the draw is recorded, and a program may write a table's descriptions only
+// before it hands the list over. 0 when none is waiting.
+std::atomic<unsigned long long> g_table_again{0};
+std::atomic<unsigned> g_table_again_step{0};
+std::atomic<double> g_table_again_seconds{0};
+
 // The first numbers at an address of the program's memory, as floating-point numbers: read where the processor can
 // read them, or through the program's page record when they lie in its view for the graphics side only.
 std::string numbers_at(unsigned long long address, unsigned long long bytes) {
@@ -2336,6 +2343,11 @@ void report(Wrap* list, unsigned long long n) {
                               type, heap_bytes, heap_title, heap_pc, offset, offset / step,
                               title ? memory_at(title, step * 8ull).c_str() : "no address of the program's");
                 line += t;
+                if (title && g_table_again.load() == 0) {
+                    g_table_again_step = step;
+                    g_table_again_seconds = flow::run_seconds();
+                    g_table_again = title;
+                }
                 for (unsigned k = 0; k < 8; ++k) {
                     const unsigned long long place = cpu + static_cast<unsigned long long>(k) * step;
                     std::string said = at_handle(place);
@@ -2398,6 +2410,26 @@ void report(Wrap* list, unsigned long long n) {
 void present(const Wrap* surface) {
     static std::atomic<unsigned long long> presents{0};
     const unsigned long long n = ++presents;
+    if (const unsigned long long table = on() ? g_table_again.exchange(0) : 0) {
+        const unsigned step = g_table_again_step.load();
+        std::string text;
+        for (unsigned k = 0; k < 4; ++k) {
+            const unsigned long long at = table + static_cast<unsigned long long>(k) * step;
+            std::uint32_t w[8] = {};
+            if (!can_read(reinterpret_cast<const void*>(at), step)) {
+                text += " | " + std::to_string(k) + ": cannot be read";
+                continue;
+            }
+            std::memcpy(w, reinterpret_cast<const void*>(at), step < 32 ? step : 32);
+            char t[160];
+            std::snprintf(t, sizeof(t), "%s%u: %08x %08x %08x %08x %08x %08x %08x %08x", k ? " | " : "", k, w[0], w[1],
+                          w[2], w[3], w[4], w[5], w[6], w[7]);
+            text += t;
+        }
+        logf("[rectangle look] the table of the rectangle at %.1f s (the program's 0x%llx), read again at present %llu "
+             "(%.1f s), after the program handed its lists over: %s\n",
+             g_table_again_seconds.load(), table, n, flow::run_seconds(), text.c_str());
+    }
     if (!on() || !surface || !(n <= 4 || ((n & (n - 1)) == 0 && n <= 4096))) {
         return;
     }
