@@ -54,7 +54,10 @@ inside it. Agreed with her the same evening ("yes, good recommendation"); the op
 
 1. **Memory (R, G).** The installation's ray-tracing library takes only addresses below 1 TiB (40 bits); the
    program's memory lies above. Every start ends there, at about 90 s. NO. The memory below 1 TiB was built and
-   undone after the driver timeout (FINDINGS 2026-12-01, "DRIVER TIMEOUT at the port start of 15:17").
+   undone after the driver timeout (FINDINGS 2026-12-01, "DRIVER TIMEOUT at the port start of 15:17"). Put back
+   the same night: the timeout came from the graphics library, which gave the graphics card a second memory of its own
+   each time the driver refused the program's memory; it now asks the driver first and makes no second memory (FINDINGS,
+   "the second memory"): built, not yet seen.
 2. **Storage: the data coming in (S).** Reads turned down by the weave's storage library while loading: BCPack BC5 and
    BC7 textures (ttdb_graphics.ttpf), zlib pieces into pages whose page-table entry is still empty (the props, maps,
    interiors and graphics texture databases), and the queue's method +0x30 ("not implemented"). NO. FINDINGS
