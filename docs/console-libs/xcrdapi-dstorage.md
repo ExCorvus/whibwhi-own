@@ -157,7 +157,10 @@ round, `+0x18` (requests), `+0x20` with a status array and an index (`EnqueueSta
 whatever its registers hold), then `IsComplete`: Microsoft's public order of the queue's methods. The weave answered
 `+0x30` "not implemented" until then. Since then (weave/xcrdapi.cpp, `submit_locked`) the queue holds its entries,
 Windows' own I/O ring reads them at the go straight into their places, and the program's page-table entries are
-looked up at the go.
+looked up at the go. Since 2026-12-01 night the go hands the reads to Windows' I/O ring and returns without waiting;
+Windows' answers are taken when the program next asks a status or enqueues, a read into pages whose entry is still
+empty waits until the program names its page, and each status is written when every entry before it is finished (the
+requests themselves finish in whatever order Windows answers).
 
 ## 7. How many queues, and with what shape
 
