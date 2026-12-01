@@ -177,6 +177,26 @@ bool measuring() {
     return on;
 }
 
+// The video archive (ExCorvus, 2026-12-01: "the intro video isn't a file. it is the shader"): every read the program
+// asks of this library from movies.rpf is written down, the first eight and then at every power of two, with its size
+// and its place in the file, whether or not it is carried out after. Counts only. The program's plain Windows reads of
+// the archive do not pass through this library.
+void note_video_archive(const File* file, unsigned long long number, unsigned long bytes, unsigned long long offset) {
+    const wchar_t* name = wcsrchr(file->path.c_str(), L'\\');
+    name = name ? name + 1 : file->path.c_str();
+    if (_wcsicmp(name, L"movies.rpf") != 0) {
+        return;
+    }
+    static std::atomic<unsigned long long> reads{0}, total{0};
+    const unsigned long long n = ++reads;
+    const unsigned long long b = (total += bytes);
+    if (n <= 8 || (n & (n - 1)) == 0) {
+        logf("the video archive: request #%llu asks %lu bytes at %llu of movies.rpf (%llu read(s) of it asked so far, %llu "
+             "bytes)\n",
+             number, bytes, offset, n, b);
+    }
+}
+
 // Measurement: one line each time a file reaches a new highest number of reads open at once (first 32 lines),
 // naming the thread that started the read.
 std::atomic<int> g_overlap_lines{0};
@@ -818,6 +838,7 @@ long carry_out(Queue* q, const unsigned char* r, unsigned long long number) {
     if (coding == 0 && source_bytes != destination_bytes) {
         return refuse("a plain copy whose two sizes differ", kNotImplemented);
     }
+    note_video_archive(file, number, source_bytes, offset);
     if (by_entries) {
         const unsigned long long entries = (place + destination_bytes + kPageBytes - 1) / kPageBytes;
         if (!can_read(destination, entries * 8)) {
