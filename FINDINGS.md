@@ -6163,3 +6163,28 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   - new log lines: "the screen's beat: ..." (which screen, Windows' refresh rate for it, how many refreshes the
     program's interval is); "WaitFrameEventX: ... (on the screen's beat)".
   - weave\build.cmd 27 of 27.
+## 2026-12-01 - the screen surface on its own block: no longer held twice (built, in the port, not started yet)
+
+- **The rectangle look of the port start of 05:15:** the program draws its rectangle into a texture it places at an
+  address of its own (device slot 133) and presents a screen surface it made at device slot 127; every present said
+  "it is NOT the picture the last rectangle drew into". The program names that screen surface at its present itself.
+- **ExCorvus:** "they aren't meant to be pushed into the different memoryheaps, not that the memory the game and the
+  weave create independently aren't allowed to draw the frame together which then lands in the ram-vram
+  memorypool". And on what fills the screen surface: "the calculating shaders are coming from the other part of the
+  picture. it's drawn by thousands of tiny shaders. but let's build it".
+- **What was held twice:** the program creates its two screen surfaces (3840 x 2160, format 28, flags 0x300005: drawn
+  into and written by shaders, made in the writable layout) and the weave asked the memory library for each one's
+  block, as the console's graphics library is inferred to, then made the PC surface in the PC device's own memory
+  beside it. The block stood empty (listed since 2026-11-26 among the answers that say yes with less behind them).
+- **Built**, the vkd3d fork (e9a1fc1e): a texture in rows on memory or on a heap may be drawn into and written by
+  shaders, where its description allows it and the driver says it can for that format in rows (each "no" is said
+  with the format); a depth target is still refused; and a texture on memory takes no memory past its own rows.
+- **Built**, weave/d3d12_xs.cpp (d5ec459): device slot 127 asks for the block first, and the fork makes the screen
+  surface on it, in rows, read through the page record first as every picture on the program's memory is. On its
+  block it is what such a picture is: its address is that memory (Map, the GPU address), and a view the program asks
+  for at that address names the surface. Where it cannot be made there, the log says why and the surface is the PC
+  device's own as before. The block is given back only after the PC surface has let go of it.
+- **Not known:** whether the program's picture reaches the screen surface once it lies on its block. New log lines:
+  "device slot 127: the screen surface ... lies on its own block" or "... is NOT on its block ...: <why>"; the
+  present look says "lying on" or "beside" a block.
+- In the port since 07:02 (weave_files.txt). weave\build.cmd 27 of 27.
