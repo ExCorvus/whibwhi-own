@@ -50,3 +50,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1455-port` | ExCorvus's port start with AMD's balanced mode and the crash files moved: past loading into the first mission, 108 s, frame 1733; fell on the texel place answered "not implemented" |
 | `2026-12-01-1507-port` | ExCorvus's port start with the texel place answered: 80 s, first mission, people and vehicles in the world; ended on the ray-tracing library's 40-bit address check |
 | `2026-12-01-1517-port` | ExCorvus's port start with the program's memory below 1 TiB: the first FSR dispatch, then the driver refused the memory at the low addresses and TIMED OUT |
+| `2026-12-01-1540-port` | ExCorvus's port start with the door answering the flat-scratch base: 131 s, frame 1028, first mission; ended on the ray-tracing library's 40-bit address check; intro video empty |
+| `2026-12-01-1542-port` | ExCorvus's second port start of the same build: 81 s, frame 1055, first mission; the same 40-bit check; intro video empty |
