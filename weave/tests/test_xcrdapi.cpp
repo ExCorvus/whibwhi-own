@@ -1,9 +1,10 @@
 // Unit tests for the storage library (no GPU, no game data): the built xcrdapi.dll beside this test must export
 // DStorageGetFactory and answer the console factory identifier with its own factory in the console method
-// layout. Its queue holds its entries until the go (Submit, or more than half its capacity filled), then has Windows
-// read a plain read and a zlib piece into the destination, looks the program's page-table entries up at the go,
-// leaves the destination alone for every request it cannot carry out, and reports through a status entry, in order,
-// what really happened.
+// layout. Its queue holds its entries until the go (Submit, or more than half its capacity filled), then hands the
+// reads to Windows without waiting; when the program asks a status, the bytes Windows has read are put in their
+// place: a plain read and a zlib piece into the destination, or into the physical pages the program's page-table
+// entries name, waiting while an entry is still empty. It leaves the destination alone for every request it cannot
+// carry out, and reports through a status entry, in order, what really happened.
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -143,13 +144,21 @@ int main() {
     const auto go = [&] { return slot4(queue, 6, reinterpret_cast<void*>(0x120)); };  // registers as the program's
     const auto complete = [&] { return slot4(status, 3, reinterpret_cast<void*>(0)); };
     const auto result = [&] { return slot4(status, 4, reinterpret_cast<void*>(0)); };
+    // The go returns without waiting for Windows; the program asks the status until it is written, as here (at most
+    // five seconds).
+    const auto wait_complete = [&] {
+        for (int i = 0; i < 5000 && complete() != 1; ++i) {
+            Sleep(1);
+        }
+        return complete() == 1;
+    };
 
     // 7. Before the queue writes it, a status entry has no result.
     CHECK(complete() == 0);
     CHECK(result() == kPending);
 
     // 8. A plain copy and a zlib piece are held until the go: nothing arrives at queueing, the status written after
-    //    them has no result yet; at the go the bytes arrive (read by Windows) and the status says success.
+    //    them has no result yet; after the go the bytes arrive (read by Windows) and the status says success.
     unsigned char dest[0x100];
     std::memset(dest, 0xEE, sizeof(dest));
     std::vector<unsigned char> text(1000 + 64, 0xEE);
@@ -165,6 +174,7 @@ int main() {
     CHECK(dest[0] == 0xEE && text[0] == 0xEE && roomy[0] == 0xEE);
     CHECK(complete() == 0);
     CHECK(go() == 0);
+    CHECK(wait_complete());
     CHECK(std::memcmp(dest, content + 0x40, 0x80) == 0);
     CHECK(dest[0x80] == 0xEE && dest[0xff] == 0xEE);
     bool letters = true;
@@ -211,6 +221,7 @@ int main() {
     CHECK(enqueue(request) == 0);
     CHECK(status_at(0) == 0);
     CHECK(go() == 0);
+    CHECK(wait_complete());
     CHECK(untouched());
     CHECK(small[999] == 0xEE && small[1062] == 0xEE);
     CHECK(complete() == 1);
@@ -222,11 +233,13 @@ int main() {
     CHECK(enqueue(request) == 0);
     CHECK(status_at(0) == 0);
     CHECK(go() == 0);
+    CHECK(wait_complete());
     CHECK(result() == 0);
     CHECK(std::memcmp(dest, content + 0x40, 0x80) == 0);
 
     // 10. The automatic go: a queue of 4 places submits on its own when its Enqueue calls fill more than 2 since the
-    //     last go - the third request arrives without Submit.
+    //     last go - the third request is handed to Windows without Submit, and its bytes are there when a status
+    //     written after it says so.
     {
         unsigned char small_desc[0x20] = {};
         *reinterpret_cast<unsigned long*>(small_desc + 0x08) = 4 | (2ul << 16);
@@ -244,6 +257,9 @@ int main() {
             CHECK(a[0] == 0xEE && b[0] == 0xEE);
             make(request, 0, c, 0x10, file, 0x20, 0x10);
             CHECK(slot4(four, 3, request) == 0);
+            CHECK(slot4(four, 4, status, reinterpret_cast<void*>(0)) == 0);
+            CHECK(slot4(four, 6, reinterpret_cast<void*>(0x120)) == 0);
+            CHECK(wait_complete());
             CHECK(std::memcmp(a, content, 0x10) == 0 && std::memcmp(b, content + 0x10, 0x10) == 0 &&
                   std::memcmp(c, content + 0x20, 0x10) == 0);
             release_com(four);
@@ -254,8 +270,9 @@ int main() {
     //     fn 0x4ffd520 sends it, with the place in the first page at +0x10): the entries are looked up at the go,
     //     so an entry the program fills after queueing and before the go counts; Windows reads the plain bytes
     //     straight into the pages, from the place on into the next page; a zlib piece is decoded into them. An entry
-    //     still empty at the go: nothing is written, and the status says so. The pages come from xmem.dll beside the
-    //     test, as in the program's process.
+    //     still empty at the go: Windows reads the bytes, they wait, nothing is written and the status is not written
+    //     until the program names the page; then they are placed and the status says success. The pages come from
+    //     xmem.dll beside the test, as in the program's process.
     {
         const HMODULE xmem = LoadLibraryA("xmem.dll");
         CHECK(xmem != nullptr);
@@ -292,22 +309,38 @@ int main() {
                 entries[1] = pages[1];
                 CHECK(range[0x10000 - 0x20] == 0);
                 CHECK(go() == 0);
+                CHECK(wait_complete());
                 CHECK(std::memcmp(range + 0x10000 - 0x20, content + 0x40, 0x80) == 0);
                 CHECK(range[0x10000 - 0x21] == 0);
                 CHECK(range[0x10000 + 0x100] == 'a' && range[0x10000 + 0x100 + 999] == 'a' &&
                       range[0x10000 + 0x100 + 1000] == 0);
                 CHECK(result() == 0);
-                // An entry still empty at the go, and a place that is not inside a page: nothing is written.
-                unsigned long long empty[1] = {0};
-                make(request, 0x200000, empty, 0x10, file, 0x40, 0x10);
+                // An entry still empty at the go: the bytes wait for the program to name its page.
+                unsigned long long late[1] = {0};
+                make(request, 0x200000, late, 0x10, file, 0x40, 0x10);
                 CHECK(enqueue(request) == 0);
+                CHECK(status_at(0) == 0);
+                CHECK(go() == 0);
+                for (int i = 0; i < 100; ++i) {
+                    CHECK(complete() == 0);
+                    Sleep(1);
+                }
+                CHECK(range[0] == 0);
+                late[0] = pages[0];
+                CHECK(wait_complete());
+                CHECK(result() == 0);
+                CHECK(std::memcmp(range, content + 0x40, 0x10) == 0 && range[0x10] == 0);
+                // A place that is not inside a page: nothing is written, and the status says so. (The start of the
+                // second page holds the end of the first request's bytes, which ran on from the first page.)
+                const unsigned char second_page_before = range[0x10000];
                 make(request, 0x200000, entries, 0x10, file, 0x40, 0x10);
                 *reinterpret_cast<unsigned long long*>(request + 0x10) = 0x10000;
                 CHECK(enqueue(request) == 0);
                 CHECK(status_at(0) == 0);
                 CHECK(go() == 0);
+                CHECK(wait_complete());
                 CHECK(result() < 0);
-                CHECK(range[0] == 0);
+                CHECK(range[0x10000] == second_page_before && second_page_before == content[0x40 + 0x20]);
             }
         }
     }
@@ -324,6 +357,7 @@ int main() {
     CHECK(enqueue(request) == 0);
     CHECK(status_at(0) == 0);
     CHECK(go() == 0);
+    CHECK(wait_complete());
     CHECK(result() < 0);
     file = nullptr;
 
