@@ -6697,3 +6697,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Undone** (ExCorvus: "yes your recommendation"): weave/xmem.cpp and weave/tests/test_xmem.cpp are back as before
   27e2d17, with a note in xmem.cpp; the 40-bit line stays open until the driver's reason for refusing the memory at
   low addresses is known. Next: a small probe of the driver outside the program, with her word.
+- **The driver probe** (weave/tools/vkhost_import_probe.cpp, three rounds, run visibly by the agent with her word:
+  "yes", "yes", "let's try it"; only questions to the driver, nothing submitted to the graphics card). On this PC (AMD
+  Radeon RX 9070 XT, host pointers aligned to 4096 bytes), each case high up (where Windows places memory by itself)
+  and below 1 TiB, with the same answers in both places: a piece of 256 MiB taken over exactly - taken; the same piece
+  and 64 KiB past its end into free address space - refused with VK_ERROR_INVALID_EXTERNAL_HANDLE (-1000072003), the
+  code of 15:17; a range across two pieces side by side - taken; 256 MiB + 64 KiB from inside 1.25 GiB of
+  write-combined memory (protect 0x404, as the refused ranges of 15:17) - taken; a second range 64 KiB earlier while the
+  first is kept - taken; 64 overlapping ranges of 256 MiB + 64 KiB, 64 KiB apart, all kept - 64 taken. So the 40-bit
+  line itself is not refused by the driver, and none of the shapes of 15:17 is refused on its own.
+- **Read again in the log of 15:17:** Windows' own description of each refused range (the fork's line "what Windows
+  says about memory"): one committed private piece, write-combined, inside an allocation from 0x880000000 of over a GiB -
+  nothing past an end. After each refusal the graphics library used memory of its own for the card's side ("memory of
+  vkd3d's own is used for the GPU side instead"), 256 MiB each time, 64 different ranges, many of them more than once:
+  more than the card's 16 GB. Then the submissions failed (VK_ERROR_OUT_OF_DEVICE_MEMORY) and the device was lost. Not
+  known: what started the first refusal, at 78 s, right after the first FSR dispatch.
+- **Agreed (ExCorvus: "yes, i agree"):** no more probes for this; the 40-bit line stays undone. When it is taken up
+  again, the weave says at the first refusal how much the driver has taken over and how much of the card's memory is
+  free. Next: the door learns the flat-scratch answer.
