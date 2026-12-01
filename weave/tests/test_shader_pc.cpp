@@ -2553,6 +2553,16 @@ int main() {
             std::printf("  the setreg reason was: %s\n", refused.reason.c_str());
         }
 
+        // Setting the flat-scratch base (hardware register 20, all 32 bits, to 0, as the program's shaders do) is the
+        // graphics driver's on the PC: the program is written and computes what follows it.
+        {
+            P body;
+            body.push_back(0xB0000000u | (21u << 23) | (20u | (0u << 6) | (31u << 11)));
+            body.push_back(0x00000000u);
+            vop1(body, 1, 3, kLit, 0x12345678u);
+            expect_v3("s_setreg_imm32_b32 into the flat-scratch base, then v_mov_b32", body, 0, 0, 0, 0x12345678u);
+        }
+
         // A program that was not decoded.
         DecodedShader bad;
         input.program = &bad;
