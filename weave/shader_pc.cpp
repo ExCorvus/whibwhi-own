@@ -1785,6 +1785,19 @@ private:
                 op(Opcode::kImul, {dxbc::null_operand(), D(a_), rs(reg), U(extended)});
                 set_s(reg, T(a_));
                 return;
+            case 21: {
+                // s_setreg_imm32_b32: a hardware register's field set to the constant word that follows. The 16-bit
+                // field names it as AMD's public instruction manual (RDNA 2) gives it: register [5:0], first bit
+                // [10:6], bits minus one [15:11]. Not written yet: which setting the program's shaders set, and to
+                // what, decides the PC's answer (ExCorvus, 2026-12-01: "go ahead"), so the refusal names it.
+                const unsigned hwreg = raw & 0x3Fu, first = (raw >> 6) & 0x1Fu, bits = ((raw >> 11) & 0x1Fu) + 1;
+                const std::uint32_t value = ins.word_count >= 2 ? ins.words[1] : 0;
+                char detail[120];
+                std::snprintf(detail, sizeof detail, "hardware register %u%s, bits %u to %u, set to 0x%x", hwreg,
+                              hwreg == 1 ? " (MODE)" : "", first, first + bits - 1,
+                              ins.word_count >= 2 ? static_cast<unsigned>(value) : 0xFFFFFFFFu);
+                refuse(not_written(ins, detail));
+            }
             default:
                 break;
         }
