@@ -11135,6 +11135,98 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
     return 0;
 }
 
+// ---- one picture for one memory ----------------------------------------------------------------------------------
+//
+// ExCorvus, 2026-12-01: "they don't need to match at first glance, they need to match in the end". The program names one
+// memory by more than one address: its memory has two views, one physical page can be mapped at two addresses
+// (FINDINGS 2026-11-26: "one page mapped at two addresses is the same memory at both"), and a page of its view for the
+// graphics side shows a page of its pool (the page record). The rectangle look showed the program drawing its picture
+// into a texture it places at an address of its own (device slot 133) while it shows a display surface (device slot
+// 127), whose memory is a block the game budgets; the weave had given each name a PC picture of its own. On the Windows
+// console a texture is its memory: where two names end at the same memory they are one picture. So a display surface is
+// noted with the memory its block ends at, and a texture the program places later for drawing into, on that same memory
+// (its first and its last byte) and of the same size and format, is handed the surface's PC picture. The memory an
+// address ends at: through the page record to the pool when it lies in the view for the graphics side, then the physical
+// page the memory library mapped there; an address with no physical page behind it ends at itself. The first textures
+// placed for drawing into say whether they met a surface's memory, either way.
+namespace one_memory {
+
+using PageNumberFn = int (*)(const void*, unsigned*);
+
+unsigned long long end_of(unsigned long long address) {
+    static const auto page_number = reinterpret_cast<PageNumberFn>(xmem_function("whiwhi_xmem_page_number"));
+    unsigned long long at = address;
+    unsigned pool_page = 0;
+    if (g_pool_address && whiwhi_d3d12_view_page(address, &pool_page)) {
+        at = static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(g_pool_address)) +
+             (static_cast<unsigned long long>(pool_page) << 16) + (address & 0xFFFFull);
+    }
+    unsigned number = 0;
+    if (page_number && page_number(reinterpret_cast<const void*>(at), &number)) {
+        return (1ull << 63) | (static_cast<unsigned long long>(number) << 16) | (at & 0xFFFFull);
+    }
+    return at;
+}
+
+std::string words_of(unsigned long long end) {
+    char text[96];
+    if (end >> 63) {
+        std::snprintf(text, sizeof(text), "physical page %llu (+0x%llx)", (end & ~(1ull << 63)) >> 16, end & 0xFFFFull);
+    } else {
+        std::snprintf(text, sizeof(text), "0x%llx (no physical page of the memory library behind it)", end);
+    }
+    return text;
+}
+
+struct Surface {
+    unsigned long long block = 0, bytes = 0, first = 0, last = 0;
+    ID3D12Resource* pc = nullptr;  // one reference of this record's own
+    D3D12_RESOURCE_DESC desc{};
+};
+std::mutex g_lock;
+std::vector<Surface> g_surfaces;
+
+void note_surface(unsigned long long block, unsigned long long bytes, ID3D12Resource* pc) {
+    if (!block || !bytes || !pc) {
+        return;
+    }
+    Surface s;
+    s.block = block;
+    s.bytes = bytes;
+    s.first = end_of(block);
+    s.last = end_of(block + bytes - 1);
+    s.pc = pc;
+    s.desc = pc->GetDesc();
+    pc->AddRef();
+    {
+        std::lock_guard<std::mutex> hold(g_lock);
+        g_surfaces.push_back(s);
+    }
+    logf("[one memory] the display surface whose block is at 0x%llx (%llu bytes) ends at %s, its last byte at %s\n",
+         block, bytes, words_of(s.first).c_str(), words_of(s.last).c_str());
+}
+
+// The PC picture of a display surface whose memory a texture placed at `address` with this description ends at, with
+// one reference for the caller; nullptr when there is none. `first` says where the address ends.
+ID3D12Resource* surface_at(unsigned long long address, const D3D12_RESOURCE_DESC& d, unsigned long long& block,
+                           unsigned long long& first) {
+    first = end_of(address);
+    std::lock_guard<std::mutex> hold(g_lock);
+    for (const Surface& s : g_surfaces) {
+        if (s.first != first || s.desc.Width != d.Width || s.desc.Height != d.Height || s.desc.Format != d.Format ||
+            s.desc.DepthOrArraySize != d.DepthOrArraySize || s.desc.MipLevels != d.MipLevels ||
+            s.desc.SampleDesc.Count != d.SampleDesc.Count || end_of(address + s.bytes - 1) != s.last) {
+            continue;
+        }
+        s.pc->AddRef();
+        block = s.block;
+        return s.pc;
+    }
+    return nullptr;
+}
+
+}  // namespace one_memory
+
 unsigned element_bytes(unsigned format);
 namespace file_textures {
 bool typeless_format(unsigned format);
@@ -11222,6 +11314,34 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     if (wanted_writable) {
         pc_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(static_cast<unsigned>(pc_desc.Flags) &
                                                           ~static_cast<unsigned>(D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS));
+    }
+    // One memory, one picture (one_memory): a texture placed for drawing into on the memory of a display surface is
+    // that surface.
+    if (static_cast<unsigned>(desc->Flags) & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET) {
+        unsigned long long block = 0, first = 0;
+        ID3D12Resource* const surface = one_memory::surface_at(address, *desc, block, first);
+        static std::atomic<int> told{0};
+        if (surface) {
+            Wrap* wrapped = wrap_kind(surface, kResource);
+            wrapped->title_address = address;
+            wrapped->placed_texture = true;
+            placed_textures::note(wrapped);
+            *out = wrapped;
+            if (told.fetch_add(1) < 12) {
+                logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d) is drawn into and ends at the same "
+                     "memory as the display surface whose block is at 0x%llx (%s): the surface's PC picture is handed "
+                     "over, one picture for both names\n",
+                     address, static_cast<unsigned long long>(desc->Width), desc->Height, static_cast<int>(desc->Format),
+                     block, one_memory::words_of(first).c_str());
+            }
+            return 0;
+        }
+        if (told.fetch_add(1) < 12) {
+            logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d) is drawn into; it ends at %s, where no "
+                 "display surface lies\n",
+                 address, static_cast<unsigned long long>(desc->Width), desc->Height, static_cast<int>(desc->Format),
+                 one_memory::words_of(first).c_str());
+        }
     }
     // A description in one of AMD's block modes lies in the Windows console's arrangement (the texture library lays it
     // so since 2026-11-30, and the archives hold it so), not in the rows this road reads.
@@ -14522,6 +14642,9 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
     wrapped->requested_bytes = block_bytes;
     wrapped->requested_attributes = kDisplaySurfaceAttributes;
     *out = wrapped;
+    if (block) {
+        one_memory::note_surface(block, block_bytes, resource);
+    }
     if (show) {
         if (block) {
             logf("device slot 127: a real PC surface was created and wrapped; %llu bytes were asked of XMemAlloc for "
