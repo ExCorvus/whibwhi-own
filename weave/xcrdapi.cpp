@@ -231,6 +231,7 @@ constexpr long kPending = static_cast<long>(0x8000000AL);  // E_PENDING: no resu
 struct StatusEntry {
     std::atomic<long> result{kPending};
     std::atomic<bool> complete{false};
+    std::atomic<void*> owner{nullptr};  // the queue that holds the write, moved forward when the program asks
 };
 
 struct StatusArray {
@@ -250,6 +251,8 @@ struct Held {
     unsigned long index = 0;
 };
 
+struct Batch;
+
 struct Queue {
     Com com;
     unsigned long long capacity = 0;
@@ -262,9 +265,13 @@ struct Queue {
     std::mutex lock;
     std::vector<Held> held;
     unsigned long long since_submit = 0;
-    // Windows' I/O ring of this queue, made at its first submission (null: not made, or Windows has none).
+    // Windows' I/O ring of this queue, made at its first submission (null: not made, or Windows has none), and the
+    // number of its reads on their way.
     HIORING ring = nullptr;
     bool ring_tried = false;
+    UINT32 in_flight = 0;
+    // The goes not finished yet, oldest first.
+    std::vector<Batch*> batches;
     // The first failure since the last status entry was written (0 = none).
     long first_failure = 0;
 };
@@ -274,6 +281,7 @@ struct Queue {
 std::mutex g_objects_lock;
 std::set<const void*> g_files;
 std::set<const void*> g_status_arrays;
+std::set<const void*> g_queues;
 
 void remember_object(std::set<const void*>& set, const void* object) {
     std::lock_guard<std::mutex> lock(g_objects_lock);
@@ -458,9 +466,10 @@ File* make_file(HANDLE h, const std::wstring& path) {
 // ---- status array -----------------------------------------------------------------------------------------
 //
 // An entry has no result until the queue writes it: the program asks for the write (EnqueueStatus), the queue holds
-// it with the requests before it, and writes it when its go reaches it (Submit, or the automatic submission past half
-// the queue's capacity). Then it holds success when every request since the previous entry was carried out, or the
-// first failure among them.
+// it with the requests before it until its go (Submit, or the automatic submission past half the queue's capacity),
+// and writes it when every request before it is finished: Windows has answered its reads and its bytes are in their
+// place. The program's own asking (IsComplete, GetHResult) moves the queue forward. Then the entry holds success when
+// every request since the previous entry was carried out, or the first failure among them.
 //
 // The method order after Release is the public one of IDStorageStatusArray (IsComplete, GetHResult,
 // GetFirstFailure). The image asks for a console identifier, and no call of the image to these three methods
@@ -488,12 +497,22 @@ unsigned long __stdcall sa_release(StatusArray* self) {
     }
     return static_cast<unsigned long>(r);
 }
+void advance_owner(void* owner);
+
+void advance_if_waiting(StatusArray* self, unsigned long index) {
+    if (index < self->capacity && !self->entries[index].complete.load()) {
+        advance_owner(self->entries[index].owner.load());
+    }
+}
+
 int __stdcall sa_iscomplete(StatusArray* self, unsigned long index) {
+    advance_if_waiting(self, index);
     const int answer = index < self->capacity && self->entries[index].complete.load() ? 1 : 0;
     note_status_call("IsComplete", index, answer);
     return answer;
 }
 long __stdcall sa_gethresult(StatusArray* self, unsigned long index) {
+    advance_if_waiting(self, index);
     const long answer = index < self->capacity ? self->entries[index].result.load()
                                                : static_cast<long>(0x80070057L);  // E_INVALIDARG
     note_status_call("GetHResult", index, static_cast<unsigned long>(answer));
@@ -818,15 +837,20 @@ PageMemoryFn page_memory_of() {
     return known;
 }
 
-// One read Windows does: `bytes` at `offset` of `file`, straight into `to`.
+struct Plan;
+
+// One read Windows does: `bytes` at `offset` of `file`, into `to`.
 struct Piece {
     const File* file = nullptr;
     void* to = nullptr;
     unsigned long bytes = 0;
     unsigned long long offset = 0;
     std::size_t plan = 0;
+    Plan* owner = nullptr;    // the request it belongs to, set when the go hands it to Windows
     unsigned long error = 0;  // Windows' answer: 0 when every byte arrived
 };
+
+constexpr long kWaiting = 1;  // a request whose bytes are ready while a page-table entry it names is still empty
 
 // A held request, taken apart at the go.
 struct Plan {
@@ -835,10 +859,27 @@ struct Plan {
     unsigned long long options = 0, destination = 0, offset = 0, place = 0;
     unsigned long source_bytes = 0, destination_bytes = 0;
     bool by_entries = false, inflate = false;
+    bool staged = false;             // Windows reads into `packed`: packed, or pages not named yet at the go
     unsigned bcpack = 0;             // DSTORAGE_BCPACK_MODE, 0 for none
     unsigned long intermediate = 0;  // with zlib and BCPack: the size between them (IntermediateSize, +0x34)
-    long result = 0;
-    std::vector<std::uint8_t> packed;  // a packed piece's bytes, read by Windows
+    long result = 0;                 // 0, or the failure (found at the go or when finished)
+    bool finished = false;           // carried out or not, and counted
+    unsigned reads_left = 0;         // Windows' reads still on their way
+    const Piece* failed = nullptr;   // the first read Windows did not give every byte of
+    bool unpacked = false;           // `ready` holds the bytes for their place
+    std::vector<std::uint8_t> packed;  // what Windows read, when it does not go straight to its place
+    std::vector<std::uint8_t> ready;   // the bytes for their place, waiting for the program to name its pages
+    unsigned long long waiting_since = 0;
+    int waits_said = 0;
+};
+
+// One go: the entries held until then, their requests taken apart, and the reads handed to Windows.
+struct Batch {
+    std::vector<Held> held;
+    std::vector<Plan> plans;
+    std::vector<Piece> pieces;
+    std::size_t next = 0;  // the first entry whose turn in the order has not come
+    unsigned long long number = 0;
 };
 
 // whiwhi_bcpack.dll beside this library: the weave's entry point to bcpack-rs (weave/bcpack_bridge; Ahmet Dedeler's
@@ -901,6 +942,17 @@ void count_done(const File* file, const char* kind) {
     ++g_done_total;
 }
 
+// A request whose bytes are ready while a page-table entry it names is still empty: not a failure, it waits for the
+// program to name its page. Counted once, when it begins waiting; when placed it counts again as carried out.
+std::map<std::string, unsigned long long> g_waits_by_file;
+
+void count_wait(const File* file) {
+    std::lock_guard<std::mutex> hold(g_tally_lock);
+    unsigned long long& n = g_waits_by_file[narrow_name(file)];
+    g_tally_new = g_tally_new || n == 0;
+    ++n;
+}
+
 void tally_said() {
     std::lock_guard<std::mutex> hold(g_tally_lock);
     static unsigned long long said_at = 0;
@@ -917,6 +969,10 @@ void tally_said() {
          g_done_total, g_not_total);
     for (const auto& item : g_not_by_reason) {
         logf("storage tally %llu: %llux not carried out: %s\n", tally_number, item.second, item.first.c_str());
+    }
+    for (const auto& item : g_waits_by_file) {
+        logf("storage tally %llu: %llux began waiting for the program to name its page: %s\n", tally_number, item.second,
+             item.first.c_str());
     }
     for (const auto& item : g_done_by_kind) {
         logf("storage tally %llu: %llux carried out: %s\n", tally_number, item.second, item.first.c_str());
@@ -936,6 +992,21 @@ long refuse_plan(const Plan& p, const char* why, long code) {
              rd64(r + 0x38));
     }
     return code;
+}
+
+// The number of page-table entries a request into physical pages covers, and whether every one names a page now.
+unsigned long long entry_count(const Plan& p) {
+    return (p.place + p.destination_bytes + kPageBytes - 1) / kPageBytes;
+}
+
+bool entries_named(const Plan& p) {
+    const auto* entries = reinterpret_cast<const unsigned long long*>(p.destination);
+    for (unsigned long long i = 0; i < entry_count(p); ++i) {
+        if (entries[i] == 0) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Takes a held request apart and names the reads Windows is to do for it; returns 0, or the failure.
@@ -986,20 +1057,26 @@ long plan_request(Plan& p, std::size_t index, std::vector<Piece>& pieces) {
     }
     note_video_archive(p.file, p.held->number, p.source_bytes, p.offset);
 
+    const auto staged = [&] {
+        p.staged = true;
+        p.packed.resize(p.source_bytes);
+        pieces.push_back(Piece{p.file, p.packed.data(), p.source_bytes, p.offset, index});
+        return 0L;
+    };
     if (p.by_entries) {
-        const unsigned long long count = (p.place + p.destination_bytes + kPageBytes - 1) / kPageBytes;
+        const unsigned long long count = entry_count(p);
         if (!can_read(p.destination, count * 8)) {
             return refuse_plan(p, "the page-table entries named are not memory that can be read", kInvalidArgument);
         }
         if (!page_memory_of() || !write_pages()) {
             return refuse_plan(p, "the physical pages cannot be reached (xmem.dll is not in the process)", kFail);
         }
-        if (p.inflate || p.bcpack) {
-            p.packed.resize(p.source_bytes);
-            pieces.push_back(Piece{p.file, p.packed.data(), p.source_bytes, p.offset, index});
-            return 0;
+        if (p.inflate || p.bcpack || !entries_named(p)) {
+            // Packed, or a page the program has not named yet: Windows reads into this library's memory, and the
+            // bytes go to their pages once the program has named them (finish_plan).
+            return staged();
         }
-        // Plain: Windows reads straight into the pages, as they are named now, after the go.
+        // Plain, every page named: Windows reads straight into the pages.
         std::vector<void*> memory(static_cast<std::size_t>(count), nullptr);
         if (!page_memory_of()(reinterpret_cast<const unsigned long long*>(p.destination), count, memory.data())) {
             return refuse_plan(p, "the page-table entries name no physical page that is handed out, at the go; "
@@ -1020,16 +1097,53 @@ long plan_request(Plan& p, std::size_t index, std::vector<Piece>& pieces) {
         return refuse_plan(p, "the destination is not memory that can be written", kInvalidArgument);
     }
     if (p.inflate || p.bcpack) {
-        p.packed.resize(p.source_bytes);
-        pieces.push_back(Piece{p.file, p.packed.data(), p.source_bytes, p.offset, index});
-        return 0;
+        return staged();
     }
     pieces.push_back(Piece{p.file, reinterpret_cast<void*>(p.destination), p.source_bytes, p.offset, index});
     return 0;
 }
 
-// Windows reads the pieces: through the queue's I/O ring, or, where Windows has no ring, with its plain reads.
-void windows_reads(Queue* q, std::vector<Piece>& pieces) {
+// Windows' answer for one read: the read is done, and its request knows when all of its reads are.
+void piece_answered(Piece& piece, unsigned long error) {
+    piece.error = error;
+    if (error && !piece.owner->failed) {
+        piece.owner->failed = &piece;
+    }
+    --piece.owner->reads_left;
+}
+
+// Takes every answer Windows' I/O ring has for this queue. Under q->lock.
+void pop_completions(Queue* q) {
+    if (!q->ring) {
+        return;
+    }
+    IORING_CQE done{};
+    while (ring_api().pop(q->ring, &done) == S_OK) {
+        auto* piece = reinterpret_cast<Piece*>(done.UserData);
+        if (!piece) {
+            continue;
+        }
+        unsigned long error = 0;
+        if (FAILED(done.ResultCode)) {
+            error = static_cast<unsigned long>(done.ResultCode);
+        } else if (done.Information != piece->bytes) {
+            error = ERROR_HANDLE_EOF;
+        }
+        piece_answered(*piece, error);
+        --q->in_flight;
+    }
+}
+
+constexpr UINT32 kRingAnswers = kRingEntries * 8;  // the ring's room for answers not taken yet
+
+// Hands a go's reads to Windows and returns at once: the queue's I/O ring reads them while the program goes on, and
+// their answers are taken when the program next asks (advance_locked). Where Windows has no ring, its plain reads
+// take the pieces now. Under q->lock.
+void windows_start(Queue* q, Batch& b) {
+    for (Piece& piece : b.pieces) {
+        piece.owner = &b.plans[piece.plan];
+        ++piece.owner->reads_left;
+    }
     const RingApi& api = ring_api();
     if (!q->ring_tried) {
         q->ring_tried = true;
@@ -1037,7 +1151,7 @@ void windows_reads(Queue* q, std::vector<Piece>& pieces) {
             IORING_CREATE_FLAGS flags{};
             flags.Required = IORING_CREATE_REQUIRED_FLAGS_NONE;
             flags.Advisory = IORING_CREATE_ADVISORY_FLAGS_NONE;
-            const HRESULT hr = api.create(IORING_VERSION_3, flags, kRingEntries, kRingEntries * 2, &q->ring);
+            const HRESULT hr = api.create(IORING_VERSION_3, flags, kRingEntries, kRingAnswers, &q->ring);
             if (FAILED(hr)) {
                 q->ring = nullptr;
             }
@@ -1054,80 +1168,73 @@ void windows_reads(Queue* q, std::vector<Piece>& pieces) {
         }
     }
     if (!q->ring) {
-        for (Piece& piece : pieces) {
-            if (!read_exactly(piece.file->handle, piece.offset, piece.to, piece.bytes, piece.error)) {
-                if (!piece.error) {
-                    piece.error = ERROR_READ_FAULT;
-                }
+        for (Piece& piece : b.pieces) {
+            unsigned long error = 0;
+            if (!read_exactly(piece.file->handle, piece.offset, piece.to, piece.bytes, error) && !error) {
+                error = ERROR_READ_FAULT;
             }
+            piece_answered(piece, error);
         }
         return;
     }
-    for (std::size_t first = 0; first < pieces.size(); first += kRingEntries) {
-        const std::size_t end = std::min(pieces.size(), first + kRingEntries);
-        UINT32 built = 0;
-        for (std::size_t i = first; i < end; ++i) {
-            Piece& piece = pieces[i];
-            const HRESULT hr = api.read(q->ring, IoRingHandleRefFromHandle(piece.file->handle),
-                                        IoRingBufferRefFromPointer(piece.to), piece.bytes, piece.offset,
-                                        static_cast<UINT_PTR>(i), IOSQE_FLAGS_NONE);
-            if (FAILED(hr)) {
-                piece.error = static_cast<unsigned long>(hr);
-                continue;
-            }
-            ++built;
-        }
+    UINT32 built = 0;
+    const auto hand_over = [&] {
         if (!built) {
-            continue;
+            return;
         }
         UINT32 submitted = 0;
-        const HRESULT hr = api.submit(q->ring, built, INFINITE, &submitted);
+        const HRESULT hr = api.submit(q->ring, 0, 0, &submitted);
         if (FAILED(hr)) {
-            for (std::size_t i = first; i < end; ++i) {
-                if (!pieces[i].error) {
-                    pieces[i].error = static_cast<unsigned long>(hr);
-                }
-            }
+            logf("Windows' I/O ring did not take %u read(s) (0x%08lx)\n", built, static_cast<unsigned long>(hr));
+        }
+        q->in_flight += built;
+        built = 0;
+    };
+    for (Piece& piece : b.pieces) {
+        if (built == kRingEntries) {
+            hand_over();
+        }
+        // No more reads on their way than the ring has room for answers: wait for Windows to answer some.
+        while (q->in_flight + built >= kRingAnswers - kRingEntries) {
+            hand_over();
+            UINT32 submitted = 0;
+            api.submit(q->ring, 1, INFINITE, &submitted);
+            pop_completions(q);
+        }
+        const HRESULT hr = api.read(q->ring, IoRingHandleRefFromHandle(piece.file->handle),
+                                    IoRingBufferRefFromPointer(piece.to), piece.bytes, piece.offset,
+                                    reinterpret_cast<UINT_PTR>(&piece), IOSQE_FLAGS_NONE);
+        if (FAILED(hr)) {
+            piece_answered(piece, static_cast<unsigned long>(hr));
             continue;
         }
-        for (UINT32 n = 0; n < built; ++n) {
-            IORING_CQE done{};
-            if (api.pop(q->ring, &done) != S_OK) {
-                break;
-            }
-            const auto i = static_cast<std::size_t>(done.UserData);
-            if (i < first || i >= end) {
-                continue;
-            }
-            if (FAILED(done.ResultCode)) {
-                pieces[i].error = static_cast<unsigned long>(done.ResultCode);
-            } else if (done.Information != pieces[i].bytes) {
-                pieces[i].error = ERROR_HANDLE_EOF;
-            }
-        }
+        ++built;
     }
+    hand_over();
 }
 
-// After Windows' reads: a read that failed fails its request; a zlib piece is unpacked into its place.
-long finish_plan(Plan& p, const std::vector<Piece>& pieces, std::size_t index) {
-    for (const Piece& piece : pieces) {
-        if (piece.plan == index && piece.error) {
-            count_not(p.file, "Windows' read did not give every byte");
-            log_read_failure(p.held->number, p.file, p.options, piece.offset, piece.bytes, p.destination_bytes,
-                             piece.error, 0);
-            return kFail;
-        }
-    }
+// After Windows has answered every read of a request: a read that failed fails it; packed bytes are unpacked once
+// (zlib, then BCPack, the order of Microsoft's DirectStorage overview); the bytes go to their place, into the
+// program's memory or into the physical pages its page-table entries name as they are now. Returns 0, the failure,
+// or kWaiting while a page entry is still empty (the bytes stay ready for the next time).
+long finish_plan(Plan& p) {
     const unsigned long long number = p.held->number;
-    if (!p.inflate && !p.bcpack) {
+    if (p.failed) {
+        count_not(p.file, "Windows' read did not give every byte");
+        log_read_failure(number, p.file, p.options, p.failed->offset, p.failed->bytes, p.destination_bytes,
+                         p.failed->error, 0);
+        return kFail;
+    }
+    if (!p.staged) {
+        // Windows read straight into the place.
         count_done(p.file, p.by_entries ? "plain, into physical pages" : "plain, into the program's memory");
         if (p.by_entries) {
             static std::atomic<unsigned long long> shown{0};
             const unsigned long long n = shown.fetch_add(1) + 1;
             if (n <= 8 || (n & (n - 1)) == 0) {
                 logf("request #%llu: %lu bytes at offset 0x%llx read by Windows straight into the physical page(s) the "
-                     "program's page-table entries name at the go (the first entry at 0x%llx, from place 0x%llx) - %llu "
-                     "such request(s) so far\n",
+                     "program's page-table entries name (the first entry at 0x%llx, from place 0x%llx) - %llu such "
+                     "request(s) so far\n",
                      number, p.source_bytes, p.offset, p.destination, p.place, n);
             }
         } else if (number <= 3) {
@@ -1136,150 +1243,228 @@ long finish_plan(Plan& p, const std::vector<Piece>& pieces, std::size_t index) {
         }
         return 0;
     }
-    // Unpacked in the order the console's hardware unpacks (Microsoft's DirectStorage overview: DEFLATE, then BCPACK,
-    // then the swizzle): zlib into the size between them (IntermediateSize) or into the destination's size, then BCPack
-    // through whiwhi_bcpack.dll into the destination's size. Done in this library's memory and handed over in one copy
-    // (measured 2026-11-29: the image has such pieces decoded into memory it asked for as write-combined, where a
-    // decoder that reads back is about thirty times slower).
-    const std::uint8_t* bytes = p.packed.data();
-    std::size_t count = p.packed.size();
-    static thread_local std::vector<std::uint8_t> inflated;
-    std::size_t consumed = count;
-    if (p.inflate) {
-        const unsigned long room = p.bcpack ? p.intermediate : p.destination_bytes;
-        if (inflated.size() < room) {
-            inflated.resize(room);
-        }
-        const whiwhi::weave::InflateOutcome o = whiwhi::weave::inflate_zlib(bytes, count, inflated.data(), room);
-        if (o.result != whiwhi::weave::InflateResult::ok) {
-            count_not(p.file, "a zlib piece that did not decode");
-            logf("request #%llu: the %lu bytes at offset 0x%llx did not decode (%s; %zu bytes used, %zu of %lu made); "
-                 "nothing was written\n",
-                 number, p.source_bytes, p.offset, whiwhi::weave::inflate_result_name(o.result), o.consumed, o.produced,
-                 room);
-            return kFail;
-        }
-        bytes = inflated.data();
-        count = o.produced;
-        consumed = o.consumed;
-    }
-    static thread_local std::vector<std::uint8_t> blocks;
-    if (p.bcpack) {
-        if (blocks.size() < p.destination_bytes) {
-            blocks.resize(p.destination_bytes);
-        }
-        char why[160] = {};
-        const int r = bcpack_unpack()(p.bcpack, bytes, count, blocks.data(), p.destination_bytes, why, sizeof(why));
-        if (r != 0) {
-            const bool later = r == 1;
-            count_not(p.file, later ? "a BCPack mode not unpacked yet" : "a BCPack piece that did not unpack");
-            static std::atomic<int> said{0};
-            if (said.fetch_add(1) < 16) {
-                logf("request #%llu: BCPack mode %u, %zu bytes from offset 0x%llx of \"%ls\", %s: %s (answer %d); nothing "
-                     "was written\n",
-                     number, p.bcpack, count, p.offset, file_name(p.file), later ? "not yet" : "did not unpack", why, r);
+    if (!p.unpacked) {
+        // Unpacked in the order the console's hardware unpacks (Microsoft's DirectStorage overview: DEFLATE, then
+        // BCPACK, then the swizzle): zlib into the size between them (IntermediateSize) or into the destination's
+        // size, then BCPack through whiwhi_bcpack.dll into the destination's size. Done in this library's memory and
+        // handed over in one copy (measured 2026-11-29: the image has such pieces decoded into memory it asked for as
+        // write-combined, where a decoder that reads back is about thirty times slower).
+        std::vector<std::uint8_t> bytes = std::move(p.packed);
+        if (p.inflate) {
+            const unsigned long room = p.bcpack ? p.intermediate : p.destination_bytes;
+            std::vector<std::uint8_t> inflated(room);
+            const whiwhi::weave::InflateOutcome o =
+                whiwhi::weave::inflate_zlib(bytes.data(), bytes.size(), inflated.data(), room);
+            if (o.result != whiwhi::weave::InflateResult::ok) {
+                count_not(p.file, "a zlib piece that did not decode");
+                logf("request #%llu: the %lu bytes at offset 0x%llx did not decode (%s; %zu bytes used, %zu of %lu "
+                     "made); nothing was written\n",
+                     number, p.source_bytes, p.offset, whiwhi::weave::inflate_result_name(o.result), o.consumed,
+                     o.produced, room);
+                return kFail;
             }
-            return later ? kNotImplemented : kFail;
+            inflated.resize(o.produced);
+            bytes = std::move(inflated);
         }
-        bytes = blocks.data();
-        count = p.destination_bytes;
+        if (p.bcpack) {
+            std::vector<std::uint8_t> blocks(p.destination_bytes);
+            char why[160] = {};
+            const int r = bcpack_unpack()(p.bcpack, bytes.data(), bytes.size(), blocks.data(), blocks.size(), why,
+                                          sizeof(why));
+            if (r != 0) {
+                const bool later = r == 1;
+                count_not(p.file, later ? "a BCPack mode not unpacked yet" : "a BCPack piece that did not unpack");
+                static std::atomic<int> said{0};
+                if (said.fetch_add(1) < 16) {
+                    logf("request #%llu: BCPack mode %u, %zu bytes from offset 0x%llx of \"%ls\", %s: %s (answer %d); "
+                         "nothing was written\n",
+                         number, p.bcpack, bytes.size(), p.offset, file_name(p.file),
+                         later ? "not yet" : "did not unpack", why, r);
+                }
+                return later ? kNotImplemented : kFail;
+            }
+            bytes = std::move(blocks);
+        }
+        p.ready = std::move(bytes);
+        p.unpacked = true;
     }
-    const char* kind = p.inflate && p.bcpack ? "zlib and BCPack" : p.bcpack ? "BCPack" : "zlib";
+    const char* kind = p.inflate && p.bcpack ? "zlib and BCPack" : p.bcpack ? "BCPack" : p.inflate ? "zlib" : "plain";
+    char what[64];
     if (p.by_entries) {
-        // The entries as they are now, after the go.
-        if (!write_pages()(reinterpret_cast<const unsigned long long*>(p.destination), p.place, bytes, count)) {
-            return refuse_plan(p, "the page-table entries name no physical page that is handed out, at the go; "
-                                  "xmem.dll says which",
+        if (!entries_named(p)) {
+            return kWaiting;
+        }
+        if (!write_pages()(reinterpret_cast<const unsigned long long*>(p.destination), p.place, p.ready.data(),
+                           p.ready.size())) {
+            return refuse_plan(p, "the page-table entries name no physical page that is handed out; xmem.dll says which",
                                kFail);
         }
-        count_done(p.file, p.inflate && p.bcpack ? "zlib and BCPack, into physical pages"
-                           : p.bcpack            ? "BCPack, into physical pages"
-                                                 : "zlib, into physical pages");
-        static std::atomic<unsigned long long> shown{0};
-        const unsigned long long n = shown.fetch_add(1) + 1;
-        if (n <= 8 || (n & (n - 1)) == 0 || (p.bcpack && n <= 64)) {
-            logf("request #%llu: %lu bytes at offset 0x%llx read by Windows and unpacked (%s) to %zu bytes into the "
-                 "physical page(s) the program's page-table entries name at the go (the first entry at 0x%llx, from "
-                 "place 0x%llx) - %llu such request(s) so far\n",
-                 number, p.source_bytes, p.offset, kind, count, p.destination, p.place, n);
+        std::snprintf(what, sizeof(what), "%s, into physical pages", kind);
+        count_done(p.file, what);
+        const unsigned long long waited = p.waiting_since ? GetTickCount64() - p.waiting_since : 0;
+        if (waited) {
+            count_done(p.file, "placed after the program named its page");
         }
-        return 0;
+        static std::atomic<unsigned long long> shown{0};
+        static std::atomic<int> after_wait{0};
+        const unsigned long long n = shown.fetch_add(1) + 1;
+        if (n <= 8 || (n & (n - 1)) == 0 || (waited && after_wait.fetch_add(1) < 16)) {
+            char after[96] = "";
+            if (waited) {
+                std::snprintf(after, sizeof(after), ", after the program named its page, %llu ms after the bytes were ready",
+                              waited);
+            }
+            logf("request #%llu: %lu bytes at offset 0x%llx of \"%ls\" read by Windows and placed (%s, %zu bytes) into "
+                 "the physical page(s) the program's page-table entries name (the first entry at 0x%llx, from place "
+                 "0x%llx)%s - %llu such request(s) so far\n",
+                 number, p.source_bytes, p.offset, file_name(p.file), kind, p.ready.size(), p.destination, p.place, after,
+                 n);
+        }
+    } else {
+        std::memcpy(reinterpret_cast<void*>(p.destination), p.ready.data(), p.ready.size());
+        std::snprintf(what, sizeof(what), "%s, into the program's memory", kind);
+        count_done(p.file, what);
+        static std::atomic<int> sizes_shown{0};
+        if (number <= 3 || (p.ready.size() != p.destination_bytes && sizes_shown.fetch_add(1) < 8)) {
+            logf("request #%llu: %lu bytes at offset 0x%llx read by Windows and unpacked (%s) to %zu bytes at 0x%llx "
+                 "(room %lu)\n",
+                 number, p.source_bytes, p.offset, kind, p.ready.size(), p.destination, p.destination_bytes);
+        }
     }
-    std::memcpy(reinterpret_cast<void*>(p.destination), bytes, count);
-    count_done(p.file, p.inflate && p.bcpack ? "zlib and BCPack, into the program's memory"
-                       : p.bcpack            ? "BCPack, into the program's memory"
-                                             : "zlib, into the program's memory");
-    static std::atomic<int> sizes_shown{0};
-    if (number <= 3 || (count != p.destination_bytes && sizes_shown.fetch_add(1) < 8)) {
-        logf("request #%llu: %lu bytes at offset 0x%llx read by Windows and unpacked (%s) to %zu bytes at 0x%llx (room "
-             "%lu, %zu of the source used)\n",
-             number, p.source_bytes, p.offset, kind, count, p.destination, p.destination_bytes, consumed);
-    }
+    std::vector<std::uint8_t>().swap(p.ready);
     return 0;
 }
 
-// The go: everything held, in order. Under q->lock.
-void submit_locked(Queue* q, const char* why) {
-    std::vector<Held> held;
-    held.swap(q->held);
-    q->since_submit = 0;
-    if (held.empty()) {
-        return;
+// A request whose bytes are ready and whose page the program has not named yet: said after one, ten and sixty
+// seconds of waiting, so that "later" and "never" can be told apart.
+void note_waiting(Plan& p, unsigned long long go) {
+    const unsigned long long now = GetTickCount64();
+    if (!p.waiting_since) {
+        p.waiting_since = now;
+        count_wait(p.file);
     }
-    std::vector<Plan> plans(held.size());
-    std::vector<Piece> pieces;
-    for (std::size_t i = 0; i < held.size(); ++i) {
-        plans[i].held = &held[i];
-        if (!held[i].status) {
-            plans[i].result = plan_request(plans[i], i, pieces);
+    static const unsigned long long kSay[] = {1000, 10000, 60000};
+    static std::atomic<int> said{0};
+    const unsigned long long waited = now - p.waiting_since;
+    if (p.waits_said < 3 && waited >= kSay[p.waits_said]) {
+        ++p.waits_said;
+        if (said.fetch_add(1) < 64) {
+            logf("request #%llu: its bytes from \"%ls\" (offset 0x%llx) are ready, and the program has not named a page "
+                 "in its page-table entries at 0x%llx for %llu ms (go #%llu)\n",
+                 p.held->number, file_name(p.file), p.offset, p.destination, waited, go);
         }
     }
-    windows_reads(q, pieces);
-    unsigned long long requests = 0, statuses = 0, good = 0, bad = 0;
-    for (std::size_t i = 0; i < held.size(); ++i) {
-        if (held[i].status) {
-            ++statuses;
-            StatusArray* array = held[i].array;
-            if (is_object(g_status_arrays, array) && held[i].index < array->capacity) {
+}
+
+// Moves the queue forward as far as Windows' answers and the program's page entries allow. Every request whose
+// reads Windows has answered is finished, in whatever order they come; each status entry is written when every
+// entry before it is finished, in the order they were enqueued (Microsoft's public IDStorageQueueX). Called when the
+// program asks a status, enqueues, or gives its go. Under q->lock.
+void advance_locked(Queue* q) {
+    pop_completions(q);
+    for (Batch* b : q->batches) {
+        for (std::size_t i = b->next; i < b->plans.size(); ++i) {
+            Plan& p = b->plans[i];
+            if (b->held[i].status || p.finished || p.reads_left) {
+                continue;
+            }
+            long result = p.result;
+            if (result == 0) {
+                result = finish_plan(p);
+            }
+            if (result == kWaiting) {
+                note_waiting(p, b->number);
+                continue;
+            }
+            p.result = result;
+            p.finished = true;
+            if (result == 0) {
+                q->carried_out.fetch_add(1);
+            } else {
+                q->not_carried_out.fetch_add(1);
+            }
+        }
+    }
+    while (!q->batches.empty()) {
+        Batch* b = q->batches.front();
+        while (b->next < b->held.size()) {
+            const std::size_t i = b->next;
+            const Held& h = b->held[i];
+            if (!h.status) {
+                const Plan& p = b->plans[i];
+                if (!p.finished) {
+                    tally_said();
+                    return;
+                }
+                if (p.result != 0 && q->first_failure == 0) {
+                    q->first_failure = p.result;
+                }
+                ++b->next;
+                continue;
+            }
+            if (is_object(g_status_arrays, h.array) && h.index < h.array->capacity) {
                 const long outcome = q->first_failure;
-                q->first_failure = 0;
-                array->entries[held[i].index].result.store(outcome);
-                array->entries[held[i].index].complete.store(true);
+                h.array->entries[h.index].result.store(outcome);
+                h.array->entries[h.index].complete.store(true);
                 static std::atomic<int> shown{0};
                 if (shown.fetch_add(1) < 6 || outcome != 0) {
-                    logf("status entry %lu written at the go: 0x%08lx (%llu requests carried out, %llu not, on this "
+                    logf("status entry %lu written after go #%llu: 0x%08lx (%llu requests carried out, %llu not, on this "
                          "queue)\n",
-                         held[i].index, static_cast<unsigned long>(outcome), q->carried_out.load(),
+                         h.index, b->number, static_cast<unsigned long>(outcome), q->carried_out.load(),
                          q->not_carried_out.load());
                 }
             }
-            continue;
+            q->first_failure = 0;
+            ++b->next;
         }
-        ++requests;
-        long result = plans[i].result;
-        if (result == 0) {
-            result = finish_plan(plans[i], pieces, i);
-        }
-        if (result == 0) {
-            ++good;
-            q->carried_out.fetch_add(1);
-        } else {
-            ++bad;
-            q->not_carried_out.fetch_add(1);
-            if (q->first_failure == 0) {
-                q->first_failure = result;
-            }
-        }
-    }
-    static std::atomic<unsigned long long> gos{0};
-    const unsigned long long n = gos.fetch_add(1) + 1;
-    if (n <= 8 || (n & (n - 1)) == 0) {
-        logf("go #%llu (%s): %llu request(s) and %llu status entr%s, %zu read(s) by Windows%s; %llu carried out, %llu "
-             "not\n",
-             n, why, requests, statuses, statuses == 1 ? "y" : "ies", pieces.size(),
-             q->ring ? " through its I/O ring" : "", good, bad);
+        delete b;
+        q->batches.erase(q->batches.begin());
     }
     tally_said();
+}
+
+// A status's queue moves forward when the program asks the status (sa_iscomplete, sa_gethresult).
+void advance_owner(void* owner) {
+    auto* q = static_cast<Queue*>(owner);
+    if (!q || !is_object(g_queues, q)) {
+        return;
+    }
+    std::lock_guard<std::mutex> hold(q->lock);
+    advance_locked(q);
+}
+
+// The go: everything held becomes one batch, its requests are taken apart and their reads handed to Windows, and the
+// queue moves forward as far as it can now. The go returns without waiting for Windows. Under q->lock.
+void submit_locked(Queue* q, const char* why) {
+    q->since_submit = 0;
+    if (q->held.empty()) {
+        advance_locked(q);
+        return;
+    }
+    auto* b = new Batch{};
+    b->held.swap(q->held);
+    static std::atomic<unsigned long long> gos{0};
+    b->number = gos.fetch_add(1) + 1;
+    b->plans.resize(b->held.size());
+    unsigned long long requests = 0, statuses = 0;
+    for (std::size_t i = 0; i < b->held.size(); ++i) {
+        b->plans[i].held = &b->held[i];
+        if (b->held[i].status) {
+            ++statuses;
+        } else {
+            ++requests;
+            b->plans[i].result = plan_request(b->plans[i], i, b->pieces);
+        }
+    }
+    windows_start(q, *b);
+    const unsigned long long n = b->number;
+    if (n <= 8 || (n & (n - 1)) == 0) {
+        logf("go #%llu (%s): %llu request(s) and %llu status entr%s, %zu read(s) handed to Windows%s\n", n, why, requests,
+             statuses, statuses == 1 ? "y" : "ies", b->pieces.size(),
+             q->ring ? " through its I/O ring, without waiting" : " (its plain reads, done now)");
+    }
+    q->batches.push_back(b);
+    advance_locked(q);
 }
 
 // An entry held; more than half the queue's capacity filled since the last go submits on its own. Under q->lock.
@@ -1288,6 +1473,8 @@ void hold_locked(Queue* q, Held&& entry) {
     ++q->since_submit;
     if (q->capacity && q->since_submit * 2 > q->capacity) {
         submit_locked(q, "automatic: more than half of the queue's places filled since the last go");
+    } else if (!q->batches.empty()) {
+        advance_locked(q);
     }
 }
 
@@ -1323,6 +1510,20 @@ unsigned long __stdcall q_addref(Queue* self) {
 unsigned long __stdcall q_release(Queue* self) {
     const long r = self->com.refs.fetch_sub(1) - 1;
     if (r == 0) {
+        forget_object(g_queues, self);
+        {
+            // Windows' reads still on their way land in the batches' memory: their answers are waited for first.
+            std::lock_guard<std::mutex> hold(self->lock);
+            while (self->ring && self->in_flight) {
+                UINT32 submitted = 0;
+                ring_api().submit(self->ring, 1, INFINITE, &submitted);
+                pop_completions(self);
+            }
+            for (Batch* b : self->batches) {
+                delete b;
+            }
+            self->batches.clear();
+        }
         if (self->ring && ring_api().close) {
             ring_api().close(self->ring);
         }
@@ -1358,6 +1559,7 @@ long __stdcall q_method(Queue* self, void* a1, void* a2, void* a3) {
             }
             array->entries[index].complete.store(false);
             array->entries[index].result.store(kPending);
+            array->entries[index].owner.store(self);
             Held entry;
             entry.status = true;
             entry.array = array;
@@ -1406,6 +1608,7 @@ Queue* make_queue(const unsigned char* desc) {
         q->capacity = rd32(desc + 0x08) & 0xFFFF;
         q->priority = (rd32(desc + 0x08) >> 16) & 0xFF;
     }
+    remember_object(g_queues, q);
     return q;
 }
 
