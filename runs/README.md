@@ -90,3 +90,7 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-2048-port` | ExCorvus's port start: the storage queue holds until the go, Windows' I/O ring reads; zlib pieces still find empty page entries at the go; the XboxBvhBuilder exception |
 | `2026-12-01-2055-port` | ExCorvus's port start: the storage tally, cut off at the log's line length; BCPack across the texture databases; the XboxBvhBuilder exception |
 | `2026-12-01-2115-port` | ExCorvus's port start: BCPack unpacked (about 800 pieces, none failed; one BC6H not yet); about 2,000 reads into pages find their entry empty at the go; the XboxBvhBuilder exception |
+| `2026-12-01-2137-port` | ExCorvus's port start: the go that does not wait; reads wait for their pages and none waits a second; the intro's loading list; the XboxBvhBuilder exception |
+| `2026-12-01-2148-port` | ExCorvus's port start: every read that waited for its page placed after the program named it; the XboxBvhBuilder exception |
+| `2026-12-01-2158-port` | ExCorvus's port start with the memory below 1 TiB again: the audio heap found no room below 4 GiB, the program stopped in its start |
+| `2026-12-01-2159-port` | ExCorvus's port start: no XboxBvhBuilder exception, no driver refusal; the library's upload memory (command list slot 148) answered not implemented |
