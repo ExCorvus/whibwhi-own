@@ -62,7 +62,7 @@ inside it. Agreed with her the same evening ("yes, good recommendation"); the op
 3. **Views: the shaders' windows onto the data (G).** In every start the weave turns away thousands of texture views
    while loading, most of them "layout number 0x100 (not one of AMD's block modes)": a texture in rows behind the
    page record; besides them textures only part of whose pages are shown, a layout 0x105 on a texture in ordinary
-   memory, and textures of type 2. NO. The weave's "[file textures] so far" lines. The rows behind the page record take the rows road with their bytes found through the page record since 2026-12-01 evening (FINDINGS, "views of rows behind the page record take the rows road"): built, not yet seen.
+   memory, and textures of type 2. NO. The weave's "[file textures] so far" lines. The rows behind the page record take the rows road with their bytes found through the page record since 2026-12-01 evening (FINDINGS, "views of rows behind the page record take the rows road"): seen at 20:17, the refusal gone, 50,089 of 65,536 views answered. A block arrangement in ordinary memory takes the archive road with its bytes from that memory since 20:22 (FINDINGS, "AMD's arrangement in ordinary memory takes the archive road"): built, not yet seen.
 4. **Heaps: where the views lie for the shaders (G).** Taken by number in the card's own words: a sample, a write, and
    constants (the scalar buffer load) are answered; other plain reads of buffers and pictures say "not yet". FINDINGS
    2026-12-01, "the resource heap taken by number", "constants read through descriptions from the resource heap".
