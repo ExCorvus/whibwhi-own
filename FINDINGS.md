@@ -6997,3 +6997,50 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   scalar register this door does not carry 314, a register at its start that its setup words do not give it 293, a thread
   number its setup words do not give it 231, a user register its table does not name 160, a sampler from no sampler
   table 128 + 45 + 31.
+
+## 2026-12-01 - registers 102 to 105; a heap step built and withdrawn; ExCorvus's start of 18:29 back where it was
+
+- **Registers 102 to 105** (dxil-spirv 74b6aabf, vkd3d 693f8330): on RDNA (GFX10) the scalar registers 0 to 105 are
+  ordinary registers (the disassembler's largest scalar register there is 105); the door's instruction reader took the
+  older generation's rule, 0 to 101, with 102 to 105 named flat-scratch and xnack-mask, and refused s104 as "a scalar
+  register this door does not carry". Door test: a table address moved into s[104:105] and read from there is made.
+  The weave's own instruction reader (weave/shader_isa.cpp, weave/shader_meaning.cpp) still has the older rule (101):
+  noted, not changed.
+- **The start of 18:04** (runs/2026-12-01-1804-port): that refusal gone (314 at 17:54); 236 of 2048 made, 280 reached
+  the card; the untraced scalar loads 674 (374): the shaders that stopped at the register now stop at the next thing.
+  The lens: 74 pictures, 2 with content.
+- **Read in the door's words at 18:07:** the untraced scalar loads go through the register pair the module names as kind
+  5, the resource heap itself, taken by number; the program builds the address itself, with the upper half set to 0,
+  and reads each description from the heap at the place it computes. The program's root signature says the same: its
+  shaders take their resources straight from the heap by number.
+- **A heap step, built and withdrawn** (18:07 to 18:19, never committed): the weave gave the card its own table over the
+  whole resource heap, in an extra space, set by the weave on every list, and the door followed it. Withdrawn
+  (ExCorvus: "i am fairily certain that as soon as heaps entered your think, you stopped doing the correct thing.
+  backtrack further"): it stood in front of Windows, whose graphics library answers "take from the heap by number"
+  itself (rule 1); it did the program's own heap work on its lists (rule 3; ATTRIBUTION item 4); it was built on top
+  instead of at the source, the shader's own way of reading the heap (rule 8); and it was never said to ExCorvus in plain
+  words before it was built. It was modelled on the weave's older table for the sampler heap, which has the same form:
+  noted, not touched.
+- **The correct step, not built:** the door writes the shader's reads from the heap in the card's own form of direct
+  heap indexing, so that Windows' graphics library answers them from the heap the program set; the weave adds nothing
+  there. It waits for ExCorvus's yes.
+- **The agent's starts of 18:07 to 18:19** (runs/2026-12-01-1807-port to -1818b-port): the pictures stopped at present
+  64, at about 9 s (18:07 to 18:14), or after the first present (18:15 to 18:19), the program still running. In all
+  but one another window was in front at the program's first picture (the log window, in Windows Terminal, and later a
+  plain console window); the program stops when its window is not in front (seen at 17:26). The agent said at the time
+  that these starts had the program's window in front; the logs say that only the start of 18:11 did, and it stopped at
+  8.8 s all the same: its cause is not known. From 18:15 the graphics library's pipeline cache for the program was set
+  aside as a test and the start script was changed between starts; with the log window in front, those starts show
+  nothing about the cache. The cache files of those starts are kept, unused, in
+  `%LOCALAPPDATA%\whiwhi\vkd3d-cache-set-aside-1815`.
+- **Taken back to the state of 18:04** (ExCorvus: "undo it, undo it. undo it!"): the door at 5953cfa7 with the register
+  fix, the weave at its last commit, the cache made while the heap step was in set aside too, so that the next start
+  built it fresh.
+- **ExCorvus's start of 18:29** (runs/2026-12-01-1829-port): "it was as it was when i left". The pictures kept coming
+  (present 1024 at 88 s); 237 of 2048 made, 280 reached the card; the reasons, largest first: a scalar load from an
+  address the door cannot trace to a root parameter 674, a register at its start that its setup words do not give it
+  293, a thread number its setup words do not give it 231, a user register its table does not name 160, a sampler from
+  no sampler table 137 + 48 + 31 (18:04: the same, the thread number 232). The lens: 58 pictures, 2 with content. The
+  program ended at 18:31 on the C++ exception thrown by the installation's XboxBvhBuilder.dll, as before. Its log also
+  holds 48 requests that the weave's xcrdapi says it did "NOT carry out (option bits this library does not carry
+  out)", as in the starts of 15:42, 16:03 and 16:12: noted, not followed yet.
