@@ -70,10 +70,12 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   implemented". Draws are held while no pipeline state exists.
 - `xcrdapi.h` / `xcrdapi.cpp` → `XCRDAPI.dll`. The console's file-read library: our own factory, file, status
   array and queue. The queue holds its requests and status writes until the program's go (Submit, or past half its
-  capacity, as Microsoft documents the console's queue); then Windows' own I/O ring reads each piece straight into
-  its place: the address the game names, or the physical pages its page-table entries name, looked up at the go. A
-  packed piece is unpacked as the console's hardware does it: zlib, then BCPack (through `whiwhi_bcpack.dll`). The
-  status writes follow in order; a tally of the whole start counts every request by file, kind and reason.
+  capacity, as Microsoft documents the console's queue); then it hands the reads to Windows' own I/O ring and returns
+  without waiting. When the program next asks a status or enqueues, the bytes Windows has read go to their place: the
+  address the game names, or the physical pages its page-table entries name (a read whose entry is still empty waits
+  until the program names its page). A packed piece is unpacked as the console's hardware does it: zlib, then BCPack
+  (through `whiwhi_bcpack.dll`). Each status is written when every entry before it is finished; a tally of the whole
+  start counts every request by file, kind and reason.
 - `inflate.hpp` / `inflate.cpp` — our own zlib decoder (written from the public format description), built into
   `XCRDAPI.dll`.
 - `xgameruntime.h` / `xgameruntime.cpp` → `xgameruntime.dll`. The runtime library the game loads at start:
