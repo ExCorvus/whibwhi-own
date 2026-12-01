@@ -111,11 +111,6 @@ typedef struct WhiwhiXmemRegion {
 // Copies up to `capacity` region records, lowest address first, and returns how many regions there are.
 WHIWHI_XMEM_API unsigned long long whiwhi_xmem_regions(WhiwhiXmemRegion* out, unsigned long long capacity);
 
-// The physical page mapped at an address of a region physical pages are mapped into: 1 with its number (1 and up),
-// or 0 when the address lies in no such region or no page is mapped there. Two addresses at which the same page is
-// mapped are one memory (FINDINGS 2026-11-26: "one page mapped at two addresses is the same memory at both").
-WHIWHI_XMEM_API int whiwhi_xmem_page_number(const void* address, unsigned* number);
-
 typedef struct WhiwhiXmemStatistics {
     unsigned long long calls_virtual_alloc;
     unsigned long long calls_allocate_pages;
