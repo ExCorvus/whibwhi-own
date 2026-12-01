@@ -5931,3 +5931,31 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   two, and the rounds copied. Nothing of the program changes. What is not the same as on the Windows console: the card
   sees a write up to about a second later, and a calculating job on another queue may read such a texture while the
   copy writes it. weave\build.cmd 27 of 27.
+## 2026-12-01 - the archive's volumes, stacks and cubes answered by AMD's rule; the follow's first round (port start 03:31; built, in the port, not started yet)
+
+- **The start of 03:31:25** (runs/2026-12-01-0331-port), with the follow: ExCorvus: "i only started it very quickly to
+  collect a log". The follow read every texture filled from the program's memory again once a second: at 20.5 s, 325
+  textures (73 MB) in 0.05 s, none changed. At 23.6 s, twelve archive textures that had been copied a moment before
+  (at 23.4 and 23.5 s) while all their bytes were zero held their bytes: four of 4 x 4 in format 71, eight of 16 x 16
+  or 16 x 8 in format 28. The follow's first round copied them onto the card at 23.7 s, on the program's drawing queue.
+  So the program asks for the view of an archive texture before its bytes have arrived, and they arrive just after:
+  ExCorvus's "yes that turns into a no", seen for those twelve. The other textures did not change while the start ran.
+- **ExCorvus:** "let's build it" - the agent had proposed to answer the views still refused by name: the archive's
+  volumes, stacks and cubes, 145 of the 150 refused views in the start of 03:09.
+- **Built:**
+  - weave/addr_bridge.cpp (whiwhi_addr.dll, rebuilt by scripts/setup_addrlib.ps1 from the same source as before): the
+    library's own check also compares, element by element, the rows copied out of made-up volumes in the three kinds
+    of layout a volume may have on this GPU generation (a thick 64 KiB mode, a thick 4 KiB mode, a thin 64 KiB mode)
+    and out of stacks of three slices (a 4 KiB and a 64 KiB mode) with the place AMD's library names for each element.
+    The check holds.
+  - weave/d3d12_xs.cpp: a view of a texture behind the page record is answered for stacks (type 3 with more than one
+    slice; a cube's six faces are six slices of one) and volumes (type 4) as for flat textures: each level of each
+    slice, and each layer of each level's depth of a volume, put into rows by AMD's rule; a PC texture of the same shape;
+    the view the program described, after its dimension, levels and slices were checked against that texture (the
+    same check as for the textures the program places itself), written where the program named. The follow follows
+    them too. The log names the first eight volumes and the first eight stacks answered; the summary counts both.
+  - Still refused by name: a view in the shared-exponent colour format of a target the program draws into as 32-bit
+    whole numbers (6 in the start of 03:09), and a texture whose levels the address library and the PC device count
+    differently (1: the weave's bridge halves a block-compressed texture's blocks for each level, the PC device halves
+    its pixels and counts the blocks after).
+  - weave\build.cmd 27 of 27.
