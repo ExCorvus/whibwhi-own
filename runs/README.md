@@ -40,3 +40,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-0447-port` | ExCorvus's port start with the rectangle look: the rectangle draws into a 3840 x 2160 picture the program placed; no view noted in its table |
 | `2026-12-01-0458-port` | ExCorvus's port start, played for a minute: at some point the background of the press-A screen; the surface shown is never the rectangle's picture |
 | `2026-12-01-0515-port` | ExCorvus's port start with one picture for one memory: no picture; nothing attached (the step was taken out again) |
+| `2026-12-01-1343-port` | ExCorvus's port start as a Series S with depth and stencil in two planes: past the texture pool, the intro heard, not seen; two planes presented, one shown |
+| `2026-12-01-1355-port` | ExCorvus's port start as a Series S with the planes laid: the settings screen seen and chosen; then a write at address 0 at image+0x3259358 after the weave refused a Map |
