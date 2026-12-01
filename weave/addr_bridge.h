@@ -48,8 +48,8 @@ typedef int (*WhiwhiAddrRowsFn)(const WhiwhiAddrSurface* surface, std::uint32_t 
                                 const void* memory, std::uint64_t memory_bytes, void* rows, std::uint64_t row_bytes);
 
 // whiwhi_addr_self_check: on a small made-up texture, the rows copied by whiwhi_addr_rows are compared with the
-// place the library names for every single element, and rows put in by whiwhi_addr_put_rows are read back.
-// 0 when all agree.
+// place the library names for every single element, and rows put in by whiwhi_addr_put_rows are read back; then
+// the same comparison for volumes (thick and thin modes) and stacks. 0 when all agree.
 typedef int (*WhiwhiAddrSelfCheckFn)();
 
 // The arrangement as a whole, for one of the block modes (not mode 0, rows). On the console GPU's generation a
