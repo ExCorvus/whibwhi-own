@@ -1,0 +1,24 @@
+texture proof: the arrangements are asked of AMD's address library through C:\whiwhi-alpha\game\whiwhi_addr.dll
+lens 1: what the program's shaders wrote, copied back from the card: a volume 32 x 32 x 32, its 32 slices side by side (copy 1, 59.7 s) | 197 x 197, format 24: ALL ZERO | at 0x2464b290000
+lens 2: what the program's shaders wrote, copied back from the card: a volume 32 x 32 x 32, its 32 slices side by side (copy 1, 59.7 s) | 197 x 197, format 24: 82% of its bytes not zero | at 0x2464b4b0000
+lens 3: what the program's shaders wrote, copied back from the card: a volume 33 x 33 x 33, its 33 slices side by side (copy 1, 59.7 s) | 203 x 203, format 10: ALL ZERO | at 0x2464b210000
+lens 4: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 59.7 s) | 519 x 519, format 11: 58% of its bytes not zero | at 0x2464b2b0000
+lens 5: what the program's shaders draw into, copied back from the card: 64 x 2 (copy 1, 59.7 s) | 64 x 2, format 26: ALL ZERO | at 0x24647030000
+lens 6: what the program's shaders write into, copied back from the card: 80 x 45 (copy 1, 59.7 s) | 80 x 45, format 16: ALL ZERO | at 0x24647060000
+lens 7: what the program's shaders wrote, copied back from the card: a volume 8 x 8 x 40, its 40 slices side by side (copy 1, 61.8 s) | 62 x 53, format 42: ALL ZERO | at 0x246615f3000
+lens 8: what the program's shaders wrote, copied back from the card: a volume 8 x 8 x 40, its 40 slices side by side (copy 1, 61.8 s) | 62 x 53, format 62: ALL ZERO | at 0x246615f8000
+lens 9: what the program's shaders wrote, copied back from the card: a volume 8 x 8 x 40, its 40 slices side by side (copy 1, 61.8 s) | 62 x 53, format 42: ALL ZERO | at 0x246615fb000
+lens 10: what the program's shaders wrote, copied back from the card: a volume 8 x 8 x 40, its 40 slices side by side (copy 1, 61.8 s) | 62 x 53, format 62: ALL ZERO | at 0x246625a8000
+lens 11: what the program's shaders wrote, copied back from the card: a volume 30 x 17 x 32, its 32 slices side by side (copy 1, 63.9 s) | 185 x 107, format 34: ALL ZERO | at 0x2464c5c0000
+lens 12: what the program's shaders wrote, copied back from the card: a volume 32 x 16 x 64, its 64 slices side by side (copy 1, 63.9 s) | 263 x 135, format 26: ALL ZERO | at 0x24668090000
+lens 13: what the program's shaders wrote, copied back from the card: a volume 32 x 16 x 64, its 64 slices side by side (copy 1, 63.9 s) | 263 x 135, format 28: ALL ZERO | at 0x246680b0000
+lens 14: what the program's shaders wrote, copied back from the card: a volume 32 x 16 x 64, its 64 slices side by side (copy 1, 63.9 s) | 263 x 135, format 26: ALL ZERO | at 0x246680d0000
+lens 15: what the program's shaders wrote, copied back from the card: a volume 32 x 16 x 64, its 64 slices side by side (copy 1, 65.9 s) | 263 x 135, format 28: ALL ZERO | at 0x246680f0000
+lens 16: what the program's shaders wrote, copied back from the card: a volume 40 x 23 x 64, its 64 slices side by side (copy 1, 65.9 s) | 327 x 191, format 42: ALL ZERO | at 0x2893cdc0000
+lens 17: what the program's shaders wrote, copied back from the card: a volume 40 x 23 x 64, its 64 slices side by side (copy 1, 65.9 s) | 327 x 191, format 42: ALL ZERO | at 0x2893ce10000
+lens 18: what the program's shaders wrote, copied back from the card: a volume 40 x 23 x 64, its 64 slices side by side (copy 1, 65.9 s) | 327 x 191, format 42: ALL ZERO | at 0x2893ce60000
+lens 19: what the program's shaders wrote, copied back from the card: a volume 40 x 23 x 64, its 64 slices side by side (copy 1, 68.0 s) | 327 x 191, format 42: ALL ZERO | at 0x2893ceb0000
+lens 20: what the program's shaders wrote, copied back from the card: a volume 40 x 23 x 64, its 64 slices side by side (copy 1, 68.0 s) | 327 x 191, format 42: ALL ZERO | at 0x2893cf00000
+lens 21: what the program's shaders wrote, copied back from the card: a volume 32 x 32 x 64, its 64 slices side by side (copy 1, 68.0 s) | 263 x 263, format 42: ALL ZERO | at 0x24681240000
+lens 22: what the program's shaders wrote, copied back from the card: a volume 32 x 32 x 36, its 36 slices side by side (copy 1, 68.0 s) | 197 x 197, format 42: ALL ZERO | at 0x246824e0000
+the pipe closed after 0 texture(s) of the proof and 22 picture(s) through the lens (0 of them not shown: no room)
