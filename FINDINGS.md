@@ -5959,3 +5959,44 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
     differently (1: the weave's bridge halves a block-compressed texture's blocks for each level, the PC device halves
     its pixels and counts the blocks after).
   - weave\build.cmd 27 of 27.
+## 2026-12-01 - the program's picture of the game read as light, and views of no texture; where the program keeps FSR (port start 03:45; read in the program file; built, in the port, not started yet)
+
+- **The start of 03:45:02** (runs/2026-12-01-0345-port), with the archive's volumes, stacks and cubes: ExCorvus: "black
+  screen still, go ahead and read it". Of the first 512 texture views asked, 505 were answered: all 120 volumes (17 x
+  17 x 17 in format 10, layout 0x105) and 23 stacks and cubes (among them 53 slices of 32 x 32 and 26 cubes of 32 x 32
+  in format 98, and 32 slices of 64 x 64 in format 56). Still refused: six readings in format 67 of a picture of
+  2560 x 1440 in format 42, and the one texture whose levels are counted differently. Later in the start four kinds
+  were refused for the first time: views of no texture ("no address"), a texture the program made itself in AMD's
+  arrangement in ordinary memory, a texture only part of whose pages the program had shown, and a texture of type 2
+  (a line). The follow copied 15 textures again (12 of them all zero when first copied). No draw was held for a
+  missing pipeline.
+- **The picture of 2560 x 1440 in format 42** (32-bit whole numbers; marked render target and writable) is drawn into
+  by the program and read as colours of light in format 67 (three 9-bit numbers with a shared exponent). 2560 x 1440
+  for a window of 3840 x 2160 is the size FSR's "quality" ratio gives (inference). The weave made it as the PC device's
+  own texture with no other format named, and Windows' library allows a view in another format only for the formats
+  named when the texture is made; so the six readings were refused.
+- **ExCorvus on FSR:** "i mean, are you not making FSR use the upscaling?"; "you potato included fsr without including
+  fsr x)"; "it probably expects FSR to be running while the game starts..."; "FSR-FG. "make fsr"(normal frame) "run
+  fsr on a frame"(frame consiting completely of fsr) "ask fsr questions" (to create this frame)"; "ah, we are just
+  weaving in FSR correctly. good that we didn't start to create our own upscaler".
+- **Read in the program file** (rule 7: the record did not say where the program makes its upscaler; the port's copy
+  of the executable, read-only, with the record's own reader measure/pe_image.py). The four FidelityFX imports (slots
+  0x6793fc8 create, 0x6793fd0 destroy, 0x6793fd8 dispatch, 0x6793fe0 query) are reached only through the jump pieces
+  0x5f3ff90 to 0x5f3ffc0, from five functions that are entries 2, 3, 8, 12 and 13 of one table of methods at 0x6300b50:
+  fn 0x28ef1d0 makes the upscaler (the public upscale description, type 0x10000, with a backend description 0x1000002
+  holding the device), then asks the jitter phase count (0x10004) and loads the program's own effect "FSRCreateMasks";
+  fn 0x28ef470 destroys it; fn 0x28ef560 asks the jitter offset (0x10005); fn 0x28ef700 runs the upscale (0x10001);
+  fn 0x28f0610 asks 0x10008. Every type is of FSR's upscaling family, none of frame generation (the loader names
+  amd_fidelityfx_framegeneration_xbox.dll, which is not in the installation; 2026-11-28). fn 0x28ef1d0 checks nothing
+  before its create call, so the program never entered it in any start, and it never asked even the jitter question
+  that comes before each frame drawn for FSR: its drawing with FSR never began. Nothing in the file names the table (no
+  rip-relative reference, no address, no 32-bit number), so who builds the object cannot be read in the file.
+- **Built** (ExCorvus: "build it, we're there soon, i think"):
+  - weave/d3d12_xs.cpp, device slot 133: every texture the PC device makes for the program, except a depth texture, is
+    made with every plain format of its size that the PC device has for textures (asked of Windows' library; typeless,
+    depth and block formats left out), as the Windows console reads a texture in any format of its size. The view rule
+    follows it: such a texture is read in any of those formats, drawn into as a target or not (until now a target only
+    in its own family). So the six readings of the picture of 2560 x 1440 are answered.
+  - A view of no texture is answered with Windows' public null view, whose reads give zero, written where the program
+    named; until now refused ("no address").
+  - weave\build.cmd 27 of 27.
