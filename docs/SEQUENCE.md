@@ -186,7 +186,9 @@ counts, and inside a beat it can change from run to run.
   2026-12-01 "what the frames run"); that job runs since. Since 2026-12-01 02:30 a register counts as given at the
   shader's start only where no way through the code has written it before the read (ExCorvus: "it needs to 'filter'
   it by 'layers'"), which turned away 1,214 of the 1,240 lighting-like shaders before (FINDINGS 2026-12-01 "the door's
-  layers"). Until that night every one was handed back (since the game test of 14:49, by ExCorvus's
+  layers"). With that, the program's start of 02:22 fell inside dxil-spirv's structurizer, at a loop with two ways in;
+  since 02:50 each loop the program can enter at more than one place gets one front door in the door (FINDINGS
+  2026-12-01 "the tetromino"). Until that night every one was handed back (since the game test of 14:49, by ExCorvus's
   afternoon decision, withdrawn by her the same evening: AGENTS.md rule 9, every shader goes through to the
   graphics card): all 2,689 asked in each run, and in the port start of 2026-11-30 15:03 every dispatch that ran
   one was held (8,192 in about five minutes). The program's setter copies two 16-byte blocks of the object into the
