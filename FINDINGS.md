@@ -6776,3 +6776,17 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   about once a second during a start), the planes are laid the other way round: plane 1 at the bottom, opaque, plane 0
   over it with its own transparency; the log says when it changes. Her eyes say which way shows the video. Nothing of
   the program changes. weave\build.cmd 27 of 27. In the port.
+
+## 2026-12-01 - the planes swapped from the start (built, in the port, not started yet)
+
+- ExCorvus, to the switch file of the entry above: "isn't this a patch, we should not reverse them, we should make them
+  be swapped from the get go". The switch is gone (never started).
+- Public sources looked at: no public source measured the order in which the Windows console's display lays the
+  planes. Microsoft's public sample (DeviceResourcesGXDK) presents a second plane only with HDR, and there it is the copy
+  of the frame for game recording. xcl and Xbox2Windows lay plane 0 at the bottom and plane 1 over it, by assumption;
+  Xbox2Windows writes for a title as a Series S: "plane 0 at 1920x1080 stayed black and plane 1 at 3840x2160 held the
+  picture, with alpha 255 wherever it drew". The weave's order until now came from those descriptions.
+- **Built** (weave/d3d12_xs.cpp, PresentX): plane 1 lies at the bottom, opaque, and plane 0 is laid over it with its own
+  transparency, at every present. weave\build.cmd 27 of 27. In the port (d3d12_xs.dll built 16:10).
+- What her start can show: the intro behind the screen comes to the front if plane 0 holds it. If plane 0 is opaque
+  everywhere, it also covers the menus and loading screens of plane 1.
