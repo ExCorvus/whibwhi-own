@@ -43,7 +43,9 @@ type in a copy of the source, as the library's own comments name it, and leaves 
 
 ## Third-party library used at run time: AMD's Vulkan FSR (AMD's binary licence)
 
-The program's upscaler calls (FidelityFX: create, query, dispatch, destroy) are answered by **AMD's Vulkan FSR**: the
+Since 2026-12-01 night the port leaves the program's upscaler calls to the installation's own upscaler and does not place
+these libraries (docs/BUILD-AND-RUN.md, "The upscaler"). When they are placed beside the program, the program's
+upscaler calls (FidelityFX: create, query, dispatch, destroy) are answered by **AMD's Vulkan FSR**: the
 signed `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll` from AMD's FSR SDK
 (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>, release v2.4.0, `Kits/FidelityFX/signedbin`). They are
 copyright Advanced Micro Devices, Inc. and licensed under AMD's licence for those binaries (`docs/license.md` of the
