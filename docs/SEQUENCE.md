@@ -255,7 +255,10 @@ counts, and inside a beat it can change from run to run.
   own format, as the fork makes it, since 2026-11-30 07:48; before, any plain format of its size was let through
   there too, which the fork's texture does not allow; no such view was seen). A texture drawn into as a target is viewed in a format of another family
   (format 42 viewed as 67): the PC texture allows only its own family, so that view is refused by name: NO (six in
-  the measuring run of the game test of 2026-11-30 04:38). Whether anything was pushed into those textures is
+  the measuring run of the game test of 2026-11-30 04:38, six in ExCorvus's start of 2026-12-01 03:45). Since
+  2026-12-01 every texture the PC device makes for the program, except a depth texture, is made with every plain
+  format of its size the PC device has, and the view is answered (FINDINGS 2026-12-01 "the program's picture of the
+  game read as light"). A view of no texture: Windows' null view since then (before refused, "no address"). Whether anything was pushed into those textures is
   another strand: since 2026-11-30 night the program's own calculating shaders go to the card through the door
   where it reads them; the rest are still handed back and nothing runs when the program runs one (beat 3). FINDINGS 2026-11-29 "file textures
   answered on the PC's card"; 2026-11-30 "a texture the program places lies in its memory" and "a view by address
