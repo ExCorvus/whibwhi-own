@@ -43,6 +43,7 @@ std::string text_of(const GUID* g) {
 
 constexpr long kNotImplemented = static_cast<long>(0x80004001L);
 constexpr long kNoInterface = static_cast<long>(0x80004002L);
+constexpr long kNotYet = static_cast<long>(0x8000000AL);  // E_PENDING: the data needed is not yet there
 
 // ---- Windows' own runtime -------------------------------------------------------------------------------------
 //
@@ -1603,6 +1604,64 @@ void* front(void* windows) {
 
 } // namespace title
 
+// ---- The display: HDR on, as on the Windows console ----------------------------------------------------------
+//
+// ExCorvus, 2026-12-01: "the HDR is essential. it is the canvass probably"; "it doesn't matter if my monitor uses it".
+// The display mode interface {03f0fe74-...}/{35f07670-...} is Windows' own object; its method +0x20 is, by its shape
+// and the public order, XDisplayTryEnableHdrMode(preference, information or none). The program asks it twice: fn
+// 0x2481ca0 with (0, none) before it reads the mode list, and fn 0x5a38910 when it builds its own display object,
+// where on the answer 1 it sets its HDR mark (4) and keeps the three numbers (FINDINGS 2026-12-01, "where the
+// program's 4K comes from"). Windows answered that for the PC's own screen. The weave stands in front of Windows'
+// object and answers +0x20 as the Windows console's display does with HDR on: XDisplayHdrModeResult::Enabled (1),
+// and, when a place is given, the console's default numbers in Microsoft's public documentation of the function:
+// 0.01, 1000 and 1000 nits (minimum, maximum and whole-picture maximum tone map luminance). Every other method is
+// Windows' own, passed on. What the program then hands over in the HDR colour space, the weave's PresentX lays onto
+// the PC's screen (d3d12_xs.cpp, compose).
+namespace display {
+
+struct HdrInformation {
+    float min_tone_map_luminance;
+    float max_tone_map_luminance;
+    float max_full_frame_tone_map_luminance;
+};
+
+constexpr std::uint32_t kHdrEnabled = 1;
+
+// +0x20: try to switch HDR on.
+std::uint32_t __stdcall try_hdr(title::Front* self, std::uint32_t preference, HdrInformation* information) {
+    (void)self;
+    if (information) {
+        information->min_tone_map_luminance = 0.01f;
+        information->max_tone_map_luminance = 1000.0f;
+        information->max_full_frame_tone_map_luminance = 1000.0f;
+    }
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 4) {
+        std::lock_guard<std::mutex> lock(g_log);
+        std::fprintf(stderr,
+                     "[xgameruntime] the display mode interface, method +0x20 (try to switch HDR on, preference %u, %s): "
+                     "answered by the weave as the Windows console's display with HDR on - enabled%s\n",
+                     preference, information ? "a place for the three numbers" : "no place for numbers",
+                     information ? "; 0.01, 1000 and 1000 nits" : "");
+        std::fflush(stderr);
+    }
+    return kHdrEnabled;
+}
+
+void* front(void* windows) {
+    static void* table[title::kMethods] = {};
+    static const bool made = [] {
+        title::fill(table, std::make_index_sequence<title::kMethods>{});
+        table[2] = reinterpret_cast<void*>(&title::let_go);
+        table[4] = reinterpret_cast<void*>(&try_hdr);
+        return true;
+    }();
+    (void)made;
+    return new title::Front{table, windows};
+}
+
+} // namespace display
+
 // The program's permanent local storage (ExCorvus, 2026-11-29: "the game asks for the savefolder but it doesn't say
 // where it is, because the weave is telling it where"; and: put it where Windows keeps a program's own data). The
 // program asks through this pair, method +0x20 (room, a place for a text, a place for the length - the image passes
@@ -2016,8 +2075,8 @@ long __stdcall InitializeApiImplEx2(void* a1, void* a2, void* a3, void* a4) {
 }
 // The image passes two identifiers and the output slot (measured at its 161 call sites: rcx and rdx point at
 // identifiers in its read-only data, r8 at the caller's output variable). The pairs measured with Windows' runtime
-// go to it; the pairs the weave answers itself get its own objects; every pair not measured yet is logged once and answered E_NOINTERFACE with the output
-// left null, so each one is measured before Windows answers it.
+// go to it; the pairs the weave answers itself get its own objects; every other pair is asked of Windows' runtime and
+// logged once, and where Windows gives no object (and for the store) the answer is "not yet" (see the end).
 long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
     const Pair titles[] = {title::kPair};
     if (find_pair(titles, provider, iid)) {
@@ -2041,6 +2100,9 @@ long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
             *out = nullptr;
         }
         const long result = f ? f(provider, iid, out) : kNoInterface;
+        if (p == &kWindowsAnswers[3] && result >= 0 && out && *out) {
+            *out = display::front(*out);  // HDR on, as on the Windows console (namespace display)
+        }
         // Each part has its own count (one shared count let the base object, asked for most, crowd the others out
         // of the log): its first eight answers, then every time the answer is a new one, then at powers of two.
         static std::atomic<unsigned long long> asked[sizeof(kWindowsAnswers) / sizeof(kWindowsAnswers[0])];
@@ -2115,8 +2177,33 @@ long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
                                       : "XNetworking: Windows' own runtime gave no object");
         return result;
     }
-    log_once_per_pair(provider, iid, "not measured with Windows' runtime yet, answered E_NOINTERFACE");
-    return kNoInterface;
+    // Every other pair (ExCorvus, 2026-12-01: "the weave is never supposed to give a clear no as a correct answer, it
+    // is supposed to say 'not yet'"): what Windows' own runtime has, Windows answers; where it gives no object, and for
+    // the store (which would reach out to Microsoft's store), the answer is "not yet" (E_PENDING: the data needed is
+    // not yet there), never "no such interface". Until 2026-12-01 every such pair was answered E_NOINTERFACE.
+    static const GUID store = {0x0dd112ac, 0x7c24, 0x448c, {0xb9, 0x2b, 0x39, 0x60, 0xfb, 0x5b, 0xd3, 0x0c}};
+    if (!out) {
+        return kNotYet;
+    }
+    if (provider && IsEqualGUID(*provider, store)) {
+        log_once_per_pair(provider, iid, "the store: answered \"not yet\" (E_PENDING); Windows' store is not asked");
+        return kNotYet;
+    }
+    using F = long(__stdcall*)(const GUID*, const GUID*, void**);
+    const auto f = windows_function<F>("QueryApiImpl");
+    void* windows = nullptr;
+    const long result = f ? f(provider, iid, &windows) : kNotYet;
+    if (result >= 0 && windows) {
+        *out = windows;
+        log_once_per_pair(provider, iid, "Windows' own runtime answered with its object");
+        return result;
+    }
+    char text[160];
+    std::snprintf(text, sizeof(text),
+                  "Windows' own runtime gave no object (0x%08lx) - answered \"not yet\" (E_PENDING)",
+                  static_cast<unsigned long>(result));
+    log_once_per_pair(provider, iid, text);
+    return kNotYet;
 }
 long __stdcall UninitializeApiImpl(void* a1) {
     using F = long(__stdcall*)(void*);
