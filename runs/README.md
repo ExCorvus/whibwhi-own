@@ -44,3 +44,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-01-1355-port` | ExCorvus's port start as a Series S with the planes laid: the settings screen seen and chosen; then a write at address 0 at image+0x3259358 after the weave refused a Map |
 | `2026-12-01-1406-port` | ExCorvus's port start as a Series S with the placed textures answered: the press-A prompt, settings and loading screen seen, the intro empty; stopped at image+0x4ffd879 at loading |
 | `2026-12-01-1428-port` | ExCorvus's port start as a Series S with rows never chosen for a tiled texture: further into loading, stopped at image+0x4ffd879 (64 KiB asked of a 32 KiB texture) |
+| `2026-12-01-1435-port` | ExCorvus's port start as a Series S with the balanced flag: fell 21 s in, right after the press-A prompt, a read at image+0x27d954 |
