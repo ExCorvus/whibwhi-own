@@ -7521,3 +7521,18 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   the lens ran. The new road in these starts is the installation's upscaler, which asks the weave's device for a slot
   that AMD's Vulkan FSR never asked.
 - Left as it failed (her rule: let a failure stand). Nothing built.
+## 2026-12-01 - device slot 76 answered: the installation's upscaler gets its committed resource (built, in the port, not started yet)
+
+- **Read** (ExCorvus: "read it"): the record has nothing on device slot 76; in the program file no call of the device
+  through offset 0x260 with this shape was found (the program itself never asked it in any start). What the
+  installation's upscaler hands over is the argument order of the public CreateCommittedResource: heap properties, heap
+  flags 0, a description 0x30 bytes behind the heap properties on its stack, initial state 8 (public: written by
+  shaders), no clear value, an identifier in the library's own data. AMD's library itself was not read.
+- **Built** (ExCorvus: "build it"; weave/d3d12_xs.cpp, w_device_slot76, c1c42ef): slot 76 is answered by the PC
+  device's CreateCommittedResource, the road of device slot 27, the result wrapped as every resource; the description's
+  console layout number and console-only flag bits are taken off as at slot 127. It checks that the heap properties,
+  the description, the identifier (and a clear value, if given) can be read and that the heap type is one the public
+  description knows; where one does not hold the answer is "not yet" (E_PENDING) with the reason in the log. An
+  identifier the PC device does not know is taken as the console's name of the same kind, as at slot 27. The first
+  twelve calls are written with their fields. Nothing else changed; only the upscaler calls this slot so far.
+  weave\build.cmd 27 of 27; d3d12_xs.dll in the port, weave_files.txt line 1 names c1c42ef.
