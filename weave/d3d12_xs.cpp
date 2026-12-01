@@ -1387,6 +1387,10 @@ void note_job(const void* list);
 void after_execute(ID3D12CommandQueue* queue, unsigned count, void* const* lists);
 void watch(ID3D12Resource* pc, unsigned long long address, const D3D12_RESOURCE_DESC1& desc, unsigned layout);
 }  // namespace written_eye
+// The follow of the textures the weave filled from the program's memory (defined with the file textures, further down).
+namespace file_textures {
+void before_execute(ID3D12CommandQueue* queue);
+}
 
 ULONG __stdcall w_release(Wrap* self) {
     const long r = self->refs.fetch_sub(1) - 1;
@@ -1481,6 +1485,7 @@ void __stdcall w_queue_execute(Wrap* self, unsigned int count, void* const* list
     for (unsigned int i = 0; i < count; ++i) {
         pc_lists[i] = to_pc(lists[i]);
     }
+    file_textures::before_execute(static_cast<ID3D12CommandQueue*>(self->pc));
     reinterpret_cast<Fn>(pc_vt[10])(self->pc, count, pc_lists.data());
     written_eye::after_execute(static_cast<ID3D12CommandQueue*>(self->pc), count, lists);
 }
@@ -5470,6 +5475,8 @@ HRESULT __stdcall w_queue_signal(Wrap* self, void* fence, unsigned long long val
 //    again through slot 139), while the PC queue only takes closed lists and treats a recording one as a fatal
 //    error of the whole device. So a list that is still recording is closed on the PC here, at submission.
 //  - The frame token is not something a PC queue takes. It is shown in the log and not used.
+// Before the program's lists, the textures the weave filled from the program's memory and whose bytes the program
+// changed since are copied onto the card again (file_textures::before_execute, the follow).
 // The last argument is 0 where the image submits its frame lists (+0x2482689) and 3 where its present function
 // submits the lists its threads recorded, up to 256 at a time (+0x24821dd). What the number tells the console
 // is not known; both calls are submissions and both are carried out the same way, and the number is shown in
@@ -5507,6 +5514,7 @@ HRESULT __stdcall w_queue_submit(Wrap* self, unsigned int count, void* const* li
             ++closed_here;
         }
     }
+    file_textures::before_execute(static_cast<ID3D12CommandQueue*>(self->pc));
     static_cast<ID3D12CommandQueue*>(self->pc)->ExecuteCommandLists(count, pc.data());
     written_eye::after_execute(static_cast<ID3D12CommandQueue*>(self->pc), count, lists);
     if (few(shown, 3) || (closed_here && few(closed_shown, 6)) || (last == 3 && few(shown3, 3))) {
@@ -11551,7 +11559,8 @@ void* xg_function(const char* name);  // a function of the weave's texture layou
 // proven by the picture (2026-11-29); since 2026-11-30 the other modes take the same rule, among them 0x10a, the
 // textures the program streams in 64 KiB tiles. Everything else is refused by its name and counted, and stays
 // unanswered as before.
-// What is not the same as on the console: the texture's bytes exist a second time, in rows, on the PC's card.
+// What is not the same as on the console: the texture's bytes exist a second time, in rows, on the PC's card; what
+// the image writes into them later is copied there again, once a second (the follow, since 2026-12-01).
 // Nothing is let go in this first form; pages the image takes away under a texture made here are counted.
 namespace file_textures {
 
@@ -11809,6 +11818,425 @@ ID3D12Resource* filled(ID3D12Device* device, const D3D12_RESOURCE_DESC& texture,
     return pc;
 }
 
+// A texture the image made itself: where each of its subresources lies in the image's bytes (own_rows), and its rows
+// put from there into the places the PC device names for them.
+struct OwnPart {
+    unsigned long long from = 0, flat_bytes = 0;
+    unsigned row_bytes = 0, rows = 0;
+};
+
+void own_rows_from(const std::vector<OwnPart>& parts, const D3D12_PLACED_SUBRESOURCE_FOOTPRINT* places,
+                   const std::uint8_t* bytes, std::uint8_t* rows) {
+    for (std::size_t index = 0; index < parts.size(); ++index) {
+        const OwnPart& part = parts[index];
+        const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& place = places[index];
+        for (unsigned long long layer = 0; layer < place.Footprint.Depth; ++layer) {
+            for (unsigned row = 0; row < part.rows; ++row) {
+                std::memcpy(rows + place.Offset + (layer * part.rows + row) * place.Footprint.RowPitch,
+                            bytes + part.from + layer * part.flat_bytes + static_cast<unsigned long long>(row) * part.row_bytes,
+                            part.row_bytes);
+            }
+        }
+    }
+}
+
+// ---- the follow: what the program writes into such a texture later reaches the card's copy ----------------------
+//
+// ExCorvus, 2026-12-01: "i think we somewhere weaved in a yes that turns into a no when applying the textures or
+// smth". A view of a texture whose bytes lie in the program's memory (an archive texture behind its page record, or a
+// texture the program made itself in ordinary memory) is answered with a PC texture filled from those bytes at the
+// moment the view is asked. On the Windows console the graphics chip reads the bytes where they lie, each time it
+// draws, so what the program writes into them after the view is in every picture after it; on the PC the card reads
+// its own copy, which never heard of those writes. So once a second the weave reads the bytes of each texture it
+// filled this way again, the way it read them the first time, and compares them with what it copied. A texture whose
+// bytes changed is put into rows again by the same rule and copied onto the card at the program's next submission to
+// a drawing queue, on that queue and before the program's lists: after everything the program handed over before,
+// before everything it hands over after. Nothing of the program changes.
+// What is not the same as on the console: the card sees a write up to about a second later, and a calculating job on
+// another queue may read such a texture while the copy writes it.
+namespace follow {
+
+// A print of all of the bytes (four lanes of 64-bit words, mixed at the end), to tell whether any of them changed.
+std::uint64_t whole_print(const std::uint8_t* p, std::size_t n) {
+    constexpr std::uint64_t k1 = 0x9E3779B185EBCA87ull, k2 = 0xC2B2AE3D27D4EB4Full, k3 = 0x165667B19E3779F9ull;
+    const auto turn = [](std::uint64_t v, int r) { return (v << r) | (v >> (64 - r)); };
+    std::uint64_t lane[4] = {k1 + k2, k2, 0, 0 - k1};
+    std::size_t i = 0;
+    for (; i + 32 <= n; i += 32) {
+        std::uint64_t w[4];
+        std::memcpy(w, p + i, 32);
+        for (int j = 0; j < 4; ++j) {
+            lane[j] = turn(lane[j] + w[j] * k2, 31) * k1;
+        }
+    }
+    std::uint64_t h = turn(lane[0], 1) + turn(lane[1], 7) + turn(lane[2], 12) + turn(lane[3], 18) + n;
+    for (; i < n; ++i) {
+        h = turn(h ^ (p[i] * k3), 11) * k1;
+    }
+    h ^= h >> 33;
+    h *= k2;
+    h ^= h >> 29;
+    h *= k3;
+    h ^= h >> 32;
+    return h;
+}
+
+struct Texture {
+    ID3D12Resource* pc = nullptr;  // the PC texture (g_made keeps it for the whole run)
+    bool archive = false;          // behind the page record in AMD's arrangement; else rows in ordinary memory
+    unsigned long long address = 0;
+    std::size_t source_bytes = 0;
+    WhiwhiAddrSurface surface{};  // an archive texture's arrangement
+    std::vector<OwnPart> parts;   // a texture the program made itself: where its subresources lie
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> places;
+    UINT64 rows_bytes = 0;
+    std::uint64_t print = 0;  // of all its bytes as they were last copied
+    bool zero_at_first = false;
+    unsigned changes = 0;
+    double first_copied = 0;
+    unsigned type = 0, height = 0, depth = 0, format = 0;
+    unsigned long long width = 0;
+};
+
+// One texture of a round: its new rows in memory the card reads, and where each subresource lies in them.
+struct Copy {
+    ID3D12Resource* pc = nullptr;
+    ID3D12Resource* upload = nullptr;
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> places;
+};
+
+constexpr unsigned long long kMostReadEachLook = 1ull << 30, kMostRowsEachRound = 256ull << 20;
+
+std::mutex g_followed_lock;  // a leaf lock
+std::vector<std::unique_ptr<Texture>> g_followed;
+bool g_started = false;                  // under g_followed_lock
+ID3D12Device* g_card_device = nullptr;   // set before the follow's thread starts
+
+std::mutex g_round_lock;  // a leaf lock: the round waiting for the program's next submission, the rounds on the card
+std::vector<Copy> g_waiting;
+std::vector<std::pair<UINT64, ID3D12Resource*>> g_on_card;
+std::atomic<bool> g_round_ready{false};
+
+std::mutex g_submit_lock;  // the weave's own list for the copies, recorded on the thread of the program's submission
+ID3D12CommandAllocator* g_allocator = nullptr;
+ID3D12GraphicsCommandList* g_copies = nullptr;
+ID3D12Fence* g_fence = nullptr;  // made by the follow's thread before its first round
+UINT64 g_value = 0;              // under g_submit_lock
+
+std::atomic<bool> g_stopped{false};
+std::atomic<unsigned long long> g_changes{0}, g_changes_were_zero{0}, g_rounds{0}, g_textures_sent{0};
+
+void stop(const char* why, HRESULT hr) {
+    if (!g_stopped.exchange(true)) {
+        logf("[file textures] the follow stops: %s (0x%lx); the textures stay as they were last copied\n", why,
+             static_cast<unsigned long>(hr));
+    }
+}
+
+// The bytes of a followed texture as they lie now, read the way they were read the first time.
+bool read_now(const Texture& t, std::vector<std::uint8_t>& bytes) {
+    if (t.archive) {
+        unsigned named = 0;
+        bool in_a_row = true;
+        return texture_proof::through_page_record(t.address, t.source_bytes, bytes, named, in_a_row) == t.source_bytes;
+    }
+    bytes.resize(t.source_bytes);
+    return can_read(reinterpret_cast<const void*>(t.address), t.source_bytes) &&
+           texture_proof::guarded_copy(bytes.data(), reinterpret_cast<const void*>(t.address), t.source_bytes);
+}
+
+// Its rows, by the rule it was first filled with.
+bool rows_now(const Texture& t, const std::vector<std::uint8_t>& bytes, std::vector<std::uint8_t>& rows) {
+    rows.assign(static_cast<std::size_t>(t.rows_bytes), 0);
+    if (!t.archive) {
+        own_rows_from(t.parts, t.places.data(), bytes.data(), rows.data());
+        return true;
+    }
+    for (unsigned level = 0; level < t.places.size(); ++level) {
+        if (g_rows(&t.surface, level, 0, bytes.data(), bytes.size(), rows.data() + t.places[level].Offset,
+                   t.places[level].Footprint.RowPitch) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The rows in a buffer of the PC device's that the card reads from.
+ID3D12Resource* upload_of(const std::vector<std::uint8_t>& rows, HRESULT& hr) {
+    D3D12_HEAP_PROPERTIES carrier_memory{};
+    carrier_memory.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC buffer{};
+    buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    buffer.Width = rows.size();
+    buffer.Height = 1;
+    buffer.DepthOrArraySize = 1;
+    buffer.MipLevels = 1;
+    buffer.SampleDesc.Count = 1;
+    buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ID3D12Resource* upload = nullptr;
+    hr = g_card_device->CreateCommittedResource(&carrier_memory, D3D12_HEAP_FLAG_NONE, &buffer,
+                                                D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload));
+    void* mapped = nullptr;
+    if (hr == 0) {
+        const D3D12_RANGE none{0, 0};
+        hr = upload->Map(0, &none, &mapped);
+    }
+    if (hr != 0) {
+        if (upload) {
+            upload->Release();
+        }
+        return nullptr;
+    }
+    std::memcpy(mapped, rows.data(), rows.size());
+    upload->Unmap(0, nullptr);
+    return upload;
+}
+
+// The follow's own thread: once a second every followed texture is read again (at most a gigabyte of the program's
+// bytes in one look; the next look goes on where this one stopped), and the textures whose bytes changed become the
+// round that waits for the program's next submission to a drawing queue.
+void follower() {
+    ID3D12Device* const device = g_card_device;
+    HRESULT hr = device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&g_allocator));
+    if (hr == 0) {
+        hr = device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, g_allocator, nullptr, IID_PPV_ARGS(&g_copies));
+    }
+    if (hr == 0) {
+        hr = g_copies->Close();
+    }
+    if (hr == 0) {
+        hr = device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&g_fence));
+    }
+    if (hr != 0) {
+        return stop("the PC device made no list and fence for the copies", hr);
+    }
+    logf("[file textures] the follow: the textures filled from the program's memory are read again once a second; one "
+         "whose bytes changed since it was copied is copied onto the card again, before the program's next lists on a "
+         "drawing queue\n");
+    std::size_t cursor = 0;
+    unsigned looks_with_changes = 0;
+    std::vector<std::uint8_t> bytes, rows;
+    for (unsigned look = 1;; ++look) {
+        Sleep(1000);
+        if (g_stopped) {
+            return;
+        }
+        bool gone = false, waiting = false;
+        {
+            std::lock_guard<std::mutex> hold(g_round_lock);
+            const UINT64 reached = g_fence->GetCompletedValue();
+            gone = reached == ~0ull;
+            for (auto it = g_on_card.begin(); !gone && it != g_on_card.end();) {
+                if (it->first <= reached) {
+                    it->second->Release();
+                    it = g_on_card.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+            waiting = g_round_ready;
+        }
+        if (gone) {
+            return stop("the graphics device is gone", static_cast<HRESULT>(0x887A0005L));
+        }
+        if (waiting) {
+            continue;  // the round before still waits for the program's next submission to a drawing queue
+        }
+        std::vector<Texture*> all;
+        {
+            std::lock_guard<std::mutex> hold(g_followed_lock);
+            all.reserve(g_followed.size());
+            for (const auto& t : g_followed) {
+                all.push_back(t.get());
+            }
+        }
+        const long long t0 = ticks();
+        const double now = flow::run_seconds();
+        std::vector<Copy> round;
+        std::vector<std::pair<Texture*, std::uint64_t>> prints;
+        unsigned long long read = 0, in_rows = 0;
+        unsigned looked = 0, unreadable = 0, not_laid = 0;
+        const std::size_t n = all.size();
+        std::size_t k = 0;
+        for (; k < n && read < kMostReadEachLook && in_rows < kMostRowsEachRound; ++k) {
+            Texture& t = *all[(cursor + k) % n];
+            ++looked;
+            read += t.source_bytes;
+            if (!read_now(t, bytes)) {
+                ++unreadable;
+                continue;
+            }
+            const std::uint64_t print = whole_print(bytes.data(), bytes.size());
+            if (print == t.print) {
+                continue;
+            }
+            if (!rows_now(t, bytes, rows)) {
+                ++not_laid;
+                continue;
+            }
+            HRESULT made = 0;
+            ID3D12Resource* const upload = upload_of(rows, made);
+            if (!upload) {
+                for (Copy& c : round) {
+                    c.upload->Release();
+                }
+                return stop("the PC device made no buffer for the copies", made);
+            }
+            Copy c;
+            c.pc = t.pc;
+            c.upload = upload;
+            c.places = t.places;
+            round.push_back(std::move(c));
+            prints.emplace_back(&t, print);
+            in_rows += t.rows_bytes;
+        }
+        cursor = n ? (cursor + k) % n : 0;
+        unsigned were_zero = 0;
+        for (const auto& p : prints) {
+            Texture& t = *p.first;
+            t.print = p.second;
+            ++t.changes;
+            were_zero += t.zero_at_first;
+            const unsigned long long change = ++g_changes;
+            if (t.zero_at_first) {
+                ++g_changes_were_zero;
+            }
+            if (change <= 16) {
+                logf("[file textures] the follow, %.1f s: %s at 0x%llx (type %u, %llu x %u x %u, format %u, in %u "
+                     "part(s)), first copied at %.1f s%s, has changed since its last copy (change %u of it) - its rows go "
+                     "to the card again\n",
+                     now, t.archive ? "an archive texture behind the page record" : "a texture the program made itself",
+                     t.address, t.type, t.width, t.height, t.depth, t.format, static_cast<unsigned>(t.places.size()),
+                     t.first_copied, t.zero_at_first ? " when all its bytes were zero" : "", t.changes);
+            }
+        }
+        if (!round.empty()) {
+            std::lock_guard<std::mutex> hold(g_round_lock);
+            g_waiting = std::move(round);
+            g_round_ready = true;
+        }
+        if ((!prints.empty() && ++looks_with_changes <= 12) || (look & (look - 1)) == 0) {
+            logf("[file textures] the follow, %.1f s, look %u: %u of %zu texture(s) read again (%llu bytes, %.3f s); %zu "
+                 "changed since their last copy (%u of them all zero when first copied), %llu bytes in rows wait for "
+                 "the program's next drawing submission; %u could not be read, %u not put into rows; so far %llu "
+                 "change(s), %llu of them in textures all zero when first copied, %llu round(s) copied onto the card\n",
+                 now, look, looked, n, read, seconds(ticks() - t0), prints.size(), were_zero, in_rows, unreadable,
+                 not_laid, g_changes.load(), g_changes_were_zero.load(), g_rounds.load());
+        }
+    }
+}
+
+// A texture the weave has just filled from these bytes of the program's: from now on it is followed.
+void add(ID3D12Device* device, Texture&& t, const std::vector<std::uint8_t>& bytes) {
+    if (g_stopped || !device) {
+        return;
+    }
+    t.print = whole_print(bytes.data(), bytes.size());
+    t.zero_at_first = std::all_of(bytes.begin(), bytes.end(), [](std::uint8_t b) { return b == 0; });
+    t.first_copied = flow::run_seconds();
+    std::lock_guard<std::mutex> hold(g_followed_lock);
+    g_followed.push_back(std::make_unique<Texture>(std::move(t)));
+    if (!g_started) {
+        g_started = true;
+        device->AddRef();
+        g_card_device = device;
+        std::thread(follower).detach();
+    }
+}
+
+// At the program's submission to a queue, before its lists: a waiting round goes onto a drawing queue - each texture
+// moved from being read to being copied into, its rows copied, moved back - and the fence after it.
+void submit_waiting(ID3D12CommandQueue* queue) {
+    if (!queue || !g_round_ready.load() || g_stopped) {
+        return;
+    }
+    if (queue->GetDesc().Type != D3D12_COMMAND_LIST_TYPE_DIRECT) {
+        return;
+    }
+    std::unique_lock<std::mutex> one(g_submit_lock, std::try_to_lock);
+    if (!one.owns_lock()) {
+        return;  // another of the program's threads is handing the round over at this moment
+    }
+    std::vector<Copy> round;
+    {
+        std::lock_guard<std::mutex> hold(g_round_lock);
+        if (!g_round_ready || g_fence->GetCompletedValue() < g_value) {
+            return;  // the weave's list is still on the card with the round before: a later submission takes it
+        }
+        round = std::move(g_waiting);
+        g_waiting.clear();
+        g_round_ready = false;
+    }
+    const auto let_go = [&round](const char* why, HRESULT hr) {
+        for (Copy& c : round) {
+            c.upload->Release();
+        }
+        stop(why, hr);
+    };
+    HRESULT hr = g_allocator->Reset();
+    if (hr == 0) {
+        hr = g_copies->Reset(g_allocator, nullptr);
+    }
+    if (hr != 0) {
+        return let_go("the weave's own list for the copies could not be opened", hr);
+    }
+    std::vector<D3D12_RESOURCE_BARRIER> to_copy(round.size()), back(round.size());
+    for (std::size_t i = 0; i < round.size(); ++i) {
+        D3D12_RESOURCE_BARRIER& b = to_copy[i];
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b.Transition.pResource = round[i].pc;
+        b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        b.Transition.StateBefore =
+            D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        b.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
+        back[i] = b;
+        std::swap(back[i].Transition.StateBefore, back[i].Transition.StateAfter);
+    }
+    g_copies->ResourceBarrier(static_cast<UINT>(to_copy.size()), to_copy.data());
+    for (const Copy& c : round) {
+        for (std::size_t i = 0; i < c.places.size(); ++i) {
+            D3D12_TEXTURE_COPY_LOCATION to{}, from{};
+            to.pResource = c.pc;
+            to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            to.SubresourceIndex = static_cast<UINT>(i);
+            from.pResource = c.upload;
+            from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            from.PlacedFootprint = c.places[i];
+            g_copies->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+        }
+    }
+    g_copies->ResourceBarrier(static_cast<UINT>(back.size()), back.data());
+    hr = g_copies->Close();
+    if (hr != 0) {
+        return let_go("the weave's own list for the copies could not be closed", hr);
+    }
+    ID3D12CommandList* const lists[] = {g_copies};
+    queue->ExecuteCommandLists(1, lists);
+    hr = queue->Signal(g_fence, ++g_value);
+    {
+        std::lock_guard<std::mutex> hold(g_round_lock);
+        for (const Copy& c : round) {
+            g_on_card.emplace_back(g_value, c.upload);  // let go by the follow's thread once the card is past it
+        }
+    }
+    if (hr != 0) {
+        return stop("the program's queue took no fence after the copies", hr);
+    }
+    const unsigned long long rounds = ++g_rounds;
+    const unsigned long long textures = (g_textures_sent += round.size());
+    if (rounds <= 4 || (rounds & (rounds - 1)) == 0) {
+        logf("[file textures] the follow, %.1f s: round %llu, %zu texture(s), copied onto the card on the program's "
+             "drawing queue before its lists (%llu texture copies in all)\n",
+             flow::run_seconds(), rounds, round.size(), textures);
+    }
+}
+
+}  // namespace follow
+
+void before_execute(ID3D12CommandQueue* queue) {
+    follow::submit_waiting(queue);
+}
+
 // A view of a texture the image made itself (ExCorvus, 2026-11-29: "we're not giving the fixes tasks that the exe
 // already does, right?"). Read in the image and measured: the image builds such a texture as memory plus a
 // description, takes the memory from its own allocator in the size this weave's layout library names, and has
@@ -11817,8 +12245,8 @@ ID3D12Resource* filled(ID3D12Device* device, const D3D12_RESOURCE_DESC& texture,
 // they lie, and the view is written as the image described it. This is where the one-pixel stand-ins, the curves
 // and the small tables come through, in whatever shape their shader declares (flat, line, volume, stack, cube -
 // a cube exists only in the view). Not answered here, by name: a layout number that says another arrangement
-// than rows. Not known at this moment: whether the image writes into the memory after the view is made (an
-// empty canvas); such a texture is counted when all its bytes are zero. An address where the program placed a
+// than rows. What the image writes into the memory after the view is made (an empty canvas, counted when all its
+// bytes are zero) reaches the card through the follow (above), once a second. An address where the program placed a
 // texture (device slot 133) does not come here: the view names that texture (named_placed). g_lock held.
 bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VIEW_DESC view,
               unsigned long long address, unsigned long long destination, unsigned long long asked) {
@@ -11910,7 +12338,7 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
     if (!again) {
         // The rows as they lie, each into the place the PC device names for it.
         const long long t1 = ticks();
-        std::vector<std::uint8_t> rows(static_cast<std::size_t>(rows_bytes));
+        std::vector<OwnPart> parts(count);
         for (unsigned slice = 0; slice < slices; ++slice) {
             for (unsigned mip = 0; mip < mips; ++mip) {
                 const unsigned char* record = block + 0x38 + mip * 0x70;
@@ -11920,8 +12348,7 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
                 std::memcpy(&flat_bytes, record + 0x10, 8);
                 std::memcpy(&row_bytes, record + 0x1c, 4);
                 const unsigned index = mip + slice * mips;
-                const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& place = places[index];
-                const unsigned long long layers = place.Footprint.Depth;
+                const unsigned long long layers = places[index].Footprint.Depth;
                 const unsigned long long from = slice * slice_stride + mip_offset;
                 if (row_bytes != row_sizes[index] || flat_bytes != static_cast<unsigned long long>(row_bytes) * row_counts[index] ||
                     from + flat_bytes * layers > bytes.size()) {
@@ -11931,16 +12358,11 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
                                   "(type %u, %llu x %u, format %u, level %u)",
                                   d.type, d.width, height, d.format, mip);
                 }
-                for (unsigned long long layer = 0; layer < layers; ++layer) {
-                    for (unsigned row = 0; row < row_counts[index]; ++row) {
-                        std::memcpy(rows.data() + place.Offset +
-                                        (layer * row_counts[index] + row) * place.Footprint.RowPitch,
-                                    bytes.data() + from + layer * flat_bytes + static_cast<unsigned long long>(row) * row_bytes,
-                                    row_bytes);
-                    }
-                }
+                parts[index] = OwnPart{from, flat_bytes, row_bytes, row_counts[index]};
             }
         }
+        std::vector<std::uint8_t> rows(static_cast<std::size_t>(rows_bytes));
+        own_rows_from(parts, places.data(), bytes.data(), rows.data());
         g_rows_ticks += ticks() - t1;
         HRESULT hr = 0;
         ID3D12Resource* const pc = filled(device, texture, rows, places.data(), count, hr);
@@ -11967,6 +12389,19 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
         }
         ++g_own_made;
         g_own_zero += all_zero;
+        follow::Texture followed;
+        followed.pc = pc;
+        followed.address = address;
+        followed.source_bytes = bytes.size();
+        followed.parts = std::move(parts);
+        followed.places = places;
+        followed.rows_bytes = rows_bytes;
+        followed.type = d.type;
+        followed.width = d.width;
+        followed.height = height;
+        followed.depth = d.depth_or_array;
+        followed.format = d.format;
+        follow::add(device, std::move(followed), bytes);
     } else {
         ++g_taken_again;
     }
@@ -12393,8 +12828,24 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
                            static_cast<std::size_t>(row_sizes[0]),
                        address);
         }
-        std::lock_guard<std::mutex> pages(g_pages_lock);
-        g_pages_under.insert(view_pages.begin(), view_pages.end());
+        {
+            std::lock_guard<std::mutex> pages(g_pages_lock);
+            g_pages_under.insert(view_pages.begin(), view_pages.end());
+        }
+        follow::Texture followed;
+        followed.pc = pc;
+        followed.archive = true;
+        followed.address = address;
+        followed.source_bytes = bytes.size();
+        followed.surface = surface;
+        followed.places.assign(places, places + mips);
+        followed.rows_bytes = rows_bytes;
+        followed.type = type;
+        followed.width = width;
+        followed.height = height;
+        followed.depth = depth;
+        followed.format = format;
+        follow::add(device, std::move(followed), bytes);
     } else {
         ++g_taken_again;
     }
