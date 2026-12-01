@@ -1,7 +1,9 @@
 // Unit tests for the storage library (no GPU, no game data): the built xcrdapi.dll beside this test must export
 // DStorageGetFactory and answer the console factory identifier with its own factory in the console method
-// layout. Its queue must carry out a plain read and a zlib piece into the destination, refuse every request it
-// cannot carry out without touching the destination, and report through a status entry what really happened.
+// layout. Its queue holds its entries until the go (Submit, or more than half its capacity filled), then has Windows
+// read a plain read and a zlib piece into the destination, looks the program's page-table entries up at the go,
+// leaves the destination alone for every request it cannot carry out, and reports through a status entry, in order,
+// what really happened.
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -131,39 +133,52 @@ int main() {
     const long kPending = static_cast<long>(0x8000000AL);
     const long kNotImplemented = static_cast<long>(0x80004001L);
 
-    // 7. Before the queue writes it, a status entry has no result.
-    CHECK(slot4(status, 3, reinterpret_cast<void*>(0)) == 0);         // IsComplete
-    CHECK(slot4(status, 4, reinterpret_cast<void*>(0)) == kPending);  // GetHResult
+    // The queue's methods in Microsoft's public order: +0x18 EnqueueRequest (slot 3), +0x20 EnqueueStatus (slot 4),
+    // +0x30 Submit (slot 6). The queue holds its entries until Submit, or until more than half of its capacity is
+    // filled since the last submission; they complete in order (public documentation of IDStorageQueueX).
+    const auto enqueue = [&](const void* r) { return slot4(queue, 3, const_cast<void*>(r)); };
+    const auto status_at = [&](unsigned long index) {
+        return slot4(queue, 4, status, reinterpret_cast<void*>(static_cast<size_t>(index)));
+    };
+    const auto go = [&] { return slot4(queue, 6, reinterpret_cast<void*>(0x120)); };  // registers as the program's
+    const auto complete = [&] { return slot4(status, 3, reinterpret_cast<void*>(0)); };
+    const auto result = [&] { return slot4(status, 4, reinterpret_cast<void*>(0)); };
 
-    // 8. A plain copy: 0x80 bytes from offset 0x40 arrive in the destination and nowhere else.
+    // 7. Before the queue writes it, a status entry has no result.
+    CHECK(complete() == 0);
+    CHECK(result() == kPending);
+
+    // 8. A plain copy and a zlib piece are held until the go: nothing arrives at queueing, the status written after
+    //    them has no result yet; at the go the bytes arrive (read by Windows) and the status says success.
     unsigned char dest[0x100];
     std::memset(dest, 0xEE, sizeof(dest));
+    std::vector<unsigned char> text(1000 + 64, 0xEE);
+    std::vector<unsigned char> roomy(2000, 0xEE);
     make(request, 0, dest, 0x80, file, 0x40, 0x80);
-    CHECK(slot4(queue, 3, request) == 0);
+    CHECK(enqueue(request) == 0);
+    std::memset(request, 0x55, sizeof(request));  // the program may reuse its request at once
+    make(request, 1, text.data(), 1000, file, 300, sizeof(kRunOfA1000));
+    CHECK(enqueue(request) == 0);
+    make(request, 1, roomy.data(), 2000, file, 300, sizeof(kRunOfA1000));
+    CHECK(enqueue(request) == 0);
+    CHECK(status_at(0) == 0);
+    CHECK(dest[0] == 0xEE && text[0] == 0xEE && roomy[0] == 0xEE);
+    CHECK(complete() == 0);
+    CHECK(go() == 0);
     CHECK(std::memcmp(dest, content + 0x40, 0x80) == 0);
     CHECK(dest[0x80] == 0xEE && dest[0xff] == 0xEE);
-
-    // 9. A zlib piece: the 17 stored bytes become 1000 letters, with exactly the room or with more.
-    std::vector<unsigned char> text(1000 + 64, 0xEE);
-    make(request, 1, text.data(), 1000, file, 300, sizeof(kRunOfA1000));
-    CHECK(slot4(queue, 3, request) == 0);
     bool letters = true;
     for (int i = 0; i < 1000; ++i) {
         letters = letters && text[i] == 'a';
     }
     CHECK(letters);
     CHECK(text[1000] == 0xEE && text[1063] == 0xEE);
-    std::vector<unsigned char> roomy(2000, 0xEE);
-    make(request, 1, roomy.data(), 2000, file, 300, sizeof(kRunOfA1000));
-    CHECK(slot4(queue, 3, request) == 0);
     CHECK(roomy[999] == 'a' && roomy[1000] == 0xEE);
+    CHECK(complete() == 1);
+    CHECK(result() == 0);
 
-    // 10. The image asks for a status entry: every request so far was carried out, so it is success.
-    CHECK(slot4(queue, 5, status, reinterpret_cast<void*>(0)) == 0);
-    CHECK(slot4(status, 3, reinterpret_cast<void*>(0)) == 1);
-    CHECK(slot4(status, 4, reinterpret_cast<void*>(0)) == 0);
-
-    // 11. Requests that are not carried out: each is refused and leaves the destination alone.
+    // 9. Requests that are not carried out: each leaves its destination alone, and the status after them carries
+    //    the first failure (the packing the library does not carry out yet).
     std::memset(dest, 0xEE, sizeof(dest));
     const auto untouched = [&] {
         for (unsigned char b : dest) {
@@ -173,50 +188,72 @@ int main() {
         }
         return true;
     };
-    make(request, 0x400000, dest, 0x40, content, 0, 0x40);  // option bits not carried out
-    CHECK(slot4(queue, 3, request) == kNotImplemented);
-    CHECK(untouched());
+    make(request, 0x0e, dest, 0x40, file, 0, 0x40);  // BCPack BC7: not carried out yet
+    CHECK(enqueue(request) == 0);
     make(request, 0, dest, 0x40, content, 0, 0x40);  // the file is not one of the library's objects
-    CHECK(slot4(queue, 3, request) < 0);
-    CHECK(untouched());
+    CHECK(enqueue(request) == 0);
     make(request, 0, reinterpret_cast<void*>(0x10), 0x10, file, 0, 0x10);  // a destination that is not memory
-    CHECK(slot4(queue, 3, request) < 0);
+    CHECK(enqueue(request) == 0);
     make(request, 0, dest, 0x80, file, 0, 0x40);  // a plain copy whose sizes differ
-    CHECK(slot4(queue, 3, request) < 0);
-    CHECK(untouched());
+    CHECK(enqueue(request) == 0);
     make(request, 0, dest, 0, file, 0, 0);  // nothing to do
-    CHECK(slot4(queue, 3, request) < 0);
+    CHECK(enqueue(request) == 0);
     make(request, 0, dest, 0x40, file, 100000, 0x40);  // past the end of the file
-    CHECK(slot4(queue, 3, request) < 0);
+    CHECK(enqueue(request) == 0);
     make(request, 0, dest, 0x40, file, 0, 0x40);
     *reinterpret_cast<unsigned long long*>(request + 0x10) = 1;  // a field that was always zero
-    CHECK(slot4(queue, 3, request) < 0);
-    CHECK(untouched());
-    CHECK(slot4(queue, 3, nullptr) < 0);
-    // A zlib piece that does not fit, and bytes that are not a zlib stream: refused, and nothing is written
-    // outside the room given.
+    CHECK(enqueue(request) == 0);
+    CHECK(enqueue(nullptr) == 0);  // no request at all
     std::vector<unsigned char> small(999 + 64, 0xEE);
-    make(request, 1, small.data(), 999, file, 300, sizeof(kRunOfA1000));
-    CHECK(slot4(queue, 3, request) < 0);
-    CHECK(small[999] == 0xEE && small[1062] == 0xEE);
-    make(request, 1, dest, 0x40, file, 0, 0x40);
-    CHECK(slot4(queue, 3, request) < 0);
+    make(request, 1, small.data(), 999, file, 300, sizeof(kRunOfA1000));  // a zlib piece that does not fit
+    CHECK(enqueue(request) == 0);
+    make(request, 1, dest, 0x40, file, 0, 0x40);  // bytes that are not a zlib stream
+    CHECK(enqueue(request) == 0);
+    CHECK(status_at(0) == 0);
+    CHECK(go() == 0);
     CHECK(untouched());
-
-    // 12. The next status entry carries the first of those failures, whichever of the queue's other methods
-    //     the status array is given to; after it, a good request gives success again.
-    CHECK(slot4(queue, 6, status, reinterpret_cast<void*>(0)) == 0);
-    CHECK(slot4(status, 3, reinterpret_cast<void*>(0)) == 1);
-    CHECK(slot4(status, 4, reinterpret_cast<void*>(0)) == kNotImplemented);
+    CHECK(small[999] == 0xEE && small[1062] == 0xEE);
+    CHECK(complete() == 1);
+    CHECK(result() == kNotImplemented);
+    // After it, a good request gives success again.
     make(request, 0, dest, 0x80, file, 0x40, 0x80);
-    CHECK(slot4(queue, 3, request) == 0);
-    CHECK(slot4(queue, 4, status, reinterpret_cast<void*>(0)) == 0);
-    CHECK(slot4(status, 4, reinterpret_cast<void*>(0)) == 0);
+    CHECK(enqueue(request) == 0);
+    CHECK(status_at(0) == 0);
+    CHECK(go() == 0);
+    CHECK(result() == 0);
+    CHECK(std::memcmp(dest, content + 0x40, 0x80) == 0);
 
-    // 12b. A destination named by page-table entries (option 0x200000, as the program's resource-range builder
-    //      fn 0x4ffd520 sends it, with the place in the first page at +0x10): the bytes land in the physical pages
-    //      the entries name, from that place on into the next page. The pages come from xmem.dll beside the test,
-    //      as in the program's process.
+    // 10. The automatic go: a queue of 4 places submits on its own when its Enqueue calls fill more than 2 since the
+    //     last go - the third request arrives without Submit.
+    {
+        unsigned char small_desc[0x20] = {};
+        *reinterpret_cast<unsigned long*>(small_desc + 0x08) = 4 | (2ul << 16);
+        void* four = nullptr;
+        CHECK(slot4(factory, 10, small_desc, const_cast<GUID*>(&kBogusIid), &four) == 0);
+        if (four) {
+            unsigned char a[0x10], b[0x10], c[0x10];
+            std::memset(a, 0xEE, sizeof(a));
+            std::memset(b, 0xEE, sizeof(b));
+            std::memset(c, 0xEE, sizeof(c));
+            make(request, 0, a, 0x10, file, 0, 0x10);
+            CHECK(slot4(four, 3, request) == 0);
+            make(request, 0, b, 0x10, file, 0x10, 0x10);
+            CHECK(slot4(four, 3, request) == 0);
+            CHECK(a[0] == 0xEE && b[0] == 0xEE);
+            make(request, 0, c, 0x10, file, 0x20, 0x10);
+            CHECK(slot4(four, 3, request) == 0);
+            CHECK(std::memcmp(a, content, 0x10) == 0 && std::memcmp(b, content + 0x10, 0x10) == 0 &&
+                  std::memcmp(c, content + 0x20, 0x10) == 0);
+            release_com(four);
+        }
+    }
+
+    // 11. A destination named by page-table entries (option 0x200000, as the program's resource-range builder
+    //     fn 0x4ffd520 sends it, with the place in the first page at +0x10): the entries are looked up at the go,
+    //     so an entry the program fills after queueing and before the go counts; Windows reads the plain bytes
+    //     straight into the pages, from the place on into the next page; a zlib piece is decoded into them. An entry
+    //     still empty at the go: nothing is written, and the status says so. The pages come from xmem.dll beside the
+    //     test, as in the program's process.
     {
         const HMODULE xmem = LoadLibraryA("xmem.dll");
         CHECK(xmem != nullptr);
@@ -230,47 +267,62 @@ int main() {
         CHECK(allocate && reserve && map);
         if (allocate && reserve && map) {
             unsigned long long count = 2;
-            unsigned long long entries[2] = {};
-            CHECK(allocate(0x380, &count, entries) == 1);
+            unsigned long long pages[2] = {};
+            CHECK(allocate(0x380, &count, pages) == 1);
             auto* range =
                 static_cast<unsigned char*>(reserve(nullptr, 2 * 0x10000, MEM_64K_PAGES | MEM_RESERVE, 0, PAGE_READWRITE));
             CHECK(range != nullptr);
-            CHECK(range && map(range, 2, entries) == range);
+            CHECK(range && map(range, 2, pages) == range);
             if (range) {
+                // The program's own table of entries, still empty when the requests are queued.
+                unsigned long long entries[2] = {0, 0};
                 // 0x80 plain bytes from offset 0x40, from 0x20 before the end of the first page on.
                 make(request, 0x200000, entries, 0x80, file, 0x40, 0x80);
                 *reinterpret_cast<unsigned long long*>(request + 0x10) = 0x10000 - 0x20;
-                CHECK(slot4(queue, 3, request) == 0);
-                CHECK(std::memcmp(range + 0x10000 - 0x20, content + 0x40, 0x80) == 0);
-                CHECK(range[0x10000 - 0x21] == 0 && range[0x10000 + 0x60] == 0);
+                CHECK(enqueue(request) == 0);
                 // The zlib piece, into the second page from 0x100 on.
                 make(request, 0x200001, &entries[1], 1000, file, 300, sizeof(kRunOfA1000));
                 *reinterpret_cast<unsigned long long*>(request + 0x10) = 0x100;
-                CHECK(slot4(queue, 3, request) == 0);
+                CHECK(enqueue(request) == 0);
+                CHECK(status_at(0) == 0);
+                // The program maps its pages and fills its entries after queueing, before its go.
+                entries[0] = pages[0];
+                entries[1] = pages[1];
+                CHECK(range[0x10000 - 0x20] == 0);
+                CHECK(go() == 0);
+                CHECK(std::memcmp(range + 0x10000 - 0x20, content + 0x40, 0x80) == 0);
+                CHECK(range[0x10000 - 0x21] == 0);
                 CHECK(range[0x10000 + 0x100] == 'a' && range[0x10000 + 0x100 + 999] == 'a' &&
                       range[0x10000 + 0x100 + 1000] == 0);
-                // An entry that names no page, and a place that is not inside a page: nothing is written.
-                const unsigned long long none[1] = {0x7777770};
-                make(request, 0x200000, const_cast<unsigned long long*>(none), 0x10, file, 0x40, 0x10);
-                CHECK(slot4(queue, 3, request) < 0);
+                CHECK(result() == 0);
+                // An entry still empty at the go, and a place that is not inside a page: nothing is written.
+                unsigned long long empty[1] = {0};
+                make(request, 0x200000, empty, 0x10, file, 0x40, 0x10);
+                CHECK(enqueue(request) == 0);
                 make(request, 0x200000, entries, 0x10, file, 0x40, 0x10);
                 *reinterpret_cast<unsigned long long*>(request + 0x10) = 0x10000;
-                CHECK(slot4(queue, 3, request) < 0);
+                CHECK(enqueue(request) == 0);
+                CHECK(status_at(0) == 0);
+                CHECK(go() == 0);
+                CHECK(result() < 0);
                 CHECK(range[0] == 0);
             }
         }
     }
 
-    // 13. A status index outside the array is refused; a call the library does not recognise is not answered
+    // 12. A status index outside the array is refused; a call the library does not recognise is not answered
     //     with success; a released file is no longer accepted in a request.
-    CHECK(slot4(queue, 5, status, reinterpret_cast<void*>(7)) < 0);
+    CHECK(status_at(7) < 0);
     CHECK(slot4(status, 3, reinterpret_cast<void*>(7)) == 0);
     CHECK(slot4(status, 4, reinterpret_cast<void*>(7)) < 0);
     CHECK(slot4(queue, 7, dest, reinterpret_cast<void*>(3)) == kNotImplemented);
     CHECK(slot4(queue, 8) == kNotImplemented);
     release_com(file);
     make(request, 0, dest, 0x80, file, 0x40, 0x80);
-    CHECK(slot4(queue, 3, request) < 0);
+    CHECK(enqueue(request) == 0);
+    CHECK(status_at(0) == 0);
+    CHECK(go() == 0);
+    CHECK(result() < 0);
     file = nullptr;
 
     release_com(status);
