@@ -7939,3 +7939,10 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   "ok!" at slot 11, its listening on every other slot of a pass, its keeping of their names and its holding of their
   work on the lists. FSR's other calls, handed on unchanged, are still written down ([fsr heard]). 27 of 27;
   d3d12_xs.dll in the port, weave_files.txt names fde1b3a.
+## 2026-12-02 - the device is lost a second time without FSR (port start 03:32)
+
+- **ExCorvus's start of 03:32:24** (runs/2026-12-02-0332-port), with fde1b3a: the device was lost after the
+  137-second mark (vkd3d's first line: "Failed to submit queue(s), vr -4"). The game's FSR made no pass and no call of
+  it reached the weave, so the door's road for its passes was not walked yet. At 197.9 s the program stopped (a write at
+  address 0, image+0x23cf683), after the lost device. Crash note: Game Running Time 2:41, frame 1327. Twice now the
+  device is lost before FSR begins, at about the same time; the cause lies elsewhere. Left as it failed.
