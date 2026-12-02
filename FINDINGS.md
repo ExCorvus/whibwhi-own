@@ -8366,3 +8366,41 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   fn 0x162ddb0, fn 0x25f3a60 called from that one place, and the table 0x765a53e named by no other code.
 - **Result on the port's copy:** 14 of 14 the same.
 - Not in it, because it is not in the executable: what the console's driver switches on with hint 0x11f.
+
+## 2026-12-02 - THE DRIVER FAILED again in the port start of 18:00 (started by ExCorvus, A pressed by her)
+
+- Written first, before the start is read further (safety rule 6).
+- Windows' own error reports (Application log, Windows Error Reporting), all at 18:03:22: LiveKernelEvent 141
+  (graphics engine timeout) 39 times, 117 (the driver was reset) 3 times, 1b8 6 times, 1a8 3 times, a1000001 once.
+  The machine stayed up. ExCorvus: "i've made a run until it crashed".
+- The weave's log (20261202-180051-35572.log) ends 147.3 s after the start: the ray-tracing library's eight list
+  slot 80 dispatches, FSR's dispatch #1, and then an exception of the program's own, 0xc0000005 (read at
+  0xffffffffffffffff) at image+0x40206, on thread 22504. This time the log has no "Failed to submit queue(s)"
+  line from vkd3d: the program stopped itself before that.
+- Not the banned Vulkan path: no sparse buffer with the capture-replay bit was made (the weave's code has none).
+- Same place in the start-up as 13:20, 14:48, 15:19 and 15:30: directly after slot 80 x 8 and FSR's first dispatch.
+
+## 2026-12-02 - FSR's 29 passes, heard: a chain that works inside one buffer, and one read-only buffer nobody is heard filling (port start 18:00)
+
+- ExCorvus started the port and pressed A herself: "i've made a run until it crashed. we should have what we need".
+  Filed in runs/2026-12-02-1800-port. The table of all 29 passes is in
+  docs/readings/2026-12-02-fsr-passes-map.md.
+- **Heard:** every pass's own description (thread group, lanes, what it reads and writes, by register), FSR's ten
+  own pictures and buffers by name, the four nameless pictures the program hands it (three of 1280 x 720, one of
+  1920 x 1080), and what FSR sets on its list for each of the 20 passes that ask to shine in its first dispatch.
+- **What it shows:** PASS_0 reads five pictures, PASS_26 writes three, and everything between reads one raw buffer
+  (register 18) and writes one (register 11). Thirteen small passes (1,764 to 1,828 bytes) declare no input at all.
+  FSR's own large buffers are two: the ScratchBuffer (21,045,760 bytes, read and write) and the InitializerBuffer
+  (131,072 bytes, read only). The log has no line of anything being put into the InitializerBuffer; the listening
+  does not cover copies, so that is "not heard", not "not done".
+- **Not heard, because the listening has gaps (mine):** which of FSR's views lies at which register (FSR copies
+  its views into the tables and the weave did not listen at the copy), the passes' own root signatures (the weave's
+  reader does not read their form), and copies into FSR's buffers.
+- **The fault at image+0x40206** (fn 0x40120, the instruction reads a 16-bit word at r12 + 8; r12 was
+  0x7c00000000000000): on another thread, at 147.299 s, while FSR was making its passes, after the ray-tracing
+  library's eight dispatches. The same place faulted in the starts of 12:36 (141.1 s) and 14:05 (157.2 s), there
+  among other faults within a few hundredths of a second. The registers hold numbers of the shape 0x7c00 / 0xfc00 /
+  0x8400 where the function expects an address. **A guess, not read:** these are numbers of a picture or buffer the
+  card should have written, and the program reads them back unwritten. What fn 0x40120 is has not been read.
+- Still answered "not implemented" in this start, once each: device slots 67, 57, 71; list slots 71, 72, 146, 74,
+  126, 75, 142, 70, 62, 85, 101, 86; the runtime's user method +0xb8.
