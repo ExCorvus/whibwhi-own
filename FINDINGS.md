@@ -8192,3 +8192,26 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   already checked it, this is not a wall". The firewall rules on the port's program file are on (in and out).
 - **Still open:** the four root views at address 0 (list slot 45, parameter 5); fifteen calls answered "not
   implemented", device slot 49 the first of them.
+
+## 2026-12-02 - device slot 49 is a hint to the console's driver, given when two planes are presented; taken and kept (built, in the port, not started yet)
+
+- **ExCorvus:** "i think this call goes to the monitor" / "it could potentially be in the xbox overlay too, there is
+  an hdr trigger" / "we need to solve it now. all of them are important pieces of the puzzle" / "Yes, build it".
+- **Read** (docs/readings/2026-12-02-device-slot-49-driver-hint.md): the program calls device slot 49 once, right
+  after the device is made, with two numbers (0x11f, 1), and does not look at the answer. It does so only when it
+  presents a second plane of its own size (the byte at 0xa9438f4 in its display record) and the system is
+  10.0.26100.9628 or newer. In 73 filed starts that is: HDR on and a Series S, every time; never as a Series X and
+  never without HDR. Those are the starts with the 3840 x 2160 interface plane over the 1920 x 1080 HDR picture.
+- **With the hint given** the program sets a byte of its own (0x765a6d9), and its per-frame function (fn 0x162ddb0)
+  stops asking its own list of 17 names (fn 0x25f3a60) and writes "no" each frame: it leaves that decision to the
+  driver. Who reads that per-frame answer was not found.
+- **The name** (by shape, from Microsoft's open index of its console graphics topics, names and one-line summaries
+  only): the device's "set a driver hint" (SetDriverHintX), with hints "passed to the driver to enable specific
+  functions". Not proven: the index has no numbers. Which function hint 0x11f switches on is not known.
+- **Built** (weave/d3d12_xs.cpp, w_device_driver_hint, namespace driver_hints): the console's driver is not on a PC,
+  so the hint is given to the weave. It is taken, which for a hint means kept: hint and value are remembered and
+  written ("device slot 49: the program gives the driver a hint ..."), and the line says the function behind the
+  hint is not known and not built yet. No "not implemented" any more. Nothing is expected to change on screen: the
+  program did not look at the answer before either.
+- **Open:** the function behind hint 0x11f; in the port nobody makes the per-frame decision the program hands to
+  the driver while it presents its two planes.
