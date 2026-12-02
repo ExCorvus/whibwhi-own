@@ -8423,3 +8423,34 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   put into the InitializerBuffer (131,072 bytes, made on the card's own memory, read-only for every pass).
 - Not built: the passes' own root signatures are still not read.
 - The sample tests pass (27 of 27); they do not show any of this. The start by ExCorvus does.
+
+## 2026-12-02 - THE DRIVER FAILED again in the port start of 18:15 (started by ExCorvus, run to its end)
+
+- Written first, before the start is read further (safety rule 6).
+- Windows' own error reports (Application log, Windows Error Reporting) between 18:18:05 and 18:18:08:
+  LiveKernelEvent 141 79 times, 117 6 times, 1b8 9 times, 1a8 5 times, a1000001 twice, and two reports for the
+  port's program itself. The machine stayed up.
+- The weave's log (20261202-181527-28736.log): the ray-tracing library's eight list slot 80 dispatches, then at
+  154.5 s a fault of the program's own (a read at 0xffffffffffffffff at image+0x43c6087), then vkd3d's "Failed to
+  submit queue(s), vr -4" three times, then two more faults of the program (image+0x44ba315, image+0x55bf25b).
+  FSR made no dispatch in this start: the stop came before it.
+- Not the banned Vulkan path (the weave has no sparse buffer with the capture-replay bit).
+
+## 2026-12-02 - FSR writes its InitializerBuffer itself, at its creation; the tables were not heard, FSR made no dispatch (port start 18:15)
+
+- Filed in runs/2026-12-02-1815-port. ExCorvus: "i started it, ran it through the end. but don't forget the the
+  fixes have to be applied at the start".
+- **Heard, at 22.7 s, inside FSR's creation:** FSR opens four nameless buffers to write them itself (the public
+  Map), each directly after it made one of its own things of the same size: 8 bytes after the AutoExposure buffer,
+  8 bytes after the DefaultExposure picture (1 x 1, format 16), 4 bytes after the SpdAtomicCounter picture (1 x 1,
+  format 42), and 131,072 bytes after the InitializerBuffer. So what goes into the InitializerBuffer is written by
+  FSR itself, out of its own library, before the account prompt. The program hands FSR nothing for it, and the
+  ray-tracing library has not done anything yet at that time.
+- **Not heard:** the copy from those four buffers into FSR's things (no "FSR asks for a buffer copy" line: either
+  it comes with the first dispatch, which this start did not reach, or by a way the weave does not listen at), and
+  the places of the passes' tables (no pass asked to shine).
+- **The two starts side by side:** 18:00 reached FSR's first dispatch (147.3 s) and then stopped; 18:15 stopped at
+  154.5 s without FSR having been called. FSR's first dispatch is not what the stop hangs on; the ray-tracing
+  library's eight dispatches come before the stop in both.
+- **Open after this start:** which pictures lie at PASS_0's five places to read. That needs a start that reaches
+  FSR's first dispatch with this build.
