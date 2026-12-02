@@ -9581,3 +9581,7 @@ ExCorvus: "i am still uncertain. does the game's data reach FSR in vulkan?" / "y
 - The switch folder is set for the next start. It has to go through the loading to FSR's first dispatch, the place where the driver has been failing. Afterwards the look and its folder are taken out again.
 
 Checked without the game: it builds, 27 of 27 sample tests pass; they show nothing of this.
+
+## 2026-12-03 00:47 - the look had no moment to work in: the start ended at 93 s, before FSR's first dispatch (ExCorvus's start)
+
+ExCorvus: "no lens opened". The log ends at 93.4 s in the loading, with no fault and no lost device. FSR was made at 33.3 s; its first dispatch, the only moment at which the look copies anything, did not come (150 s to 200 s in the starts of this night). So nothing of the look is in the log and the lens's window had nothing to open for. The agent had said "let it go through the loading" and had not said how long that is, nor that the window opens only some seconds after that late moment. The switch folder is still set. Files: `runs/2026-12-03-0047-port/`.
