@@ -8942,3 +8942,17 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   functions, vkd3d's own lines.
 - Nothing changed. The size file can be put behind the measuring switch in the weave; the door's notes need the
   fork built again, whose head holds two changes (the drawing stages) that are not in the port.
+
+## 2026-12-02 - the file of texture sizes is written only in a measuring run (built, in the port, not started yet)
+
+- ExCorvus: "Yes, size file first".
+- **Changed** (weave/d3d12_xs.cpp; d3d12_xs.dll in the port; no answer changed): `size_readings::note` returns at
+  once outside a measuring run, so no port start takes its lock or writes its file (48,789 lines and 6 MB in the
+  start of 19:47).
+- **Found beside it and changed with it:** for every size answer the weave asked the texture library a second time,
+  for the same texture in plain rows, only to write the number into that file and to look for "an answer out of
+  the ordinary" (a line written once for each such description). That second question is now asked only in a
+  measuring run. The size and alignment the program is answered are worked out before it and do not use it.
+- **What the next start's log will lack:** the lines "AN ANSWER OUT OF THE ORDINARY" and "[sizes] every texture
+  size answer is written to ...". A measuring run has them.
+- The sample tests pass (27 of 27).
