@@ -132,3 +132,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-02-1851-port` | ExCorvus's port start with the heart's pace counted: 187.5 questions to the sound chip a second, steady from the first second through the loading, one every 256 samples; no device lost |
 | `2026-12-02-1858-port` | ExCorvus's short port start with the headers of the notes slot 67's reader refuses: the form with one record more (0x8440) and the record of root constants; closed at the account prompt |
 | `2026-12-02-1903-port` | ExCorvus's short port start with the note reader taught both refused forms: code and note read in all 2,048 requests of device slot 67; closed at the account prompt |
+| `2026-12-02-1929-port` | ExCorvus's port start with FSR's passes laid out for the door: the log ends at 155 s in the loading, before FSR makes its passes; no fault, no device lost |
