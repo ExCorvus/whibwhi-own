@@ -9500,3 +9500,15 @@ ExCorvus, looking at the door's reasons: "i feel like all of those have the same
 - Checked without the game: the fork builds; the door's own test says "all as expected" with one new case (a vector register written in one layer only and read after the layers meet, in a shader given one thread number: made); Khronos' checker finds its shader valid.
 - **Not checked, said plainly:** whether the three reasons about where a thing comes from (the heap only read, a sampler from no table, a descriptor from more than one table place; about 1,680 of 4,096) are the same idea once more.
 - In the port: d3d12core.dll of 0398e582 (the one of a5397b1f kept in C:\whiwhi-alpha\set-aside-d3d12core-a5397b1f). The graphics library being new, the next start makes its pipelines anew once.
+
+## 2026-12-03 00:03 - the driver failed again at the end of the loading; the start with the layers on the vector side (ExCorvus's start)
+
+Written first, as safety rule 6 asks: after the game's first FSR dispatch (210.5 s) the device was lost and the graphics driver failed; the machine stayed up. Not worked on.
+
+**The start:**
+
+- **The thread-number refusal is gone from the door's ten largest reasons** (1,051 of 4,096 before). ExCorvus's "all of those have the same reason" held for it: it was her layers rule of 2026-12-01, missing on the vector side.
+- The shaders that got past it stop at the next thing, as said before the start: 302 of 4,096 made (289 at 22:57, the last start that made every pipeline anew); slot 67 gives the card 135 of 2,048 (132).
+- **What the door turns away now, of 4,096:** a descriptor whose words do not come from one table place 808; a description taken from the resource heap by number and only read 706; a sampler from no sampler table 474; a scalar register this door does not carry 373 (71 before: uncovered by the step); a register at its start that its setup words do not give it 339; a user register its table does not name 273; a packed 16-bit vector operation 79.
+
+Files: `runs/2026-12-03-0003-port/`.
