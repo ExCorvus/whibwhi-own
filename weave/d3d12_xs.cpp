@@ -17710,52 +17710,33 @@ HMODULE pc_d3d12() {
                 logf("vkd3d's configuration: no_default_heap_robustness (the slots of a heap start at its memory), fault "
                      "(the driver's own report after a lost device)\n");
             }
-            // Vulkan's own check of every shader on its way to the driver (ExCorvus, 2026-12-02: "i feel like the reason
-            // the driver dies is because we throw the shader at it in raw bytes, when it should be llvm.copysign.f32'ed";
-            // "build them"). On 2026-11-27 the driver failed on a shader with a value the translator never wrote
-            // (llvm.copysign.f32); the way to check the same shape, noted on 2026-11-29 and not done then: Khronos'
-            // validation layer between vkd3d and the driver. Only while the switch file %LOCALAPPDATA%\whiwhi\vulkan-check
-            // exists (debugging, not for every start), and only its shader check: every other part of the layer is off,
-            // only errors are written, to port-logs\vulkan-check-<process>.txt. The layer is the Vulkan SDK's on this PC.
+            // Every shader vkd3d hands to the driver, written as the SPIR-V it made, to be checked afterwards by Vulkan's
+            // validator outside the program (ExCorvus, 2026-12-02: "i feel like the reason the driver dies is because we
+            // throw the shader at it in raw bytes, when it should be llvm.copysign.f32'ed"; "set it up, maybe we have to
+            // make a bigger copysign door"). On 2026-11-27 the driver failed on a shader with a value the translator never
+            // wrote. Khronos' validation layer cannot run in this process (it stopped in the installation's own C++
+            // runtime, port starts of 2026-12-02 02:09 to 02:12), so vkd3d's own dump is used: only while the switch file
+            // %LOCALAPPDATA%\whiwhi\shader-check exists (debugging, taken away afterwards), into
+            // %LOCALAPPDATA%\whiwhi\shader-check-files\<process>. Only vkd3d's SPIR-V is written: the program's own
+            // shaders in their own form only with VKD3D_SHADER_DUMP_INPUT, which the weave never sets (vkd3d-xbox
+            // 62f6a5b3; safety rule 7). The files stay on this PC and never go into the repository.
             {
                 char base[MAX_PATH] = {};
                 const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
                 const std::string root = n && n < MAX_PATH ? std::string(base) + "\\whiwhi" : std::string();
-                if (!root.empty() && GetFileAttributesA((root + "\\vulkan-check").c_str()) != INVALID_FILE_ATTRIBUTES &&
-                    GetEnvironmentVariableA("VK_INSTANCE_LAYERS", nullptr, 0) == 0) {
-                    const std::string file =
-                        root + "\\port-logs\\vulkan-check-" + std::to_string(GetCurrentProcessId()) + ".txt";
-                    static const char* const settings[][2] = {
-                        {"VK_INSTANCE_LAYERS", "VK_LAYER_KHRONOS_validation"},
-                        {"VK_KHRONOS_VALIDATION_VALIDATE_CORE", "true"},
-                        {"VK_KHRONOS_VALIDATION_CHECK_SHADERS", "true"},
-                        {"VK_KHRONOS_VALIDATION_CHECK_SHADERS_CACHING", "true"},
-                        {"VK_KHRONOS_VALIDATION_CHECK_IMAGE_LAYOUT", "false"},
-                        {"VK_KHRONOS_VALIDATION_CHECK_COMMAND_BUFFER", "false"},
-                        {"VK_KHRONOS_VALIDATION_CHECK_QUERY", "false"},
-                        {"VK_KHRONOS_VALIDATION_VALIDATE_SYNC", "false"},
-                        {"VK_KHRONOS_VALIDATION_STATELESS_PARAM", "false"},
-                        {"VK_KHRONOS_VALIDATION_OBJECT_LIFETIME", "false"},
-                        {"VK_KHRONOS_VALIDATION_THREAD_SAFETY", "false"},
-                        {"VK_KHRONOS_VALIDATION_UNIQUE_HANDLES", "false"},
-                        {"VK_KHRONOS_VALIDATION_VALIDATE_BEST_PRACTICES", "false"},
-                        {"VK_KHRONOS_VALIDATION_GPUAV_ENABLE", "false"},
-                        {"VK_KHRONOS_VALIDATION_PRINTF_ENABLE", "false"},
-                        {"VK_KHRONOS_VALIDATION_REPORT_FLAGS", "error"},
-                        {"VK_KHRONOS_VALIDATION_DEBUG_ACTION", "VK_DBG_LAYER_ACTION_LOG_MSG"},
-                        {"VK_KHRONOS_VALIDATION_ENABLE_MESSAGE_LIMIT", "true"},
-                        {"VK_KHRONOS_VALIDATION_DUPLICATE_MESSAGE_LIMIT", "10"},
-                    };
-                    for (const auto& s : settings) {
-                        SetEnvironmentVariableA(s[0], s[1]);
-                    }
-                    SetEnvironmentVariableA("VK_KHRONOS_VALIDATION_LOG_FILENAME", file.c_str());
-                    logf("[vulkan check] Khronos' validation layer between vkd3d and the driver, its shader check only "
-                         "(the switch file %s\\vulkan-check is there); errors to %s\n",
-                         root.c_str(), file.c_str());
+                if (!root.empty() && GetFileAttributesA((root + "\\shader-check").c_str()) != INVALID_FILE_ATTRIBUTES &&
+                    GetEnvironmentVariableA("VKD3D_SHADER_DUMP_PATH", nullptr, 0) == 0) {
+                    const std::string folder = root + "\\shader-check-files";
+                    CreateDirectoryA(folder.c_str(), nullptr);
+                    const std::string mine = folder + "\\" + std::to_string(GetCurrentProcessId());
+                    CreateDirectoryA(mine.c_str(), nullptr);
+                    SetEnvironmentVariableA("VKD3D_SHADER_DUMP_INPUT", nullptr);
+                    SetEnvironmentVariableA("VKD3D_SHADER_DUMP_PATH", mine.c_str());
+                    logf("[shader check] vkd3d writes the SPIR-V of every shader it hands to the driver into %s (the "
+                         "switch file %s\\shader-check is there); checked afterwards outside the program\n",
+                         mine.c_str(), root.c_str());
                 }
-            }
-            d3d12 = LoadLibraryExA(vk.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+            }            d3d12 = LoadLibraryExA(vk.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
             if (d3d12) {
                 logf("using the vkd3d-built d3d12.dll at %s (D3D12 on Vulkan)\n", vk.c_str());
             }
