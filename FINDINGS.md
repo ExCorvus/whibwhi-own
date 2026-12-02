@@ -9449,3 +9449,15 @@ Files: `runs/2026-12-02-2321-port/`.
 - The switch folder is set for the next start. Afterwards the folder and the comparing are taken out again; what stays is the correction it leads to.
 
 Checked without the game: it builds, 27 of 27 sample tests pass.
+
+## 2026-12-02 23:32 - the pair check's first start: slot 67's code is never the container's code (ExCorvus's measuring start)
+
+ExCorvus: "i started and halted before the driver crashed". No fault, no lost device.
+
+- **Found:** of 2,048 requests looked at, 1,992 were read on both sides, and in **none** is the code the same. What the program hands over at device slot 67 as finished code is not the machine code its container carries on the second road.
+- **What that fits** (a reading, not shown): the same shader, written out twice by two different compilers. The installation's upscaler says of its own passes that such a pipeline is "created via ACO ('ACCC')" through slot 67, with a fallback (FINDINGS 2026-11-28, 2026-12-02 "FSR's 'ACCC' part"). And in the start of 22:42, where both roads reached the door, the two lines the door wrote one after the other on a thread were of nearly the same size and stopped at nearly the same place for the same reason (1,452 and 1,564 bytes; 1,308 and 1,396; 1,076 and 1,240). The other reading, that the next container on the thread is another shader, is not excluded by this start.
+- **A fault of mine in the measuring:** the setup word, the thread group and the two tables were compared only where the code was the same, so they were compared nowhere. I had assumed the code would be the same. One start of ExCorvus's gave one answer where it should have given five.
+- **Corrected** (weave/d3d12_xs.cpp, still behind the switch folder): the code is counted as one more thing that is the same or not, and the four descriptions are compared either way. The second table (what the shader uses, by its own registers) then says whether the two are the same shader at all. In the port; the switch folder is still set.
+- **What it means for the door, if the reading holds:** the door was taught the container's code and its ways (where the setup words are, which register brings what). Code from another compiler may keep other ways. The 123 pipelines slot 67 gave the card were laid out by the container's ways. Whether that is right is exactly what the corrected measuring shows.
+
+Files: `runs/2026-12-02-2332-port/`.
