@@ -8592,3 +8592,22 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   console a beat is 1,024 samples (HEART.md, an inference) - at 48,000 a second that would be about 47 beats a
   second, one every 21 ms. The next start says what it is in the port.
 - The sample tests pass (27 of 27); they do not show any of this.
+
+## 2026-12-02 - the heart beats at its own pace in the port: 187.5 a second, one beat every 256 samples (port start 18:51)
+
+- Filed in runs/2026-12-02-1851-port. ExCorvus: "started, waited a bit at A, and then let the loading play through".
+  The log ends at 145 s, in the loading; no device lost, no fault, Windows wrote no report.
+- **Measured:** the sound chip's result count is asked 187.5 times a second (938 or 939 times in every five
+  seconds), from one thread, from the first second to the last, at the account prompt and in the loading alike.
+  Between two questions: 3.4 ms at the shortest, 11.6 ms at the longest. In the last thirty seconds a second
+  thread asks as well.
+- **187.5 a second is 48,000 / 256:** one question every 256 samples, 5.333 ms. That is the number the record
+  already has for the sound clock ("beat count x 5.333 = ms", docs/readings/SOUND-BEHAVIOUR.md section 5). So a
+  beat is 256 samples, and the heart beats in the port at exactly the pace its own clock counts with.
+- **Corrections:** HEART.md's inference "1,024 samples" for the room asked of each output is not the length of a
+  beat; and my line of this evening "about 47 beats a second" followed from it and is wrong.
+- **What it means for the reading of this evening:** a round of the program's update waits for the heart to have
+  taken its orders, three beats, so about 16 ms, far below its limit of 100 ms. The heart does not hold the update
+  back in the port. The heart is hung into the start as it should be, as far as its pace goes.
+- **Still not shown:** that the heart takes the handed-over orders at each of these beats (the count is of the
+  question to the sound chip, one step of the beat), and which thread runs the update round.
