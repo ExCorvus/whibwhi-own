@@ -7922,3 +7922,20 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   01:41 and 02:21. This time the log holds no FSR at all: no FidelityFX line and no pass of the game's FSR made, named
   or asked to work. So the lost device does not come from FSR's first dispatch; that it followed the dispatch in the
   two earlier starts was the moment, not the cause (an error points away from its cause). Left as it failed.
+## 2026-12-02 - the game's FSR's passes take the door, the weave out of their conversation (built, in the port, not started yet)
+
+- **ExCorvus:** "the "ok" "ok" are not meant to be heard by us, that is a private conversation between the shaders and
+  the FSR." / "no, that is what the door is for. that is what copysign was meant for." / "the windows console's own
+  machinecode doesn't exist. it is a rule. what you are thinking about is FSR. IT reads the machinecode and sends it
+  out in llvm form" / "the xbox X uses it's renamed form of FSR4. which utilizes machine learning. it does create little
+  llvm codes. the series S uses FSR3" / (the FSR4 passes can be translated) "build it".
+- Open, not resolved: at the starts of this night Windows said Series S (ConsoleMode 0x60), and the game's FSR named its
+  passes FFX_FSR4_PASS_0 to _26, FFX_FSR4_RCAS_PASS and FFX_FSR4_SPD_AUTOEXPOSURE_PASS (ExCorvus: "it doesn't no...
+  we need to deduct").
+- **Built** (fde1b3a; weave/d3d12_xs.cpp): a pass the game's FSR makes at device slot 62 takes the road of the
+  program's other calculating shaders: handed unchanged to vkd3d, whose dxil-spirv reads it through the door; if the
+  door cannot read it yet, it is handed back unchanged like any other (rule 9). One line a pass says which ("[fsr
+  shader] ... reached the graphics card through the door" / "not made yet through the door"). Taken out: the weave's
+  "ok!" at slot 11, its listening on every other slot of a pass, its keeping of their names and its holding of their
+  work on the lists. FSR's other calls, handed on unchanged, are still written down ([fsr heard]). 27 of 27;
+  d3d12_xs.dll in the port, weave_files.txt names fde1b3a.
