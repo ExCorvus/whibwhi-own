@@ -9149,3 +9149,12 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   timestamps for skipped samples" came 9,828 times in the start of 20:56, written while the chip decodes. What the
   decoder gives back is unchanged; its errors are still written.
 - The sample tests pass (27 of 27).
+
+## 2026-12-02 - a plan for "these threads only" (a plan, nothing built)
+
+- docs/readings/2026-12-02-plan-these-threads-only.md, asked for by ExCorvus ("Yes, both"). In short: the card's
+  shader, as the fork writes it, begins by asking whether its thread is among the ones meant; the counts come with
+  each dispatch; the weave names them at list slot 80 and starts as many whole groups as cover them. Built on the
+  port's state of the fork, without the drawing stages. Two things are to be read first: which threads of a group
+  the card starts when fewer are asked, and how vkd3d hands small numbers to a shader with a call.
+- Not begun. It waits for her word.
