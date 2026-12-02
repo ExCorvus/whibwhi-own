@@ -7946,3 +7946,11 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   it reached the weave, so the door's road for its passes was not walked yet. At 197.9 s the program stopped (a write at
   address 0, image+0x23cf683), after the lost device. Crash note: Game Running Time 2:41, frame 1327. Twice now the
   device is lost before FSR begins, at about the same time; the cause lies elsewhere. Left as it failed.
+## 2026-12-02 - backtracked: the game's FSR as at 02:21 (in the port, not started yet)
+
+- **ExCorvus:** "ok, we need to bring back the fsr stuff we removed and backtrack".
+- **Done:** weave/d3d12_xs.cpp back to its source of 4d5470a (9c2ded1): the game's FSR's passes kept as FSR gave them,
+  "ok!" at slot 11, the other slots listened to, their work held on the lists. AMD's D3D12 loader and the weave's thin
+  amd_fidelityfx_upscaler_dx12.dll back beside the program (same fingerprints as before), so the program's FFX calls
+  take the border again. 27 of 27; weave_files.txt names 9c2ded1. As at the start of 02:21, except that the switch file
+  shader-check is set aside.
