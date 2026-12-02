@@ -328,7 +328,9 @@ Several strands arrive here in the same second, on different threads.
   writable views of these textures in a 16-bit number format (several hundred in the last seconds of a run), and
   the writes through them are not done: that part is NO. The same 8 MiB slot of memory is described three ways
   (six faces, one large face, three layers). After it a new group of shaders is asked for and mostly refused.
-  FINDINGS 2026-11-29 03:09 and "the port's first stop".
+  Since 2026-12-02 late each such texture has a numbers face beside it, a writable view is a view of that face,
+  and the card copies between the two where the program switches the texture's use: OWN, built, not yet seen.
+  FINDINGS 2026-11-29 03:09 and "the port's first stop". FINDINGS 2026-12-02 "the shadow pictures get their second face".
 - **G** A depth texture in format 118 (16-bit depth with 8-bit stencil; 119 and 120 are its two parts read as
   numbers). The PC's card makes that format; the Direct3D layer had no name for the three numbers, so the texture
   was refused and the program stopped at its own breakpoint (image+0x131a2ad): the stop of the port's start of
