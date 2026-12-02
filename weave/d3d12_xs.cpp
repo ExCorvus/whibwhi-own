@@ -10751,8 +10751,8 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
 // Device slot 49 (console-only), read at the program's one call of it (+0x2478698, in fn 0x2478440, right after the
 // device is made): two numbers, 0x11f and 1, and the program does not look at what comes back. It is made only when
 // the program presents a second plane of its own size (the byte at 0xa9438f4, in its display record: seen only as a
-// Series S with HDR on, the 3840 x 2160 interface over the 1920 x 1080 HDR picture) and the system's version is
-// 10.0.26100.9628 or newer. Just before the call the program sets a byte of its own (0x765a6d9); with it set, its
+// Series S, which presents a 1920 x 1080 plane and a 3840 x 2160 plane, with HDR and without) and the system's
+// version, asked of the runtime, is 10.0.26100.9628 or newer. Just before the call the program sets a byte of its own (0x765a6d9); with it set, its
 // per-frame function (fn 0x162ddb0) no longer asks its own list of names (fn 0x25f3a60) and writes "no" each frame.
 // By its shape and by the names in Microsoft's open topic index this is the device's "set a driver hint"
 // (ID3D12Device::SetDriverHintX; D3D12XBOX_DRIVER_HINT: "hints passed to the driver to enable specific functions"):
