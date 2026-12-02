@@ -9316,3 +9316,11 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Before:** until this evening 16 threads were run as 16 whole groups; then they were held. Both are gone.
 - READ-FIRST.md, part 5, first point, is settled by this.
 - The sample tests pass (27 of 27); they do not show this.
+
+## 2026-12-02 22:13 - the driver failed again in the loading; list slot 80's translation changed nothing there (ExCorvus's start)
+
+Written first, as safety rule 6 asks. ExCorvus started the port with list slot 80 translating the call (whiwhi f9d8334) and let it load. The device was lost directly after the ray-tracing library's dispatches (vkd3d: "vr -4"), the program faulted at 159.8 s, and Windows wrote LiveKernelEvent 141 at 22:16:17. The machine stayed up.
+
+What the start showed of the translation: the dispatches came as 1 x 1 x 1 threads of a shader with a thread group of 32 x 1 x 1 and went on as one thread group each, as built. Nothing was held. The stop is the same as with them run as whole groups (before this evening) and with them held (20:56). So how these dispatches are counted is not what loses the device.
+
+By rule 12 the place of the stop is not where to work. Nothing else was read from this log. Files: `runs/2026-12-02-2213-port/`.
