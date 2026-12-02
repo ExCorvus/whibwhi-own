@@ -89,6 +89,11 @@ top of part A, and both write files during every start.
 | 10 | weave/d3d12_xs.cpp, `size_readings::note` | every answer about a texture's size (device slot 25 and its kin) | takes a lock, writes one line with the whole description to `%LOCALAPPDATA%\whiwhi\sizes\sizes-<process>.txt` and has it written out at once. Last start: 48,789 lines, 6 MB. Built on 2026-12-01 for the question of the texture pool's room, which was answered that day |
 | 11 | the fork, dxil-spirv `bc/module_xbox_ir.cpp`, `note_analysis` and `note_reading` (inside d3d12core.dll) | every shader the door reads, inside the pipeline request | puts a text together about what the shader's code does, takes one lock shared by all threads that have a shader read, opens `%LOCALAPPDATA%\whiwhi\door\analysis-<process>.txt`, appends, closes it again. Last start: 15,166 lines, 2.4 MB, and 0.7 MB of "readings" beside it |
 
+**Item 10, done the same evening** (ExCorvus: "Yes, size file first"): the file is written only in a measuring run. With it
+went a second thing found beside it: for every size answer the weave asked the texture library a second time, for the
+same texture in plain rows, only to write it into the file and to look for "an answer out of the ordinary". That
+second question is asked only in a measuring run too. The answer the program gets does not use either.
+
 Item 11 lies in the fork, not in the weave: changing it means building the fork's graphics library again, and the
 fork's head holds two newer changes (the drawing stages) that are not in the port. That is a decision of its own.
 
