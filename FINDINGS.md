@@ -8515,3 +8515,31 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Built after it** (not started yet): for the first six requests the log also gives the two small pieces and
   the note's first twelve and last four words, as numbers. These are the descriptions beside the code, not the
   code. With them the note's form can be read and the reader taught.
+
+## 2026-12-02 - the note beside a calculating program: its form, and the reader taught (port start 18:37; built, in the port, not started yet)
+
+- Filed in runs/2026-12-02-1837-port (a short start, closed before the loading; no device lost).
+- ExCorvus asked whether the 8 bytes a compute note has more than a graphics note could be the heartbeat.
+  **They are not a beat:** they are two more words of the note's header, and they describe the one program.
+- **The note** (six seen, 280 to 472 bytes): six header words {0x403, the note's size less 20, a word that differs
+  per program (0x60 to 0xd0 seen, always a multiple of 0x10), 0, 0, a word whose high half is the number of
+  resources (4 to 7 seen) and whose low half is 0x440 in all six}; then two records of eight words for each
+  resource, in the form the graphics notes have (the first record seen is tag 0x41: a sampler that is fixed in the
+  root signature, shader register 3). A graphics note's header is four words {2, size less 12, two words}.
+  Not established: what the third word and 0x440 say.
+- **The first small piece** (28 bytes) is the same seven words in all six requests but for one word that takes two
+  values (ending 43 or 45). Its fourth and fifth words are 0x00080008 and 1. **A guess, not established:** a thread
+  group of 8 x 8 x 1; if so, this piece is where the thread group's size is when there is no container.
+- **The second small piece** (20 bytes): one word that differs per program, then 3, then three zeros. A guess: the
+  program's fingerprint.
+- **Built** (weave/d3d12_xs.cpp, first_way read_note): the reader takes a note with the six-word header and reads
+  its records from the 25th byte on; a note of that header whose size or count does not fit is refused by name.
+  The next start counts how many of the 2,048 notes are read, and names the reasons for the others.
+- **The heart, from the record** (docs/readings/HEART.md, 2026-11-30; ExCorvus now: "one of the first things we
+  found was a heardbeat ... i think we still didn't hang both of these into the game start as it should"): the
+  heart is fn 0x6d8da0 of the original program file, the sound engine's beat, run by the sound thread's loop
+  fn 0x1e95040. Each beat it collects the sound chip's answers, sends new work to it, and releases a semaphore that
+  wakes another thread. Still open there since 2026-11-30: which thread that is, which way of pacing the port
+  takes, and whether the heart beats in the port at its real pace. The weave answers the sound chip "at once"
+  (weave/xapu.cpp), so in the port the weave's answers set that pace. In today's starts the sound chip is made and
+  connected before FSR is made, and the first sound stream opens only after A.
