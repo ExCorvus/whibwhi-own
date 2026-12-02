@@ -101,6 +101,15 @@ In the earlier attempt (code not in this repository):
   plain build failed the same way).
 - Ran and analysed the boot series, the standalone GPU capability probes, and the test suites.
 
+## Other people's work that helped
+
+- **OptiScaler** (the OptiScaler project and its contributors, https://github.com/optiscaler/OptiScaler), an
+  upscaler swapper for PC games. ExCorvus pointed to it on 2026-12-03 ("optiscaler in my download folder it is
+  someone else's upscaler swapper"; "not use optiscaler itself, but use it as help and credit ppl"). It is not used
+  in the port and nothing of it is in this repository. What helped was its own public description: that FSR 4 is
+  reached from a Vulkan program on a Direct3D 12 device beside it, where the native Vulkan choices are the older
+  FSR. That is why the port asks the FSR beside the program which one it is (FINDINGS 2026-12-03).
+
 ## Shared / verified facts
 
 - The game keeps one linear pool of 64 KiB pages, shown in a CPU view and a GPU-only view; there is no
