@@ -8696,3 +8696,29 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   library's own text (2026-11-28): a pipeline "created via ACO ('ACCC')" through slot 67, with a fallback.
 - **Nothing built from it.** Stopped here at her word, to go on slowly. Not done and not decided: handing FSR's
   passes to the door, carrying out FSR's dispatches.
+
+## 2026-12-02 - the listening of this evening taken out of the weave again; the layout reading of FSR's passes as a script (built, in the port, not started yet)
+
+- ExCorvus: "we only need to translate teh slot 67 ACCC to my pc and my driver. let's not leave clutter in the
+  code, because other agents are gonna look at it and should learn not also get trapped. the scripts are still
+  usefull for measuring the functions of FSR itself, so they can go up. afterwards we are gonna do the next step".
+- **Taken out of weave/d3d12_xs.cpp:** from device slot 67's method the reading of every request's code and note,
+  the tallies of reasons, the words of the pieces beside the code, the headers of notes not read; and the whole
+  pair check of slot 67's pieces against the slot 62 container (its kept pieces per thread, its call at slot 62).
+  Their questions are answered and stand in the entries above.
+- **Taken out of weave/xapu.cpp:** the count of the heart's pace. Its answer stands above: 187.5 a second, one
+  beat every 256 samples, steady.
+- **What stays:**
+  - device slot 67's own method, now short: it says who asks (the first three of the program and of the game's
+    FSR) and answers "not yet" instead of "not implemented". Its comment tells the next reader what happened here
+    on 2026-12-02 and that the thing to translate is the game's FSR's own question, not the program's flood;
+  - the reader of the notes (read_note) with both forms of a calculating program's note and with root constants:
+    this is what the translation of FSR's 'ACCC' part will read with;
+  - the map of FSR's passes (what each declares, the names of FSR's own things, its copies): it is about FSR
+    itself and has not been heard to its end yet.
+- **The script:** measure/fsr_passes.py repeats the layout reading of FSR's 'ACCC' part on anyone's own copy of
+  the upscaler library, read-only: 29 containers, the tag and the four pieces, where the note starts. 7 of 7 the
+  same on the port's copy. Layout only; no word of a pass's code is printed or decoded.
+- **The next step, named by ExCorvus, not begun:** translate the slot 67 question in FSR's 'ACCC' part to her PC
+  and her driver.
+- The sample tests pass (27 of 27); d3d12_xs.dll and xapu.dll in the port are the cleaned ones.
