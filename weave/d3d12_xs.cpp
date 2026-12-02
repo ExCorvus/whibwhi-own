@@ -11443,6 +11443,10 @@ void note_new_part(unsigned long long address, unsigned long long bytes, unsigne
 // The page record as the answer for bytes named in the view for the graphics side only (defined with the record,
 // at queue slot 31 below). place() marks the pages as lying under something placed through the record unless
 // `marking` is false; then mark() does it once the thing really lies there (a texture, after the fork has made it).
+namespace view_on_card {
+unsigned long long address(unsigned long long address, unsigned long long bytes);
+}
+
 namespace record_road {
 enum class Road { kNone, kOnPool, kRefused };
 Road place(unsigned long long address, unsigned long long bytes, unsigned long long& pool_address, const char*& why,
@@ -11601,6 +11605,11 @@ const char* address_kind(unsigned long long address, unsigned long long bytes) {
 // copied), one PC buffer lies over each opened span, and the address is that buffer's plus the distance. 0 when
 // the memory cannot be opened.
 unsigned long long pc_address_of(Wrap* device, unsigned long long address, unsigned long long bytes, HRESULT& hr) {
+    // In the view for the graphics side only: its place in the view on the card (view_on_card, queue slot 31).
+    if (const unsigned long long on_card = view_on_card::address(address, bytes)) {
+        hr = 0;
+        return on_card;
+    }
     unsigned long long offset = 0;
     ID3D12Heap* heap = span_heap(device, address, bytes, offset, hr);
     if (!heap) {
@@ -16566,7 +16575,249 @@ HRESULT apply_page_mappings(unsigned batch_count, const WhiwhiPageBatch* batches
     return 0;
 }
 
-HRESULT __stdcall w_queue_slot31(Wrap*, void* batch_count, void* batches, void* pool_address, void* pool_pages,
+// ---- the view for the graphics side only, on the card: the program's page table handed to the driver ----------
+//
+// ExCorvus, 2026-12-02: "we need to correct the tables. it is important. if we don't place them pae by page there will
+// never be a picture"; "the windows OS of the console sends the page table threads into the program, which then uses
+// it to build the picture around it"; "write the correct tables onto your specifc piece of hardware"; "let's build it".
+// On the Windows console its system owns the graphics side's page table; on the PC the driver does. The program
+// reserves two views of one size through the memory library: the one for the processor gets its pages there, the one
+// for the graphics side only gets them only through queue slot 31. That view is made on the PC device as reserved
+// buffers with no memory of their own, so its addresses hold from the start, as on the console; each queue slot 31
+// call is handed to the PC queue as the public UpdateTileMappings onto the pool heap (device slot 74; Microsoft: a
+// heap opened from an address "can be used for placed and reserved resources, as orthogonally as other heaps"), and
+// the driver writes the same pages into the card's table, in the queue's order. One buffer takes at most 2 GiB (the
+// RX 9070 XT's maxBufferSize), so a view is laid as buffers of 2 GiB starting 1 GiB apart: a range of up to 1 GiB lies
+// whole in one of them and a page in two (two addresses for the same bytes, AGENTS.md rule 11). Which regions are
+// that view: the memory library's region of 64 KiB pages the first page-table call names, and every such region with
+// the same protection. Nothing is mapped that the program did not name: AMD's chips hang when a shader reads constants
+// from a page with nothing behind it (vkd3d, device_workarounds.c), as the console's would.
+namespace view_on_card {
+constexpr unsigned long long kTile = 0x10000ull;
+constexpr unsigned long long kWindowBytes = 2ull << 30;
+constexpr unsigned long long kWindowStep = 1ull << 30;
+
+struct Window {
+    unsigned long long base = 0;
+    unsigned long long bytes = 0;
+    ID3D12Resource* buffer = nullptr;
+    unsigned long long gpu = 0;
+};
+
+struct View {
+    unsigned long long base = 0;
+    unsigned long long bytes = 0;
+    std::vector<Window> windows;
+};
+
+SRWLOCK g_lock = SRWLOCK_INIT;
+std::vector<View> g_views;
+std::atomic<bool> g_made{false};
+unsigned long g_protect = 0;  // written once, under g_lock
+
+std::vector<WhiwhiXmemRegion> page_regions() {
+    using Regions = unsigned long long (*)(WhiwhiXmemRegion*, unsigned long long);
+    static const auto list = reinterpret_cast<Regions>(xmem_function("whiwhi_xmem_regions"));
+    std::vector<WhiwhiXmemRegion> regions;
+    if (!list) {
+        return regions;
+    }
+    regions.resize(static_cast<std::size_t>(list(nullptr, 0)) + 256);
+    regions.resize(static_cast<std::size_t>(
+        std::min<unsigned long long>(list(regions.data(), regions.size()), regions.size())));
+    regions.erase(std::remove_if(regions.begin(), regions.end(),
+                                 [](const WhiwhiXmemRegion& r) { return r.kind != WHIWHI_XMEM_PAGES; }),
+                  regions.end());
+    return regions;
+}
+
+// Under g_lock held exclusively.
+void make_view(unsigned long long base, unsigned long long bytes, unsigned long protect) {
+    for (const View& v : g_views) {
+        if (v.base == base) {
+            return;
+        }
+    }
+    View view;
+    view.base = base;
+    view.bytes = bytes;
+    auto* device = g_device ? static_cast<ID3D12Device*>(g_device->pc) : nullptr;
+    HRESULT failed = 0;
+    for (unsigned long long at = 0; device && at < bytes; at += kWindowStep) {
+        Window w;
+        w.base = base + at;
+        w.bytes = (std::min)(kWindowBytes, bytes - at);
+        D3D12_RESOURCE_DESC desc{};
+        desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        desc.Width = w.bytes;
+        desc.Height = 1;
+        desc.DepthOrArraySize = 1;
+        desc.MipLevels = 1;
+        desc.SampleDesc.Count = 1;
+        desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        const HRESULT hr = device->CreateReservedResource(&desc, D3D12_RESOURCE_STATE_COMMON, nullptr,
+                                                          __uuidof(ID3D12Resource), reinterpret_cast<void**>(&w.buffer));
+        if (hr != 0 || !w.buffer) {
+            failed = hr ? hr : 0x80004005L;
+            w.buffer = nullptr;
+        } else {
+            w.gpu = w.buffer->GetGPUVirtualAddress();
+        }
+        view.windows.push_back(w);
+        if (at + w.bytes >= bytes) {
+            break;
+        }
+    }
+    unsigned made = 0;
+    for (const Window& w : view.windows) {
+        made += w.buffer ? 1 : 0;
+    }
+    logf("[view on card] the view for the graphics side only at 0x%llx, 0x%llx bytes (protect 0x%lx): %u of %zu "
+         "reserved buffer(s) of up to 2 GiB made on the PC device%s\n",
+         base, bytes, protect, made, view.windows.size(), failed ? " - the PC device refused one or more" : "");
+    if (failed) {
+        logf("[view on card] the PC device answered 0x%lx for a reserved buffer\n", static_cast<unsigned long>(failed));
+    }
+    g_views.push_back(std::move(view));
+}
+
+// The views, made the first time the program's page table names a page: the region that page lies in and every
+// region of 64 KiB pages with the same protection. Later regions are made when a page-table call names them.
+void make_views_for(const WhiwhiPageBatch* batches, unsigned count) {
+    std::vector<WhiwhiXmemRegion> regions;
+    AcquireSRWLockExclusive(&g_lock);
+    for (unsigned b = 0; b < count; ++b) {
+        const unsigned long long at = batches[b].destination;
+        bool known = false;
+        for (const View& v : g_views) {
+            known = known || (at >= v.base && at < v.base + v.bytes);
+        }
+        if (known) {
+            continue;
+        }
+        if (regions.empty()) {
+            regions = page_regions();
+        }
+        for (const WhiwhiXmemRegion& r : regions) {
+            const auto base = reinterpret_cast<unsigned long long>(r.base);
+            if (at < base || at >= base + r.bytes) {
+                continue;
+            }
+            if (!g_made.exchange(true)) {
+                g_protect = r.protect;
+                for (const WhiwhiXmemRegion& same : regions) {
+                    if (same.protect == r.protect) {
+                        make_view(reinterpret_cast<unsigned long long>(same.base), same.bytes, same.protect);
+                    }
+                }
+            } else {
+                make_view(base, r.bytes, r.protect);
+            }
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// Hands one page-table call to the PC queue: each page shown or no longer shown, in every buffer it lies in.
+void tell(Wrap* queue, const WhiwhiPageBatch* batches, unsigned count) {
+    if (!queue || !queue->pc || !g_pool_heap || !batches) {
+        return;
+    }
+    make_views_for(batches, count);
+    struct Pages {
+        std::vector<D3D12_TILED_RESOURCE_COORDINATE> where;
+        std::vector<D3D12_TILE_RANGE_FLAGS> flags;
+        std::vector<UINT> pool_pages;
+    };
+    std::map<ID3D12Resource*, Pages> by_buffer;
+    unsigned long long shown = 0, removed = 0;
+    AcquireSRWLockShared(&g_lock);
+    const auto note = [&](unsigned long long page, bool show, unsigned pool_page) {
+        const unsigned long long at = page << 16;
+        for (const View& v : g_views) {
+            if (at < v.base || at >= v.base + v.bytes) {
+                continue;
+            }
+            for (const Window& w : v.windows) {
+                if (!w.buffer || at < w.base || at >= w.base + w.bytes) {
+                    continue;
+                }
+                Pages& p = by_buffer[w.buffer];
+                D3D12_TILED_RESOURCE_COORDINATE c{};
+                c.X = static_cast<UINT>((at - w.base) / kTile);
+                p.where.push_back(c);
+                p.flags.push_back(show ? D3D12_TILE_RANGE_FLAG_NONE : D3D12_TILE_RANGE_FLAG_NULL);
+                p.pool_pages.push_back(show ? pool_page : 0);
+            }
+            break;
+        }
+    };
+    for (unsigned b = 0; b < count; ++b) {
+        unsigned long long page = batches[b].destination >> 16;
+        for (unsigned r = 0; r < batches[b].range_count; ++r) {
+            const WhiwhiPageRange& range = batches[b].ranges[r];
+            if (range.kind == kPageRangeShow) {
+                note(page, true, range.first_pool_page);
+                ++page;
+                ++shown;
+            } else {
+                for (unsigned i = 0; i < range.count; ++i) {
+                    note(page + i, false, 0);
+                }
+                page += range.count;
+                removed += range.count;
+            }
+        }
+    }
+    ReleaseSRWLockShared(&g_lock);
+    auto* pc = static_cast<ID3D12CommandQueue*>(queue->pc);
+    for (auto& [buffer, p] : by_buffer) {
+        const UINT n = static_cast<UINT>(p.where.size());
+        std::vector<D3D12_TILE_REGION_SIZE> sizes(n);
+        std::vector<UINT> ones(n, 1);
+        for (D3D12_TILE_REGION_SIZE& s : sizes) {
+            s.NumTiles = 1;
+        }
+        pc->UpdateTileMappings(buffer, n, p.where.data(), sizes.data(), g_pool_heap, n, p.flags.data(),
+                               p.pool_pages.data(), ones.data(), D3D12_TILE_MAPPING_FLAG_NONE);
+    }
+    static std::atomic<unsigned long long> calls{0};
+    const unsigned long long c = ++calls;
+    if (c <= 4 || (c & (c - 1)) == 0) {
+        logf("[view on card] page-table call %llu handed to the PC queue: %llu page(s) shown, %llu no longer shown, "
+             "in %zu reserved buffer(s)\n",
+             c, shown, removed, by_buffer.size());
+    }
+}
+
+// The PC's address of [address, address + bytes) when it lies in the view on the card; 0 otherwise.
+unsigned long long address(unsigned long long address, unsigned long long bytes) {
+    if (!g_made.load()) {
+        return 0;
+    }
+    unsigned long long result = 0;
+    AcquireSRWLockShared(&g_lock);
+    for (const View& v : g_views) {
+        if (address < v.base || address >= v.base + v.bytes) {
+            continue;
+        }
+        const unsigned long long end = (std::min)(address + (bytes ? bytes : 1), v.base + v.bytes);
+        for (const Window& w : v.windows) {
+            if (w.buffer && address >= w.base && end <= w.base + w.bytes) {
+                result = w.gpu + (address - w.base);
+                break;
+            }
+        }
+        break;
+    }
+    ReleaseSRWLockShared(&g_lock);
+    return result;
+}
+}  // namespace view_on_card
+
+HRESULT __stdcall w_queue_slot31(Wrap* self, void* batch_count, void* batches, void* pool_address, void* pool_pages,
                                  void* flags, void*, void*, void*) {
     // The count of pool pages and the last argument are written by the image as 32-bit numbers.
     const unsigned count = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(batch_count));
@@ -16590,6 +16841,9 @@ HRESULT __stdcall w_queue_slot31(Wrap*, void* batch_count, void* batches, void* 
                                     g_pool_bytes >> 16);
     }
     const HRESULT hr = apply_page_mappings(count, static_cast<const WhiwhiPageBatch*>(batches), pages);
+    if (hr == 0) {
+        view_on_card::tell(self, static_cast<const WhiwhiPageBatch*>(batches), count);
+    }
     if (show && hr == 0) {
         logf("queue slot 31 CopyPageMappingsBatchX: recorded - %llu pages of the view now show pool pages%s. "
              "Read for the textures found by it and the buffers named in the view; views from raw descriptor words "
