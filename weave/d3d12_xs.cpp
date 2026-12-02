@@ -928,6 +928,11 @@ struct Wrap {
     std::atomic<void*> memory_function{nullptr};
     std::atomic<void*> memory_context{nullptr};
     std::atomic<Wrap*> list_allocator{nullptr};
+    // For a command list: what the program named for the list's own memory right after making it (command list
+    // slots 132 and 131): the two sizes and the second call's number, kept as told.
+    std::atomic<unsigned> own_memory_132{0};
+    std::atomic<unsigned> own_memory_131{0};
+    std::atomic<unsigned> own_memory_131_number{0};
     // For a command list: whether the PC list behind it is recording (between its start and its Close), and
     // what has been set on it since it started: the PC library reads the root signature and the pipeline state
     // without checking that there is one, so calls that depend on them are not passed on before they are set.
@@ -1512,10 +1517,90 @@ namespace file_textures {
 void before_execute(ID3D12CommandQueue* queue);
 }
 
+// The PC card's own addresses the weave has answered (resource slot 11, for a buffer that does not lie in the
+// program's memory: the buffers the installation's upscaler makes at device slot 76, for one). Whoever was told such
+// an address names it again later, at the root views, the constant-buffer view and the vertex and index views; it is
+// the PC's address already and is passed on as it is. An entry leaves when its buffer goes (w_release).
+namespace card_addresses {
+struct Range {
+    unsigned long long base;
+    unsigned long long bytes;
+    const Wrap* owner;
+};
+SRWLOCK lock = SRWLOCK_INIT;
+std::vector<Range> ranges;
+
+void answered(const Wrap* owner, unsigned long long base, unsigned long long bytes) {
+    if (!base || !bytes) {
+        return;
+    }
+    AcquireSRWLockExclusive(&lock);
+    bool known = false;
+    for (Range& range : ranges) {
+        if (range.owner == owner) {
+            range.base = base;
+            range.bytes = bytes;
+            known = true;
+            break;
+        }
+    }
+    if (!known) {
+        ranges.push_back(Range{base, bytes, owner});
+    }
+    ReleaseSRWLockExclusive(&lock);
+}
+
+void forget(const Wrap* owner) {
+    AcquireSRWLockExclusive(&lock);
+    for (std::size_t i = 0; i < ranges.size(); ++i) {
+        if (ranges[i].owner == owner) {
+            ranges[i] = ranges.back();
+            ranges.pop_back();
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&lock);
+}
+
+// How many bytes of an answered buffer lie from `address` on; 0 when the address is in none.
+unsigned long long within(unsigned long long address) {
+    unsigned long long left = 0;
+    AcquireSRWLockShared(&lock);
+    for (const Range& range : ranges) {
+        if (address >= range.base && address - range.base < range.bytes) {
+            left = range.bytes - (address - range.base);
+            break;
+        }
+    }
+    ReleaseSRWLockShared(&lock);
+    return left;
+}
+
+// The buffer an address lies in when `bytes` from it on all lie in that buffer, and how far into it; nullptr when
+// they lie in none.
+const Wrap* owner_of(unsigned long long address, unsigned long long bytes, unsigned long long& offset) {
+    const Wrap* owner = nullptr;
+    AcquireSRWLockShared(&lock);
+    for (const Range& range : ranges) {
+        if (address >= range.base && address - range.base < range.bytes &&
+            bytes <= range.bytes - (address - range.base)) {
+            owner = range.owner;
+            offset = address - range.base;
+            break;
+        }
+    }
+    ReleaseSRWLockShared(&lock);
+    return owner;
+}
+}  // namespace card_addresses
+
 ULONG __stdcall w_release(Wrap* self) {
     const long r = self->refs.fetch_sub(1) - 1;
     if (r == 0) {
         unregister_wrap(self);
+        if (self->kind_id == kResource) {
+            card_addresses::forget(self);
+        }
         if (self->placed_texture) {
             placed_textures::forget(self);
         }
@@ -3696,8 +3781,12 @@ void __stdcall w_list_root_view(Wrap* self, unsigned int index, unsigned long lo
         return;
     }
     HRESULT hr = 0;
-    const unsigned long long bytes = address ? reachable_bytes(address, kind == 0 ? 65536ull : (256ull << 20)) : 0;
-    const unsigned long long pc = index < 64 && bytes && g_device ? pc_address_of(g_device, address, bytes, hr) : 0;
+    // An address the weave answered as the PC card's own (resource slot 11) is the PC's already: passed on as it is.
+    const unsigned long long on_card = address ? card_addresses::within(address) : 0;
+    const unsigned long long bytes =
+        on_card ? on_card : address ? reachable_bytes(address, kind == 0 ? 65536ull : (256ull << 20)) : 0;
+    const unsigned long long pc =
+        index >= 64 ? 0 : on_card ? address : bytes && g_device ? pc_address_of(g_device, address, bytes, hr) : 0;
     if (!pc) {
         if (few(refused)) {
             logf("command list slot %d: (parameter %u, address 0x%llx) - the program's memory there could not be "
@@ -3721,7 +3810,14 @@ void __stdcall w_list_root_view(Wrap* self, unsigned int index, unsigned long lo
         a.value = address;
         a.constants.clear();
     }
-    if (few(shown)) {
+    static std::atomic<int> shown_on_card{0};
+    if (on_card) {
+        if (few(shown_on_card)) {
+            logf("command list slot %d: %s root %s set (parameter %u): 0x%llx is the PC card's own address the weave "
+                 "answered at resource slot 11 (%llu bytes of that buffer from there) - passed on as it is\n",
+                 Slot, graphics ? "graphics" : "compute", kinds[kind], index, address, on_card);
+        }
+    } else if (few(shown)) {
         logf("command list slot %d: %s root %s set (parameter %u): the program's memory at 0x%llx, %llu bytes of it "
              "opened as it is\n",
              Slot, graphics ? "graphics" : "compute", kinds[kind], index, address, bytes);
@@ -6111,6 +6207,32 @@ HRESULT __stdcall w_allocator_memory_function(Wrap* self, void* function, void* 
 // of the context's frame memory (+0x4d9f450), holds the page it lies on and lets go of the one it handed out before.
 // Its other arguments it does not read. So the answer is the program's own memory, cut by the program's own function,
 // kept alive by the program's own frame.
+// Command list slots 132 and 131 (console-only), measured at the program's one call of each (+0x2478b9e and
+// +0x2478bbf), right after it makes its first frame list (device slot 73): slot 132 with (0x700000, 0, 0,
+// 0xffffffffff00), slot 131 with (0xc3c0, 0x80020000, 0, 0xffffffffff00). The program does not look at what comes
+// back. Read as the sizes it names for the list's own memory (not proven: only the program's side can be read). A PC
+// list keeps its own memory and has no such call, and the weave keeps a list's own room at zero so that every command
+// comes as a call; so nothing is handed on. The answer is "taken": what was named is kept on the list and written.
+template <int Slot>
+HRESULT __stdcall w_list_own_memory(Wrap* self, unsigned bytes, unsigned number, unsigned third,
+                                    unsigned long long mask) {
+    static std::atomic<int> shown{0};
+    trail::note("list %p slot %d, the list's own memory: %u bytes, 0x%x, %u, mask 0x%llx", static_cast<void*>(self),
+                Slot, bytes, number, third, mask);
+    if (Slot == 132) {
+        self->own_memory_132.store(bytes);
+    } else {
+        self->own_memory_131.store(bytes);
+        self->own_memory_131_number.store(number);
+    }
+    if (few(shown)) {
+        logf("command list slot %d: the program names the list's own memory (%u bytes, 0x%x, %u, mask 0x%llx; returns "
+             "to %p) - taken and kept on the list; the PC list keeps its own memory, nothing is handed on\n",
+             Slot, bytes, number, third, mask, _ReturnAddress());
+    }
+    return 0;
+}
+
 void* __stdcall w_list_upload_memory(Wrap* self, unsigned bytes, unsigned alignment) {
     static std::atomic<int> shown{0}, missing{0};
     Wrap* allocator = self->list_allocator.load();
@@ -6449,6 +6571,8 @@ Wrap* wrap_kind(void* pc, int kind) {
                  {53, reinterpret_cast<void*>(&w_list_clear_writable_uint)},
                  {61, reinterpret_cast<void*>(&w_list_execute_indirect)},
                  {80, reinterpret_cast<void*>(&w_list_console_dispatch)},
+                 {131, reinterpret_cast<void*>(&w_list_own_memory<131>)},
+                 {132, reinterpret_cast<void*>(&w_list_own_memory<132>)},
                  {139, reinterpret_cast<void*>(&w_list_begin)},
                  {148, reinterpret_cast<void*>(&w_list_upload_memory)}});
             list->recording.store(true);  // a PC list is recording when it is created
@@ -11605,6 +11729,11 @@ const char* address_kind(unsigned long long address, unsigned long long bytes) {
 // copied), one PC buffer lies over each opened span, and the address is that buffer's plus the distance. 0 when
 // the memory cannot be opened.
 unsigned long long pc_address_of(Wrap* device, unsigned long long address, unsigned long long bytes, HRESULT& hr) {
+    // The PC card's own address the weave answered (resource slot 11): it is the PC's already.
+    if (bytes && card_addresses::within(address) >= bytes) {
+        hr = 0;
+        return address;
+    }
     // In the view for the graphics side only: its place in the view on the card (view_on_card, queue slot 31).
     if (const unsigned long long on_card = view_on_card::address(address, bytes)) {
         hr = 0;
@@ -12441,6 +12570,16 @@ unsigned element_bytes(unsigned format) {
 ID3D12Resource* view_buffer(Wrap* device, unsigned long long address, unsigned long long bytes,
                             unsigned long long& delta, HRESULT& hr) {
     hr = 0;
+    {
+        // Bytes in a buffer whose card address the weave answered itself (resource slot 11): that buffer is the PC
+        // buffer, and the distance into it is the distance. Asked first, for every caller: the index and vertex
+        // buffers (list slots 47, 48), the buffer views (device slot 70) and pc_address_of.
+        unsigned long long into = 0;
+        if (const Wrap* owner = card_addresses::owner_of(address, bytes, into)) {
+            delta = into;
+            return static_cast<ID3D12Resource*>(owner->pc);
+        }
+    }
     {
         // Bytes named in the view for the graphics side only are kept by the pool's own address for them, so that a
         // buffer made here lies on the pool pages the record names now, not on the ones it named for an earlier view.
@@ -16268,12 +16407,27 @@ void* __stdcall w_resource_desc(void* first, void* second) {
 }
 
 // Resource slot 11 (GetGPUVirtualAddress): on the console a resource placed at an address of the image's memory
-// has that address as its GPU address, so that is what the image is told. Other resources answer the PC address.
+// has that address as its GPU address, so that is what the image is told. Other resources answer the PC address; a
+// buffer's is remembered (card_addresses), so that the calls that name it later pass it on as it is.
 unsigned long long __stdcall w_resource_gpu_address(Wrap* self) {
     if (self->title_address) {
         return self->title_address;
     }
-    return static_cast<ID3D12Resource*>(self->pc)->GetGPUVirtualAddress();
+    auto* resource = static_cast<ID3D12Resource*>(self->pc);
+    const unsigned long long address = resource->GetGPUVirtualAddress();
+    if (address) {
+        const D3D12_RESOURCE_DESC desc = resource->GetDesc();
+        if (desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER) {
+            static std::atomic<int> shown{0};
+            card_addresses::answered(self, address, desc.Width);
+            if (few(shown, 8)) {
+                logf("resource slot 11: answered the PC card's own address 0x%llx of a buffer of %llu bytes; "
+                     "remembered, so that it is passed on as it is where it is named again\n",
+                     address, static_cast<unsigned long long>(desc.Width));
+            }
+        }
+    }
+    return address;
 }
 
 // ---- queue slot 31 (CopyPageMappingsBatchX): which pool page each page of the GPU-only view shows ------------
