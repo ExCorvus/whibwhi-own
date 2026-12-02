@@ -9259,3 +9259,28 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   of our business. stop this. this costs me my limit all the time".
 - The work on "these threads only" and everything about FSR's own shaders ends here. Nothing further was built.
   The plan document stays as the record of what was tried.
+
+## 2026-12-02 - a command list is given the memory of its own that the program names (built, in the port, not started yet)
+
+- ExCorvus: "where is that library dispatch meant to go" / "remove that way. let the game work how it is supposed
+  to" / "MY MEMORY IS THE SAME AS THE NOT-CONSOLE" / "the not console chip doesn't have it's own form" / "there is
+  also a driver on the not console. what is the rule" / "remove it, we have aranged the correct adresses for my gpu
+  once, why...".
+- **What was there since 2026-11-26** (FINDINGS, "the command list is an object the game writes into"; the weave's
+  own choice, written down as such): a list's write position was kept equal to its end, so the program had no
+  room, wrote no record itself and said every command as a call. The installation's ray-tracing library therefore
+  never wrote its dispatch itself either and came to list slot 80 each time.
+- **By rule 1** the list's memory and the taking of what is written there are the Windows console's driver's part,
+  which the PC does not have: the weave's to answer, the way the console's driver does.
+- **Built** (weave/d3d12_xs.cpp; d3d12_xs.dll in the port): at list slot 132, where the program names the list's
+  own memory (0x700000 bytes at its first list), the list is given memory of that size: its write position (+0x18)
+  at the start, its end (+0x30, and +0x28, which the ray-tracing library compares the position with) behind it.
+  A list that starts recording again writes from the start again.
+- **Not built, and said in the code and in the log line:** the driver's other half. What the program and the
+  library write there is not yet taken when the list is handed in and carried to the card. Until that is built,
+  commands written there are not carried out.
+- **What a start will most likely show, said beforehand:** the program writes its commands into the list's memory
+  instead of calling, so far less is drawn than before, perhaps nothing; and list slot 80 is no longer asked while
+  there is room. That +0x28 is the library's end is from one reading (2026-12-02, "slot 80 read"); it is written
+  beside the program's +0x30.
+- The sample tests pass (27 of 27); they do not show this.
