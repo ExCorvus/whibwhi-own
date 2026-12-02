@@ -931,9 +931,6 @@ struct Wrap {
     // For a command list: what the program named for the list's own memory right after making it (command list
     // slots 132 and 131): the two sizes and the second call's number, kept as told.
     std::atomic<unsigned> own_memory_132{0};
-    // For a command list: the memory of its own that the program named at slot 132 and the weave gave it
-    // (ExCorvus, 2026-12-02: "remove it"). The program and the installation's libraries write their records there.
-    std::atomic<unsigned char*> own_memory{nullptr};
     std::atomic<unsigned> own_memory_131{0};
     std::atomic<unsigned> own_memory_131_number{0};
     // For a command list: whether the PC list behind it is recording (between its start and its Close), and
@@ -6284,37 +6281,14 @@ HRESULT __stdcall w_list_own_memory(Wrap* self, unsigned bytes, unsigned number,
                 Slot, bytes, number, third, mask);
     if (Slot == 132) {
         self->own_memory_132.store(bytes);
-        // The list gets the memory the program names for it, as the Windows console's driver gives it: its write
-        // position (+0x18) at the start, its end (+0x30, and +0x28, which the installation's ray-tracing library
-        // compares the position with) behind the last byte. Until 2026-12-02 the weave gave a list no memory of its
-        // own, on purpose, so that every command came as a call (FINDINGS 2026-11-26, "the command list is an object
-        // the game writes into"). ExCorvus, 2026-12-02: "remove that way. let the game work how it is supposed to."
-        // NOT BUILT: the driver's other half. What the program writes here is not yet taken at the list's handing-in
-        // and carried to the card; until that is built, commands written here are not carried out.
-        if (bytes && bytes <= (64u << 20) && !self->own_memory.load()) {
-            auto* memory = static_cast<unsigned char*>(
-                VirtualAlloc(nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-            if (memory) {
-                self->own_memory.store(memory);
-                const unsigned long long start = reinterpret_cast<unsigned long long>(memory);
-                const unsigned long long end = start + bytes;
-                std::memcpy(self->at(kListWritePosition), &start, 8);
-                std::memcpy(self->at(0x28), &end, 8);
-                std::memcpy(self->at(kListWriteEnd), &end, 8);
-            }
-        }
     } else {
         self->own_memory_131.store(bytes);
         self->own_memory_131_number.store(number);
     }
     if (few(shown)) {
         logf("command list slot %d: the program names the list's own memory (%u bytes, 0x%x, %u, mask 0x%llx; returns "
-             "to %p) - %s\n",
-             Slot, bytes, number, third, mask, _ReturnAddress(),
-             Slot == 132 && self->own_memory.load()
-                 ? "the list is given that memory; the program writes its records there itself (what is written there "
-                   "is NOT yet carried to the card)"
-                 : "taken and kept on the list");
+             "to %p) - taken and kept on the list; the PC list keeps its own memory, nothing is handed on\n",
+             Slot, bytes, number, third, mask, _ReturnAddress());
     }
     return 0;
 }
@@ -6380,11 +6354,6 @@ HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* f
         }
     }
     const HRESULT hr = list->Reset(static_cast<ID3D12CommandAllocator*>(to_pc(allocator)), nullptr);
-    if (unsigned char* const own = self->own_memory.load()) {
-        // A list that starts recording again writes from the start of its own memory again.
-        const unsigned long long start = reinterpret_cast<unsigned long long>(own);
-        std::memcpy(self->at(kListWritePosition), &start, 8);
-    }
     if (hr == 0) {
         self->list_allocator.store(static_cast<Wrap*>(allocator));
         self->recording.store(true);
