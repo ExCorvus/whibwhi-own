@@ -8292,3 +8292,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **What it says about the cause** (inference): the engine stops answering directly after the ray-tracing library's
   eight dispatches in the Windows console's form (list slot 80), in 13:20, 14:48, 15:19 and 15:30, whether FSR's
   first dispatch came before or not. That work is what the card does not come back from.
+
+## 2026-12-02 - a map of FSR's passes, by listening only (built, in the port, not started yet)
+
+- **ExCorvus:** "we have already found every piece of the puzzle. we need to rearrange the startup, so everything
+  comes when it should. fsr, the fsr's ray regeneration, all of those things are part of the world loading, the
+  textures used in the intro video are just ordinary world textures" / "fsr's shaders are raytracing and when you
+  read how they work you need to be careful. they are the key to all of this probably. these are probably hidden
+  textures or something" / "Yes, build it".
+- **Where the port stands with them** (start 15:30): the game's FSR makes 29 passes at device slot 62
+  (FFX_FSR4_PASS_0 to _26, the auto-exposure pass, the sharpening pass), each a container whose main part is marked
+  'ACCC'; every second one is exactly 1,764 bytes. The weave keeps each as FSR gave it. FSR makes its own pictures at
+  device slot 76 about 20 s in. Every time FSR sets a pass and asks it to work, the weave holds the dispatch (20
+  times before the device was lost): none of FSR's passes has ever run on the card.
+- **Built** (weave/d3d12_xs.cpp, namespace fsr_shader and note_fsr_declared; lines "[fsr map] ..."), no answer
+  changed, the 'ACCC' part and AMD's library not opened:
+  - when FSR makes a pass: what the pass declares in the public parts of its container - from 'PSV0' the lane
+    counts, the thread-group size and the list of what it reads and writes; from 'RTS0' its root signature, read by
+    Windows' own reader;
+  - when FSR makes a view (device slots 18 and 19): the picture's size and format and the name FSR gave it
+    (resource slot 6, the public SetName), kept by its place in the heap;
+  - when FSR asks a pass to work: the tables and constants FSR has set on the list at that moment, and for each
+    table the views FSR made at its places in a row.
+- **What it is for:** to see which pictures each pass reads and writes, and whether a pass reads something nobody in
+  the port fills, or carries its data in itself.
