@@ -80,6 +80,14 @@ What works today, and where a run currently stops, is in the **Current state** b
     place where the run fails. Example, 2026-12-02: device slot 67 is asked once, seven seconds after the start, and
     refused; from then on every calculating shader takes the second road, and the run stops more than two minutes
     later, somewhere else.
+13. **Our measurements must not be in the way of the flow.** ExCorvus, 2026-12-02: "our measurements must not be in
+    the way of the flow"; "can you not clog the flow the game is supposed to run at"; "it doesn't matter which of
+    them costs the most, they all need to be translated"; "we cannot have these things everything is way too fine for
+    the game handle these errors". The program runs at its own pace and everything in it is timed finely against
+    everything else. Whatever the weave does to watch, count or write down must not stand inside a call of the
+    program or in one of its queues: it is done beside the flow or not at all, and listening that has answered its
+    question is taken out again. Real work the weave still does in the program's line (its own copies, its own
+    waiting) is a debt, not a method: each such place gets its proper answer.
 
 ## Safety (unchanged)
 
