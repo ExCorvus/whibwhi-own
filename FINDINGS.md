@@ -9191,3 +9191,4 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Not in the port, and nothing asks for it yet.** The port's graphics library is unchanged (the branch
   `port-notes`). Pieces 2 to 4 (the counts reaching the shader with a dispatch, the function for the weave, list
   slot 80 using it) are not begun. The fork's working folders are left on `port-threads`.
+nn  is laid out once per root signature (root view addresses, the program's root constants, one number pern  stage where they are for calculating shaders only, has a list write them before a dispatch ('all' unless named),n- Not written. It changes the block every pipeline of the port uses, so it waits for her word.
