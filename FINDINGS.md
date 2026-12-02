@@ -7858,3 +7858,18 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Undone at once:** the switch file %LOCALAPPDATA%\whiwhi\vulkan-check set aside to
   %LOCALAPPDATA%\whiwhi\set-aside-vulkan-check; without it the weave does not switch the layer on (058ccb2 unchanged),
   and the port starts as before. vkd3d's "fault" report stays on.
+## 2026-12-02 - every shader vkd3d hands to the driver written as its SPIR-V, to be checked outside the program (built, in the port, not started yet)
+
+- **ExCorvus:** "set it up, maybe we have to make a bigger copysign door".
+- **Built in the vkd3d fork** (vkd3d-xbox 62f6a5b3, libs/vkd3d-shader/vkd3d_shader_main.c): with VKD3D_SHADER_DUMP_PATH
+  vkd3d writes only the SPIR-V it made; the application's own shaders in their own form (DXBC, DXIL, root signatures)
+  only when VKD3D_SHADER_DUMP_INPUT is set as well. So a dump meant for vkd3d's output never copies the program's
+  shaders to disk (safety rule 7).
+- **Built in the weave** (4d5470a; weave/d3d12_xs.cpp): the in-process validation layer is taken out (it cannot run in
+  the program's process). In its place, while the switch file %LOCALAPPDATA%\whiwhi\shader-check exists (made now,
+  for debugging; to be taken away afterwards), the weave sets VKD3D_SHADER_DUMP_PATH to
+  %LOCALAPPDATA%\whiwhi\shader-check-files\<process> (and never VKD3D_SHADER_DUMP_INPUT): every shader vkd3d hands to
+  the driver is written there as its SPIR-V. After the start, the Vulkan SDK's spirv-val checks them outside the
+  program, for values used but never written (the copysign shape of 2026-11-27). The files stay on this PC and never
+  go into the repository. 27 of 27; d3d12_xs.dll and d3d12core.dll in the port, weave_files.txt names 4d5470a and
+  62f6a5b3.
