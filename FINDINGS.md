@@ -9426,3 +9426,17 @@ ExCorvus, on reworking the laying-out into the form AMD's published FSR uses: "i
 - **Not shown:** the same two points as before (a root buffer's two registers; the sampler heap's place without the resource heap). And the start with the previous correction was not made, so the next start shows both at once and cannot say which did what.
 
 Checked without the game: it builds, 27 of 27 sample tests pass; they show nothing of this.
+
+## 2026-12-02 23:21 - the driver failed again at the end of the loading; the start with the first table by register (ExCorvus's start)
+
+Written first, as safety rule 6 asks: at about 154 s the device was lost and the graphics driver failed (Windows: LiveKernelEvent), after the game's first FSR dispatch and the ray-tracing library's dispatches; the program stopped itself at 184.5 s. The machine stayed up. ExCorvus: "i think i heard music inside the game for a second or 2, but doesn't matter, crashed still. what are the results of the start".
+
+**The start:**
+
+- **The correction by register did what it was built for.** "The program reads a user register its table does not name": 274 of the first 4,096 shaders (22:57: 1,351); 122 of the first 2,048 (485). That is below the 160 that stood there before slot 67 came in.
+- **Slot 67 still gives the card 123 of 2,048 pipelines.** The shaders that got past the register stop at the next check: "the program reads a thread number its setup words do not give it", 978 of 4,096 (22:57: 300).
+- **What that points at, a reading and not shown:** the setup word. The laying-out takes the last word of the first small piece as the shader's setup word. In the six different shaders whose small pieces were written down on 2026-12-02 (starts of 18:37 to 19:03) that word was 0x00000b8a in every one; a setup word of the program's own containers differs from shader to shader (how many registers and thread numbers the shader gets). So the same value for all is either the console's one fixed way for shaders handed over as finished code, or not the setup word at all. It was the second of the two readings I could not check.
+- The door's totals (152 made of 4,096 against 289) cannot be compared between the two starts: at 22:57 every pipeline was made anew, here the earlier ones came from the graphics library's store.
+- Heard by ExCorvus, noted as she said it: music inside the game for a second or two.
+
+Files: `runs/2026-12-02-2321-port/`.
