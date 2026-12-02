@@ -9569,3 +9569,15 @@ ExCorvus: "i started."
 - **What is missing is on the game's side of the counter:** what FSR is handed. At the first dispatch it gets six pictures; of the game's calculating shaders, which make the light and the pictures behind those six, about 300 of 4,096 are on the card.
 
 Files: `runs/2026-12-03-0033-port/`.
+
+## 2026-12-03 - the look at what the game hands FSR (built, in the port for one measuring start)
+
+ExCorvus: "i am still uncertain. does the game's data reach FSR in vulkan?" / "yes, everything is still dark. how can it be seen?" / "Yes, build it".
+
+- **What the logs showed before this:** at FSR's first dispatch the game hands over one command list and six pictures or buffers; every one has a Vulkan picture behind it; FSR 4 answers with success. Not known: what is in the pictures, and whether FSR's result ever reaches the picture the game shows, because the device is lost in the same moment.
+- **Built** (weave/d3d12_xs.cpp, fsr_look): a measuring run of its own, only while the switch folder `%LOCALAPPDATA%\whiwhi\fsr-look` exists, and only at the game's first FSR dispatch. Before the dispatch is handed to FSR, each picture the description names is copied once, on the program's own list, into a buffer of the weave's. A few seconds later a thread of the weave's reads the buffer, writes one line for each picture (size, format, the state the game names, how much of it is not zero) and shows it in the lens's window, for ExCorvus's eyes.
+- **A guard against a false answer:** the buffer is filled with a mark first. If the mark is still there, the copy never ran, which means the list was not carried out on the card; the line says that, and does not say "empty".
+- Nothing inside FSR is read: these are the pictures the game puts on the counter, before FSR has them (rule 14).
+- The switch folder is set for the next start. It has to go through the loading to FSR's first dispatch, the place where the driver has been failing. Afterwards the look and its folder are taken out again.
+
+Checked without the game: it builds, 27 of 27 sample tests pass; they show nothing of this.
