@@ -10816,6 +10816,24 @@ HRESULT __stdcall slot67_not_yet(Wrap*, const void* description, const GUID*, vo
             code_why = decode_piece(piece[2], decoded);
             note_why = read_note(piece[3], tables);
         }
+        // The pieces that are not code, as words, for the first calls: the two small pieces whole, and the note's
+        // first twelve and last four words. A compute note is not of the form the graphics notes have (port start
+        // 18:32, 2026-12-02: none of 2,048 read), and its form has to be seen before it can be read.
+        static std::atomic<int> words_shown{0};
+        if (words_shown.fetch_add(1) < 6) {
+            const auto words_of = [](const std::vector<std::uint8_t>& bytes, std::size_t from, std::size_t count) {
+                std::string out;
+                for (std::size_t at = from; at + 4 <= bytes.size() && at < from + count * 4; at += 4) {
+                    out += text(" %08x", word_at(bytes, at));
+                }
+                return out;
+            };
+            const std::size_t tail = piece[3].size() >= 16 ? piece[3].size() - 16 : 0;
+            logf("device slot 67: the pieces beside the code, as words - first small piece:%s | second small piece:%s "
+                 "| the note (%zu bytes), its first twelve:%s | its last four:%s\n",
+                 words_of(piece[0], 0, 8).c_str(), words_of(piece[1], 0, 8).c_str(), piece[3].size(),
+                 words_of(piece[3], 0, 12).c_str(), words_of(piece[3], tail, 4).c_str());
+        }
     }
     if (code_why.empty()) {
         code_read.fetch_add(1);
