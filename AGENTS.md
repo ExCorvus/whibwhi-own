@@ -4,6 +4,9 @@ Read this before changing anything. This file and [CONTRIBUTING.md](CONTRIBUTING
 ExCorvus rewrote them on 2026-11-30 ("rewrite the entire rules"). **If something is not written here, it is not a
 rule: ask ExCorvus instead of assuming.**
 
+**Then read [READ-FIRST.md](READ-FIRST.md)** before touching anything: what is already settled and must not be
+reopened, and what is in the port on purpose and must not be undone (ExCorvus, 2026-12-02: "Yes, write it").
+
 ## The goal
 
 ExCorvus, 2026-11-30: **"the goal is to port the game with the weave applied and commit our findings what we already
