@@ -9416,3 +9416,13 @@ ExCorvus: "you are correct, but your deduction is missing a piece. FSR is doing 
 - One more thing in it: a writable buffer in a register space of AMD's own (number 2147420894) is not a real buffer. It marks that the shader uses AMD's own instructions, and the backend gives it a root parameter by itself.
 
 What this says for the port: FSR does for its own passes the very job the weave's laying-out does for the game's shaders at device slot 67, and it does it by register, with the root signature and the shader's list as one unit. That is the form the correction of this evening moved toward. Not yet held against it: whether a thing in AMD's own register space appears in the game's notes, and how the game's constant buffers arrive (as values or as an address).
+
+## 2026-12-02 late - slot 67's first table in FSR's form: its head from the root signature (built, not yet seen)
+
+ExCorvus, on reworking the laying-out into the form AMD's published FSR uses: "it is a rule we have to do it." (rule 4: the whole answer, not half a form).
+
+- **Built** (weave/d3d12_xs.cpp): a root signature the program makes keeps, from the program's own description, the register of each of its fixed samplers in order. The first table laid out for a slot 67 shader now begins with every fixed sampler of the root signature the request names, in the form the program's own containers have ({4, 0, 0, the sampler's register, its number}), whether the shader uses it or not; then the note's lines for what arrives in tables and as constants; then the two heaps (the entry before this one). The note's own fixed-sampler lines no longer go into the first table; the note stays the second table. A fixed sampler's entry is written with the count 0, as in the program's own tables (it was 1).
+- So the laid-out first table has the same parts in the same order as the 2,800 of the program's own that were tallied, and the shader's list and its root signature are one unit, by register.
+- **Not shown:** the same two points as before (a root buffer's two registers; the sampler heap's place without the resource heap). And the start with the previous correction was not made, so the next start shows both at once and cannot say which did what.
+
+Checked without the game: it builds, 27 of 27 sample tests pass; they show nothing of this.
