@@ -8092,3 +8092,13 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   a drawing shader does at its start or exports is "not yet", by name. Door test: all as expected, 29 SPIR-V files
   valid; in the written vertex shader the position is the card's position and the parameter lies at the location its
   register gives, in the pixel shader the colour is target 0. Not in the port.
+## 2026-12-02 - the device lost again after the ray-tracing library's work; no driver reset in Windows' log (port start 13:20)
+
+- **ExCorvus's start of 13:20:23** (runs/2026-12-02-1320-port), c6c34a9 in the port, as a Series S: the view on the
+  card made; FSR's first dispatch at 150.0 s; just before it FSR's own root constant buffers (list slot 41) named
+  0xdd0820000 and on, memory Windows calls free (state 0x10000) - refused by the driver, not passed on (FSR's passes
+  are held anyway); then the ray-tracing library's slot 80 eight times and right after it the device lost (vr -4).
+  Windows' system log: no event of the graphics driver (no driver reset), so AMD's crash recorder, which records at
+  a driver reset, would have nothing to record. The program stopped at 181.4 s (write at 0, image+0x23cf683); crash
+  note 2:25, frame 939. At 12:36 the same library's work was followed by the program's own stop at 140 s, without a
+  lost device. Left as it failed.
