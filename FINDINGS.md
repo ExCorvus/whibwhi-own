@@ -9440,3 +9440,12 @@ Written first, as safety rule 6 asks: at about 154 s the device was lost and the
 - Heard by ExCorvus, noted as she said it: music inside the game for a second or two.
 
 Files: `runs/2026-12-02-2321-port/`.
+
+## 2026-12-02 late - the pair check, as a measuring run of its own (built, in the port for one start)
+
+- **A correction first.** In the entry of 23:21 I wrote that the setup word read for slot 67 (0x00000b8a in all six shaders written down) is suspicious because it is the same in all. Tallied since in the door's older readings of the program's own containers: their setup words come from a small family (0x138a, 0x96, 0x98a, 0x98c ...), and 0xb8a sits among them. The six were six small shaders of one kind. The suspicion does not hold; the reading may be right.
+- ExCorvus, on measuring it once instead: "Yes, lay it out" / "Yes, build it".
+- **Built** (weave/d3d12_xs.cpp, pair_check): only while the switch folder `%LOCALAPPDATA%\whiwhi\pair-check` exists. In such a start device slot 67 makes no pipeline; it keeps the container it laid out, the program sends the same shader on the second road on the same thread, and both are read with the same readers. Where the code is the same program, four things are counted as same or different: the setup word, the thread group, the first table, the second table. One line of counts at every power of two and every 512; the first three differences of each kind with both sides, as words of the descriptions, never code.
+- The switch folder is set for the next start. Afterwards the folder and the comparing are taken out again; what stays is the correction it leads to.
+
+Checked without the game: it builds, 27 of 27 sample tests pass.
