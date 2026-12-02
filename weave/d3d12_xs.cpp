@@ -17702,9 +17702,13 @@ HMODULE pc_d3d12() {
             // of the slots of the heap shaders see; the program reads its slots directly by place and its heaps start
             // at the address the memory library gave (measured 2026-11-28, runs 17:37 and 17:40). Off, unless the
             // user set VKD3D_CONFIG themselves.
+            // "fault" (ExCorvus, 2026-12-02: "do it"): after a lost device vkd3d asks the driver what failed
+            // (VK_KHR_device_fault: the kind of failure, the card's address, the driver's own words) and writes it;
+            // the device lost at the port start of 2026-12-02 01:41 came with no word of where. Only a report.
             if (GetEnvironmentVariableA("VKD3D_CONFIG", nullptr, 0) == 0) {
-                SetEnvironmentVariableA("VKD3D_CONFIG", "no_default_heap_robustness");
-                logf("vkd3d's configuration: no_default_heap_robustness (the slots of a heap start at its memory)\n");
+                SetEnvironmentVariableA("VKD3D_CONFIG", "no_default_heap_robustness,fault");
+                logf("vkd3d's configuration: no_default_heap_robustness (the slots of a heap start at its memory), fault "
+                     "(the driver's own report after a lost device)\n");
             }
             d3d12 = LoadLibraryExA(vk.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
             if (d3d12) {
