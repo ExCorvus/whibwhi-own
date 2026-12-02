@@ -144,6 +144,18 @@ bool load_ffmpeg() {
                      take(util, "av_mallocz", g_ff.mallocz) &&
                      take(util, "av_channel_layout_default", g_ff.layout_default) &&
                      g_ff.find_decoder(AV_CODEC_ID_XMA2) != nullptr;
+        // FFmpeg writes its own lines to the process's log while it decodes, inside the sound chip's work. One of its
+        // warnings ("Could not update timestamps for skipped samples") came 9,828 times in one port start (2026-12-02
+        // 20:56). Outside a measuring run only FFmpeg's errors are written (its level 16, AV_LOG_ERROR); what the
+        // decoder gives back is the same either way (AGENTS.md rule 13).
+        char measure[8] = {};
+        const bool measuring = GetEnvironmentVariableA("WHIWHI_MEASURE", measure, sizeof(measure)) > 0 && measure[0] == '1';
+        using SetLevel = void (*)(int);
+        if (const auto set_level = reinterpret_cast<SetLevel>(GetProcAddress(util, "av_log_set_level"))) {
+            if (!measuring) {
+                set_level(16);
+            }
+        }
         note(g_ff.ready ? "FFmpeg's XMA2 decoder loaded" : "FFmpeg is here but its XMA2 decoder is not usable");
     });
     return g_ff.ready;
