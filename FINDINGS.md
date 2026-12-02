@@ -8004,4 +8004,6 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   several times, between two indirect executions held (their calculating shader one the door cannot read yet; times
   128 and 256); right after the second the device was lost (vr -4). The program stopped at 195.5 s (a read at
   0x80000001, image+0x4a9d0a), a place not seen before; the game's FSR's first dispatch came after the loss. Left as it
-  failed.
+  failed.- ExCorvus on the start of 11:31: "usually when i start the game, there is a long white sreen before the game actually
+  starts. this time it had the background color that the shaderless picture create from the get go. every time we fix
+  somrthing the blood flows better. let's check the shadies".
