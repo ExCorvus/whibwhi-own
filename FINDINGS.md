@@ -8102,3 +8102,18 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   a driver reset, would have nothing to record. The program stopped at 181.4 s (write at 0, image+0x23cf683); crash
   note 2:25, frame 939. At 12:36 the same library's work was followed by the program's own stop at 140 s, without a
   lost device. Left as it failed.
+## 2026-12-02 - who calls FSR's per-frame work (read in the program file)
+
+- **ExCorvus:** "why does FSR start there? it should start from the beginning. all things thread out from the start of
+  the game. you are a bit bugging, because we area reaching the worl by data, you forget that everything before isn't
+  solved yet and apply fixes to the world start specifically" / "it's because FSR is essential for everything,
+  including drawing the video. it is built around using only FSR for rendering" / "what is drawn before FSR's first
+  piece of work is the A button prompt. and later on the laoding screen textures. the only think that isn't FSR'd" /
+  "ok, take special notes for this. is it FSR frame generation?"
+- Not frame generation (measure/fidelityfx.py). In the start of 13:20 FSR was created at 22.8 s and answered every
+  question; the program asked it for no work until 150.0 s.
+- **Read** (docs/readings/2026-12-02-fsr-per-frame-call.md): fn 0x290b0a0 calls the active upscaler's per-frame upscale
+  (+0x60) when a byte of the frame's settings (+0x3c) is 0, and its method +0x78 instead when it is not.
+  **Correction** of 2026-12-01 "why FSR is never made", which said no place calls +0x60 directly. fn 0x290b0a0 has one
+  caller, fn 0x17bd7f0 (22 KB), itself called from three places. Open: what that byte is and who sets it, and whether
+  fn 0x17bd7f0 runs before 150 s.
