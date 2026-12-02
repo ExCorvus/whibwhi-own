@@ -9252,3 +9252,10 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   for a part of a thread group (built at her "Yes, build both"). That too is the weave deciding.
 - **Not understood by me yet, and asked:** which shaders are "these ones", and what the weave hands to whom at
   their calls.
+
+## 2026-12-02 - stopped at her word: what FSR produces is none of the weave's business
+
+- ExCorvus: "there are shaders that are inside the game, meant for the game, but the shaders fsr produces are none
+  of our business. stop this. this costs me my limit all the time".
+- The work on "these threads only" and everything about FSR's own shaders ends here. Nothing further was built.
+  The plan document stays as the record of what was tried.
