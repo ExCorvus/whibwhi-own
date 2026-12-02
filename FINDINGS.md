@@ -7780,3 +7780,20 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   1007. Whether the driver reset on the screen: to be asked.
 - The calls of the game's FSR handed on unchanged (listened to): resource slot 6, device slots 15 and 38, six each,
   nothing came back bare.
+## 2026-12-02 - the program's private memory passes as one (built, in the port, not started yet)
+
+- **ExCorvus after 01:28:** "no i didn't. see anything" (no driver reset on the screen) / "what can we do next? do we
+  maybe have to make the denoiser itself listen? is that how it works?" / to the order memory first, then the denoiser
+  on the card: "yes, that order" / "yes, we need to make it pass as one".
+- **Read** (weave/d3d12_xs.cpp): the windows the driver refused at 22:13, 00:08 and 01:28 are the weave's own. span_heap
+  opened, for every address not inside an already opened part, a part of its own from that address (64 KiB steps); a
+  buffer named by its address alone (list slots 41 to 46, the root views) is taken as up to 256 MiB, "as far as the
+  stretch of committed memory there reaches" - so 256 MiB + 64 KiB from each new address. As the program's frames went
+  on through its write-combined region (about 826 MiB from 0x948A00000), part after part overlapped the last.
+- **Built** (679a04a; span_heap): the first time a part of the program's private committed memory is met, the whole
+  stretch of it is opened at once: every region of the same allocation that is committed, private and readable and
+  joins the one the address lies in, in the 64 KiB steps a heap takes, inside the stretch. Every later address in it is
+  found inside. Where the asked bytes do not fit inside such a stretch, the part is opened as before. Not touched: the
+  program file's own memory, the page pool, the bytes behind the page record. The log says each stretch opened as one
+  (the first 24, and every one the PC device does not take). 27 of 27; d3d12_xs.dll in the port, weave_files.txt names
+  679a04a.
