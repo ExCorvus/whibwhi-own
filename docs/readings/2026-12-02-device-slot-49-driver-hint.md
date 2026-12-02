@@ -19,11 +19,18 @@ the puzzle" / (on the open index of Microsoft's NDA topics, names and one-line s
 - 0xa9438f4 lies in the program's display record. Before it: a width and a height at 0xa9438cc / 0xa9438d0, and a
   second width and height at 0xa9438ec / 0xa9438f0. fn 0x1f77f70 takes the second pair instead of the first when the
   byte is set (it keeps one divided by each).
-- In the filed starts since 2026-12-01 15:00 (73 logs): HDR not answered "on": no call. HDR on and a Series X
-  (window asked 3840 x 2160; the starts of 2026-12-02 03:04, 03:32, 03:44): no call. HDR on and a Series S (window
-  asked 1920 x 1080): the call, in every start. Who answers FSR makes no difference.
-- In those starts the program presents two planes of different sizes (start 14:48): plane 0 of 3840 x 2160, format
-  28, colour space 0; plane 1 of 1920 x 1080, format 24, colour space 12 (HDR10).
+- In the filed starts since 2026-12-01 15:00 (73 logs): as a Series X (window asked 3840 x 2160; the starts of
+  2026-12-02 03:04, 03:32, 03:44): no call. As a Series S (window asked 1920 x 1080): the call, in every start
+  since 2026-12-01 16:30. Who answers FSR makes no difference.
+- **Corrected 2026-12-02 15:35.** This reading first said the call needs HDR to be on, because the starts before
+  2026-12-01 16:30 had neither HDR nor the call. That was two changes of one build laid on one cause: in those
+  starts the weave still refused the runtime's version part ({b884675d-...}, "no such interface"), so the program
+  could not ask the system's version and did not give the hint. The start of 2026-12-02 15:30, the first with
+  Windows' own answer "HDR not switched on", gives the hint all the same. HDR is not a condition.
+- As a Series S the program presents two planes of different sizes. With HDR on (start 14:48): plane 0 of
+  3840 x 2160, format 28, colour space 0; plane 1 of 1920 x 1080, format 24, colour space 12 (HDR10). With HDR not
+  on (start 15:30, and 2026-12-01 16:12): plane 0 of 1920 x 1080 and plane 1 of 3840 x 2160, both format 28,
+  colour space 0 - the two planes come in the other order.
 - So the byte says: a second plane with its own size is in use. The earlier reading "a second back-buffer surface
   when 0xa9438f4 == 1" (docs/readings/SOUND-SENDOUT.md) is the same thing.
 
