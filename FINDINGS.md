@@ -9381,3 +9381,15 @@ ExCorvus, asked whether to take slot 67 back out or to find the fault: "Keep it,
 - **ExCorvus's thought of the same evening**, kept here because it is not followed up yet: "i think we are supposed to sort these by register instead of heaps, or something". The door's most common reason for not making a shader is "the program reads a user register its table does not name".
 
 Checked without the game: the fork builds, the door's own test says "all as expected", Khronos' checker passes its shaders. In the port: d3d12core.dll of a5397b1f (the one of c0a16428 kept in C:\whiwhi-alpha\set-aside-d3d12core-c0a16428). Not started yet. Files: `runs/2026-12-02-2249-port/`.
+
+## 2026-12-02 22:57 - the driver failed again at the end of the loading; the start with the corrected door (ExCorvus's start)
+
+Written first, as safety rule 6 asks: at about 198 s the device was lost and the graphics driver failed (Windows: LiveKernelEvent), directly after the game's first FSR dispatch (answered 0 by AMD's Vulkan FSR) and the ray-tracing library's eight dispatches. The machine stayed up. ExCorvus: "i let it run until the crash, but ignore it. the start is what is important".
+
+**The start, which is what counts** (rule 12):
+
+- The fault inside the driver's shader compiler at 26 s is gone with the door's corrected typed buffer store. Seen.
+- Device slot 67 gives the card pipelines from 12.0 s on: 123 of 2,048. The other 1,925 are "not yet".
+- **The largest hole of the start is now a number:** of the first 4,096 calculating shaders the program hands over on both roads, the door makes 289. 3,807 do not reach the card. The door's own largest reason, 1,351 times: "the program reads a user register its table does not name". ExCorvus, the same evening, before this count: "i think we are supposed to sort these by register instead of heaps, or something".
+
+Files: `runs/2026-12-02-2257-port/`.
