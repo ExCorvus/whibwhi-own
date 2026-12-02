@@ -9360,3 +9360,11 @@ ExCorvus, asked what is left in the start before the intro video: "let's let the
 **A debt (rule 13):** the pipeline is made inside the program's request, as at device slot 62.
 
 The log: the first three made, the first three not yet with their reason, a count at every power of two. Checked without the game: it builds, 27 of 27 sample tests pass; they show nothing of this. A short start by ExCorvus to the press-A screen shows it.
+
+## 2026-12-02 22:42 - a fault inside the graphics driver's shader compiler at 26 s, with slot 67 making pipelines (ExCorvus's start)
+
+Written first, as safety rule 6 asks. ExCorvus: "it stopped earlier". With device slot 67 making the program's compute pipelines (whiwhi 8ae76d7) the process faulted at 25.965 s inside the graphics driver's own library (amdvlk64.dll), in the part that compiles a shader for the card; the PC graphics library wrote "Failed to create Vulkan compute pipeline" (the driver's answer -3) for one shader beside it. No device lost, nothing in Windows' Application log, the machine stayed up. No start before this one stopped there.
+
+Slot 67 until then: 2,048 asked, 123 reached the graphics card, 1,925 answered "not yet" by the door's own reasons.
+
+What this says, and no more: one of the shaders handed to the card in this start is one the driver's compiler falls over. The new thing in this start is the 123 shaders laid out from slot 67's pieces, and the laying-out rests on two readings that were never checked (the entry before this one says so). The log does not say which road the failing shader came by. Files: `runs/2026-12-02-2242-port/`.
