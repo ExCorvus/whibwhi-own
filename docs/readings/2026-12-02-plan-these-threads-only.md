@@ -1,0 +1,62 @@
+# Plan: letting the road to the card say "these threads only" (2026-12-02 evening; a plan, nothing built)
+
+ExCorvus, asked whether this should be written as a plan before anything is built: "Yes, both" (the plan, and the
+sound decoder's line first).
+
+## What it is for
+
+The installation's ray-tracing library asks the card, with every one of its dispatches, for a number of **threads**
+of a shader, not for thread groups (the chip's switch USE_THREAD_DIMENSIONS; FINDINGS 2026-12-02, "the two
+switches"). In the port start of 20:56 it asked for 1, 3, 6, 7, 16 and 29 threads of shaders whose thread groups are
+32 and 64 threads: never a whole group. The public road the port takes to the card (D3D12, then Vulkan) starts whole
+thread groups only. Until this evening the weave ran a whole group each time (32 or 64 threads for 1 to 29 asked);
+since this evening it holds those dispatches (nothing run). Both are wrong. The console and the PC are the same kind
+of machine and the card has the switch; the road lacks the word.
+
+## Which call, which answer, where the weave sits
+
+- **Which call:** the dispatch in the Windows console's form (list slot 80) when its switch says "threads".
+- **Which answer:** the same threads do the shader's work on the PC's card, and no others.
+- **Where the weave sits:** it hands the dispatch on and says how many threads are meant. It does none of the
+  shader's work and changes nothing in the shader's code.
+
+## How, in four pieces
+
+1. **The shader learns to ask "am I meant?"** In the fork, where the card's shader is written from a calculating
+   shader (dxil-spirv), the written shader begins with one question: is this thread's place in the whole dispatch
+   below the count that was asked, in each of the three directions? If not, the thread ends at once and does
+   nothing. A dispatch that asks for whole groups sets the counts to "all", and every thread is meant.
+2. **The counts reach the shader with each dispatch.** In the fork (vkd3d): three numbers handed to the shader
+   together with the dispatch. vkd3d already hands small numbers to shaders at each call for other purposes; which
+   of its ways fits here has to be read in the fork before building, and is the one open design point.
+3. **The weave tells the fork the counts.** One more function offered by the fork's graphics library, next to the
+   three it already offers the weave (for heaps and textures on the program's memory): "the next dispatch on this
+   list means so many threads".
+4. **List slot 80 uses it.** Instead of holding a part of a group, the weave names the counts and starts as many
+   whole groups as cover them (one group for 7 threads of 64; two for 70).
+
+## What is checked without the game, and what only a start shows
+
+- Without the game: the fork builds; the door's own test still says "all as expected"; the shader written with
+  the question in it is valid by Khronos' checker.
+- Only a start by ExCorvus shows: that the library's dispatches run, what the library does after them, and whether
+  the device stays.
+
+## What is deliberately not in it
+
+- **The second switch (32 lanes side by side).** The road has a word for that; it is a step of its own, after.
+- **The program's own dispatches.** They come as thread groups already and stay as they are.
+- **The drawing stages** of the fork's head. This is built on the port's state (the branch `port-notes`), plus
+  this, so nothing else moves.
+
+## To be read before building
+
+- In AMD's published source and tables: which threads of a group the card starts when fewer than a group are
+  asked. My reading is "the first ones in each direction", by the switch's name and the function's parameter
+  ("thread groups (or threads) to launch"); I did not find it written out, and it decides the question in piece 1.
+- In the fork: how vkd3d hands small numbers to a calculating shader with a call (piece 2).
+
+## What it costs
+
+One comparison at the start of every thread of every calculating shader the fork writes. That is work in the
+card's shader, not in the program's calls.
