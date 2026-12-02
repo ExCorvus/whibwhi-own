@@ -900,9 +900,18 @@ struct Wrap {
     // an offset inside the buffer.
     bool over_image_memory = false;
     unsigned long long placed_delta = 0;
-    // A depth texture the program also marked 'writable by compute' (device slot 133): the PC has no such texture,
-    // so it was made as a depth target and the other mark is remembered here.
+    // A depth texture the program also marked 'writable by compute' (device slot 133; its shadow pictures). The
+    // program describes the same memory two ways: as depth it draws into, and as plain numbers of the same size a
+    // compute job writes. The PC's road has one picture for each: the depth picture (pc) and, beside it, the
+    // numbers face. A writable view is a view of the numbers face (device slot 19); when the program switches the
+    // picture's use to or from 'writable', the card copies one face into the other on the program's own list (list
+    // slot 26). numbers_parked: one bit for each part of the depth picture that waits as a copy source while the
+    // program writes its numbers face. The copies are a debt (AGENTS.md rule 13): one picture with both faces is
+    // the whole answer, and the PC's public road has no word for it yet.
     bool wanted_writable = false;
+    void* numbers_face = nullptr;
+    unsigned numbers_parts = 0;
+    std::atomic<unsigned long long> numbers_parked{0};
     // A texture in rows the program placed at an address of its view for the graphics side only, made by the fork on
     // the pool's own pages (device slot 133, record_road): the pool's address of its bytes - where the processor can
     // read them. 0 for every other resource.
@@ -1625,6 +1634,10 @@ ULONG __stdcall w_release(Wrap* self) {
                 first_way::forget(self);
             }
         }
+        if (self->numbers_face) {
+            using Fn = ULONG(__stdcall*)(void*);
+            reinterpret_cast<Fn>(reinterpret_cast<void***>(self->numbers_face)[0][2])(self->numbers_face);
+        }
         if (self->pc) {
             using Fn = ULONG(__stdcall*)(void*);
             reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][2])(self->pc);
@@ -1709,6 +1722,104 @@ void __stdcall w_queue_execute(Wrap* self, unsigned int count, void* const* list
 // The structures these three methods take are the public D3D12 ones; that the console's have the same layout
 // is an inference from the shared method order, not something measured yet.
 
+// List slot 26 when one of the barriers switches the use of a shadow picture (see Wrap::numbers_face). The barriers
+// go on one by one, in the program's order. Where the program switches a shadow picture to 'writable', the card
+// copies its depth into its numbers face and the depth waits as a copy source; where it switches away from
+// 'writable', the card copies the numbers back into the depth, which then takes the state the program names.
+void shadow_barriers(Wrap* self, unsigned int count, const D3D12_RESOURCE_BARRIER* barriers) {
+    ID3D12GraphicsCommandList* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
+    const auto move = [list](ID3D12Resource* resource, unsigned part, unsigned from, unsigned to) {
+        if (from == to) {
+            return;
+        }
+        D3D12_RESOURCE_BARRIER b{};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b.Transition.pResource = resource;
+        b.Transition.Subresource = part;
+        b.Transition.StateBefore = static_cast<D3D12_RESOURCE_STATES>(from);
+        b.Transition.StateAfter = static_cast<D3D12_RESOURCE_STATES>(to);
+        list->ResourceBarrier(1, &b);
+    };
+    const auto copy = [list](ID3D12Resource* to, ID3D12Resource* from, unsigned part) {
+        if (part == D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES) {
+            list->CopyResource(to, from);
+            return;
+        }
+        D3D12_TEXTURE_COPY_LOCATION d{}, s{};
+        d.pResource = to;
+        d.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        d.SubresourceIndex = part;
+        s.pResource = from;
+        s.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        s.SubresourceIndex = part;
+        list->CopyTextureRegion(&d, 0, 0, 0, &s, nullptr);
+    };
+    const unsigned writable = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    const unsigned source = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    const unsigned dest = D3D12_RESOURCE_STATE_COPY_DEST;
+    for (unsigned int i = 0; i < count; ++i) {
+        D3D12_RESOURCE_BARRIER b = barriers[i];
+        Wrap* shadow = nullptr;
+        if (b.Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION) {
+            if (b.Transition.pResource && is_wrap(b.Transition.pResource) &&
+                reinterpret_cast<Wrap*>(b.Transition.pResource)->numbers_face) {
+                shadow = reinterpret_cast<Wrap*>(b.Transition.pResource);
+            }
+            b.Transition.pResource = static_cast<ID3D12Resource*>(to_pc(b.Transition.pResource));
+        } else if (b.Type == D3D12_RESOURCE_BARRIER_TYPE_ALIASING) {
+            b.Aliasing.pResourceBefore = static_cast<ID3D12Resource*>(to_pc(b.Aliasing.pResourceBefore));
+            b.Aliasing.pResourceAfter = static_cast<ID3D12Resource*>(to_pc(b.Aliasing.pResourceAfter));
+        } else if (b.Type == D3D12_RESOURCE_BARRIER_TYPE_UAV) {
+            if (b.UAV.pResource && is_wrap(b.UAV.pResource) && reinterpret_cast<Wrap*>(b.UAV.pResource)->numbers_face) {
+                b.UAV.pResource = static_cast<ID3D12Resource*>(reinterpret_cast<Wrap*>(b.UAV.pResource)->numbers_face);
+            } else {
+                b.UAV.pResource = static_cast<ID3D12Resource*>(to_pc(b.UAV.pResource));
+            }
+        }
+        const unsigned before = shadow ? static_cast<unsigned>(b.Transition.StateBefore) : 0u;
+        const unsigned after = shadow ? static_cast<unsigned>(b.Transition.StateAfter) : 0u;
+        const bool enters = shadow && !(before & writable) && (after & writable);
+        const bool leaves = shadow && (before & writable) && !(after & writable);
+        if (!enters && !leaves) {
+            list->ResourceBarrier(1, &b);
+            continue;
+        }
+        if (b.Flags & D3D12_RESOURCE_BARRIER_FLAG_BEGIN_ONLY) {
+            continue;  // the first half of a switch in two halves: the whole switch is done at its second half
+        }
+        ID3D12Resource* depth = b.Transition.pResource;
+        ID3D12Resource* numbers = static_cast<ID3D12Resource*>(shadow->numbers_face);
+        const unsigned part = b.Transition.Subresource;
+        const unsigned parts = shadow->numbers_parts < 64 ? shadow->numbers_parts : 64;
+        const unsigned long long every = parts >= 64 ? ~0ull : ((1ull << parts) - 1);
+        const unsigned long long bits =
+            part == D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES ? every : (part < 64 ? (1ull << part) : 0ull);
+        static std::atomic<int> told{0};
+        if (told.fetch_add(1) < 8) {
+            logf("list slot 26: a shadow picture (at the image's 0x%llx, part 0x%x) switches 0x%x -> 0x%x: the card "
+                 "copies its %s\n",
+                 shadow->title_address, part, before, after,
+                 enters ? "depth into its numbers face" : "numbers face back into its depth");
+        }
+        if (enters) {
+            move(depth, part, before, source);
+            move(numbers, part, writable, dest);
+            copy(numbers, depth, part);
+            move(numbers, part, dest, writable);
+            shadow->numbers_parked.fetch_or(bits);
+        } else {
+            // The depth waits as a copy source if this picture's switch to 'writable' came through here; a picture
+            // whose first state was already 'writable' is in the state the program names.
+            const bool parked = bits && (shadow->numbers_parked.fetch_and(~bits) & bits) == bits;
+            move(numbers, part, writable, source);
+            move(depth, part, parked ? source : before, dest);
+            copy(depth, numbers, part);
+            move(numbers, part, source, writable);
+            move(depth, part, dest, after);
+        }
+    }
+}
+
 // List slot 26, ResourceBarrier(count, barriers): each barrier names one or two resources.
 void __stdcall w_list_barrier(Wrap* self, unsigned int count, const D3D12_RESOURCE_BARRIER* barriers) {
     using Fn = void(__stdcall*)(void*, unsigned int, const D3D12_RESOURCE_BARRIER*);
@@ -1725,6 +1836,14 @@ void __stdcall w_list_barrier(Wrap* self, unsigned int count, const D3D12_RESOUR
     if (!barriers || count == 0) {
         reinterpret_cast<Fn>(pc_vt[26])(self->pc, count, barriers);
         return;
+    }
+    for (unsigned int i = 0; i < count; ++i) {
+        if (barriers[i].Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION && barriers[i].Transition.pResource &&
+            is_wrap(barriers[i].Transition.pResource) &&
+            reinterpret_cast<const Wrap*>(barriers[i].Transition.pResource)->numbers_face) {
+            shadow_barriers(self, count, barriers);
+            return;
+        }
     }
     std::vector<D3D12_RESOURCE_BARRIER> pc(barriers, barriers + count);
     for (D3D12_RESOURCE_BARRIER& b : pc) {
@@ -3075,25 +3194,29 @@ template <int Slot, int First, int Second>
 void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6) {
     void* a[7] = {nullptr, to_pc(a1), to_pc(a2), to_pc(a3), to_pc(a4), to_pc(a5), to_pc(a6)};
     if (Slot == 19 && a1 && is_wrap(a1) && static_cast<const Wrap*>(a1)->wanted_writable) {
-        // A writable view of a depth texture the program also marked 'writable by compute' (device slot 133). The
-        // PC's texture is a depth target only, and a writable view of it is something the graphics driver has no
-        // rule for. So the view is made of no resource: what a shader writes through it goes nowhere. That is
-        // said here and counted - it is work NOT done, never shown as done.
+        // A writable view of a shadow picture (a depth texture the program also marked 'writable by compute', device
+        // slot 133): it is a view of the picture's numbers face. Only a depth format with a stencil part has no
+        // numbers face yet; there the view is made of no resource and the log says the writes are not done.
+        const Wrap* shadow = static_cast<const Wrap*>(a1);
         static std::atomic<unsigned long long> asked{0};
         const unsigned long long n = asked.fetch_add(1) + 1;
-        if (n <= 8 || (n & (n - 1)) == 0) {
+        if (n <= 8) {
             unsigned view_format = 0, view_kind = 0;
             if (a3 && can_read(a3, 8)) {
                 std::memcpy(&view_format, a3, 4);
                 std::memcpy(&view_kind, static_cast<const unsigned char*>(a3) + 4, 4);
             }
-            logf("device slot 19: A WRITABLE VIEW IS ASKED of a depth texture the image marked 'writable by compute' "
-                 "(at the image's 0x%llx; view format %u, kind %u; the %llu. time; returns to %p). The PC "
-                 "cannot give it on this texture: the view is made of no resource, writes through it are NOT done\n",
-                 static_cast<const Wrap*>(a1)->title_address, view_format, view_kind, n, _ReturnAddress());
+            logf("device slot 19: a writable view of a shadow picture (at the image's 0x%llx; view format %u, kind %u; "
+                 "the %llu. time): %s\n",
+                 shadow->title_address, view_format, view_kind, n,
+                 shadow->numbers_face ? "a view of its numbers face"
+                                      : "NOT YET for a depth format with a stencil part - made of no resource, writes "
+                                        "through it are NOT done");
         }
-        a[1] = nullptr;
-        a[2] = nullptr;
+        a[1] = shadow->numbers_face;
+        if (!shadow->numbers_face) {
+            a[2] = nullptr;
+        }
     }
     if (!wants_path().empty()) {
         static const char* const names[] = {"a constant-buffer view", "a shader-resource view",
@@ -12521,6 +12644,42 @@ std::vector<DXGI_FORMAT> same_size_formats(ID3D12Device* device, unsigned format
     return list;
 }
 
+// The numbers face of a shadow picture (see Wrap::numbers_face): a picture of the same shape in the same family of
+// format, which compute may write and the card may copy into and out of. A depth format with a stencil part has two
+// parts where the numbers have one; that case has no face yet.
+void make_numbers_face(ID3D12Device13* device, Wrap* shadow, const D3D12_RESOURCE_DESC1& depth_desc) {
+    unsigned format = static_cast<unsigned>(depth_desc.Format);
+    if (format == 55) {
+        format = 53;  // 16-bit depth -> its family's name
+    } else if (format == 40) {
+        format = 39;  // 32-bit depth -> its family's name
+    }
+    if (format != 53 && format != 39) {
+        return;
+    }
+    D3D12_RESOURCE_DESC face{};
+    std::memcpy(&face, &depth_desc, sizeof(face));
+    face.Format = static_cast<DXGI_FORMAT>(format);
+    face.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS | D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    heap.CreationNodeMask = 1;
+    heap.VisibleNodeMask = 1;
+    ID3D12Resource* made = nullptr;
+    const HRESULT hr = device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &face,
+                                                       D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                                                       __uuidof(ID3D12Resource), reinterpret_cast<void**>(&made));
+    if (hr != 0 || !made) {
+        logf("device slot 133: the PC device refused the numbers face of a shadow picture (%llu x %u x %u, format "
+             "%u): 0x%lx\n",
+             static_cast<unsigned long long>(face.Width), face.Height, static_cast<unsigned>(face.DepthOrArraySize),
+             format, static_cast<unsigned long>(hr));
+        return;
+    }
+    shadow->numbers_face = made;
+    shadow->numbers_parts = static_cast<unsigned>(face.DepthOrArraySize) * static_cast<unsigned>(face.MipLevels);
+}
+
 HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOURCE_DESC* desc, unsigned layout,
                        const D3D12_CLEAR_VALUE* clear, void** out, bool show) {
     ID3D12Device13* device = pc_device13(self);
@@ -12586,6 +12745,9 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     Wrap* wrapped = wrap_kind(resource, kResource);
     wrapped->title_address = address;
     wrapped->wanted_writable = wanted_writable;
+    if (wanted_writable) {
+        make_numbers_face(device, wrapped, pc_desc);
+    }
     wrapped->console_layout = console_layout;
     placed_textures::note(wrapped);
     *out = wrapped;
@@ -12598,10 +12760,11 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
         static std::atomic<int> told{0};
         if (told.fetch_add(1) < 8) {
             logf("device slot 133: the texture at 0x%llx (%llu x %u x %u, format %d) is marked 'depth target' and "
-                 "'writable by compute'; a PC has no such texture, so it is made as a depth target and the other mark "
-                 "is remembered (first state 0x%x passed on as named)\n",
+                 "'writable by compute' (a shadow picture): made as a depth picture %s (first state 0x%x passed on "
+                 "as named)\n",
                  address, static_cast<unsigned long long>(desc->Width), desc->Height,
-                 static_cast<unsigned>(desc->DepthOrArraySize), static_cast<int>(desc->Format), layout);
+                 static_cast<unsigned>(desc->DepthOrArraySize), static_cast<int>(desc->Format),
+                 wrapped->numbers_face ? "with its numbers face beside it" : "WITHOUT a numbers face yet", layout);
         }
     }
     if (show) {
