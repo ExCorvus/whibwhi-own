@@ -9191,4 +9191,15 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Not in the port, and nothing asks for it yet.** The port's graphics library is unchanged (the branch
   `port-notes`). Pieces 2 to 4 (the counts reaching the shader with a dispatch, the function for the weave, list
   slot 80 using it) are not begun. The fork's working folders are left on `port-threads`.
-nn  is laid out once per root signature (root view addresses, the program's root constants, one number pern  stage where they are for calculating shaders only, has a list write them before a dispatch ('all' unless named),n- Not written. It changes the block every pipeline of the port uses, so it waits for her word.
+
+## 2026-12-02 - "these threads only", piece 2: read and laid out, not written yet
+
+- ExCorvus: "Yes, piece 2".
+- Read in the fork (branch `port-threads`): the block of numbers a call brings to a shader is laid out once for
+  each root signature (the addresses of the root views, the program's root constants, one number for each
+  descriptor table) and written in one of three ways. Piece 2 adds three numbers at its end, tells the shader stage
+  where they are for calculating shaders only, has a list write them before a dispatch ("all" unless something
+  else is named), and makes one array three places longer. Laid out in
+  docs/readings/2026-12-02-plan-these-threads-only.md.
+- Not written. It changes the block every pipeline of the port uses, so it waits for her word.
+- (The line this entry replaces was a broken write of mine: one garbled line, committed a minute before.)
