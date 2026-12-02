@@ -130,6 +130,23 @@ Checked without the game after it: the fork builds, the door's test, Khronos' ch
 start by ExCorvus: every calculating shader of the port then carries the question, and if the numbers were
 missing anywhere, calculating work would visibly stop.
 
+## Piece 2, written as laid out and checked without the game (ExCorvus: "Yes, write piece 2")
+
+In the fork on `port-threads` (vkd3d, local, not pushed; nothing of it is in the port): the block gets its three
+numbers at the end, for every root signature; calculating shaders are told where they lie and get the question of
+piece 1; a list writes the numbers in each of the three ways the block is written, marks them "write again"
+together with the rest of the block, and sets them back to "all" after a dispatch that named fewer. One array is
+three places longer. Nothing names fewer than "all" yet: that is piece 3.
+
+One thing came up while writing and is in it: with one of the three ways (descriptor heaps) the block cannot move
+to a uniform block when it grows too large, so there the numbers are added only while the block stays within the
+size that is always available; a root signature without them gets shaders without the question, and a line says so.
+
+Checked: the fork builds; the door's own test says "all as expected"; Khronos' checker. None of these can see
+whether the numbers reach a shader. With this piece alone in the port, every calculating shader would carry the
+question and be told "all", so a start should look exactly as before; if the numbers were missing anywhere,
+calculating work would stop. That start is the first real check of this piece.
+
 ## What it costs
 
 One comparison at the start of every thread of every calculating shader the fork writes. That is work in the
