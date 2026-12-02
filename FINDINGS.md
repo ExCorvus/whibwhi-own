@@ -8086,4 +8086,9 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   program's own lists of inputs and outputs from 'ISG1' / 'OSG1', and the elements 'PSV0' lists after its resources
   with each one's interpolation mode. A vertex or pixel shader is still answered "not yet", and its line names the
   lists read. Door test: all as expected (a vertex and a pixel shader with their lists added), every SPIR-V file of
-  the test valid (spirv-val).
+  the test valid (spirv-val).- **Door piece D2 built** (with the first part of D3, D5 and D7; dxil-spirv-xbox d2a98d7c): a vertex or pixel shader
+  becomes a vertex or fragment shader whose signatures are the program's own lists, unchanged; exports of the
+  position, the parameters and the colour targets are stored into those elements in the live lanes. Everything else
+  a drawing shader does at its start or exports is "not yet", by name. Door test: all as expected, 29 SPIR-V files
+  valid; in the written vertex shader the position is the card's position and the parameter lies at the location its
+  register gives, in the pixel shader the colour is target 0. Not in the port.
