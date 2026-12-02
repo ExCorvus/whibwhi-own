@@ -4161,6 +4161,7 @@ void make_pc(Kept& kept);
 void make_variant(Kept& kept);
 HRESULT __stdcall slot67_not_yet(Wrap*, const void* description, const GUID*, void** out, void*, void*, void*, void*,
                                  void*);
+void pair_check(const void* container, unsigned long long bytes);
 
 // What a draw with a kept pipeline needs of it.
 struct Drawn {
@@ -7909,6 +7910,10 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
         log_console_shader_parts(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         note_compute_ray_census(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         const unsigned long long bytes = static_cast<unsigned long long>(pc.CS.BytecodeLength);
+        if (!fsr_shader::from_game_fsr(_ReturnAddress())) {
+            // The same thread asked device slot 67 a moment ago: its pieces are laid beside this container.
+            first_way::pair_check(pc.CS.pShaderBytecode, bytes);
+        }
         if (fsr_shader::from_game_fsr(_ReturnAddress())) {
             bool copied = false;
             unsigned long long n = 0;
@@ -10790,6 +10795,146 @@ void pc_picture(const char* why) {
     }
 }
 
+// What device slot 67 was handed on this thread, until the thread's next request of device slot 62.
+struct LastPieces {
+    bool fresh = false;
+    double at = 0.0;
+    std::vector<std::uint8_t> code, first_small;
+    bool note_read = false;
+    whiwhi::weave::ModuleTables tables;
+};
+thread_local LastPieces t_pieces;
+
+// The pair, side by side (ExCorvus, 2026-12-02: "we need to translate the question during the testing and apply
+// it"). Device slot 67 hands finished pieces; when it is answered "not yet" the same thread hands device slot 62 the
+// whole container of, as the record reads it, the same pipeline. Here the weave's translation of the pieces is
+// checked against what the program's own container says, point by point, with the weave's readers of containers:
+//   - the code: the piece's words against the module's program, word for word;
+//   - the note's records against the module's two tables (the fields the door uses);
+//   - the first small piece's last word against the module's setup word (COMPUTE_PGM_RSRC2), and its fourth and
+//     fifth words read as the thread group (low half, high half, the next word) against the module's thread counts.
+// Where every point agrees, a container built from slot 67's pieces alone would say what this one says. Counted;
+// a line at every power of two, and the first three disagreements of each point. No answer is changed.
+void pair_check(const void* container, unsigned long long bytes) {
+    using namespace whiwhi::weave;
+    LastPieces& last = t_pieces;
+    if (!last.fresh) {
+        return;
+    }
+    last.fresh = false;
+    static std::atomic<unsigned long long> pairs{0}, unread{0}, code_same{0}, tables_same{0}, tables_checked{0},
+        setup_same{0}, threads_same{0}, all_same{0};
+    static std::atomic<int> said_code{0}, said_tables{0}, said_setup{0}, said_threads{0}, said_unread{0};
+    const double apart = (flow::run_seconds() - last.at) * 1000.0;
+    if (apart > 1000.0 || !container || bytes < 32 || bytes > (16u << 20) ||
+        !can_read(container, static_cast<std::size_t>(bytes))) {
+        return;
+    }
+    const auto* data = static_cast<const std::uint8_t*>(container);
+    const unsigned long long n = pairs.fetch_add(1) + 1;
+    PackedProgram packed = read_packed_program(data, static_cast<std::size_t>(bytes));
+    ModuleProgram program;
+    ModuleTables tables;
+    if (packed.ok()) {
+        program = find_module_program(packed.bytes.data(), packed.bytes.size());
+        if (program.found) {
+            tables = read_module_tables(packed.bytes.data(), packed.bytes.size(), program);
+        }
+    }
+    if (!packed.ok() || !program.found || !tables.found) {
+        unread.fetch_add(1);
+        if (few(said_unread, 3)) {
+            logf("[pair 67/62] the container after a slot 67 request could not be read by the weave's readers (%s)\n",
+                 !packed.ok() ? packed.reason.c_str() : !program.found ? program.reason.c_str() : tables.reason.c_str());
+        }
+    } else {
+        const std::vector<std::uint8_t>& m = packed.bytes;
+        const auto module_word = [&m](std::size_t at) { return at + 4 <= m.size() ? word_at(m, at) : 0u; };
+        // The code.
+        const bool same_code = last.code.size() >= program.program_bytes &&
+                               program.code_offset + program.program_bytes <= m.size() &&
+                               std::memcmp(last.code.data(), m.data() + program.code_offset, program.program_bytes) == 0;
+        if (same_code) {
+            code_same.fetch_add(1);
+        } else if (few(said_code, 3)) {
+            logf("[pair 67/62] the code differs: slot 67's piece has %zu bytes, the container's program %u (its code "
+                 "%u)\n", last.code.size(), program.program_bytes, program.code_bytes);
+        }
+        // The tables.
+        bool same_tables = false;
+        if (last.note_read) {
+            tables_checked.fetch_add(1);
+            same_tables = last.tables.resources.size() == tables.resources.size() &&
+                          last.tables.layout.size() == tables.layout.size();
+            for (std::size_t i = 0; same_tables && i < tables.resources.size(); ++i) {
+                const ModuleResourceEntry& a = last.tables.resources[i];
+                const ModuleResourceEntry& b = tables.resources[i];
+                same_tables = a.first == b.first && a.offset_words == b.offset_words &&
+                              a.shader_register == b.shader_register && a.last == b.last;
+            }
+            for (std::size_t i = 0; same_tables && i < tables.layout.size(); ++i) {
+                const ModuleLayoutEntry& a = last.tables.layout[i];
+                const ModuleLayoutEntry& b = tables.layout[i];
+                same_tables = a.kind == b.kind && a.offset_words == b.offset_words &&
+                              a.shader_register == b.shader_register && a.scalar_register == b.scalar_register &&
+                              a.fixed_index == b.fixed_index && (a.kind != 0 || a.count == b.count);
+            }
+            if (same_tables) {
+                tables_same.fetch_add(1);
+            } else if (few(said_tables, 3)) {
+                std::string mine, theirs;
+                for (std::size_t i = 0; i < last.tables.layout.size() && i < 6; ++i) {
+                    const ModuleLayoutEntry& e = last.tables.layout[i];
+                    mine += text(" {%u,%u,%u,%u,s%u,%u}", e.kind, e.offset_words, e.count, e.shader_register,
+                                 e.scalar_register, e.fixed_index);
+                }
+                for (std::size_t i = 0; i < tables.layout.size() && i < 6; ++i) {
+                    const ModuleLayoutEntry& e = tables.layout[i];
+                    theirs += text(" {%u,%u,%u,%u,s%u,%u}", e.kind, e.offset_words, e.count, e.shader_register,
+                                   e.scalar_register, e.fixed_index);
+                }
+                logf("[pair 67/62] the tables differ: from the note %zu resource(s) and %zu way(s) in, in the "
+                     "container %zu and %zu; the first ways in {kind, offset, count, register, scalar, number} - "
+                     "from the note:%s | in the container:%s\n",
+                     last.tables.resources.size(), last.tables.layout.size(), tables.resources.size(),
+                     tables.layout.size(), mine.c_str(), theirs.c_str());
+            }
+        }
+        // The setup word and the thread group.
+        const std::size_t setup_at = static_cast<std::size_t>(program.record_offset) + 0x78;
+        const std::uint32_t r2 = module_word(setup_at), tx = module_word(setup_at + 4), ty = module_word(setup_at + 8),
+                            tz = module_word(setup_at + 12);
+        const std::vector<std::uint8_t>& s = last.first_small;
+        const std::uint32_t s3 = s.size() >= 28 ? word_at(s, 12) : 0, s4 = s.size() >= 28 ? word_at(s, 16) : 0,
+                            s5 = s.size() >= 28 ? word_at(s, 20) : 0, s6 = s.size() >= 28 ? word_at(s, 24) : 0;
+        const bool same_setup = s.size() >= 28 && s6 == r2;
+        const bool same_threads = s.size() >= 28 && (s3 & 0xffff) == tx && (s3 >> 16) == ty && s4 == tz;
+        if (same_setup) {
+            setup_same.fetch_add(1);
+        } else if (few(said_setup, 3)) {
+            logf("[pair 67/62] the setup word differs: the first small piece ends %08x %08x, the container's setup "
+                 "word is %08x\n", s5, s6, r2);
+        }
+        if (same_threads) {
+            threads_same.fetch_add(1);
+        } else if (few(said_threads, 3)) {
+            logf("[pair 67/62] the thread group differs: the first small piece's fourth and fifth words are %08x "
+                 "%08x, the container's thread counts are %u x %u x %u\n", s3, s4, tx, ty, tz);
+        }
+        if (same_code && same_tables && same_setup && same_threads) {
+            all_same.fetch_add(1);
+        }
+    }
+    if ((n & (n - 1)) == 0 && n >= 4) {
+        logf("[pair 67/62] %.1f s: %llu pair(s) of a slot 67 request and the slot 62 container after it (this one "
+             "%.1f ms apart): the code the same in %llu; the tables the same in %llu of the %llu whose note was read; "
+             "the setup word the same in %llu; the thread group as guessed in %llu; everything the same in %llu; "
+             "%llu container(s) not read\n",
+             flow::run_seconds(), n, apart, code_same.load(), tables_same.load(), tables_checked.load(),
+             setup_same.load(), threads_same.load(), all_same.load(), unread.load());
+    }
+}
+
 // Device slot 67 in the port: a compute pipeline from finished code (the first "no" of every start, AGENTS.md rule
 // 12; ExCorvus, 2026-12-02: "yes, that is a good idea"). The description is the root signature and four pieces:
 // two small ones, the code, and the note beside it. The weave reads the code and the note with the readers it
@@ -10842,6 +10987,14 @@ HRESULT __stdcall slot67_not_yet(Wrap*, const void* description, const GUID*, vo
             whiwhi::weave::ModuleTables tables;
             code_why = decode_piece(piece[2], decoded);
             note_why = read_note(piece[3], tables);
+            // Kept for this thread until its next request: the program asks device slot 62 with the whole
+            // container right after a "not yet" (FINDINGS 2026-11-28), and pair_check lays the two side by side.
+            t_pieces.at = flow::run_seconds();
+            t_pieces.code = piece[2];
+            t_pieces.first_small = piece[0];
+            t_pieces.note_read = note_why.empty();
+            t_pieces.tables = note_why.empty() ? tables : whiwhi::weave::ModuleTables{};
+            t_pieces.fresh = true;
         }
         // A note the reader does not read: for the first three of each reason, its size and first eight words, and -
         // when the reason is root constants - the first record that says so, whole (eight words). The description
