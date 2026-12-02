@@ -9536,3 +9536,16 @@ ExCorvus: "i think the main issue is that these things FSR produces are thousand
 - Not done, hers to decide: whether device slot 67 goes back to its settled answer. Older log lines elsewhere in the weave still use the old wording; only the ones about the calculating shaders and the log's head were changed.
 
 Checked without the game: the weave builds, 27 of 27 sample tests pass; the fork builds, the door's own test says "all as expected".
+
+## 2026-12-03 - where the port's FSR stands, and what OptiScaler's own description says (read, nothing built, nothing run)
+
+ExCorvus: "what is the next step? how can we install our FSR4 into it without danger and how can we make it take over FSR4's job. before you go ahead i have resources which can help with that. optiscaler in my download folder it is someone else's upscaler swapper".
+
+Looked at by name and by its own text only (its read-me, the headings and comments of its settings file, the version labels of the libraries); nothing of it was run, opened as code, or copied. It is a release of programs, not source; its Licenses folder holds AMD's FidelityFX licences, Microsoft's and Intel's.
+
+- **What it is, by its own words:** it takes the upscaler calls a game makes (DLSS, XeSS, FSR 2, FSR 3, the FidelityFX API) and hands them to an upscaler the user chooses.
+- **What its settings say about FSR 4:** for a Direct3D 12 game, "fsr31 (also for FSR4)". For a Vulkan game the native choices are FSR 2.1, 2.2 and 3.1; FSR 4 is offered only as "fsr31_12 (VKon12, FSR4)", that is, run on a Direct3D 12 device beside the game's Vulkan one. Its default backend is "FSR4 for RDNA4, FSR3 for the rest".
+- **The version labels:** the Vulkan upscaler library beside the port's program and the ones in the download are the same, "AMD FidelityFX (Vulkan) Upscaler Library" 4.1.2; the Direct3D one carries the same number.
+- **So one thing is not known and never was asked:** which FSR the library beside the port's program actually makes on this card when the game says "make": FSR 4, or the older one it also holds. The port passes the game's three calls on and FSR answers them; the answer does not say which.
+- **Where "without danger" already holds:** FSR's own passes go from AMD's library straight to the driver. They do not pass the door or the weave, and nobody reads them (rule 14).
+- OptiScaler itself is a program that hooks into a game and changes what it is told about the card. Whether that would work beside the port's graphics library is not known, and nothing of it belongs in the repository. What it shows is one technique: FSR 4 on a Direct3D device of its own, with the pictures shared.
