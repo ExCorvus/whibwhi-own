@@ -5899,21 +5899,17 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
 // Until 2026-12-02 it was answered "not provided yet, not implemented" and the work never ran; in the starts of 02:21,
 // 03:44 and 03:56 the device was lost right after it. Carried out as the program's other dispatches are (list slot
 // 14, Dispatch): on the PC list with the calculating shader set before it, held like any other where that shader was
-// handed back (ExCorvus: "build that yes"). Since 2026-12-02 evening the first of the two switches is carried (the
-// numbers are threads, not thread groups: ExCorvus, "Yes, build both"); see below.
+// handed back (ExCorvus: "build that yes"). Since 2026-12-02 evening the counts are translated: threads into the
+// thread groups that hold them; see below.
 void __stdcall w_list_console_dispatch(Wrap* self, void* across, void* down, void* deep, void* switches, void* a5,
                                        void* a6) {
     static std::atomic<int> shown{0};
-    // The switches are the chip's register COMPUTE_DISPATCH_INITIATOR (AMD's published tables, PAL
-    // gfx9_plus_merged_registers.h and gfx9CmdUtil.cpp BuildDispatchDirect; FINDINGS 2026-12-02, "the two switches").
-    // Bit 5, USE_THREAD_DIMENSIONS: the three numbers count THREADS, not thread groups. Bit 15, CS_W32_EN: 32 lanes
-    // side by side (not carried: the PC's driver chooses the lanes; said in the line).
-    // A dispatch on the PC starts whole thread groups only. So where the numbers are threads they are turned into
-    // thread groups with the thread group the shader set on the list declares: where the asked threads fill whole
-    // groups, exactly that is carried out. Where they do not - the console starts a part of a group - the PC would
-    // start threads the console never starts, each doing the shader's work at a place nobody asked for; such a
-    // dispatch is HELD and counted, and its line says so (never shown as run). Keeping the surplus threads from
-    // working needs the shader's own help and is not built yet.
+    // The call, measured once: three counts and the chip's switches (the register COMPUTE_DISPATCH_INITIATOR, AMD's
+    // published tables). Bit 5, USE_THREAD_DIMENSIONS: the counts are threads, not thread groups. Bit 15: 32 lanes.
+    // The translation, and nothing else (ExCorvus, 2026-12-02: "you measure once what they call, you translate the
+    // call, that is all that should happen"): the PC's dispatch counts thread groups, so threads become the thread
+    // groups that hold them - the count divided by the thread group the shader set on the list declares, rounded up.
+    // Counts that are thread groups already go on as they are. The weave holds nothing and decides nothing more.
     const unsigned asked[3] = {static_cast<unsigned int>(reinterpret_cast<unsigned long long>(across)),
                                static_cast<unsigned int>(reinterpret_cast<unsigned long long>(down)),
                                static_cast<unsigned int>(reinterpret_cast<unsigned long long>(deep))};
@@ -5924,44 +5920,23 @@ void __stdcall w_list_console_dispatch(Wrap* self, void* across, void* down, voi
     if (shader) {
         std::memcpy(group, shader->thread_group, sizeof(group));
     }
-    const bool group_known = group[0] && group[1] && group[2];
-    unsigned to_start[3] = {asked[0], asked[1], asked[2]};
-    bool whole = true;
-    if (in_threads && group_known) {
+    unsigned groups[3] = {asked[0], asked[1], asked[2]};
+    if (in_threads && group[0] && group[1] && group[2]) {
         for (int i = 0; i < 3; ++i) {
-            whole = whole && asked[i] % group[i] == 0;
-            to_start[i] = asked[i] / group[i];
+            groups[i] = (asked[i] + group[i] - 1) / group[i];
         }
     }
-    const bool hold = in_threads && group_known && !whole;
-    static std::atomic<unsigned long long> held{0};
-    const unsigned long long held_now = hold ? held.fetch_add(1) + 1 : 0;
-    if (shown.fetch_add(1) < 8 || (hold && (held_now & (held_now - 1)) == 0)) {
-        char what[240];
-        if (!in_threads) {
-            std::snprintf(what, sizeof(what), "the numbers are thread groups - carried out as a dispatch on the PC list");
-        } else if (!group_known) {
-            std::snprintf(what, sizeof(what), "the numbers are THREADS, and the thread group of the shader set on the list "
-                                              "is not known - carried out as thread groups, as before");
-        } else if (hold) {
-            std::snprintf(what, sizeof(what), "the numbers are THREADS and the shader's thread group is %u x %u x %u: "
-                                              "the console starts a part of a group, the PC cannot - HELD, nothing run "
-                                              "(%llu so far)", group[0], group[1], group[2], held_now);
-        } else {
-            std::snprintf(what, sizeof(what), "the numbers are THREADS and the shader's thread group is %u x %u x %u: "
-                                              "carried out as %u x %u x %u whole groups on the PC list",
-                          group[0], group[1], group[2], to_start[0], to_start[1], to_start[2]);
-        }
-        logf("command list slot 80: a dispatch in the Windows console's form, %u x %u x %u, the chip's switches 0x%x%s "
-             "(arguments 5 and 6: %p %p; returns to %p) - %s\n",
-             asked[0], asked[1], asked[2], initiator,
-             (initiator & (1u << 15)) ? " (32 lanes asked, not carried)" : "", a5, a6, _ReturnAddress(), what);
+    if (shown.fetch_add(1) < 8) {
+        logf("command list slot 80: a dispatch in the Windows console's form, %u x %u x %u %s, the chip's switches 0x%x "
+             "(returns to %p) - on the PC list as %u x %u x %u thread groups (the shader's thread group: %u x %u x "
+             "%u)\n",
+             asked[0], asked[1], asked[2], in_threads ? "threads" : "thread groups", initiator, _ReturnAddress(),
+             groups[0], groups[1], groups[2], group[0], group[1], group[2]);
     }
-    if (hold) {
-        return;
-    }
+    (void)a5;
+    (void)a6;
     const auto count = [](unsigned v) { return reinterpret_cast<void*>(static_cast<unsigned long long>(v)); };
-    w_list_draw<14>(self, count(to_start[0]), count(to_start[1]), count(to_start[2]), nullptr, nullptr);
+    w_list_draw<14>(self, count(groups[0]), count(groups[1]), count(groups[2]), nullptr, nullptr);
 }
 
 // Console list slot 48 (answered always since 2026-12-01, before only with the first way on; old map: the public
