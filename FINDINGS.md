@@ -8611,3 +8611,14 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   back in the port. The heart is hung into the start as it should be, as far as its pace goes.
 - **Still not shown:** that the heart takes the handed-over orders at each of these beats (the count is of the
   question to the sound chip, one step of the beat), and which thread runs the update round.
+
+## 2026-12-02 - slot 67's notes the reader refuses: their headers written (built, in the port, not started yet)
+
+- ExCorvus: "Yes, go on" (with slot 67's notes).
+- The first six requests of a start all carry notes of the form the reader knows (starts 18:47 and 18:51), so the
+  765 of another form and the 953 with root constants cannot be seen in the logs so far.
+- Built (whiwhi e6195e0, d3d12_xs.dll in the port): for the first three notes of each reason the reader refuses, the
+  log gives the note's size, how many bytes it has beyond its header and whole records, its first eight words, and
+  for root constants the first record that names them, whole. The description beside the code, not the code. No
+  answer changed. The sample tests pass (27 of 27); they do not show this.
+- A short start, to the account prompt, is enough: slot 67 is asked between 11 and 22 seconds.
