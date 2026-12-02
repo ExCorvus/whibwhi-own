@@ -7873,3 +7873,14 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   program, for values used but never written (the copysign shape of 2026-11-27). The files stay on this PC and never
   go into the repository. 27 of 27; d3d12_xs.dll and d3d12core.dll in the port, weave_files.txt names 4d5470a and
   62f6a5b3.
+## 2026-12-02 - DEVICE LOST again at the port start of 02:21, later, again right after the game FSR's first dispatch
+
+- **ExCorvus:** "i have run the game. driver died again but later". Start of 02:21:39 (with 4d5470a, vkd3d-xbox
+  62f6a5b3, the switch file shader-check on).
+- The memory passed as one (the two stretches taken, as at 01:41). The game's FSR's first dispatch came back at
+  197.2 s (log line 103030; at 01:41: 146.7 s); right after it, submissions failed with vr -4 (VK_ERROR_DEVICE_LOST,
+  line 103040), then the swap chain's fences and the transfer queue. Just before (from line 102908) the driver refused
+  to take over 20 pieces of 64 KiB of another part of the program's memory (0x3976B0000; memory types 0xaa). No
+  report of the driver's own: no "Reporting faults" line (vkd3d's "fault" was on; AMD's Windows driver seems not to
+  offer VK_KHR_device_fault). No crash note of the program this time. The log is 103,078 lines, most of them vkd3d's
+  "Dumping blob" for the shader check.
