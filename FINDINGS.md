@@ -9324,3 +9324,21 @@ Written first, as safety rule 6 asks. ExCorvus started the port with list slot 8
 What the start showed of the translation: the dispatches came as 1 x 1 x 1 threads of a shader with a thread group of 32 x 1 x 1 and went on as one thread group each, as built. Nothing was held. The stop is the same as with them run as whole groups (before this evening) and with them held (20:56). So how these dispatches are counted is not what loses the device.
 
 By rule 12 the place of the stop is not where to work. Nothing else was read from this log. Files: `runs/2026-12-02-2213-port/`.
+
+## 2026-12-02 late - the shadow pictures get their second face (built, not yet seen)
+
+ExCorvus, on why the loading ends in a lost device: "what loses the device is when it's meant to actually show a device NOT WHEN THE FAULT APPEARS"; "it's irrelevant what loses the device. the only way it doesn't get lost is if when the gameworld is meant to appear, all of the pieces have loaded and produce all of it". So the work is the list of pieces on the picture's road that the weave still answers with "not done", each closed because it is a hole. Read in the record (SEQUENCE beat 5, FINDINGS 2026-11-29 "the port's first stop"), the first of them: the program's shadow pictures. ExCorvus: "Yes, build it".
+
+**The call:** the program makes its shadow pictures as depth and also marks them "writable by compute" (device slot 133), and asks writable views of them as plain 16-bit numbers (device slot 19); one compute job writes through those views for up to twenty lights.
+
+**Until now:** the weave made a depth picture only, and every such view was made of no resource. The writes went nowhere ("work NOT done"). The note beside it said "a PC has no such texture", which is the reasoning READ-FIRST forbids: the console is the same machine.
+
+**Now, three pieces, in the port:**
+
+1. When such a picture is made, a numbers face is made beside it: the same shape, the same family of format, writable by compute.
+2. A writable view of the picture is a view of its numbers face.
+3. Where the program switches the picture's use to or from "writable" (list slot 26), the card copies one face into the other, on the program's own list and in its order.
+
+**A debt, said plainly (rule 13):** piece 3 is a copy the weave adds to the program's list. It is the card's work, not the processor's, but the whole answer is one picture with both faces, and the PC's public road has no word for that yet. A depth format with a stencil part gets no numbers face yet; the log says "NOT YET" there.
+
+Checked without the game: it builds, 27 of 27 sample tests pass. They show nothing of this. Assumed, not seen: that the program switches these pictures' use through list slot 26; the first eight switches and the first eight views are written to the log. Only a start by ExCorvus through the loading shows it.
