@@ -8924,3 +8924,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   storage tally's "carried out" and "began waiting" lines by file, and "[attached]" lines. A measuring run
   (WHIWHI_MEASURE=1) has them all.
 - The sample tests pass (27 of 27).
+
+## 2026-12-02 - part D of the list gone through: two measurements write files inside the program's calls in every start (read only, nothing changed)
+
+- ExCorvus: "yes" (part D next, read first, a list, then her yes).
+- **Found, both running in every port start** (docs/readings/2026-12-02-what-the-weave-does-in-the-flow.md):
+  - weave/d3d12_xs.cpp `size_readings::note`: every answer about a texture's size writes a line to a file on the
+    PC under a lock and has it written out at once: 48,789 lines, 6 MB in the start of 19:47. Built on 2026-12-01
+    for the texture pool's room, answered the same day.
+  - the fork's door (dxil-spirv, inside d3d12core.dll) `note_analysis` / `note_reading`: for every shader it reads,
+    inside the pipeline request, a text about the code is put together, one lock for all threads is taken, a file
+    on the PC is opened, appended to and closed: 15,166 lines, 2.4 MB, and 0.7 MB of readings.
+- **Corrections of my first list:** the size file is not the texture library's and it is not off.
+- **In order:** the texture library, the runtime library, the memory library and the loader; the weave's own
+  threads either answer their part or start only in a measuring run.
+- **Still not looked at:** the bodies of the graphics library's call paths beyond the helpers named, its other 380
+  functions, vkd3d's own lines.
+- Nothing changed. The size file can be put behind the measuring switch in the weave; the door's notes need the
+  fork built again, whose head holds two changes (the drawing stages) that are not in the port.
