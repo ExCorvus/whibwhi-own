@@ -121,3 +121,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-02-1405-port` | ExCorvus's port start on the weave of 12:31 ("it ran for sooo long"): no device lost, no FSR dispatch; the program stopped at 157 s (a read at 0xbb03bff8) |
 | `2026-12-02-1448-port` | ExCorvus's port start with the card addresses passed on as they are: FSR's constants passed on, list slots 132 and 131 taken; the device still lost right after the ray-tracing library's work, before FSR's first dispatch |
 | `2026-12-02-1519-port` | ExCorvus's port start with device slot 49 taken as a hint to the console's driver: FSR's first dispatch at 150.8 s, then the ray-tracing library's eight dispatches, then the device lost |
+| `2026-12-02-1530-port` | ExCorvus's port start with Windows' own answer "HDR not switched on": both planes plain, the driver hint still given; the device lost after the ray-tracing library's eight dispatches, the driver failed (Windows: LiveKernelEvent 141) |
