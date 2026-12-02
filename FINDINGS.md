@@ -7884,3 +7884,11 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   report of the driver's own: no "Reporting faults" line (vkd3d's "fault" was on; AMD's Windows driver seems not to
   offer VK_KHR_device_fault). No crash note of the program this time. The log is 103,078 lines, most of them vkd3d's
   "Dumping blob" for the shader check.
+## 2026-12-02 - the shader check: all 1008 shaders handed to the driver are valid (port start 02:21)
+
+- The 1008 SPIR-V files vkd3d wrote at 02:21 (%LOCALAPPDATA%\whiwhi\shader-check-files\3832, on the PC only), each
+  checked outside the program by the Vulkan SDK's spirv-val 1.4.363.0 (--target-env vulkan1.3 --scalar-block-layout
+  --skip-block-layout): all valid. No value used and never written - the copysign shape of 2026-11-27 is not in the
+  shaders that reached the driver in this start. Not covered: shaders vkd3d took from its own cache of earlier starts
+  (they may not be written again), and FSR's passes (held, they never reach the driver). A valid shader can still
+  read or write at an address the card does not hold; that is not something spirv-val can see.
