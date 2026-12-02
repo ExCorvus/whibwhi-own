@@ -1,0 +1,7 @@
+# Port start 13:20:23, 2026-12-02
+
+ExCorvus started the port by her own hand as a Series S (whiwhi c6c34a9: the view for the graphics side only on the card; vkd3d-xbox 62f6a5b3 in the port). ExCorvus: "now that the driver is timing out, it should throw errors in the radeon dev tool or not? i started once".
+
+The view was made on the card (0x400000000 bytes from 0x664200000, 15 of 15 reserved buffers). The game's FSR made its passes and its first dispatch came at 150.0 s. Just before it, FSR's own root constant buffers (list slot 41) named 0xdd0820000 and the next places, memory Windows calls free (state 0x10000): the driver refused it and the weave did not pass them on (8 such lines); FSR's passes are held as before. Then the ray-tracing library's list slot 80, carried out (eight written), and right after it the device was lost (vkd3d: "Failed to submit queue(s), vr -4"). Windows' system log has no event of the graphics driver (no driver reset). At 181.4 s the program stopped (write at 0, image+0x23cf683). Crash note: Game Running Time 2:25, frame 939.
+
+Files: weave-log.txt and crash-note.txt (the PC account's name replaced by <user>, the note without its session ids). The dump stays on the PC.
