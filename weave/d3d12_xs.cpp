@@ -10748,6 +10748,38 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
     return 0;
 }
 
+// Device slot 49 (console-only), read at the program's one call of it (+0x2478698, in fn 0x2478440, right after the
+// device is made): two numbers, 0x11f and 1, and the program does not look at what comes back. It is made only when
+// the program presents a second plane of its own size (the byte at 0xa9438f4, in its display record: seen only as a
+// Series S with HDR on, the 3840 x 2160 interface over the 1920 x 1080 HDR picture) and the system's version is
+// 10.0.26100.9628 or newer. Just before the call the program sets a byte of its own (0x765a6d9); with it set, its
+// per-frame function (fn 0x162ddb0) no longer asks its own list of names (fn 0x25f3a60) and writes "no" each frame.
+// By its shape and by the names in Microsoft's open topic index this is the device's "set a driver hint"
+// (ID3D12Device::SetDriverHintX; D3D12XBOX_DRIVER_HINT: "hints passed to the driver to enable specific functions"):
+// a hint and its value. The index gives no numbers, so the name is a match by shape, not proven. The console's
+// driver is not on a PC: the hint is given to the weave. It is taken, which for a hint means kept: the device's
+// hints are remembered here and written. What the console's driver does with hint 0x11f is not known; that function
+// is not built, and the log says so.
+namespace driver_hints {
+std::mutex lock;
+std::map<unsigned, unsigned> given;  // hint -> value, as the program gave them
+}  // namespace driver_hints
+
+HRESULT __stdcall w_device_driver_hint(Wrap* self, unsigned hint, unsigned value) {
+    static std::atomic<int> shown{0};
+    {
+        std::lock_guard<std::mutex> hold(driver_hints::lock);
+        driver_hints::given[hint] = value;
+    }
+    if (few(shown)) {
+        logf("device slot 49: the program gives the driver a hint (hint 0x%x, value %u; returns to %p; by its shape "
+             "the console's \"set a driver hint\") - taken and kept on device %p; the function the console's driver "
+             "switches on with this hint is not known and not built yet\n",
+             hint, value, _ReturnAddress(), static_cast<void*>(self));
+    }
+    return 0;
+}
+
 // Device slot 48 is a second queue-creating call the console device has (on the PC device that slot is another
 // method). The image calls it four times with a 16-byte description, the command-queue interface identifier and
 // a place for the result. The description's first two numbers are a queue type and a priority as in the public
@@ -18257,6 +18289,7 @@ long __stdcall D3D12XboxCreateDevice(IUnknown* adapter, const void* parameters, 
          {41, reinterpret_cast<void*>(&w_device_slot41)},
          {43, reinterpret_cast<void*>(&struct_return_thunk<43, 8>)},  // GetAdapterLuid
          {48, reinterpret_cast<void*>(&w_device_slot48)},
+         {49, reinterpret_cast<void*>(&w_device_driver_hint)},  // a driver hint (hint, value)
          {86, reinterpret_cast<void*>(&w_device_stream_pipeline)},
          {73, reinterpret_cast<void*>(&w_device_slot73)},
          {74, reinterpret_cast<void*>(&w_device_slot74)},
