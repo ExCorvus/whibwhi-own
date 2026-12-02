@@ -9158,3 +9158,20 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   port's state of the fork, without the drawing stages. Two things are to be read first: which threads of a group
   the card starts when fewer are asked, and how vkd3d hands small numbers to a shader with a call.
 - Not begun. It waits for her word.
+
+## 2026-12-02 - the two readings for "these threads only": the card starts the first threads in each direction; the fork already has the ways to hand a shader numbers with a call (read; nothing built)
+
+- ExCorvus: "Yes, read both". Written into docs/readings/2026-12-02-plan-these-threads-only.md.
+- **Which threads:** read in the open source of AMD's Vulkan driver for Linux (Mesa, radv_cmd_buffer.c; AMD's own
+  published PAL names the switch but does not use it). That driver prepares a dispatch counted in threads either
+  with USE_THREAD_DIMENSIONS or, meaning the same, as whole groups with "NUM_THREAD_PARTIAL" for each direction:
+  the asked count less the whole groups before it. So the card starts the threads whose place in the whole
+  dispatch is below the asked count in each direction, and no others. My reading before ("the first ones in each
+  direction") holds. The same source sets the lane switch when a shader's wave size is 32.
+- **How the numbers reach a shader:** in the fork, root constants reach a shader as push constants or as one
+  small block of constants written for each call, and the shader stage takes switches for a single shader. Three
+  more numbers behind the root parameters need no new kind of road. To settle while building: room for them in the
+  first way.
+- **How it was read:** Mesa's website refused automated reading and the GitHub mirror was not found, so one folder
+  of its public tree was fetched by git into the session's scratch folder, searched, and deleted again. Nothing of
+  it is in the repository.
