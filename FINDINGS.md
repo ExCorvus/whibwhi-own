@@ -7997,3 +7997,11 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   each carried out as a dispatch on the PC list (1 x 1 x 1 groups, the switches 0x8020). About twenty lines later the
   device was lost (vr -4). No crash note of the program was found. So answering slot 80 let the library go on, and the device is lost after its work
   instead of after its first call. Left as it failed.
+## 2026-12-02 - the longest start yet, the device still lost after the ray-tracing library's work (port start 11:31)
+
+- **ExCorvus's start of 11:31:52** (runs/2026-12-02-1131-port), unchanged since 04:22 (47ca260), as a Series S: crash
+  note Game Running Time 3:10, frame 2235 (03:56: 2:35, frame 975). XboxBvhBuilder.dll's list slot 80 carried out
+  several times, between two indirect executions held (their calculating shader one the door cannot read yet; times
+  128 and 256); right after the second the device was lost (vr -4). The program stopped at 195.5 s (a read at
+  0x80000001, image+0x4a9d0a), a place not seen before; the game's FSR's first dispatch came after the loss. Left as it
+  failed.
