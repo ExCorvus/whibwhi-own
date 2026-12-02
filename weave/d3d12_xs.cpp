@@ -1020,6 +1020,9 @@ struct Wrap {
     // program's own first tables, 2026-12-02). The resource heap taken by number arrives there, the sampler heap
     // taken by number in the register after it. 0: not known.
     UINT layout_next_register = 0;
+    // The shader register of each of its fixed samplers, in the description's order (fixed sampler number k is
+    // entry k): what the program's own containers list at the head of their first table.
+    std::vector<UINT> layout_fixed_registers;
     // The parameter the weave added for the sampler heap, indexed directly (program_layout_signature); UINT_MAX none.
     UINT sampler_heap_parameter = UINT_MAX;
     // For a command list: the start of the shader-visible sampler heap set on it, as the PC's shaders see it (0 none),
@@ -8729,7 +8732,7 @@ thread_local std::string t_fixed_text;  // the fixed samplers of the description
 // The scalar register after the last parameter of a root signature (Wrap::layout_next_register), from its PC
 // description; added is the parameter the weave added itself, which the program's shaders do not know. 0 when the
 // description cannot be read.
-UINT register_after_parameters(const void* blob, std::size_t size, UINT added) {
+UINT register_after_parameters(const void* blob, std::size_t size, UINT added, std::vector<UINT>* fixed_registers) {
     using Read = HRESULT(WINAPI*)(const void*, SIZE_T, REFIID, void**);
     static const auto read =
         reinterpret_cast<Read>(GetProcAddress(pc_d3d12(), "D3D12CreateVersionedRootSignatureDeserializer"));
@@ -8751,6 +8754,11 @@ UINT register_after_parameters(const void* blob, std::size_t size, UINT added) {
                     : parameter.ParameterType == D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS
                         ? parameter.Constants.Num32BitValues
                         : 2u;
+        }
+        if (fixed_registers) {
+            for (UINT i = 0; i < desc->Desc_1_1.NumStaticSamplers; ++i) {
+                fixed_registers->push_back(desc->Desc_1_1.pStaticSamplers[i].ShaderRegister);
+            }
         }
     }
     reader->Release();
@@ -9028,8 +9036,11 @@ HRESULT __stdcall w_device_slot16(Wrap* self, void* a1, void* a2, void* a3, void
             static_cast<Wrap*>(*made)->layout_pc_blob = renamed;
             static_cast<Wrap*>(*made)->layout_flags = flags;
             static_cast<Wrap*>(*made)->sampler_heap_parameter = heap_parameter;
+            // From the program's own description (a2): its parameters and its fixed samplers with the registers
+            // its shaders know them by. The PC description renames those registers and has one parameter more.
             static_cast<Wrap*>(*made)->layout_next_register =
-                register_after_parameters(renamed.data(), renamed.size(), heap_parameter);
+                register_after_parameters(a2, reinterpret_cast<std::size_t>(a3), UINT_MAX,
+                                          &static_cast<Wrap*>(*made)->layout_fixed_registers);
         }
         if (few(said)) {
             logf("device slot 16: the program's root signature (%zu bytes) made with its parameters as register "
@@ -10670,8 +10681,16 @@ void pc_picture(const char* why) {
 // request names (next_register, flags), when the shader's setup word counts that register among its own. Until this
 // was added, shaders laid out here were turned away for "a user register its table does not name" three times as
 // often as on the second road (port starts of 22:42 to 22:57).
+//
+// The form is the one AMD's published FSR uses for its own passes (FidelityFX SDK, the backend's pipeline function,
+// read 2026-12-02): a shader's list of what it uses and its root signature are one unit, arranged by register. So
+// the head of the first table also comes from the root signature: every one of its fixed samplers, as the
+// program's own containers list them ({4, 0, 0, the sampler's register, its number in the second byte}; they arrive
+// as one table in s0:s1), whether this shader uses them or not. The note's own fixed-sampler lines are then left
+// out of the first table; its lines stay the second table.
 std::vector<std::uint8_t> door_container_of_pieces(const std::vector<std::uint8_t> piece[4], unsigned next_register,
-                                                   unsigned signature_flags, std::string& why) {
+                                                   unsigned signature_flags,
+                                                   const std::vector<UINT>* fixed_registers, std::string& why) {
     using namespace whiwhi::weave;
     std::vector<std::uint8_t> none;
     if (piece[0].size() != 0x1c || piece[2].size() % 4 != 0) {
@@ -10690,6 +10709,23 @@ std::vector<std::uint8_t> door_container_of_pieces(const std::vector<std::uint8_
     if (!threads[0] || !threads[1] || !threads[2]) {
         why = text("the first small piece's words %08x %08x name no thread group", small3, small4);
         return none;
+    }
+    if (next_register && fixed_registers) {
+        std::vector<ModuleLayoutEntry> by_register;
+        for (std::size_t k = 0; k < fixed_registers->size() && k < 256; ++k) {
+            ModuleLayoutEntry fixed;
+            fixed.kind = 4;
+            fixed.shader_register = (*fixed_registers)[k];
+            fixed.fixed_index = static_cast<std::uint8_t>(k);
+            fixed.last = static_cast<std::uint32_t>(k) << 8;
+            by_register.push_back(fixed);
+        }
+        for (const ModuleLayoutEntry& e : tables.layout) {
+            if (e.kind != 4) {
+                by_register.push_back(e);
+            }
+        }
+        tables.layout = by_register;
     }
     if (next_register) {
         const unsigned user_registers = (setup >> 1) & 31;
@@ -10783,7 +10819,7 @@ std::vector<std::uint8_t> door_container_of_pieces(const std::vector<std::uint8_
     for (const ModuleLayoutEntry& e : tables.layout) {
         put32(m, e.kind);
         put32(m, e.offset_words);
-        put32(m, e.kind == 0 ? e.count : 1u);
+        put32(m, e.kind == 0 ? e.count : e.kind == 4 ? 0u : 1u);  // as the program's own tables have it
         put32(m, e.shader_register);
         put32(m, static_cast<std::uint32_t>(e.scalar_register) | (static_cast<std::uint32_t>(e.fixed_index) << 8));
     }
@@ -10993,7 +11029,8 @@ HRESULT __stdcall slot67_door(Wrap* self, const void* description, const GUID*, 
         if (why.empty()) {
             const Wrap* const named = signature && is_wrap(signature) ? static_cast<const Wrap*>(signature) : nullptr;
             laid = door_container_of_pieces(piece, named ? named->layout_next_register : 0u,
-                                            named ? named->layout_flags : 0u, why);
+                                            named ? named->layout_flags : 0u,
+                                            named ? &named->layout_fixed_registers : nullptr, why);
         }
         if (!laid.empty()) {
             D3D12_COMPUTE_PIPELINE_STATE_DESC through{};
