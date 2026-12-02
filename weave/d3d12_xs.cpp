@@ -1015,6 +1015,11 @@ struct Wrap {
     std::string layout_fixed_text;   // those fixed samplers as the description gives them (for the measuring notes)
     std::vector<std::uint8_t> layout_pc_blob;  // the PC description it was made from (program_layout_signature)
     UINT layout_flags = 0;           // its description's flags
+    // The scalar register after its last parameter's, for a calculating shader: parameters start at register 4, a
+    // table takes one register, root constants one for each value, a root buffer two (read in 2,800 of the
+    // program's own first tables, 2026-12-02). The resource heap taken by number arrives there, the sampler heap
+    // taken by number in the register after it. 0: not known.
+    UINT layout_next_register = 0;
     // The parameter the weave added for the sampler heap, indexed directly (program_layout_signature); UINT_MAX none.
     UINT sampler_heap_parameter = UINT_MAX;
     // For a command list: the start of the shader-visible sampler heap set on it, as the PC's shaders see it (0 none),
@@ -8721,6 +8726,37 @@ HMODULE pc_d3d12();
 // table of samplers) and places each table's N.
 thread_local std::string t_fixed_text;  // the fixed samplers of the description program_layout_signature read last
 
+// The scalar register after the last parameter of a root signature (Wrap::layout_next_register), from its PC
+// description; added is the parameter the weave added itself, which the program's shaders do not know. 0 when the
+// description cannot be read.
+UINT register_after_parameters(const void* blob, std::size_t size, UINT added) {
+    using Read = HRESULT(WINAPI*)(const void*, SIZE_T, REFIID, void**);
+    static const auto read =
+        reinterpret_cast<Read>(GetProcAddress(pc_d3d12(), "D3D12CreateVersionedRootSignatureDeserializer"));
+    ID3D12VersionedRootSignatureDeserializer* reader = nullptr;
+    if (!read || read(blob, size, __uuidof(ID3D12VersionedRootSignatureDeserializer),
+                      reinterpret_cast<void**>(&reader)) != 0 || !reader) {
+        return 0;
+    }
+    UINT next = 0;
+    const D3D12_VERSIONED_ROOT_SIGNATURE_DESC* desc = nullptr;
+    if (reader->GetRootSignatureDescAtVersion(D3D_ROOT_SIGNATURE_VERSION_1_1, &desc) == 0 && desc) {
+        next = 4;
+        for (UINT i = 0; i < desc->Desc_1_1.NumParameters; ++i) {
+            if (i == added) {
+                continue;
+            }
+            const D3D12_ROOT_PARAMETER1& parameter = desc->Desc_1_1.pParameters[i];
+            next += parameter.ParameterType == D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE ? 1u
+                    : parameter.ParameterType == D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS
+                        ? parameter.Constants.Num32BitValues
+                        : 2u;
+        }
+    }
+    reader->Release();
+    return next;
+}
+
 std::vector<std::uint8_t> program_layout_signature(const void* blob, std::size_t size, std::string& reason,
                                                    std::string& shape, std::vector<UINT>& places,
                                                    UINT& fixed_samplers, UINT& flags,
@@ -8992,6 +9028,8 @@ HRESULT __stdcall w_device_slot16(Wrap* self, void* a1, void* a2, void* a3, void
             static_cast<Wrap*>(*made)->layout_pc_blob = renamed;
             static_cast<Wrap*>(*made)->layout_flags = flags;
             static_cast<Wrap*>(*made)->sampler_heap_parameter = heap_parameter;
+            static_cast<Wrap*>(*made)->layout_next_register =
+                register_after_parameters(renamed.data(), renamed.size(), heap_parameter);
         }
         if (few(said)) {
             logf("device slot 16: the program's root signature (%zu bytes) made with its parameters as register "
@@ -10623,7 +10661,17 @@ void pc_picture(const char* why) {
 // description part: the thread group read this way was the declared one in all 29. For the program's own requests
 // that reading is still a reading; a shader the door refuses stays on the second road (device slot 62).
 // Returns the container, or nothing and why.
-std::vector<std::uint8_t> door_container_of_pieces(const std::vector<std::uint8_t> piece[4], std::string& why) {
+//
+// The first table is the root signature's, by register (ExCorvus, 2026-12-02: "i think we are supposed to sort these
+// by register instead of heaps"). The note names only what this one shader uses. What belongs to the root signature
+// as a whole is not in it: the resource heap taken by number and the sampler heap taken by number, which the
+// program's own containers name in their first table as {5, 0, 1, 0, register} and {6, 0, 1, 0, register}, in the
+// register after the last parameter's and the one after that. They are added here from the root signature the
+// request names (next_register, flags), when the shader's setup word counts that register among its own. Until this
+// was added, shaders laid out here were turned away for "a user register its table does not name" three times as
+// often as on the second road (port starts of 22:42 to 22:57).
+std::vector<std::uint8_t> door_container_of_pieces(const std::vector<std::uint8_t> piece[4], unsigned next_register,
+                                                   unsigned signature_flags, std::string& why) {
     using namespace whiwhi::weave;
     std::vector<std::uint8_t> none;
     if (piece[0].size() != 0x1c || piece[2].size() % 4 != 0) {
@@ -10642,6 +10690,30 @@ std::vector<std::uint8_t> door_container_of_pieces(const std::vector<std::uint8_
     if (!threads[0] || !threads[1] || !threads[2]) {
         why = text("the first small piece's words %08x %08x name no thread group", small3, small4);
         return none;
+    }
+    if (next_register) {
+        const unsigned user_registers = (setup >> 1) & 31;
+        unsigned at = next_register;
+        for (const unsigned kind : {5u, 6u}) {
+            const unsigned flag = kind == 5 ? D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED
+                                            : D3D12_ROOT_SIGNATURE_FLAG_SAMPLER_HEAP_DIRECTLY_INDEXED;
+            if (!(signature_flags & flag)) {
+                continue;
+            }
+            const unsigned reg = at++;
+            bool named = reg >= user_registers;  // not one of this shader's registers: nothing to name
+            for (const ModuleLayoutEntry& e : tables.layout) {
+                named = named || (e.kind != 4 && e.scalar_register == reg);
+            }
+            if (!named) {
+                ModuleLayoutEntry heap;
+                heap.kind = kind;
+                heap.count = 1;
+                heap.scalar_register = static_cast<std::uint8_t>(reg);
+                heap.last = reg;
+                tables.layout.push_back(heap);
+            }
+        }
     }
 
     using Bytes = std::vector<std::uint8_t>;
@@ -10919,7 +10991,9 @@ HRESULT __stdcall slot67_door(Wrap* self, const void* description, const GUID*, 
             }
         }
         if (why.empty()) {
-            laid = door_container_of_pieces(piece, why);
+            const Wrap* const named = signature && is_wrap(signature) ? static_cast<const Wrap*>(signature) : nullptr;
+            laid = door_container_of_pieces(piece, named ? named->layout_next_register : 0u,
+                                            named ? named->layout_flags : 0u, why);
         }
         if (!laid.empty()) {
             D3D12_COMPUTE_PIPELINE_STATE_DESC through{};
