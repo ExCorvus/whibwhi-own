@@ -6885,6 +6885,14 @@ bool is_plain_pc_shader(const void* code, std::size_t size) {
 // The thread group a calculating shader declares, from the public 'PSV0' part of its container (the size of the
 // runtime information, then the information; the three thread counts at +36 of it when it is 48 bytes or more).
 // Kept on the pipeline's wrapper when the pipeline is made. Read once per shader, at its making.
+// The pair check: a measuring run of its own, only while the switch folder %LOCALAPPDATA%\\whiwhi\\pair-check
+// exists (defined after device slot 67's method).
+namespace pair_check {
+bool on();
+void first_road(const std::vector<std::uint8_t>& laid);
+void second_road(const void* container, unsigned long long bytes);
+}  // namespace pair_check
+
 void keep_thread_group(Wrap* pipeline, const void* container, unsigned long long bytes) {
     if (!pipeline || !container || bytes < 32 || bytes > (16u << 20) ||
         !can_read(container, static_cast<std::size_t>(bytes))) {
@@ -7802,6 +7810,9 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
         log_console_shader_parts(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         note_compute_ray_census(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         const unsigned long long bytes = static_cast<unsigned long long>(pc.CS.BytecodeLength);
+        if (pair_check::on()) {
+            pair_check::second_road(pc.CS.pShaderBytecode, bytes);
+        }
         if (fsr_shader::from_game_fsr(_ReturnAddress())) {
             bool copied = false;
             unsigned long long n = 0;
@@ -11032,6 +11043,13 @@ HRESULT __stdcall slot67_door(Wrap* self, const void* description, const GUID*, 
                                             named ? named->layout_flags : 0u,
                                             named ? &named->layout_fixed_registers : nullptr, why);
         }
+        if (!laid.empty() && pair_check::on()) {
+            // The measuring run: every request is held back, so that the program sends the same shader on the
+            // second road and the two can be laid side by side.
+            pair_check::first_road(laid);
+            laid.clear();
+            why = "a measuring run (the pair check): held back for the second road";
+        }
         if (!laid.empty()) {
             D3D12_COMPUTE_PIPELINE_STATE_DESC through{};
             through.pRootSignature = static_cast<ID3D12RootSignature*>(to_pc(signature));
@@ -11094,6 +11112,162 @@ void make_pc(Kept& kept) {
 }
 
 }  // namespace first_way
+
+// The pair check (ExCorvus, 2026-12-02: "Yes, build it"): a measuring run of its own, only while the switch folder
+// %LOCALAPPDATA%\\whiwhi\\pair-check exists; taken out again once it has answered. In such a run device slot 67 makes
+// nothing: it keeps the container it laid out from the four pieces, the program sends the same shader on the second
+// road (device slot 62) on the same thread, and the two containers are read with the same readers and compared.
+// Where the code is the same program, four things are counted as same or different: the setup word, the thread
+// group, the first table and the second table (as sets of entries). One line of counts at every power of two and
+// every 512 pairs; the first three differences of each kind with both sides, as words of the descriptions, never
+// code. Nothing is written shader by shader.
+namespace pair_check {
+
+bool on() {
+    static const bool there = [] {
+        char base[MAX_PATH] = {};
+        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+        const bool is = n && n < MAX_PATH &&
+                        GetFileAttributesA((std::string(base) + "\\whiwhi\\pair-check").c_str()) != INVALID_FILE_ATTRIBUTES;
+        if (is) {
+            logf("[pair check] a measuring run: device slot 67 makes no pipeline in this start; what it lays out is "
+                 "compared with the container the program sends next on the same thread\n");
+        }
+        return is;
+    }();
+    return there;
+}
+
+thread_local std::vector<std::uint8_t> t_laid;
+thread_local bool t_fresh = false;
+
+void first_road(const std::vector<std::uint8_t>& laid) {
+    t_laid = laid;
+    t_fresh = true;
+}
+
+struct Side {
+    bool ok = false;
+    std::vector<std::uint8_t> module;
+    whiwhi::weave::ModuleProgram program;
+    std::uint32_t setup = 0, threads[3] = {};
+    std::vector<std::array<std::uint32_t, 6>> first;
+    std::vector<std::array<std::uint32_t, 5>> second;
+};
+
+Side read_side(const std::uint8_t* data, std::size_t size) {
+    using namespace whiwhi::weave;
+    Side side;
+    const PackedProgram packed = read_packed_program(data, size);
+    if (!packed.ok()) {
+        return side;
+    }
+    side.module = packed.bytes;
+    side.program = find_module_program(side.module.data(), side.module.size());
+    if (!side.program.found) {
+        return side;
+    }
+    const ModuleTables tables = read_module_tables(side.module.data(), side.module.size(), side.program);
+    const auto word = [&side](std::size_t at) {
+        std::uint32_t value = 0;
+        if (at + 4 <= side.module.size()) {
+            std::memcpy(&value, side.module.data() + at, 4);
+        }
+        return value;
+    };
+    side.setup = word(side.program.record_offset + 0x78);
+    for (int i = 0; i < 3; ++i) {
+        side.threads[i] = word(side.program.record_offset + 0x7C + 4 * i);
+    }
+    for (const ModuleLayoutEntry& e : tables.layout) {
+        side.first.push_back({e.kind, e.offset_words, e.count, e.shader_register, e.scalar_register, e.fixed_index});
+    }
+    for (const ModuleResourceEntry& r : tables.resources) {
+        side.second.push_back({r.first, r.offset_words, r.shader_register, r.word3, r.last});
+    }
+    std::sort(side.first.begin(), side.first.end());
+    std::sort(side.second.begin(), side.second.end());
+    side.ok = true;
+    return side;
+}
+
+template <std::size_t N>
+std::string as_words(const std::vector<std::array<std::uint32_t, N>>& table) {
+    std::string out;
+    for (std::size_t i = 0; i < table.size() && i < 48; ++i) {
+        out += " {";
+        for (std::size_t k = 0; k < N; ++k) {
+            char one[16];
+            std::snprintf(one, sizeof(one), k ? " %x" : "%x", table[i][k]);
+            out += one;
+        }
+        out += "}";
+    }
+    return out.empty() ? " (none)" : out;
+}
+
+void second_road(const void* container, unsigned long long bytes) {
+    if (!t_fresh) {
+        return;
+    }
+    t_fresh = false;
+    static std::atomic<unsigned long long> seen{0}, unread{0}, other{0}, pairs{0}, same_setup{0}, same_threads{0},
+        same_first{0}, same_second{0};
+    static std::atomic<int> shown_setup{0}, shown_threads{0}, shown_first{0}, shown_second{0};
+    const unsigned long long n = seen.fetch_add(1) + 1;
+    if (!container || bytes == 0 || bytes > (16u << 20) || !can_read(container, static_cast<std::size_t>(bytes))) {
+        unread.fetch_add(1);
+        return;
+    }
+    const Side laid = read_side(t_laid.data(), t_laid.size());
+    const Side game = read_side(static_cast<const std::uint8_t*>(container), static_cast<std::size_t>(bytes));
+    if (!laid.ok || !game.ok) {
+        unread.fetch_add(1);
+    } else if (laid.program.program_bytes != game.program.program_bytes ||
+               std::memcmp(laid.module.data() + laid.program.code_offset, game.module.data() + game.program.code_offset,
+                           laid.program.program_bytes) != 0) {
+        other.fetch_add(1);  // not the same program: nothing to compare
+    } else {
+        pairs.fetch_add(1);
+        if (laid.setup == game.setup) {
+            same_setup.fetch_add(1);
+        } else if (shown_setup.fetch_add(1) < 3) {
+            logf("[pair check] the setup word differs: laid out %08x, the program's container %08x (the thread group "
+                 "%u x %u x %u)\n",
+                 laid.setup, game.setup, game.threads[0], game.threads[1], game.threads[2]);
+        }
+        if (std::memcmp(laid.threads, game.threads, sizeof(laid.threads)) == 0) {
+            same_threads.fetch_add(1);
+        } else if (shown_threads.fetch_add(1) < 3) {
+            logf("[pair check] the thread group differs: laid out %u x %u x %u, the program's container %u x %u x %u\n",
+                 laid.threads[0], laid.threads[1], laid.threads[2], game.threads[0], game.threads[1], game.threads[2]);
+        }
+        if (laid.first == game.first) {
+            same_first.fetch_add(1);
+        } else if (shown_first.fetch_add(1) < 3) {
+            logf("[pair check] the first table differs {kind offset count register scalar number} - laid out:%s | the "
+                 "program's container:%s\n",
+                 as_words(laid.first).c_str(), as_words(game.first).c_str());
+        }
+        if (laid.second == game.second) {
+            same_second.fetch_add(1);
+        } else if (shown_second.fetch_add(1) < 3) {
+            logf("[pair check] the second table differs {first offset register word3 last} - laid out:%s | the "
+                 "program's container:%s\n",
+                 as_words(laid.second).c_str(), as_words(game.second).c_str());
+        }
+    }
+    if ((n & (n - 1)) == 0 || n % 512 == 0) {
+        const unsigned long long p = pairs.load();
+        logf("[pair check] %llu looked at: %llu pairs of the same program (%llu another program, %llu not read); of "
+             "the pairs the same: setup word %llu, thread group %llu, first table %llu, second table %llu\n",
+             n, p, other.load(), unread.load(), same_setup.load(), same_threads.load(), same_first.load(),
+             same_second.load());
+    }
+}
+
+}  // namespace pair_check
+
 
 HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const GUID* riid, void** out, void*, void*,
                                            void*, void*, void*) {
