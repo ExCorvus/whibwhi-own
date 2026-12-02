@@ -7720,3 +7720,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   arguments, where each points, and the 64 bytes behind each, writes nothing back and answers "not yet" (E_PENDING).
   The program's own slot-62 shaders take the door as before. 27 of 27; d3d12_xs.dll in the port, weave_files.txt names
   4b9d93e.
+## 2026-12-02 - FSR 4's sixteen passes, and the "ok?" "ok!" conversation listened to (port start 00:57; built, in the port, not started yet)
+
+- **ExCorvus's start of 00:57:57** (runs/2026-12-02-0057-port), with 4b9d93e. Before it: "it's impossible to compile
+  every function an AI can fulfill out of these shaders... i think the function is called regenerate. but don't read
+  these numbers and become the function, please carefully". The game's upscaler made its calculating shaders at device
+  slot 62 (from +0x582b), the door was not asked, each was kept as FSR gave it; it named them at slot 6
+  FFX_FSR4_PASS_0 to FFX_FSR4_PASS_15. At slot 11 (from +0x5870) it handed over, the same way for every pass: 0, 0, a
+  place on its own stack (about half of its first 64 bytes already filled), a pointer into its own file (+0x48330, the
+  same every time), a pointer and a number that differ from pass to pass. Read for names and shapes only; the bytes
+  were not decoded. Then list slot 53 cleared twice and the same bare heap at 98.7 s. Crash note: Game Running 1:34,
+  frame 907.
+- **ExCorvus:** "pass11 is only coming back if the other ones are fine, the metaphors i have been using are surprisingly
+  apt, they are really basically in an "ok?" "ok!" "ok?" "ok!" conversation-" / "it's the prescaled actual picture. what
+  we were decoding all day. fsr is doing the rendering but the shaders' job is is only to illuminate what FSR renders
+  like like a cinemaprojector and it's negatives. if we have to make the shader talk to fsr properly, we can start
+  playing dolmetscher too-" / "but to learn their language we need to use the weave to hear their words first. maybe it
+  isn't that much to do at all" / "i genuinely think it could be that as soon as both of them are awake properly, they
+  will tak to each other pretty much alone. they are tiny minds, they can find each other if necessary" / "build it".
+- **Built** (d5bed29; weave/d3d12_xs.cpp, fsr_shader): on FSR's pass objects slot 11 answers "ok!" (S_OK) and leaves
+  what FSR handed over exactly as FSR filled it; every other slot of a pass object (3 to 159 but 6, 7 and 11) is
+  listened to - which slot, from where, what is handed over and where each piece points, the first four times of each -
+  and answered "not yet"; the names are kept; on the command lists, FSR setting a pass and asking it to shine (its work,
+  still held) is written with the pass's name. The program's own shaders are not touched. 27 of 27; d3d12_xs.dll in the
+  port, weave_files.txt names d5bed29.
