@@ -100,6 +100,36 @@ finds that shader valid. Not checked, and not checkable without the card: that t
 
 Pieces 2, 3 and 4 are not begun.
 
+## Piece 2, read and laid out before any of it is written (ExCorvus: "Yes, piece 2")
+
+Read in the fork on the branch `port-threads` (`libs/vkd3d/state.c`, `libs/vkd3d/command.c`,
+`libs/vkd3d-shader/dxil.c`). What a call brings to a shader is one block, laid out once for each root signature:
+first the addresses of the root views, then the program's own root constants, then one number for each descriptor
+table. The fork writes that block in one of three ways, by what the card and the root signature allow: with the
+call as push constants, with the call as "push data", or as one small block of constants written fresh.
+
+What piece 2 changes, and nothing else:
+
+1. **Three more numbers at the end of that block**, for every root signature: "threads meant, across, down, deep".
+   The block's size grows by 12 bytes. Where it then no longer fits the card's limit for the first way, the fork
+   already switches that root signature to the third way by itself; that check stands right behind the place.
+2. **The shader stage is told where they are**, for calculating shaders only, and the switch of piece 1 is turned
+   on for them. Drawing shaders are told nothing and come out as before.
+3. **A list writes the three numbers before a dispatch**, in whichever of the three ways the block is written.
+   They are "all" unless something else was named for that dispatch, so a dispatch that asks for whole groups
+   starts every thread as before.
+4. **One array that holds the block grows by three places**, so a root signature that already fills it to the
+   end still has room.
+
+What can go wrong, and how it is caught: a calculating shader that is not told "all" before a dispatch would start
+no thread at all. So the numbers are written wherever the block is brought up to date for the calculating side,
+and marked as "to be written again" wherever the fork already marks the rest of the block that way. The fork's
+own small calculating shaders (its clears and copies) are not written by this shader stage and are not touched.
+
+Checked without the game after it: the fork builds, the door's test, Khronos' checker. The first real check is a
+start by ExCorvus: every calculating shader of the port then carries the question, and if the numbers were
+missing anywhere, calculating work would visibly stop.
+
 ## What it costs
 
 One comparison at the start of every thread of every calculating shader the fork writes. That is work in the
