@@ -9585,3 +9585,17 @@ Checked without the game: it builds, 27 of 27 sample tests pass; they show nothi
 ## 2026-12-03 00:47 - the look had no moment to work in: the start ended at 93 s, before FSR's first dispatch (ExCorvus's start)
 
 ExCorvus: "no lens opened". The log ends at 93.4 s in the loading, with no fault and no lost device. FSR was made at 33.3 s; its first dispatch, the only moment at which the look copies anything, did not come (150 s to 200 s in the starts of this night). So nothing of the look is in the log and the lens's window had nothing to open for. The agent had said "let it go through the loading" and had not said how long that is, nor that the window opens only some seconds after that late moment. The switch folder is still set. Files: `runs/2026-12-03-0047-port/`.
+
+## 2026-12-03 - AMD's own documentation on FSR 4 and its interface, read and held against the port (read, nothing built)
+
+ExCorvus: "i closed it. hey, before we go ahead, a lot of these things will be AMD related, can you dive into openGPU and do research about how everything works. a lot of the things we need might already be answered". (The start of 00:47 was closed by her at about 93 s.)
+
+Read: AMD's published pages and public headers in the copy of the AMD FSR SDK 2.4.0 on this PC. Written out in [docs/readings/2026-12-03-amd-documentation-fsr4-and-the-interface.md](docs/readings/2026-12-03-amd-documentation-fsr4-and-the-interface.md). In short:
+
+- FSR Upscaling 4.1.2 on Vulkan is AMD's own supported way ("feature parity with DX12"), with the signed libraries and the public interface, as the port uses them.
+- The game's calls in AMD's public numbers: its create flags 0x29 are HDR colour, inverted depth and automatic exposure; its chain carries the upscaler's version description (0x1000b), so it was built against SDK 2.1 or later; its question 0x10004 is the jitter phase count.
+- A dispatch names seven places for pictures (colour, depth, motion vectors, exposure, reactive, transparency and composition, output). With automatic exposure one may stay empty, which fits the six the port's log shows.
+- AMD says a Vulkan program hands the inputs over in the layout "shader read only". The game names Direct3D states; what layout the pictures are in underneath when handed over was never looked at.
+- On Vulkan a program must describe each picture to FSR itself (format, depth, writable). The port passes the game's descriptions on unchanged; they were never compared.
+- FSR has its own checker (a create flag; it reports in sentences what it finds wrong with a dispatch's inputs, with the release libraries too) and its own debug view.
+- Ray regeneration and radiance caching are Direct3D 12 only in this kit; the game asks for neither.
