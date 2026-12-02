@@ -8622,3 +8622,24 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   for root constants the first record that names them, whole. The description beside the code, not the code. No
   answer changed. The sample tests pass (27 of 27); they do not show this.
 - A short start, to the account prompt, is enough: slot 67 is asked between 11 and 22 seconds.
+
+## 2026-12-02 - slot 67's notes: the two forms the reader refused, read and taught in one step (port start 18:58; built, in the port, not started yet)
+
+- Filed in runs/2026-12-02-1858-port (short, closed at the account prompt; no device lost).
+- ExCorvus: "if you want to read what the answer is, you also need to translate the question beforehand. so when
+  we test these slot things, and we find out what they ask, we need to translate the question during the testing
+  and apply it". So this step reads the forms and teaches the reader at once; the next start applies it.
+- **The other form (765 of 2,048):** the header's sixth word ends 0x8440 instead of 0x0440, and the note has one
+  record more than two for each resource (5 records for 2 resources, 9 for 4, 27 for 13). The reader now takes
+  both; what the extra record is, its tag says (a tag the reader does not know is refused by name).
+- **Root constants (954):** the record is {tag 0x41; a constant buffer arriving in the root; offset 0; shader
+  register 500 or 502; 0; a last word 0x00010504 or 0x00020604}. Read as the other records are: 4 constants, the
+  first at scalar register 5 or 6, root parameter 1 or 2. A calculating program's parameters start at register 4,
+  so both fit, and a container's first table says the same of a run of constants (one register for each). The
+  reader now takes such a record: the number of constants is the last word's low byte. Taken from these two
+  records and the record's description of the first table; not compared shader by shader. Anything else under
+  "root constants" is refused by name.
+- Built (weave/d3d12_xs.cpp, first_way read_note; d3d12_xs.dll in the port). No answer of slot 67 changes yet:
+  it is still "not yet", because the door has no entry for finished pieces. The sample tests pass (27 of 27).
+- **What is left before slot 67 can make a pipeline:** the door's entry for finished pieces (code words, the
+  note's tables, the thread group from the first small piece if the guess 8 x 8 x 1 holds), in the vkd3d fork.
