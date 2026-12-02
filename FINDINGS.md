@@ -9342,3 +9342,7 @@ ExCorvus, on why the loading ends in a lost device: "what loses the device is wh
 **A debt, said plainly (rule 13):** piece 3 is a copy the weave adds to the program's list. It is the card's work, not the processor's, but the whole answer is one picture with both faces, and the PC's public road has no word for that yet. A depth format with a stencil part gets no numbers face yet; the log says "NOT YET" there.
 
 Checked without the game: it builds, 27 of 27 sample tests pass. They show nothing of this. Assumed, not seen: that the program switches these pictures' use through list slot 26; the first eight switches and the first eight views are written to the log. Only a start by ExCorvus through the loading shows it.
+
+## 2026-12-02 22:29 - the shadow pictures' numbers face seen in the log (ExCorvus's start, closed at about 76 s)
+
+ExCorvus: "i started it and closed." The log ends in the loading at about 76 s, before the place of this evening's stops; no fault, no lost device. The shadow pictures were made with their numbers face beside them, and the writable views asked of them (16-bit numbers) are views of that face. No switch of their use at list slot 26 was written, so the copy between the faces has not been seen: the run did not reach one, or the program does not switch them there. Files: `runs/2026-12-02-2229-port/`.
