@@ -8559,3 +8559,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **For the start:** a thread that waits on such a queue goes on when the heart has beaten three more times. The
   heart's pace in the port is the weave's doing (the sound chip is answered at once) and has never been measured.
 - Nothing built.
+
+## 2026-12-02 - each round of the program's update waits for the heart, at most 100 ms (read in the program file); a correction
+
+- ExCorvus: "Yes, read it" (which functions put a thread to wait on the heart).
+- **Correction of the entry above:** "20 functions name that number" was a search for the number 0x10dc and is
+  wrong; the thread's queue number is set by one small piece and read by three.
+- Read (docs/readings/2026-12-02-what-the-heart-wakes.md, second reading; the port's copy, read only, one reader):
+  the queues are how the program's threads send their orders to the sound engine (several hundred functions fill
+  them). fn 0x24269b0, one round of the program's own update, begins by waiting on its queue's semaphore for at
+  most 100 ms (fn 0x5ab1460), runs its row of update steps, and ends by handing the queue's side over
+  (fn 0x3e1500). The heart's beat takes a handed-over side and releases that semaphore. The sound clock's thread
+  (fn 0x25a57b0) hands its own queue over the same way.
+- **What it means:** the heart paces the program's update. With a heart that beats late or not at all, every
+  round of the update starts up to 100 ms late.
+- **Not shown:** that this thread is the frame pacer of the record (fn 0x1e0fb30, fn 0x2481e90); which thread runs
+  the round; how often the heart beats in a port start. Nothing built.
