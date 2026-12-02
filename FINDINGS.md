@@ -7972,4 +7972,5 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **03:56:00** (runs/2026-12-02-0356-port), as a Series S: **ExCorvus: "the picture is back".** The game's FSR made its
   passes, its first dispatch at 160.9 s, the device lost right after it (as at 01:41 and 02:21), the program stopped
   at 192.4 s (the same write at 0, image+0x23cf683); Game Running Time 2:35, frame 975.
-- So the device is lost on both: as a Series X without FSR, and as a Series S right after FSR's first dispatch.
+- So the device is lost on both: as a Series X without FSR, and as a Series S right after FSR's first dispatch.- ExCorvus, on what she saw at 03:56: "where the intro video is supposed to be isn't void, but still black. after this
+  comes the loading screen, completely visible. then it just dies".
