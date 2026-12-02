@@ -134,3 +134,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-02-1903-port` | ExCorvus's short port start with the note reader taught both refused forms: code and note read in all 2,048 requests of device slot 67; closed at the account prompt |
 | `2026-12-02-1929-port` | ExCorvus's port start with FSR's passes laid out for the door: the log ends at 155 s in the loading, before FSR makes its passes; no fault, no device lost |
 | `2026-12-02-1941-port` | ExCorvus's port start with AMD's Vulkan FSR as the game's FSR again: make and ask answered with success at 23.5 s; ended at the account prompt before the first dispatch; no device lost |
+| `2026-12-02-1947-port` | ExCorvus's port start through the loading with AMD's Vulkan FSR: make and ask answered, no dispatch asked before the stop; the device lost directly after the ray-tracing library's eight dispatches, the driver failed (Windows: LiveKernelEvent 141) |
