@@ -938,6 +938,10 @@ void count_not(const File* file, const char* reason) {
 
 void count_done(const File* file, const char* kind) {
     std::lock_guard<std::mutex> hold(g_tally_lock);
+    if (!measuring()) {
+        ++g_done_total;  // outside a measuring run only the number: no name is put together for each request (rule 13)
+        return;
+    }
     ++g_done_by_kind[narrow_name(file) + " | " + kind];
     ++g_done_total;
 }
@@ -947,6 +951,9 @@ void count_done(const File* file, const char* kind) {
 std::map<std::string, unsigned long long> g_waits_by_file;
 
 void count_wait(const File* file) {
+    if (!measuring()) {
+        return;  // by file only in a measuring run (AGENTS.md rule 13)
+    }
     std::lock_guard<std::mutex> hold(g_tally_lock);
     unsigned long long& n = g_waits_by_file[narrow_name(file)];
     g_tally_new = g_tally_new || n == 0;
