@@ -9084,3 +9084,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **The lane switch:** the PC's driver chooses how many lanes run side by side; it is not carried either. Open.
 - Nothing built. The PC's dispatch can only start whole thread groups; where the asked threads do not fill whole
   groups, the surplus threads have to be kept from working some other way, which is not built anywhere yet.
+
+## 2026-12-02 - the ray-tracing library's dispatch is turned from threads into thread groups; a part of a group is held (built, in the port, not started yet)
+
+- ExCorvus: "Yes, build both".
+- **Built** (weave/d3d12_xs.cpp; d3d12_xs.dll in the port):
+  - every calculating shader's pipeline keeps the thread group its own container declares (the public 'PSV0' part),
+    read once when the pipeline is made (device slot 62, the program's shaders through the door and a library's PC
+    shaders alike); a command list remembers which calculating shader is set on it;
+  - list slot 80 reads the first switch (bit 5 of the chip's COMPUTE_DISPATCH_INITIATOR: the numbers are threads).
+    With the thread group of the shader set on the list it turns the asked threads into thread groups. Where they
+    fill whole groups, exactly those groups are started on the PC list. Where the console starts a part of a group,
+    the dispatch is held and counted and its line says so: the PC would start threads the console never starts.
+    Where the numbers are thread groups, or the shader's thread group is not known, it is carried out as before, and
+    the line says which.
+- **Not carried:** the second switch (32 lanes side by side); the line names it.
+- **What this changes in a start:** if the library's eight dispatches of "1 x 1 x 1" are single threads of shaders
+  with larger thread groups, they are now held instead of run as whole groups, and the log says with which thread
+  group. If their shader has a thread group of 1 x 1 x 1, nothing changes and the line says so. Either way the
+  next start names the thread group, which nobody has known so far.
+- **Held work is work not done** (rule 4, rule 9): where a dispatch is held, the library's result is missing. The
+  proper end of this is that the surplus threads of a group do not work, which needs the shader's own help (the
+  fork) and is not built.
+- The sample tests pass (27 of 27); they do not show any of this. The log lines of slot 80 are its first eight and
+  the powers of two of the held ones.
