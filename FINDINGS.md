@@ -8064,3 +8064,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **The end:** at 140.2 s the program stopped on its own, a read at address 0xe6 at image+0x43c6087 (unwind
   +0x43c600d, +0x43c5dc6, +0x44ba454, +0x1d7663, ...); crash note Game Running Time 2:16, frame 874. Not read yet.
   Left as it failed.
+## 2026-12-02 - the drawing shaders to the driver: the plan (read only, nothing built)
+
+- **ExCorvus:** "we're letting the weave do too much of the driver's job" / "yesterday you gave me a huge list or
+  issues. but the longer we worked, the less they got, because we noticed that all of them have 1 cause" / "the driver
+  is the cause, we didn't apply it the way we should. we already were halfway there by giving FSR to the driver, but we
+  forgot the normal graphics need to be given to it as well" / "yes, we cannot leave any out. making mistakes is not
+  allowed for both of us" / "the pipelines are really drawn by vkd3d. they are real" / on FSR: "not itself is what
+  draws, but it paints what was drawn, and it's brush are calculating shaders. but the point stands, yes. the floow is
+  the correct one, just has to be translated correctly". This replaces, for the drawing shaders, her word of
+  2026-12-01 night that working shaders keep their road.
+- **The plan** (workbench/FLOW-DRAWING-SHADERS-TO-THE-DRIVER.md, written by the planning agent, read only): the
+  program's drawing pipelines (device slot 86; every other road falls back to it) go to vkd3d unchanged, as its
+  calculating shaders already do, and the door learns to read the drawing stages, in small pieces each tested alone;
+  the switch in one change at the end (her choice of order). Found on the way: slot 86 already names the program's own
+  root signature; the program keeps a pipeline answered "made" for the whole start and asks again after a "no"
+  (image+0x2479a87); the program also has pipelines with an amplification stage that the weave never carried; and in
+  the start of 12:36 the door made none of the 2,048 calculating shaders it was asked for fresh (the ones that ran came
+  from vkd3d's store of earlier starts).
