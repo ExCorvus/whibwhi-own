@@ -9489,3 +9489,14 @@ ExCorvus: "what are these setup words anyways?" (answered in plain words: a smal
 - What is left is the door's own limits, the same on both roads. Largest first, of 4,096: a thread number its setup words do not give it 1,051; a description taken from the resource heap by number and only read 678; a sampler from no sampler table 531; a descriptor whose words do not come from one table place 471; a register at its start that its setup words do not give it 380; a user register its table does not name 275.
 
 Next, not begun: the largest of them, the thread numbers. Files: `runs/2026-12-02-2351-port/`.
+
+## 2026-12-03 - the door's layers for the vector registers too (built, in the port, not yet seen)
+
+ExCorvus, looking at the door's reasons: "i feel like all of those have the same reason. are we sure these are really shaders and not something else?" / "Yes, build it".
+
+- **They are shaders:** handed over where a compute pipeline is asked for, every one read to its end as instructions for the chip, and the ones the door makes are valid and run.
+- **The shared reason, for the largest of them:** on 2026-12-01 ExCorvus said the door "needs to 'filter' it by 'layers'": a register written on some ways through the code and not on others is no value the shader expects at its start. That was built for the scalar registers only. The thread numbers arrive in the first three vector registers, and there the door still counted any read of a register not written on every way as "expected at the start", which came out as "the program reads a thread number its setup words do not give it": 1,051 of 4,096 in the start of 23:51.
+- **Built** (the fork, branch port-notes: dxil-spirv 027e5fb1, vkd3d 0398e582): the same filter on the vector side; the refusal now needs a read where no way has written the register.
+- Checked without the game: the fork builds; the door's own test says "all as expected" with one new case (a vector register written in one layer only and read after the layers meet, in a shader given one thread number: made); Khronos' checker finds its shader valid.
+- **Not checked, said plainly:** whether the three reasons about where a thing comes from (the heap only read, a sampler from no table, a descriptor from more than one table place; about 1,680 of 4,096) are the same idea once more.
+- In the port: d3d12core.dll of 0398e582 (the one of a5397b1f kept in C:\whiwhi-alpha\set-aside-d3d12core-a5397b1f). The graphics library being new, the next start makes its pipelines anew once.
