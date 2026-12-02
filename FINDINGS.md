@@ -9042,3 +9042,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   else's being asked by the program has not been seen. Her observation about the agents (the pull to "arrange
   shaders correctly" when these shaders come up) is noted as hers; it is a reason to go slowly at the ray side, not
   a finding about the program.
+
+## 2026-12-02 - how AMD's ray regeneration behaves, beside what the game does with FSR: every point is the upscaler's (read in AMD's public pages; nothing built)
+
+- ExCorvus: "i think to test if it is ray regeneration we have to test how ray regeneration behaves. it is open
+  source and because it has barely any use so far, you aren't trained on it eithre".
+- Read, not remembered: AMD's public page and headers of the kit on the PC
+  (docs/readings/2026-12-02-ray-regeneration-beside-the-games-fsr.md). AMD's signed library was not opened.
+- **AMD's ray regeneration:** its own call numbers (0x50001 to make, 0x50041 to dispatch); made with a render size
+  and no output size; leaves the picture's size and does no jitter work; is given, each time, depth, motion vectors
+  of three numbers, the surfaces' directions with roughness, two pictures of the surfaces' colours, the camera's
+  matrices, and one picture in and one out for each kind of light.
+- **The game:** 0x10000, 0x10004, 0x10001 (by AMD's header: make an upscaler, ask the number of jitter phases,
+  dispatch the upscaler); made with 1280 x 720 as render size and 1920 x 1080 as output size, flags 0x29 (high
+  dynamic range colour, inverted depth, automatic exposure); hands over a colour picture, a depth, motion vectors of
+  two numbers, and gets a larger picture back.
+- **So, by how it behaves, what the game calls through FSR is an upscaler and not a ray regeneration.** Not settled
+  by this: what the game's own passes sr_tracing and sr_denoising do inside themselves, and whether the game asks
+  for something later than any start has reached.
