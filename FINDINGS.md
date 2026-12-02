@@ -8543,3 +8543,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   takes, and whether the heart beats in the port at its real pace. The weave answers the sound chip "at once"
   (weave/xapu.cpp), so in the port the weave's answers set that pace. In today's starts the sound chip is made and
   connected before FSR is made, and the first sound stream opens only after A.
+
+## 2026-12-02 - what the heart wakes each beat: the waiters of the program's queues, three beats later (read in the program file)
+
+- ExCorvus, asked which thread the heart's beat wakes: "the framepacer."
+- Read (docs/readings/2026-12-02-what-the-heart-wakes.md; the port's copy, read only, one reader): the beat's
+  step fn 0x43a6b40 goes through a list of queues at 0x9ae9950. Where a thread has put itself to wait on a queue
+  and the heart's beat count is at least 3 past the queue's own number, the beat takes the queue's entries and
+  releases the queue's semaphore. Queues are made by fn 0x1d1b800 at three places (sizes 0x48000, 0x18000,
+  0x10000); one kind belongs to the calling thread (its number in the thread's block at +0x10dc), and 20 functions
+  name that number.
+- **The frame pacer is not shown by this, and not ruled out:** fn 0x1e0fb30 and the per-frame function
+  fn 0x2481e90 are not among the functions that make a queue or name a thread's own queue; which threads run the
+  20 that do was not read.
+- **For the start:** a thread that waits on such a queue goes on when the heart has beaten three more times. The
+  heart's pace in the port is the weave's doing (the sound chip is answered at once) and has never been measured.
+- Nothing built.
