@@ -8858,3 +8858,33 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   passes laid out, never reached; AMD's Vulkan FSR), one stop.
 - **So which FSR answers the game is not what this stop hangs on.** What comes before it in every one of these
   starts is the ray-tracing library's work.
+
+## 2026-12-02 - rule 13: our measurements must not be in the way of the flow; the first of them taken out (built, in the port, not started yet)
+
+- ExCorvus: "why does the weave's border hold it, can you not clog the flow the game is supposed to run at" / "it
+  doesn't matter which of them costs the most, they all need to be translated. our measurements must not be in the
+  way of the flow." / "yes rule, we cannot have these things everything is way too fine for the game handle these
+  errors". Written into AGENTS.md as rule 13 of the rules for the work.
+- **Asked first, answered from the source:** the border does not hold the game's FSR dispatch; the game's call goes
+  straight through, and nothing in the weave calls a dispatch on its own. When the game asks is the game's order
+  (the reading of this morning: only in the loading screens' mode 5). How long the road to there takes in the port
+  is the weave's doing.
+- **Looked at, for step 1 (the log):** the log file is an ordinary Windows file (no write-through), so a line is
+  taken by Windows at once and no call waits for the disk; a start writes about 3,000 lines, each kind cut off
+  after its first few. So the writing itself is not what stands in the flow, and no writer thread was built for it.
+  Most of the weave's measuring has been switched off outside measuring runs since 2026-11-28 (WHIWHI_MEASURE).
+- **Found standing in the flow, and my own of this afternoon:** the map of FSR's passes asked, at every table and
+  every constant block set on a list, at every view made and at every copy of descriptors, whether the caller is
+  the console's upscaler. Since this evening's set-up that library is not in the process, and the question then
+  walks Windows' list of libraries each time, inside the program's calls.
+- **Taken out / changed** (weave/d3d12_xs.cpp; d3d12_xs.dll in the port):
+  - the whole map of FSR's passes (its listening at views, tables, constants, copies, Map, the passes' own
+    descriptions). What it showed stands in docs/readings/2026-12-02-fsr-passes-map.md;
+  - the caller test itself asks Windows at most once a second while the console's upscaler is not there;
+  - device slot 67's method writes its first three requests and after that only answers;
+  - the count of the parts of each calculating shader's container runs only in a measuring run.
+- **Not done yet, the same rule:** a going-through of everything else in the weave that watches or counts inside
+  the program's calls; and the places where the weave does real work in the program's line (the follow's copies in
+  the drawing queue, shaders made inside the request, the storage's unpacking), each of which needs its proper
+  answer and a plan first.
+- The sample tests pass (27 of 27).
