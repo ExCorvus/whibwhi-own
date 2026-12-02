@@ -8980,3 +8980,18 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   makes them again in the first start (then that start loads longer once).
 - **What the next start will lack:** the files `analysis-<process>.txt` and `readings-<process>.txt` in
   %LOCALAPPDATA%\whiwhi\door, and the lines "a shader that turns brightness and colour layers ...".
+
+## 2026-12-02 - the first start with the measurements out of the program's calls (port start 20:21)
+
+- Filed in runs/2026-12-02-2021-port. ExCorvus: "i have started until the loading screen".
+- **As built:** no file in the door's folder, none in the sizes folder; the log has 1,869 lines where the start of
+  19:47 had 3,260. No fault, no lost device, Windows wrote no report; 186 s, ended in the loading before the
+  ray-tracing library's dispatches.
+- **The pipelines were made anew once**, as was possible with a new graphics library: the game's "make FSR" came at
+  74.0 s instead of about 23 s, and the door was shown 2,048 calculating shaders (240 made, 1,808 not) where in the
+  starts before it was shown only the ones it cannot make. The next start should take vkd3d's stored ones again;
+  not seen yet.
+- AMD's Vulkan FSR answered make and ask with success.
+- ExCorvus, on where the work stands: "there really isn't a lot to do. we have translated the iportant system calls
+  correctly. we just need to install local FSR and ray regenreation into it. we made an impressive architecture,
+  and we just need to get it down ther eisn't must to overthink."
