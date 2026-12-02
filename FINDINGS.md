@@ -8956,3 +8956,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **What the next start's log will lack:** the lines "AN ANSWER OUT OF THE ORDINARY" and "[sizes] every texture
   size answer is written to ...". A measuring run has them.
 - The sample tests pass (27 of 27).
+
+## 2026-12-02 - the door's notes about each shader only in a measuring run (the fork built on the port's state; d3d12core.dll in the port, not started yet)
+
+- ExCorvus: "Yes, build it".
+- **Changed, in the fork** (E:\vkd3d-fork; dxil-spirv bc/module_xbox_ir.cpp): the three notes the door made for
+  every shader it read (what the code does, counted; the colour turn; the readings) are put together and written
+  only in a measuring run (WHIWHI_MEASURE=1, the weave's own switch, read once). Outside one the door reads the
+  shader, writes the card's shader and counts made and not made in the log.
+- **On the port's state, nothing else moved:** a branch `port-notes` in both repositories, made from the states
+  the port's library was built from: vkd3d c0a16428 = 62f6a5b3 and this one change; dxil-spirv fc53aea9 = c6ed5079
+  and this one change. The two newer changes of the fork's head (the drawing stages, D1 and D2) are not in it.
+  Committed locally in the fork; not pushed. The fork's working folders are back on `whibwhi-own`, as found (its
+  build folder holds the build of `port-notes`).
+- **Checked without the game:** the fork builds; the door's own test at that state says "all as expected" (32
+  shaders, 27 made, 5 not made as it expects).
+- **In the port:** d3d12core.dll of c0a16428; the library of 62f6a5b3 is kept in
+  C:\whiwhi-alpha\set-aside-d3d12core-62f6a5b3. weave_files.txt names both states.
+- **Left in the door:** the count of made and not made with its lines (how the log says what did not reach the
+  card), under the door's lock for the moment of counting; and a fingerprint of each container's bytes, worked out
+  to name a shader in those lines.
+- **Not known before a start:** whether vkd3d takes its stored pipelines of earlier starts with the new library, or
+  makes them again in the first start (then that start loads longer once).
+- **What the next start will lack:** the files `analysis-<process>.txt` and `readings-<process>.txt` in
+  %LOCALAPPDATA%\whiwhi\door, and the lines "a shader that turns brightness and colour layers ...".
