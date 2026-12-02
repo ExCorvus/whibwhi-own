@@ -107,3 +107,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-02-0119-port` | ExCorvus's port start with FSR's passes answered ok: 29 passes, every ok? answered; no other word; the same bare heap after the two clears |
 | `2026-12-02-0128-port` | ExCorvus's port start: the game's FSR past the bare heap for the first time, passes set and asked to shine, two dispatches; then memory refusals, failed submissions, DEVICE LOST; 2:02, frame 1007 |
 | `2026-12-02-0141-port` | ExCorvus's port start with the memory passing as one: no refusal; the longest run (2:21); right after the game FSR's first dispatch the device lost (vr -4), DRIVER FAILURE |
+| `2026-12-02-0209-port`, `-0211-port`, `-0212-port` | ExCorvus's three port starts with Vulkan's validation layer on: each stopped at 1.4 s inside the layer, in the installation's own C++ runtime (msvcp140) |
