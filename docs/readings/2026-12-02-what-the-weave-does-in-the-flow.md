@@ -97,6 +97,11 @@ second question is asked only in a measuring run too. The answer the program get
 Item 11 lies in the fork, not in the weave: changing it means building the fork's graphics library again, and the
 fork's head holds two newer changes (the drawing stages) that are not in the port. That is a decision of its own.
 
+**Item 11, done the same evening** (ExCorvus: "Yes, build it"): in the fork, on a branch of its own made from the
+port's state (vkd3d `port-notes` c0a16428 = 62f6a5b3 and one change; dxil-spirv `port-notes` fc53aea9 = c6ed5079 and
+one change), the door makes its notes about a shader only in a measuring run. The drawing stages of the fork's head
+are not in it. The door's own test passes on it. d3d12core.dll of that state is in the port.
+
 **Looked at and found in order**
 
 - weave/xg_xs.cpp: its lines are cut off by counters (128 lines in the last start); it writes no file. My note in
