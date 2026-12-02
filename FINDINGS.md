@@ -7797,3 +7797,16 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   program file's own memory, the page pool, the bytes behind the page record. The log says each stretch opened as one
   (the first 24, and every one the PC device does not take). 27 of 27; d3d12_xs.dll in the port, weave_files.txt names
   679a04a.
+## 2026-12-02 - DRIVER FAILURE at the port start of 01:41: the device lost (vr -4) right after the game FSR's first dispatch, with the program's memory passing as one
+
+- **ExCorvus:** "my driver shit itself. but i feel like i already know the solution. check the data first".
+- **The memory passed as one:** two whole stretches opened at once and taken by the PC device: 1,340,080,128 bytes
+  from 0x948A00000 (log line 315; the size of the crash note's "Game Physical" pool, 1,339,031,552) and 1,218,445,312
+  bytes from 0x900000000 (line 1509; "Game Virtual", 1,218,445,296). No refusal at all (at 22:13, 00:08 and 01:28:
+  hundreds).
+- **The device lost:** the longest run with the game's FSR, "Game Running" 2:21, frame 873. The game's FSR set its 29
+  passes and asked them to shine (held); its first dispatch came back at 146.7 s. Right after: an indirect execution
+  with argument type 105 "NOT DRAWN", command list slot 80 asked by XboxBvhBuilder.dll (+0x149c0; arguments 1, 1, 1)
+  "not provided yet, not implemented" (a slot no start had asked before), and the next submission failed with vr -4
+  (VK_ERROR_DEVICE_LOST; log line 2814), the timeline wait too. The program stopped on its own breakpoint at
+  image+0x2474606 at 147.0 s. On her screen the driver failed. Which GPU work faulted is not known; left as it failed.
