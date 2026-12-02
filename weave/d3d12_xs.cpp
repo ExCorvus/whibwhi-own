@@ -4159,6 +4159,8 @@ struct Kept {
 
 void make_pc(Kept& kept);
 void make_variant(Kept& kept);
+HRESULT __stdcall slot67_not_yet(Wrap*, const void* description, const GUID*, void** out, void*, void*, void*, void*,
+                                 void*);
 
 // What a draw with a kept pipeline needs of it.
 struct Drawn {
@@ -10759,6 +10761,101 @@ void pc_picture(const char* why) {
     for (std::size_t i = 0; i < against.size() && i < 30; ++i) {
         logf("[first way]   %llu pipeline side(s): %s\n", against[i].first, against[i].second.c_str());
     }
+}
+
+// Device slot 67 in the port: a compute pipeline from finished code (the first "no" of every start, AGENTS.md rule
+// 12; ExCorvus, 2026-12-02: "yes, that is a good idea"). The description is the root signature and four pieces:
+// two small ones, the code, and the note beside it. The weave reads the code and the note with the readers it
+// has (decode_piece, read_note) and says who asked, when, and what it could read. The door, which writes the
+// card's shader, has no entry for finished pieces yet, so no pipeline is made and the answer is "not yet"
+// (E_PENDING) - never "not implemented". The caller then takes the second road (device slot 62) as before.
+// Nothing is kept and nothing is answered as made.
+HRESULT __stdcall slot67_not_yet(Wrap*, const void* description, const GUID*, void** out, void*, void*, void*, void*,
+                                 void*) {
+    constexpr HRESULT kNotYet = static_cast<HRESULT>(0x8000000AL);  // E_PENDING
+    static std::atomic<unsigned long long> asked{0}, by_fsr{0}, code_read{0}, note_read{0}, both_read{0};
+    static std::atomic<int> shown_program{0}, shown_fsr{0};
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static std::map<std::string, unsigned long long> reasons;
+    void* const caller = _ReturnAddress();
+    const bool fsr = fsr_shader::from_game_fsr(caller);
+    if (out && can_read(out, sizeof(void*))) {
+        *out = nullptr;
+    }
+    const unsigned long long n = asked.fetch_add(1) + 1;
+    if (fsr) {
+        by_fsr.fetch_add(1);
+    }
+    const auto* base = static_cast<const std::uint8_t*>(description);
+    std::string code_why = "the description cannot be read", note_why = code_why;
+    std::uint64_t lengths[4] = {};
+    if (base && can_read(base, 8 + 4 * 16)) {
+        std::vector<std::uint8_t> piece[4];
+        bool readable = true;
+        for (int i = 0; i < 4; ++i) {
+            std::uint64_t pointer = 0;
+            std::memcpy(&pointer, base + 8 + i * 16, 8);
+            std::memcpy(&lengths[i], base + 16 + i * 16, 8);
+            if (!pointer || !lengths[i] || lengths[i] > (16u << 20) ||
+                !can_read(reinterpret_cast<const void*>(pointer), lengths[i])) {
+                readable = readable && i < 2;  // the two small pieces may be missing; the code and the note not
+                lengths[i] = pointer && lengths[i] <= (16u << 20) ? lengths[i] : 0;
+                continue;
+            }
+            piece[i].resize(static_cast<std::size_t>(lengths[i]));
+            if (!copy_guarded(piece[i].data(), reinterpret_cast<const void*>(pointer), piece[i].size())) {
+                piece[i].clear();
+                readable = readable && i < 2;
+            }
+        }
+        if (!readable || piece[2].empty() || piece[3].empty()) {
+            code_why = note_why = "the code or the note is not a piece that can be read";
+        } else {
+            whiwhi::weave::DecodedShader decoded;
+            whiwhi::weave::ModuleTables tables;
+            code_why = decode_piece(piece[2], decoded);
+            note_why = read_note(piece[3], tables);
+        }
+    }
+    if (code_why.empty()) {
+        code_read.fetch_add(1);
+    }
+    if (note_why.empty()) {
+        note_read.fetch_add(1);
+    }
+    if (code_why.empty() && note_why.empty()) {
+        both_read.fetch_add(1);
+    }
+    AcquireSRWLockExclusive(&lock);
+    if (!code_why.empty() && reasons.size() < 64) {
+        ++reasons["code: " + code_why];
+    }
+    if (!note_why.empty() && reasons.size() < 64) {
+        ++reasons["note: " + note_why];
+    }
+    ReleaseSRWLockExclusive(&lock);
+    if (few(fsr ? shown_fsr : shown_program, 6)) {
+        logf("device slot 67, %.1f s: %s asks for a compute pipeline from finished code (returns to %p%s; pieces of "
+             "%llu, %llu, %llu and %llu bytes) - code %s%s, note %s%s; the door has no entry for finished pieces yet: "
+             "answered \"not yet\"\n",
+             flow::run_seconds(), fsr ? "the game's FSR" : "the program", caller, fsr_shader::where(caller).c_str(),
+             static_cast<unsigned long long>(lengths[0]), static_cast<unsigned long long>(lengths[1]),
+             static_cast<unsigned long long>(lengths[2]), static_cast<unsigned long long>(lengths[3]),
+             code_why.empty() ? "read to its end" : "not read: ", code_why.c_str(),
+             note_why.empty() ? "read" : "not read: ", note_why.c_str());
+    }
+    if ((n & (n - 1)) == 0 && n >= 8) {
+        std::string why;
+        AcquireSRWLockShared(&lock);
+        for (const auto& [reason, count] : reasons) {
+            why += text(" | %llu x %s", count, reason.c_str());
+        }
+        ReleaseSRWLockShared(&lock);
+        logf("device slot 67, %.1f s: asked %llu time(s) so far (%llu by the game's FSR); code read to its end in "
+             "%llu, note read in %llu, both in %llu; every one answered \"not yet\"%s\n",
+             flow::run_seconds(), n, by_fsr.load(), code_read.load(), note_read.load(), both_read.load(), why.c_str());
+    }
+    return kNotYet;
 }
 
 void make_pc(Kept& kept) {
@@ -18663,6 +18760,7 @@ long __stdcall D3D12XboxCreateDevice(IUnknown* adapter, const void* parameters, 
          {25, reinterpret_cast<void*>(&w_device_allocation_info)},
          {61, reinterpret_cast<void*>(&w_device_slot61)},  // the console's sampler (description, destination)
          {62, reinterpret_cast<void*>(&w_device_slot62)},  // compute pipeline (description, 0, 0, identifier, out)
+         {67, reinterpret_cast<void*>(&first_way::slot67_not_yet)},  // compute pipeline from finished code
          {70, reinterpret_cast<void*>(&w_device_slot70)},  // a shader view of the image's own memory
          {108, reinterpret_cast<void*>(&w_device_allocation_info2)},
          {26, reinterpret_cast<void*>(&struct_return_thunk<26, 20>)},  // GetCustomHeapProperties
