@@ -8339,3 +8339,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   Most of what FSR's passes work on is not a picture of its own: it is one buffer of about 20 MB that the passes
   read and write, and one of 128 KiB that is only read. What lies in them is not read. Which pass reads and writes
   what comes only when FSR makes its passes, after the A.
+
+## 2026-12-02 - an A press from Windows' injected controller does not reach the program (port start 16:27, started by the agent at ExCorvus's word)
+
+- **ExCorvus:** "do another run, but it's important that you creat a controler A button push, not a keyboard one. you
+  could do that before too, i saw it. but only 1 run an reporting".
+- **What was tried** (runs/2026-12-02-1627-port): Windows' own gamepad injection
+  (Windows.UI.Input.Preview.Injection.InputInjector, InitializeGamepadInjection / InjectGamepadInput). Windows makes
+  a virtual Xbox controller itself (it shows as "Xbox Virtual Game Controller"); nothing of the weave's and no
+  keyboard is in it. Made 4 s before the start; A held half a second and let go, 20 times from 33 s on, with the
+  port's window in front.
+- **Result:** the program stayed at its account prompt (four pictures of the port's window, kept on the PC). No
+  loading, no device lost; closed by the agent at 205 s. In two dry tests without the program the injected A did
+  not show in XInput either. Why it does not arrive is not known; the record has no earlier A press made by an
+  agent (2026-12-01: "you are allowed to press A", and then "nobody pressed A").
+- Seen in passing in the log: the runtime's user method +0xb8 is answered "not implemented" by the weave ("not
+  measured with Windows yet"), once, at the prompt.
