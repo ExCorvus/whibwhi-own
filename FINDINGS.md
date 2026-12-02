@@ -8495,3 +8495,23 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   "sr_denoising" is an effect the program loads itself through its effect loader. So the cleaning of noisy light is
   the program's, not the library's.
 - The sample tests pass (27 of 27); they do not show any of this.
+
+## 2026-12-02 - device slot 67 in a start: 2,048 requests in nine seconds, every code readable, no note readable, none from FSR (port start 18:32)
+
+- Filed in runs/2026-12-02-1832-port. ExCorvus closed the port before the loading: "it's not necessary to kill my
+  driver every start when the issue is the kickoff". No device lost, no fault, Windows wrote no report. A start
+  for the kickoff needs about 25 seconds, up to the account prompt.
+- **The program asks device slot 67 2,048 times between 11.7 s and 20.8 s**, always from image+0x24800db, each time
+  with pieces of 28 and 20 bytes, a code piece (384 to 832 bytes in the first six) and a note (280 to 472 bytes).
+- **The code is read to its end in every one of them** (the record of 2026-11-28 had the walk stop in 836 of 2,048;
+  the reader has learned since).
+- **No note is read**: "not of the form read". The reader was written for the notes beside the graphics programs
+  (16 bytes, then records of 32). The compute notes seen are 280, 344, 408 and 472 bytes: 24 bytes more than a
+  whole number of 32-byte records, where a graphics note has 16. So a compute note carries 8 bytes the graphics
+  notes do not have; where they stand and what they say is not known.
+- **The game's FSR did not ask slot 67**, not at its creation (about 23 s) and not before the prompt. This settles
+  the correction above for the creation: FSR does not make its passes there. Whether it asks slot 67 at its first
+  dispatch was not reached in this start.
+- **Built after it** (not started yet): for the first six requests the log also gives the two small pieces and
+  the note's first twelve and last four words, as numbers. These are the descriptions beside the code, not the
+  code. With them the note's form can be read and the reader taught.
