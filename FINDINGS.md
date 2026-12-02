@@ -8051,3 +8051,16 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   constant-buffer views, and every other answer through pc_address_of) is the place in those buffers. Written:
   "[view on card] ..." (each view made, the first four page-table calls and then at powers of two). Nothing the program
   did not name is mapped. 27 of 27; d3d12_xs.dll in the port, weave_files.txt names c6c34a9.
+## 2026-12-02 - the page table on the card: no lost device; the program stops at 140 s (port start 12:36)
+
+- **ExCorvus's start of 12:36:47** (runs/2026-12-02-1236-port), with c6c34a9, as a Series S: "i started it. felt long
+  driver error, but not the same kind as before".
+- **The view on the card:** made at the first page-table call, 0x400000000 bytes from 0x500000000 (protect 0x801), 15
+  of 15 reserved buffers; every page-table call handed to the PC queue (written up to call 256), no error of vkd3d's
+  about them. Root views "not passed on": 4, all at address 0 (list slot 45, parameter 5); before, 12 to 16 at
+  addresses the PC could not open.
+- **No lost device** for the first time since 01:41: no "vr -4" in the log, no event of the graphics driver in
+  Windows' system log. The ray-tracing library's slot 80 carried out (eight written).
+- **The end:** at 140.2 s the program stopped on its own, a read at address 0xe6 at image+0x43c6087 (unwind
+  +0x43c600d, +0x43c5dc6, +0x44ba454, +0x1d7663, ...); crash note Game Running Time 2:16, frame 874. Not read yet.
+  Left as it failed.
