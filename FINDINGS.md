@@ -8404,3 +8404,22 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   card should have written, and the program reads them back unwritten. What fn 0x40120 is has not been read.
 - Still answered "not implemented" in this start, once each: device slots 67, 57, 71; list slots 71, 72, 146, 74,
   126, 75, 142, 70, 62, 85, 101, 86; the runtime's user method +0xb8.
+
+## 2026-12-02 - the map of FSR's passes listens at the copies too (built, in the port, not started yet)
+
+- ExCorvus, on whether the upscaler's face is a wrong one and it is really the ray regeneration: "we have already
+  found a lot of noisy light. build it, so we can be certain".
+- The three gaps of the start of 18:00 are what this closes. The weave (whiwhi 00bd48c, d3d12_xs.dll in the port)
+  now also listens, and changes no answer:
+  - where FSR copies its views to the places a pass shines with (device slots 24 and 23): what was heard at each
+    source place is known at its target place, so at a "shine" the log names the picture or buffer at each place of
+    the pass's two tables. The walk over a table no longer stops at its first empty place (a table has a place per
+    register and most stay empty);
+  - where FSR asks for a copy into a picture or buffer on its list (list slots 15 and 16): into what, from what,
+    how many bytes;
+  - where FSR opens one of its buffers to write it itself (resource slot 8, the public Map).
+- **What the next start says:** which pictures lie at PASS_0's five places to read (colour, depth and motion only,
+  or more: what rays produced), which buffer the working passes read at register 18, and whether anything is ever
+  put into the InitializerBuffer (131,072 bytes, made on the card's own memory, read-only for every pass).
+- Not built: the passes' own root signatures are still not read.
+- The sample tests pass (27 of 27); they do not show any of this. The start by ExCorvus does.
