@@ -9346,3 +9346,17 @@ Checked without the game: it builds, 27 of 27 sample tests pass. They show nothi
 ## 2026-12-02 22:29 - the shadow pictures' numbers face seen in the log (ExCorvus's start, closed at about 76 s)
 
 ExCorvus: "i started it and closed." The log ends in the loading at about 76 s, before the place of this evening's stops; no fault, no lost device. The shadow pictures were made with their numbers face beside them, and the writable views asked of them (16-bit numbers) are views of that face. No switch of their use at list slot 26 was written, so the copy between the faces has not been seen: the run did not reach one, or the program does not switch them there. Files: `runs/2026-12-02-2229-port/`.
+
+## 2026-12-02 late - device slot 67 makes the program's compute pipelines (built, not yet seen)
+
+ExCorvus, asked what is left in the start before the intro video: "let's let the compute pipelines into the face" / "Yes, build it". Device slot 67 is the earliest call of the start without its answer (AGENTS.md rule 12's own example): at 7 s, and about 2,048 times after, the program hands over a calculating shader of its own as finished code in four pieces and asks for a pipeline; the weave said "not yet" and every such shader took the second road (device slot 62).
+
+**Now, in the port:** the weave lays the four pieces out in the form the door reads (the code as the module's code, the note's records as its two tables, the first small piece's last word as the setup word, its fourth and fifth words as the thread group, and a description part that names only the stage and that thread group) and hands the result to the PC device with the root signature the program names, as the second road hands its container. A pipeline the door makes is the answer. A shader the door cannot make yet is still answered "not yet", and the program takes the second road for it.
+
+**Where it comes from:** the laying-out is the function built on 2026-12-02 at 19:28 and taken out the same evening, because it was pointed at the passes of the game's FSR, which are none of our business. The program's own requests carry the same four pieces and are the game's own shaders. FSR's passes do not come through here: the game's FSR is AMD's Vulkan FSR.
+
+**What is not checked, said plainly:** I told ExCorvus I would check the two readings (the thread group and the setup word in the first small piece) against the door's own test before this went into the port. That cannot be done without the program's pieces: the door's test only shows that the form laid out here is the form it reads. The readings rest on the 29 containers tried on 2026-12-02, where the thread group read this way was the declared one in all, and on the weave's own read-back of every container it lays out. Whether the code handed in at slot 67 is the same program the second road carries was never shown.
+
+**A debt (rule 13):** the pipeline is made inside the program's request, as at device slot 62.
+
+The log: the first three made, the first three not yet with their reason, a count at every power of two. Checked without the game: it builds, 27 of 27 sample tests pass; they show nothing of this. A short start by ExCorvus to the press-A screen shows it.
