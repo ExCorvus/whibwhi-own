@@ -8833,3 +8833,28 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   D3D12 driver about the device it is given, and the port's device is vkd3d's (two starts, both stopped in
   amdxc64.dll). So the Vulkan FSR is the one that works with the device the port has, not the one that fits the
   order. Which is right is hers to decide; nothing built.
+
+## 2026-12-02 - THE DRIVER FAILED again in the port start of 19:47 (started by ExCorvus, AMD's Vulkan FSR beside the program)
+
+- Written first, before the start is read further (safety rule 6). ExCorvus: "i started until the driver said
+  nope".
+- Windows' own error reports (Application log, Windows Error Reporting) from 19:50:22 to 19:50:24: LiveKernelEvent
+  141 81 times, 117 6 times, 1b8 8 times, 1a8 3 times, a1000001 twice, and two reports for the port's program. The
+  machine stayed up.
+- The weave's log (20261202-194740-4080.log): the ray-tracing library's eight list slot 80 dispatches (log lines
+  3163 to 3170), directly after them a fault of the program's own at 157.672 s, then vkd3d's "Failed to submit
+  queue(s), vr -4" (line 3176), then more faults of the program at 157 and 158 s.
+- Not the banned Vulkan path (the weave has no sparse buffer with the capture-replay bit).
+
+## 2026-12-02 - with AMD's Vulkan FSR the start stops at the same place, before the game asks FSR for anything more (port start 19:47)
+
+- Filed in runs/2026-12-02-1947-port.
+- **FSR:** make and ask answered 0 at 23.1 s. No dispatch was asked before the stop, so this start says nothing
+  about the Vulkan FSR's dispatch. The refusal of 00:08 (the driver not taking over pieces of the program's memory)
+  did not come: no such line in the log.
+- **The stop:** directly after the ray-tracing library's eight list slot 80 dispatches, at 157.7 s, a fault of the
+  program's own, then the lost device. The same order as in the starts of 13:20, 14:48, 15:19, 15:30, 18:15 and
+  now 19:47: three different FSR set-ups today (the console's upscaler with its passes held; the same with its
+  passes laid out, never reached; AMD's Vulkan FSR), one stop.
+- **So which FSR answers the game is not what this stop hangs on.** What comes before it in every one of these
+  starts is the ray-tracing library's work.
