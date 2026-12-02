@@ -7954,3 +7954,12 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   amd_fidelityfx_upscaler_dx12.dll back beside the program (same fingerprints as before), so the program's FFX calls
   take the border again. 27 of 27; weave_files.txt names 9c2ded1. As at the start of 02:21, except that the switch file
   shader-check is set aside.
+## 2026-12-02 - correction: the starts of 03:04 and 03:32 ran as a Series X
+
+- Windows' value ConsoleMode was written to 0x64 (the Series X) at 02:46:48 (the key's own time, read now), with
+  scripts/console_mode.ps1, and it still says Series X. So the starts of 03:04 and 03:32 ran as a Series X, where the
+  program uses its own upscaler and not FSR. That is why the log held no FSR in them - not the detour taken out at
+  03:02, and not something that stopped FSR from beginning. What holds: on the Series X, without FSR, the device was
+  lost too, after the 137 to 142-second marks. The entries "the device is lost without FSR" and "the device is lost a
+  second time without FSR" above are to be read with this. Step two (FSR's passes on the door's road) was never walked:
+  FSR did not run in either start.
