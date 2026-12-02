@@ -1,4 +1,4 @@
-# Read first: what is settled, and what must stay as it is
+﻿# Read first: what is settled, and what must stay as it is
 
 **A draft, written by the agent on 2026-12-02 late evening from the record, for ExCorvus to correct.** She asked
 for it ("Yes, write it") because the work kept going in circles: each session started without what the last one had
@@ -57,8 +57,8 @@ start that runs into it unless the step cannot be seen any other way.
 
 ## 5. Left in the port from 2026-12-02 and not decided
 
-- List slot 80 holds a dispatch that asks for part of a thread group. That is the weave deciding. ExCorvus has not
-  said whether it stays.
+- (Settled 2026-12-02 late: list slot 80 no longer holds anything. It translates the call: threads become the
+  thread groups that hold them. "you measure once what they call, you translate the call, that is all".)
 - Her sentence "we only untangled half of our mistake" about FSR: the other half has not been named.
 - Two side branches in the fork (`port-notes`, `port-threads`) are local and not pushed.
 
