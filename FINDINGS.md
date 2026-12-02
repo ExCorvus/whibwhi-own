@@ -9549,3 +9549,11 @@ Looked at by name and by its own text only (its read-me, the headings and commen
 - **So one thing is not known and never was asked:** which FSR the library beside the port's program actually makes on this card when the game says "make": FSR 4, or the older one it also holds. The port passes the game's three calls on and FSR answers them; the answer does not say which.
 - **Where "without danger" already holds:** FSR's own passes go from AMD's library straight to the driver. They do not pass the door or the weave, and nobody reads them (rule 14).
 - OptiScaler itself is a program that hooks into a game and changes what it is told about the card. Whether that would work beside the port's graphics library is not known, and nothing of it belongs in the repository. What it shows is one technique: FSR 4 on a Direct3D device of its own, with the pictures shared.
+
+## 2026-12-03 - the port asks the FSR beside the program which one it is (built, in the port, not yet seen)
+
+ExCorvus: "no not use optiscaler itself, but use it as help and credit ppl. build it".
+
+- **Built** (weave/d3d12_xs.cpp, the border to AMD's library): once, right after the game's first "make FSR" that succeeded, the weave asks AMD's public question "which provider is in use for this context" and writes the name FSR gives itself and its number. Nothing inside FSR is read; nothing is asked a second time; no answer to the game changes.
+- **Credit** (ATTRIBUTION.md, a new part "Other people's work that helped"): the OptiScaler project and its contributors. It is not used in the port and nothing of it is in the repository; its own public description of how FSR 4 is reached from a Vulkan program is why this question is asked.
+- Checked without the game: it builds, 27 of 27 sample tests pass; they show nothing of this. The game makes its FSR in the loading (between about 23 s and 75 s in the starts of this night), so a start has to go that far to show the line.
