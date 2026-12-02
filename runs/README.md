@@ -123,3 +123,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-02-1519-port` | ExCorvus's port start with device slot 49 taken as a hint to the console's driver: FSR's first dispatch at 150.8 s, then the ray-tracing library's eight dispatches, then the device lost |
 | `2026-12-02-1530-port` | ExCorvus's port start with Windows' own answer "HDR not switched on": both planes plain, the driver hint still given; the device lost after the ray-tracing library's eight dispatches, the driver failed (Windows: LiveKernelEvent 141) |
 | `2026-12-02-1554-port` | The agent's one start at ExCorvus's word: ten minutes at the account prompt, no device lost, no loading (A comes from the controller); FSR's own pictures and buffers by the names FSR gives them |
+| `2026-12-02-1627-port` | The agent's one start with an A press from Windows' injected controller: the press did not arrive, the program stayed at its account prompt; no device lost |
