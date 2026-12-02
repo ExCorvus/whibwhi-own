@@ -960,6 +960,12 @@ struct Wrap {
     // calculating jobs").
     unsigned long long shader_print = 0;
     unsigned long long shader_bytes = 0;
+    // For a pipeline of a calculating shader (device slot 62): the thread group its container's own description part
+    // declares, across, down and deep; all 0 when the part does not say. A dispatch on the PC starts whole thread
+    // groups, and the console's own form of dispatch can ask for single threads (list slot 80).
+    unsigned thread_group[3] = {0, 0, 0};
+    // For a command list: the calculating shader's pipeline last set on it, the program's or a library's, or nullptr.
+    std::atomic<const Wrap*> compute_set{nullptr};
     // For a command list: the calculating shader of the program's last set on it (made through the door or handed
     // back), or nullptr.
     std::atomic<const Wrap*> program_compute{nullptr};
@@ -5229,6 +5235,7 @@ void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
     self->program_compute.store(kind_of(state) == kPipeline && static_cast<const Wrap*>(state)->shader_print
                                     ? static_cast<const Wrap*>(state)
                                     : nullptr);
+    self->compute_set.store(kind_of(state) == kPipeline ? static_cast<const Wrap*>(state) : nullptr);
     if (kind_of(state) == kPipeline && static_cast<const Wrap*>(state)->handed_back) {
         // A compute shader of the program's handed back unchanged (see "handed back unchanged"): nothing stands
         // behind it, so nothing is set on the PC list, and what the list is asked to run while it is set is held.
@@ -5885,31 +5892,76 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a1, a2, a3, a4, a5);
 }
 
-// Console list slot 80: a dispatch in the Windows console's form (groups across, down, deep; then the chip's own
+// Console list slot 80: a dispatch in the Windows console's form (three counts across, down, deep; then the chip's own
 // switches for how the work starts). Read in the installation's XboxBvhBuilder.dll (fn +0x1483d, FINDINGS 2026-12-02
 // "slot 80 read"): with room in the list's own memory the library writes the same dispatch as a hardware record
 // (0x4003cc00, the groups, the switches 0x8020); the weave keeps that room at zero, so the library sends it here.
 // Until 2026-12-02 it was answered "not provided yet, not implemented" and the work never ran; in the starts of 02:21,
 // 03:44 and 03:56 the device was lost right after it. Carried out as the program's other dispatches are (list slot
 // 14, Dispatch): on the PC list with the calculating shader set before it, held like any other where that shader was
-// handed back (ExCorvus: "build that yes"). The switches are written down, not carried: the PC list starts a dispatch
-// its own way.
+// handed back (ExCorvus: "build that yes"). Since 2026-12-02 evening the first of the two switches is carried (the
+// numbers are threads, not thread groups: ExCorvus, "Yes, build both"); see below.
 void __stdcall w_list_console_dispatch(Wrap* self, void* across, void* down, void* deep, void* switches, void* a5,
                                        void* a6) {
     static std::atomic<int> shown{0};
-    const auto groups = [](void* v) {
-        return reinterpret_cast<void*>(static_cast<unsigned long long>(
-            static_cast<unsigned int>(reinterpret_cast<unsigned long long>(v))));
-    };
-    if (shown.fetch_add(1) < 8) {
-        logf("command list slot 80: a dispatch in the Windows console's form, %u x %u x %u groups, the chip's switches "
-             "0x%x (arguments 5 and 6: %p %p; returns to %p) - carried out as a dispatch on the PC list\n",
-             static_cast<unsigned int>(reinterpret_cast<unsigned long long>(across)),
-             static_cast<unsigned int>(reinterpret_cast<unsigned long long>(down)),
-             static_cast<unsigned int>(reinterpret_cast<unsigned long long>(deep)),
-             static_cast<unsigned int>(reinterpret_cast<unsigned long long>(switches)), a5, a6, _ReturnAddress());
+    // The switches are the chip's register COMPUTE_DISPATCH_INITIATOR (AMD's published tables, PAL
+    // gfx9_plus_merged_registers.h and gfx9CmdUtil.cpp BuildDispatchDirect; FINDINGS 2026-12-02, "the two switches").
+    // Bit 5, USE_THREAD_DIMENSIONS: the three numbers count THREADS, not thread groups. Bit 15, CS_W32_EN: 32 lanes
+    // side by side (not carried: the PC's driver chooses the lanes; said in the line).
+    // A dispatch on the PC starts whole thread groups only. So where the numbers are threads they are turned into
+    // thread groups with the thread group the shader set on the list declares: where the asked threads fill whole
+    // groups, exactly that is carried out. Where they do not - the console starts a part of a group - the PC would
+    // start threads the console never starts, each doing the shader's work at a place nobody asked for; such a
+    // dispatch is HELD and counted, and its line says so (never shown as run). Keeping the surplus threads from
+    // working needs the shader's own help and is not built yet.
+    const unsigned asked[3] = {static_cast<unsigned int>(reinterpret_cast<unsigned long long>(across)),
+                               static_cast<unsigned int>(reinterpret_cast<unsigned long long>(down)),
+                               static_cast<unsigned int>(reinterpret_cast<unsigned long long>(deep))};
+    const unsigned initiator = static_cast<unsigned int>(reinterpret_cast<unsigned long long>(switches));
+    const bool in_threads = (initiator & (1u << 5)) != 0;
+    const Wrap* const shader = self->compute_set.load();
+    unsigned group[3] = {0, 0, 0};
+    if (shader) {
+        std::memcpy(group, shader->thread_group, sizeof(group));
     }
-    w_list_draw<14>(self, groups(across), groups(down), groups(deep), nullptr, nullptr);
+    const bool group_known = group[0] && group[1] && group[2];
+    unsigned to_start[3] = {asked[0], asked[1], asked[2]};
+    bool whole = true;
+    if (in_threads && group_known) {
+        for (int i = 0; i < 3; ++i) {
+            whole = whole && asked[i] % group[i] == 0;
+            to_start[i] = asked[i] / group[i];
+        }
+    }
+    const bool hold = in_threads && group_known && !whole;
+    static std::atomic<unsigned long long> held{0};
+    const unsigned long long held_now = hold ? held.fetch_add(1) + 1 : 0;
+    if (shown.fetch_add(1) < 8 || (hold && (held_now & (held_now - 1)) == 0)) {
+        char what[240];
+        if (!in_threads) {
+            std::snprintf(what, sizeof(what), "the numbers are thread groups - carried out as a dispatch on the PC list");
+        } else if (!group_known) {
+            std::snprintf(what, sizeof(what), "the numbers are THREADS, and the thread group of the shader set on the list "
+                                              "is not known - carried out as thread groups, as before");
+        } else if (hold) {
+            std::snprintf(what, sizeof(what), "the numbers are THREADS and the shader's thread group is %u x %u x %u: "
+                                              "the console starts a part of a group, the PC cannot - HELD, nothing run "
+                                              "(%llu so far)", group[0], group[1], group[2], held_now);
+        } else {
+            std::snprintf(what, sizeof(what), "the numbers are THREADS and the shader's thread group is %u x %u x %u: "
+                                              "carried out as %u x %u x %u whole groups on the PC list",
+                          group[0], group[1], group[2], to_start[0], to_start[1], to_start[2]);
+        }
+        logf("command list slot 80: a dispatch in the Windows console's form, %u x %u x %u, the chip's switches 0x%x%s "
+             "(arguments 5 and 6: %p %p; returns to %p) - %s\n",
+             asked[0], asked[1], asked[2], initiator,
+             (initiator & (1u << 15)) ? " (32 lanes asked, not carried)" : "", a5, a6, _ReturnAddress(), what);
+    }
+    if (hold) {
+        return;
+    }
+    const auto count = [](unsigned v) { return reinterpret_cast<void*>(static_cast<unsigned long long>(v)); };
+    w_list_draw<14>(self, count(to_start[0]), count(to_start[1]), count(to_start[2]), nullptr, nullptr);
 }
 
 // Console list slot 48 (answered always since 2026-12-01, before only with the first way on; old map: the public
@@ -6722,6 +6774,31 @@ bool is_plain_pc_shader(const void* code, std::size_t size) {
         dxil = dxil || std::memcmp(b + at, "DXIL", 4) == 0;
     }
     return dxil;
+}
+
+// The thread group a calculating shader declares, from the public 'PSV0' part of its container (the size of the
+// runtime information, then the information; the three thread counts at +36 of it when it is 48 bytes or more).
+// Kept on the pipeline's wrapper when the pipeline is made. Read once per shader, at its making.
+void keep_thread_group(Wrap* pipeline, const void* container, unsigned long long bytes) {
+    if (!pipeline || !container || bytes < 32 || bytes > (16u << 20) ||
+        !can_read(container, static_cast<std::size_t>(bytes))) {
+        return;
+    }
+    const auto* data = static_cast<const std::uint8_t*>(container);
+    const whiwhi::weave::ShaderContainer parts =
+        whiwhi::weave::read_shader_container(data, static_cast<std::size_t>(bytes));
+    for (const whiwhi::weave::ShaderChunk& chunk : parts.chunks) {
+        if (std::memcmp(chunk.name, "PSV0", 4) != 0 || chunk.size < 4 + 48) {
+            continue;
+        }
+        const std::uint8_t* part = data + chunk.offset + 8;
+        std::uint32_t info = 0;
+        std::memcpy(&info, part, 4);
+        if (info >= 48 && info <= chunk.size - 4) {
+            std::memcpy(pipeline->thread_group, part + 4 + 36, 12);
+        }
+        return;
+    }
 }
 
 // What a console compute shader handed to slot 62 carries: its parts by name and size and, for a DXIL part, the
@@ -7667,6 +7744,7 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
         if (hr == 0 && made) {
             // The door's own fingerprint of the container (FNV-1a over its bytes), to name the frame's jobs with it.
             Wrap* const wrapped = wrap_kind(made, kPipeline);
+            keep_thread_group(wrapped, pc.CS.pShaderBytecode, bytes);
             unsigned long long print = 1469598103934665603ull;
             for (unsigned long long i = 0; i < bytes; ++i) {
                 print = (print ^ static_cast<const unsigned char*>(pc.CS.pShaderBytecode)[i]) * 1099511628211ull;
@@ -7724,6 +7802,8 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
     windows_check::compute(pc.pRootSignature, pc.CS.pShaderBytecode, static_cast<std::size_t>(pc.CS.BytecodeLength), hr);
     if (hr == 0 && *out) {
         *out = wrap_kind(*out, kPipeline);
+        keep_thread_group(static_cast<Wrap*>(*out), pc.CS.pShaderBytecode,
+                          static_cast<unsigned long long>(pc.CS.BytecodeLength));
     }
     flow::done(0, timer, key, program_signature, hr, *out != nullptr);
     want(_ReturnAddress(), "7 pipelines | slot 62, a compute pipeline of a PC shader | %s",
