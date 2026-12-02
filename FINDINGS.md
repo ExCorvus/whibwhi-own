@@ -9140,3 +9140,12 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Found in passing, for rule 13:** 9,828 of this log's 11,863 lines are the sound decoder's own line ("[xma2 @
   ...] Could not update timestamps for skipped samples"), written from inside the weave's sound chip while it
   decodes. Not changed yet.
+
+## 2026-12-02 - the sound decoder's own warnings out of the log (built, in the port, not started yet)
+
+- ExCorvus: "Yes, both" (quiet the decoder's line; then the plan for "these threads only").
+- **Changed** (weave/acp_chip.cpp; AcpHal.dll in the port): when the weave's sound chip loads FFmpeg it sets FFmpeg's
+  own log level to errors only (av_log_set_level, 16), outside a measuring run. FFmpeg's warning "Could not update
+  timestamps for skipped samples" came 9,828 times in the start of 20:56, written while the chip decodes. What the
+  decoder gives back is unchanged; its errors are still written.
+- The sample tests pass (27 of 27).
