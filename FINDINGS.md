@@ -9108,3 +9108,35 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   fork) and is not built.
 - The sample tests pass (27 of 27); they do not show any of this. The log lines of slot 80 are its first eight and
   the powers of two of the held ones.
+
+## 2026-12-02 - THE DRIVER FAILED again in the port start of 20:56 (started by ExCorvus; the ray-tracing library's dispatches held)
+
+- Written first, before the start is read further (safety rule 6). ExCorvus: "my driver died by expected as much,
+  it can crash because those were held back as well".
+- Windows' own error reports (Application log, Windows Error Reporting), the last at 20:59:45: LiveKernelEvent 141
+  42 times, 117 3 times, 1b8 4 times, 1a8 once, a1000001 once. The machine stayed up.
+- The weave's log (20261202-205655-31632.log): the ray-tracing library's dispatches (list slot 80) all held, as
+  built an hour before; directly after them vkd3d's "Failed to submit queue(s), vr -4" (log line 2656).
+- Not the banned Vulkan path (the weave has no sparse buffer with the capture-replay bit).
+
+## 2026-12-02 - every dispatch of the ray-tracing library is a part of a thread group; held, and the device is lost all the same (port start 20:56)
+
+- Filed in runs/2026-12-02-2056-port.
+- **Named for the first time:** the shaders behind the library's dispatches have thread groups of 32 x 1 x 1 and
+  64 x 1 x 1, and the library asks for 1, 3, 6, 7, 16 and 29 threads of them. Not one fills a whole group. With
+  the dispatches held the library went much further than in any start before: more than 2,048 dispatches, where
+  the earlier starts saw eight before the stop.
+- **So until this evening** each of these was run on the PC as a whole group: 32 or 64 threads where the console
+  starts 1 to 29.
+- **The device is lost directly after them all the same.** So the surplus threads were not what breaks the card,
+  or not alone. ExCorvus: "it can crash because those were held back as well": with them held the library's
+  result is missing altogether.
+- **What this settles:** the library's whole work consists of parts of thread groups. The road to the card has to
+  be able to say "these threads only"; running whole groups is wrong and holding them is wrong. The console and her
+  PC are the same kind of machine (ExCorvus: "the console is just a windows machine pc in a less fancy coat ... it
+  is the same"): the card's register has the switch; the public road (D3D12, then Vulkan) has no word for it.
+- **AMD's Vulkan FSR answered its first dispatch** (168.2 s) with 0, but after the device was lost, so that answer
+  says little.
+- **Found in passing, for rule 13:** 9,828 of this log's 11,863 lines are the sound decoder's own line ("[xma2 @
+  ...] Could not update timestamps for skipped samples"), written from inside the weave's sound chip while it
+  decodes. Not changed yet.
