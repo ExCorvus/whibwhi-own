@@ -9284,3 +9284,12 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   there is room. That +0x28 is the library's end is from one reading (2026-12-02, "slot 80 read"); it is written
   beside the program's +0x30.
 - The sample tests pass (27 of 27); they do not show this.
+
+## 2026-12-02 - the list's own memory taken back out: that is the driver's job, not the weave's
+
+- ExCorvus, after her start of 21:48 (87 s, no fault, the list given its memory, list slot 80 not asked, the picture
+  as broken as before): "you are making the weave do something tha tis the driver's job. it knows where the memory
+  is.."
+- weave/d3d12_xs.cpp is back to its source of 4a3490d and d3d12_xs.dll in the port with it: a list is given no
+  memory by the weave. The change (2c4c649) stays in the history.
+- Not understood by me: how the driver comes to the list's memory on the PC. Not guessed further.
