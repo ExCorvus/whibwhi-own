@@ -8175,3 +8175,20 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   on: a PC list keeps its own memory and has no such call, and the weave keeps a list's own room at zero so that
   every command comes as a call (2026-11-26, unchanged). No behaviour is expected to change; the weave no longer
   says "not implemented" for something that exists. Not compiled by the agent.
+
+## 2026-12-02 - the card addresses are passed on, and the device is still lost after the ray-tracing library's work (port starts 14:05 and 14:48)
+
+- **Start 14:05** (runs/2026-12-02-1405-port; the weave of 12:31, the new build did not exist yet; ExCorvus: "it ran
+  for sooo long"): no device lost, no FSR dispatch; the program stopped at 157.2 s (a read at 0xbb03bff8,
+  image+0x4f36bac). Crash note: 2:32, frame 894.
+- **Start 14:48** (runs/2026-12-02-1448-port; whiwhi 90e17e1): what was built is in the log. List slots 132 and 131
+  "taken and kept on the list". Resource slot 11 answered the card's own address 0xdeaa50000 (a buffer of 819,200
+  bytes), and list slot 41 passed FSR's constants on as they are; no "not passed on" for a card address is left.
+- **The end did not change:** eight list slot 80 dispatches of the ray-tracing library, and right after them the
+  device lost (vr -4, log line 2736) - before FSR's passes were made and before its first dispatch (158.3 s). So the
+  refused constants of 13:20 were a mistake of the weave's, now gone, but not what loses the device. No event of
+  the graphics driver in Windows' system log; no crash note of the program.
+- **The Xbox app came up at the start.** ExCorvus: "it is the check if i own the game, tha tis fine"; "we have
+  already checked it, this is not a wall". The firewall rules on the port's program file are on (in and out).
+- **Still open:** the four root views at address 0 (list slot 45, parameter 5); fifteen calls answered "not
+  implemented", device slot 49 the first of them.
