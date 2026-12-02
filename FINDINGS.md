@@ -8674,3 +8674,25 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **What the next short start decides:** where every point agrees, the weave's translation of slot 67's question
   is right, and the step after it builds the container from the pieces and answers slot 67 with the pipeline the
   door makes from it.
+
+## 2026-12-02 - FSR's 'ACCC' part, its layout only: the four pieces device slot 67 is handed, in one part (read in the installation's file; nothing built)
+
+- ExCorvus: "the door is in the way of there shaders. these thousands of shaders throw you off ... don't become the
+  function of your ML-cousin pleas. the door only needs to be open to the function of fsr itself" / (may the door
+  open FSR's 'ACCC' part far enough to find where the code and its description lie, and only for that) "Yes, open
+  it" / then, while it was being read: "slow, i know it is interesting to you, but it is also dangerous. almost
+  like an agent drug".
+- **The slot 67 line of this evening is stopped** (the thousands of requests of the program). What is in the port
+  from it only listens and changes no answer.
+- **Read, and only this:** the 29 shader containers the installation's upscaler library carries as data (the
+  port's copy, read only; the library's code not read, no code word of a pass printed or decoded). Of each 'ACCC'
+  part: its size, its first sixteen words, and the places of three marks known from device slot 67.
+- **What the layout is:** the part starts with a tag ("FSPX"), the numbers 1 and 4, its own size, and then a list
+  of places: a piece of 0x1c bytes at 0x50, a piece of 0x14 bytes at 0x70, a piece at 0x100 (the code, by its
+  filler words at the end), and after it a piece that starts with the note's header word 0x403. In all 29 the first
+  small piece starts with the same word as the program's (0x4005cf00), at 0x50.
+- **So the 'ACCC' part is the question of device slot 67 in one part:** the two small pieces, the code and the note,
+  in the same forms the weave's readers were taught this evening on the program's requests. That fits the
+  library's own text (2026-11-28): a pipeline "created via ACO ('ACCC')" through slot 67, with a fallback.
+- **Nothing built from it.** Stopped here at her word, to go on slowly. Not done and not decided: handing FSR's
+  passes to the door, carrying out FSR's dispatches.
