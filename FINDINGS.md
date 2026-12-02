@@ -8752,3 +8752,26 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   dxil-spirv (parseXboxMachineCode returns such a module), and dxil-spirv turns that into the card's SPIR-V. So for
   FSR's passes the road is: the pass's code -> the door -> a block of LLVM-form code -> SPIR-V -> her driver.
 - The sample tests pass (27 of 27).
+
+## 2026-12-02 - the five words are the code's own length; all 29 of FSR's passes are laid out for the door and read back (built, tried without the game; in the port, not started yet)
+
+- ExCorvus, asked whether the five words may be looked at: "yes, i feel to get this down, we have to adapt our
+  copysign into a complely new function that is able to handle fsr's input".
+- **Looked at, and only this** (the five words in each of the 29 code pieces, and the filler around them; no word
+  of a program): after the program come 10 filler words, then a record {a word, 0, 0, 0, 0}, then filler to the
+  piece's end. The word is 1 in its low byte and, above it, twice the number of words of the program and five more
+  (552 bytes of program: 0x00011e01; 3,104 bytes: 0x00061a01; so in all 29). It says how long the code is. It is a
+  description, not something a pass computes with.
+- **Built on it** (weave/d3d12_xs.cpp, door_container_of_pass): the module gets the code piece up to the record;
+  the record is checked first (its low byte, its four zeros, and that it says exactly the length of what lies
+  before it, with only filler between), and a pass where it does not hold is not laid out.
+- **Tried without the game and without the card:** 29 of 29 passes are laid out and read back by the weave's own
+  readers of the program's containers (the program found again to its end, both tables, the code the same bytes).
+- **Not known yet:** whether the door makes the card's shader from them. That is the door's own work on each
+  program, and it happens when FSR makes its passes, at its first dispatch. A pass the door does not make stays
+  kept and held as before, with the door's own line saying what stopped it.
+- **On "copysign"** (the record: 2026-11-27, llvm.copysign.f32, the first thing the fork taught dxil-spirv, and
+  ExCorvus's name since for a door of our own in it): the layout above lets the door's existing way in take FSR's
+  input without a new function. If the door's lines show that FSR's programs need what the door does not have, the
+  new function she names belongs in the fork, beside the door. Not begun.
+- The sample tests pass (27 of 27).
