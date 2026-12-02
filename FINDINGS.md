@@ -8251,3 +8251,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   the screen's own numbers and the program takes its HDR road with no change in the weave.
 - **Not built:** sending an HDR plane to Windows as HDR (the swap chain's colour space). It matters only once Windows
   answers yes; until then the weave's curve stays for that case.
+
+## 2026-12-02 - a correction: the driver hint (device slot 49) does not hang on HDR; it hangs on the Series S's two planes and on the system's version being answered (port start 15:30)
+
+- **What was written today and is wrong:** the entries "device slot 49 is a hint to the console's driver" and
+  "Windows answers whether HDR is on" said the program gives the hint only with HDR on, and expected the hint to
+  stop with Windows' own "not switched on". The start of 15:30 (Windows' answer 0, passed back) gives the hint all
+  the same (log line 91).
+- **Where the mistake came from:** the starts before 2026-12-01 16:30 had no HDR and no hint, the ones after had
+  both. But the build of 16:22 changed two things at once: HDR was answered "on", and the runtime parts the weave
+  had refused were asked of Windows. Before it, the weave answered the version part ({b884675d-...}) "no such
+  interface" (log line 81 of 16:12), so the program could not ask the system's version and did not give the hint.
+  Two changes of one build were laid on one cause.
+- **What holds:** the hint is given as a Series S (never as a Series X) once the system's version is answered. As a
+  Series S the program presents two planes of different sizes, with HDR and without. With HDR on: plane 0 is the
+  3840 x 2160 one and plane 1 the 1920 x 1080 one in HDR10. With HDR not on: plane 0 is the 1920 x 1080 one and
+  plane 1 the 3840 x 2160 one, both plain. The order of the two planes turns with HDR.
+- Corrected in docs/readings/2026-12-02-device-slot-49-driver-hint.md and in the comment in weave/d3d12_xs.cpp
+  (comment only; the library in the port is the one built before).
