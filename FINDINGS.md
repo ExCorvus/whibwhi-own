@@ -8227,3 +8227,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   dispatches, then the loss. What is the same in both, and in 13:20: the device is lost directly after the eight
   slot 80 dispatches. FSR's first dispatch is not what the loss follows. The sound went on after the loss; no crash
   note.
+
+## 2026-12-02 - Windows answers whether HDR is on; the weave's forced "yes" is taken out (built, in the port, not started yet)
+
+- **ExCorvus**, on device slot 49: "i still think it is something in the monitor. can it not be that driver? it could
+  just be that these are calls that go to a TV but the pc has different outfputs, so they need to be woven well".
+  And on the HDR question: "it doesn't need HDR, it probably just checks if hdr is there, if not then it uses the SDR
+  panel and if yes, it uses the hdr panel? it doesn't need to be a yes, it can be a correct no too" / "Yes, build it".
+- **Where the weave stood** (weave/xgameruntime.cpp, namespace display; built 2026-12-01 16:22): in front of Windows'
+  own display mode object it answered "try to switch HDR on" itself, always "enabled; 0.01, 1000 and 1000 nits",
+  whatever the PC's screen is. The program then sent its picture as HDR10 (plane 1, colour space 12), and the weave's
+  PresentX turned it into a plain picture with a curve of its own (200 nits as white, an extended Reinhard curve) for
+  an 8-bit swap chain. Windows was not asked. Windows itself says of both screens of this PC (asked 2026-12-02,
+  DisplayConfigGetDeviceInfo): advanced colour supported, not switched on, 10 bits a channel.
+- **Built:** the question goes to Windows' own object and its answer is passed back as it is, result and the three
+  numbers; the weave only writes it down ("Windows' own runtime answered ... for the PC's screen ... passed back as
+  it is"). This takes back the forced yes of 2026-12-01 ("the HDR is essential ... it doesn't matter if my monitor
+  uses it"). The sample test now checks that the weave's answer is Windows' own; in it Windows answered 0, "not
+  switched on", with the numbers 0, 0, 0.
+- **Expected with HDR off for the screen** (from the starts before 2026-12-01 16:22): both planes in the plain colour
+  space, the weave's HDR curve not used, and device slot 49 (the driver hint) not given, because the program gives
+  it only in its HDR mode as a Series S. If HDR is switched on in Windows for the screen, Windows answers yes with
+  the screen's own numbers and the program takes its HDR road with no change in the weave.
+- **Not built:** sending an HDR plane to Windows as HDR (the swap chain's colour space). It matters only once Windows
+  answers yes; until then the weave's curve stays for that case.
