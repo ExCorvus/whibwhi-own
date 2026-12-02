@@ -8117,3 +8117,61 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   **Correction** of 2026-12-01 "why FSR is never made", which said no place calls +0x60 directly. fn 0x290b0a0 has one
   caller, fn 0x17bd7f0 (22 KB), itself called from three places. Open: what that byte is and who sets it, and whether
   fn 0x17bd7f0 runs before 150 s.
+## 2026-12-02 - FSR's per-frame call hangs on the picture side, not on the heart (read in the program file)
+
+- **ExCorvus:** "it's probably the idiot who we suspected from the beginning. the framepacer watchdog audio calls" /
+  "yes, read it. and yes we need to do step 75, but let's not lose focus and get tangled in AI code".
+- **Read** (docs/readings/2026-12-02-fsr-callers-on-the-picture-side.md; on a copy of the program outside the PC,
+  read only, by the agent in the Claude app, which has no shell on the PC): none of the three callers of
+  fn 0x17bd7f0 is reached from the heart (fn 0x6d8da0) or the sound thread. Two (fn 0x4adb70, fn 0xfdaae0) are
+  handed over as draw commands (numbers 0xf and 0x1e, fn 0x4ff02e0). The third (fn 0x4fd1b20) is the picture
+  function the loading screens set (fn 0x22571e0), and it calls fn 0x17bd7f0 only when the loading screens' mode
+  (the value at 0x7453ed0) is 5; the loading screens start in mode 1.
+- **The settings' byte +0x3c** is the program's own value: one of two bytes (+0x10 / +0x11, one per side) of the
+  object at 0x74f8ab8, which keeps a mask of reasons at +0xc. Inference: the game's "paused" state. No answer of
+  the weave is in that chain.
+- **What it means** (inference): the program itself asks FSR for no per-frame work at the A prompt and in the
+  loading screens' first modes; the wait until 150 s is the program's order. Not measured: the loading screens'
+  mode before 150 s in a port start. Nothing built.
+
+## 2026-12-02 - an address the weave answered as the card's own is passed on as it is (built by ExCorvus's hand from the agent's edit, not started yet)
+
+- **ExCorvus:** "what is your sugestion how to write the weave correctly?" / "yes, your step is granted".
+- **Read** (the record and weave/d3d12_xs.cpp, the log of 13:20): resource slot 11 answers, for a resource that does
+  not lie in the program's memory, the PC card's own address. The buffer of 131,072 bytes the installation's
+  upscaler makes at device slot 76 is one; 0xdd0820000 was its address in the start of 13:20. At list slots 41 to
+  46 the weave took every address for the program's memory and tried to open it on the PC device; there Windows
+  calls that address free, the driver refused, and FSR's constants were "not passed on" (eight times, right before
+  its first dispatch) - against rule 2, and vkd3d's own note says an AMD chip hangs where a shader reads constants
+  that nothing lies under. The weave handed out an address and did not know it again.
+- **Built** (weave/d3d12_xs.cpp, namespace card_addresses): resource slot 11 remembers each card address it answers
+  for a buffer, with the buffer's size, until the buffer goes. The list is asked first in the three places every
+  address for the graphics side goes through, not only where it failed (ExCorvus: "please don't only apply the
+  fixes where it happened"): pc_address_of (the constant-buffer views of device slot 17 and everyone else who
+  asks it), the root views (list slots 41 to 46), and view_buffer, the one helper behind the index buffer (list
+  slot 47), the vertex buffers (48) and the buffer views (device slot 70). An address in such a buffer is the PC's
+  already: it is passed on as it is, or the buffer itself is named with the distance into it. Nothing is opened,
+  nothing copied, no shader touched. Written:
+  "resource slot 11: answered the PC card's own address ..." (the first eight) and "... is the PC card's own
+  address the weave answered at resource slot 11 ... passed on as it is" (the first four per slot).
+- **Not done here:** the four root views at address 0 (list slot 45, parameter 5) stay as they are. The edit was
+  written by the agent in the Claude app, which cannot build: it was not compiled before ExCorvus's build.
+
+## 2026-12-02 - from the start away: list slots 132 and 131, the first calls answered "not implemented", are taken (built by ExCorvus's hand from the agent's edit, not started yet)
+
+- **ExCorvus:** "we need to work from the start away" / "hang the calls to their correct answers. it is just
+  translating" / "let's still fix this slot, it a mistake can linger on".
+- **The start of 13:20 read from the top, not from its end:** before FSR's refused constants (log line 2775) the
+  weave answers 18 different calls "not provided yet, answered not implemented" (against rule 2), in this order:
+  device slot 49; list slots 132, 131; device slots 67, 57; list slots 71, 72, 146, 74, 126, 75, 142, 70, 62, 85,
+  101; device slot 71; list slot 86. They are taken from the top, one step each.
+- **Read in the program** (0x2478b9e and 0x2478bbf, in fn 0x2478440): right after it makes its first frame list
+  (device slot 73) it calls list slot 132 with (0x700000, 0, 0, 0xffffffffff00) and list slot 131 with (0xc3c0,
+  0x80020000, 0, 0xffffffffff00), once each, and does not look at what comes back. The record (2026-11-27) calls
+  them "the buffer requests made right after each frame list is created". Read as the sizes the program names for
+  the list's own memory; not proven, only the program's side can be read.
+- **Built** (weave/d3d12_xs.cpp, w_list_own_memory): both are answered "taken" (0): what was named is kept on the
+  list and written ("command list slot 132 / 131: the program names the list's own memory ..."). Nothing is handed
+  on: a PC list keeps its own memory and has no such call, and the weave keeps a list's own room at zero so that
+  every command comes as a call (2026-11-26, unchanged). No behaviour is expected to change; the weave no longer
+  says "not implemented" for something that exists. Not compiled by the agent.
