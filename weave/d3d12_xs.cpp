@@ -4246,8 +4246,8 @@ struct Kept {
 
 void make_pc(Kept& kept);
 void make_variant(Kept& kept);
-HRESULT __stdcall slot67_not_yet(Wrap*, const void* description, const GUID*, void** out, void*, void*, void*, void*,
-                                 void*);
+HRESULT __stdcall slot67_door(Wrap* self, const void* description, const GUID*, void** out, void*, void*, void*,
+                              void*, void*);
 
 // What a draw with a kept pipeline needs of it.
 struct Drawn {
@@ -10608,30 +10608,359 @@ void pc_picture(const char* why) {
     }
 }
 
-// Device slot 67 in the port: a compute pipeline from finished code. The description is the root signature and
-// four pieces: two small ones (28 and 20 bytes), the code, and the note beside it (read_note above reads both
-// forms of the note). The game's FSR carries the same four pieces in the 'ACCC' part of each of its passes
-// (FINDINGS 2026-12-02, "FSR's 'ACCC' part").
-//
-// Not built yet: the pipeline. So the answer is "not yet" (E_PENDING), never "not implemented", and the caller
-// takes the second road (device slot 62) as before. The log names the first three requests and nothing more.
-//
-// For the next reader: on 2026-12-02 the program's 2,048 requests here pulled the work into reading them one by
-// one, build after build (AGENTS.md rules 10 and 12; ExCorvus: "these thousands of shaders throw you off"). That
-// listening was taken out again. What is to be translated is the game's FSR's own question, not the flood.
-HRESULT __stdcall slot67_not_yet(Wrap*, const void*, const GUID*, void** out, void*, void*, void*, void*, void*) {
-    static std::atomic<int> shown{0};
+// Device slot 67: a compute pipeline from finished code (ExCorvus, 2026-12-02: "let's let the compute pipelines
+// in"). The program hands a calculating shader of its own as four pieces: two small ones (28 and 20 bytes), the code,
+// and the note beside it. The door (vkd3d-xbox, dxil-spirv) writes the card's shader from a container of the
+// program's form: a module with the code, two tables and the shader's setup words, and a description part that
+// names the thread group. This function lays the four pieces out in that form and changes none of them:
+//   - the code piece as the module's code (without the record at its end that only says the code's length);
+//   - the note's records as the module's two tables (read_note);
+//   - the first small piece's last word as the setup word (COMPUTE_PGM_RSRC2), and its fourth and fifth words as
+//     the thread group (low half, high half, the next word's low half);
+//   - the count of user registers and the group memory from the setup word itself.
+// It reads no instruction: the code is copied, and the door alone turns it into the card's words. The layout was
+// tried on 2026-12-02, without the game, on containers that carry the same four pieces together with a
+// description part: the thread group read this way was the declared one in all 29. For the program's own requests
+// that reading is still a reading; a shader the door refuses stays on the second road (device slot 62).
+// Returns the container, or nothing and why.
+std::vector<std::uint8_t> door_container_of_pieces(const std::vector<std::uint8_t> piece[4], std::string& why) {
+    using namespace whiwhi::weave;
+    std::vector<std::uint8_t> none;
+    if (piece[0].size() != 0x1c || piece[2].size() % 4 != 0) {
+        why = text("the pieces are not of the sizes read (%zu, %zu, %zu, %zu bytes)", piece[0].size(), piece[1].size(),
+                   piece[2].size(), piece[3].size());
+        return none;
+    }
+    ModuleTables tables;
+    const std::string note_why = read_note(piece[3], tables);
+    if (!note_why.empty()) {
+        why = "its note: " + note_why;
+        return none;
+    }
+    const std::uint32_t small3 = word_at(piece[0], 12), small4 = word_at(piece[0], 16), setup = word_at(piece[0], 24);
+    const std::uint32_t threads[3] = {small3 & 0xffff, small3 >> 16, small4 & 0xffff};
+    if (!threads[0] || !threads[1] || !threads[2]) {
+        why = text("the first small piece's words %08x %08x name no thread group", small3, small4);
+        return none;
+    }
+
+    using Bytes = std::vector<std::uint8_t>;
+    const auto put32 = [](Bytes& b, std::uint32_t v) {
+        for (int shift = 0; shift < 32; shift += 8) {
+            b.push_back(static_cast<std::uint8_t>(v >> shift));
+        }
+    };
+    const auto set32 = [](Bytes& b, std::size_t at, std::uint32_t v) { std::memcpy(b.data() + at, &v, 4); };
+    const auto put_tag = [](Bytes& b, const char* tag) { b.insert(b.end(), tag, tag + 4); };
+
+    // The module, in the layout shader_program.hpp describes: header, record, the setup words, the code, the first
+    // table, the second table, the name record.
+    constexpr std::size_t kRecordAt = 0xC0, kCodeAt = 0x150;
+    Bytes m;
+    put_tag(m, "FSSM");
+    put32(m, 0x101);
+    put32(m, 0);
+    put32(m, 0);
+    put32(m, 6);
+    put32(m, 0);
+    while (m.size() < 0x78) {
+        put32(m, 0xDEADBEEFu);
+    }
+    set32(m, 0x70, static_cast<std::uint32_t>(kRecordAt - 0x10));  // the place a calculating shader's module uses
+    set32(m, 0x74, 0);
+    while (m.size() < kCodeAt) {
+        put32(m, 0);
+    }
+    // The code piece is: the program; filler words; one record of five words; filler to the piece's end. The record
+    // (looked at with ExCorvus's word, 2026-12-02, in the 29 passes of the installation's library: only these five
+    // words, nothing of the program) is {a word, 0, 0, 0, 0}, and the word is 1 in its low byte and, above it, twice
+    // the number of words of the program and five more. So it says how long the code is; it is a description, not
+    // something a shader computes with. A module of the program's has no such record (only filler follows its
+    // program), so the module gets the piece up to the record, and the record is checked first: where it does not
+    // say exactly the length of what lies before it, the shader is not laid out.
+    const std::size_t code_words = piece[2].size() / 4;
+    std::size_t record = code_words;
+    while (record > 0 && word_at(piece[2], (record - 1) * 4) == kModuleFillerWord) {
+        --record;  // the filler after the record
+    }
+    const bool has_record = record >= 5 && record < code_words && word_at(piece[2], (record - 1) * 4) == 0 &&
+                            word_at(piece[2], (record - 2) * 4) == 0 && word_at(piece[2], (record - 3) * 4) == 0 &&
+                            word_at(piece[2], (record - 4) * 4) == 0;
+    if (!has_record) {
+        why = "the code piece does not end as the ones read do (a record of five words, then filler)";
+        return none;
+    }
+    record -= 5;  // the record's first word
+    const std::uint32_t length_word = word_at(piece[2], record * 4);
+    const std::size_t program_words = (length_word >> 8) / 2 >= 5 ? (length_word >> 8) / 2 - 5 : 0;
+    bool only_filler = (length_word & 0xff) == 1 && (length_word >> 8) % 2 == 0 && program_words > 0 &&
+                       program_words + 5 <= record;
+    for (std::size_t i = program_words; only_filler && i < record; ++i) {
+        only_filler = word_at(piece[2], i * 4) == kModuleFillerWord;
+    }
+    if (!only_filler) {
+        why = text("the code piece's record (%08x) does not say the length of the program before it", length_word);
+        return none;
+    }
+    m.insert(m.end(), piece[2].begin(), piece[2].begin() + record * 4);
+    while ((m.size() - kCodeAt) % 64) {
+        put32(m, kModuleFillerWord);
+    }
+    const std::size_t code_bytes = m.size() - kCodeAt;
+    const std::size_t first_at = m.size();
+    for (const ModuleLayoutEntry& e : tables.layout) {
+        put32(m, e.kind);
+        put32(m, e.offset_words);
+        put32(m, e.kind == 0 ? e.count : 1u);
+        put32(m, e.shader_register);
+        put32(m, static_cast<std::uint32_t>(e.scalar_register) | (static_cast<std::uint32_t>(e.fixed_index) << 8));
+    }
+    const std::size_t second_at = m.size();
+    for (const ModuleResourceEntry& r : tables.resources) {
+        put32(m, r.first);
+        put32(m, r.offset_words);
+        put32(m, r.shader_register);
+        put32(m, r.word3);
+        put32(m, r.last);
+    }
+    const std::size_t name_at = m.size();
+    static const char kName[] = "from_the_four_pieces_of_slot_67";
+    const std::uint32_t length = static_cast<std::uint32_t>(sizeof(kName) - 1);
+    put32(m, 0);
+    put32(m, 0);
+    put32(m, 0xFFFFFFFFu);
+    put32(m, 0);
+    put32(m, length << 16);
+    m.insert(m.end(), kName, kName + length);
+    set32(m, 8, static_cast<std::uint32_t>(m.size() - 16));
+    set32(m, kRecordAt, static_cast<std::uint32_t>(kCodeAt - 0x10));
+    set32(m, kRecordAt + 8, static_cast<std::uint32_t>(code_bytes));
+    set32(m, kRecordAt + 0x28, static_cast<std::uint32_t>(first_at - 0x10));
+    set32(m, kRecordAt + 0x30, tables.resources.empty() ? 0xDEADBEEFu : static_cast<std::uint32_t>(second_at - 0x10));
+    set32(m, kRecordAt + 0x38, static_cast<std::uint32_t>(tables.layout.size()));
+    set32(m, kRecordAt + 0x3C, static_cast<std::uint32_t>(tables.resources.size()));
+    set32(m, kRecordAt + 0x60, static_cast<std::uint32_t>(name_at - 0x10));
+    set32(m, kRecordAt + 0x68, 1);
+    set32(m, kRecordAt + 0x6C, 20 + length);
+    set32(m, kRecordAt + 0x14, ((setup >> 1) & 31) << 16);    // the user registers the setup word counts
+    set32(m, kRecordAt + 0x4C, ((setup >> 15) & 0x1ff) * 512);  // the group memory it reserves
+    set32(m, kRecordAt + 0x70, 0xDEADBEEFu);
+    set32(m, kRecordAt + 0x74, 0xDEADBEEFu);
+    set32(m, kRecordAt + 0x78, setup);
+    for (int i = 0; i < 3; ++i) {
+        set32(m, kRecordAt + 0x7C + 4 * i, threads[i]);
+    }
+
+    // The module packed as the program's containers pack theirs: 'XBCH' around one zlib stream (stored blocks).
+    Bytes stream = {0x78, 0x01};
+    for (std::size_t at = 0; at < m.size();) {
+        const std::size_t n = std::min<std::size_t>(m.size() - at, 65535);
+        stream.push_back(at + n == m.size() ? 1 : 0);
+        stream.push_back(static_cast<std::uint8_t>(n));
+        stream.push_back(static_cast<std::uint8_t>(n >> 8));
+        stream.push_back(static_cast<std::uint8_t>(~n));
+        stream.push_back(static_cast<std::uint8_t>(~n >> 8));
+        stream.insert(stream.end(), m.begin() + at, m.begin() + at + n);
+        at += n;
+    }
+    std::uint32_t a = 1, b = 0;
+    for (const std::uint8_t c : m) {
+        a = (a + c) % 65521;
+        b = (b + a) % 65521;
+    }
+    for (int shift = 24; shift >= 0; shift -= 8) {
+        stream.push_back(static_cast<std::uint8_t>(((b << 16) | a) >> shift));
+    }
+    Bytes block;
+    put_tag(block, "XBCH");
+    put32(block, 3);
+    put32(block, static_cast<std::uint32_t>(stream.size()));
+    put32(block, 0);
+    put32(block, static_cast<std::uint32_t>(m.size()));
+    put32(block, 0);
+    block.insert(block.end(), stream.begin(), stream.end());
+    Bytes words7;
+    for (const std::uint32_t w : {0x00050066u, 0x80000000u, 0x4C495844u, 0x106u, 0x10u, 4u, 0x43424F4Eu}) {
+        put32(words7, w);
+    }
+    const Bytes words12(16, 0);
+
+    // The 'DXIL' part: the public program header, the directory, the entries, and "NOBC" where bitcode would be.
+    Bytes dxil;
+    put32(dxil, 0x00050060);
+    put32(dxil, 0);
+    put_tag(dxil, "DXIL");
+    put32(dxil, 0x100);
+    put32(dxil, 0);
+    put32(dxil, 4);
+    put_tag(dxil, "XDAT");
+    put32(dxil, 3);
+    put32(dxil, 3 * 12);
+    std::uint32_t at = static_cast<std::uint32_t>(dxil.size() + 3 * 12);
+    const Bytes* entries[3] = {&words12, &block, &words7};
+    const std::uint32_t kinds[3] = {0x12, 0x0D, 0x07};
+    for (int i = 0; i < 3; ++i) {
+        put32(dxil, kinds[i]);
+        put32(dxil, at);
+        put32(dxil, static_cast<std::uint32_t>(entries[i]->size()));
+        at += static_cast<std::uint32_t>(entries[i]->size());
+    }
+    for (const Bytes* e : entries) {
+        dxil.insert(dxil.end(), e->begin(), e->end());
+    }
+    while (dxil.size() % 4) {
+        dxil.push_back(0);
+    }
+    set32(dxil, 16, static_cast<std::uint32_t>(dxil.size() - 8));
+    put_tag(dxil, "NOBC");
+    set32(dxil, 4, static_cast<std::uint32_t>(dxil.size() / 4));
+
+    // The container: a description part ('PSV0': the stage and the thread group, nothing else) and the 'DXIL' part.
+    Bytes out;
+    put_tag(out, "DXBC");
+    for (int i = 0; i < 16; ++i) {
+        out.push_back(0);
+    }
+    put32(out, 1);
+    put32(out, 0);
+    put32(out, 2);
+    const std::size_t table = out.size();
+    put32(out, 0);
+    put32(out, 0);
+    set32(out, table, static_cast<std::uint32_t>(out.size()));
+    put_tag(out, "PSV0");
+    put32(out, 60);
+    put32(out, 52);  // the size of the runtime information, then the information
+    const std::size_t info = out.size();
+    for (int i = 0; i < 13; ++i) {
+        put32(out, 0);
+    }
+    out[info + 24] = 5;  // the stage: a calculating shader
+    for (int i = 0; i < 3; ++i) {
+        set32(out, info + 36 + 4 * i, threads[i]);
+    }
+    put32(out, 0);  // no resource records
+    while (out.size() % 4) {
+        out.push_back(0);
+    }
+    set32(out, table + 4, static_cast<std::uint32_t>(out.size()));
+    put_tag(out, "DXIL");
+    put32(out, static_cast<std::uint32_t>(dxil.size()));
+    out.insert(out.end(), dxil.begin(), dxil.end());
+    set32(out, 0x18, static_cast<std::uint32_t>(out.size()));
+
+    // Read back with the weave's own readers of the program's containers: what was laid out must be found again,
+    // piece for piece, before anything is handed on.
+    const PackedProgram packed = read_packed_program(out.data(), out.size());
+    if (!packed.ok()) {
+        why = "the laid-out container does not read back: " + packed.reason;
+        return none;
+    }
+    const ModuleProgram program = find_module_program(packed.bytes.data(), packed.bytes.size());
+    if (!program.found) {
+        why = "the laid-out module's program is not found again: " + program.reason;
+        return none;
+    }
+    const ModuleTables back = read_module_tables(packed.bytes.data(), packed.bytes.size(), program);
+    if (!back.found || !back.understood || back.layout.size() != tables.layout.size() ||
+        back.resources.size() != tables.resources.size()) {
+        why = "the laid-out module's tables do not read back: " +
+              (!back.found ? back.reason : !back.understood ? back.not_understood : std::string("another count"));
+        return none;
+    }
+    if (program.code_offset != kCodeAt || program.code_bytes != code_bytes || program.program_bytes > piece[2].size() ||
+        std::memcmp(packed.bytes.data() + program.code_offset, piece[2].data(), program.program_bytes) != 0) {
+        why = "the laid-out module's code is not the code piece handed in";
+        return none;
+    }
+    return out;
+}
+
+
+// Device slot 67's method. The description: the root signature, then the four pieces as (address, length) pairs.
+// The pieces are laid out for the door (door_container_of_pieces) and handed to the PC device with the root
+// signature the program names, the same way the second road hands its container (device slot 62). A pipeline the
+// door makes is the answer. A shader the door cannot make yet is answered "not yet" (E_PENDING), and the program
+// takes the second road for it, as before.
+// The log: the first three made, the first three not yet with their reason, and one line of counts at every power
+// of two. Nothing is read or written down request by request (AGENTS.md rules 10 and 13).
+// Still a debt (rule 13): the pipeline is made inside the program's request, as at device slot 62.
+HRESULT __stdcall slot67_door(Wrap* self, const void* description, const GUID*, void** out, void*, void*, void*,
+                              void*, void*) {
+    static std::atomic<unsigned long long> asked{0}, reached{0};
+    static std::atomic<int> shown_made{0}, shown_not{0};
     if (out && can_read(out, sizeof(void*))) {
         *out = nullptr;
     }
-    if (shown.load(std::memory_order_relaxed) < 3 && few(shown, 3)) {
-        // Only the first three are written; after them the method does nothing but answer (AGENTS.md rule 13).
-        void* const caller = _ReturnAddress();
-        logf("device slot 67, %.1f s: asked for a compute pipeline from finished code (returns to %p%s) - not built "
-             "yet: answered \"not yet\"\n",
-             flow::run_seconds(), caller, fsr_shader::where(caller).c_str());
+    std::string why;
+    std::vector<std::uint8_t> laid;
+    void* made = nullptr;
+    const auto* base = static_cast<const std::uint8_t*>(description);
+    if (!out || !base || !can_read(base, 8 + 4 * 16)) {
+        why = "the description cannot be read";
+    } else {
+        void* signature = nullptr;
+        std::memcpy(&signature, base, 8);
+        std::vector<std::uint8_t> piece[4];
+        for (int i = 0; i < 4 && why.empty(); ++i) {
+            std::uint64_t pointer = 0, length = 0;
+            std::memcpy(&pointer, base + 8 + i * 16, 8);
+            std::memcpy(&length, base + 16 + i * 16, 8);
+            if (!pointer || !length) {
+                continue;  // laid out or refused by its size below
+            }
+            if (length > (16u << 20) || !can_read(reinterpret_cast<const void*>(pointer), length)) {
+                why = text("piece %d cannot be read", i);
+                break;
+            }
+            piece[i].resize(static_cast<std::size_t>(length));
+            if (!copy_guarded(piece[i].data(), reinterpret_cast<const void*>(pointer), piece[i].size())) {
+                why = text("piece %d cannot be read", i);
+            }
+        }
+        if (why.empty()) {
+            laid = door_container_of_pieces(piece, why);
+        }
+        if (!laid.empty()) {
+            D3D12_COMPUTE_PIPELINE_STATE_DESC through{};
+            through.pRootSignature = static_cast<ID3D12RootSignature*>(to_pc(signature));
+            through.CS.pShaderBytecode = laid.data();
+            through.CS.BytecodeLength = laid.size();
+            if (!through.pRootSignature) {
+                why = "the request names no root signature the PC device knows";
+            } else {
+                const HRESULT hr = static_cast<ID3D12Device*>(self->pc)->CreateComputePipelineState(
+                    &through, *pc_identifier(kPipeline), &made);
+                if (hr != 0 || !made) {
+                    made = nullptr;
+                    why = text("the door did not make it (the PC device answered 0x%lx; the door's own line says why)",
+                               static_cast<unsigned long>(hr));
+                }
+            }
+        }
     }
-    return static_cast<HRESULT>(0x8000000AL);  // E_PENDING
+    const unsigned long long n = asked.fetch_add(1) + 1;
+    unsigned long long on_card = reached.load();
+    if (made) {
+        Wrap* const wrapped = wrap_kind(made, kPipeline);
+        keep_thread_group(wrapped, laid.data(), laid.size());
+        wrapped->shader_bytes = laid.size();
+        *out = wrapped;
+        on_card = reached.fetch_add(1) + 1;
+        if (shown_made.load(std::memory_order_relaxed) < 3 && few(shown_made, 3)) {
+            logf("device slot 67, %.1f s: a calculating shader of the program's, handed over as finished code, reached "
+                 "the graphics card through the door (thread group %u x %u x %u)\n",
+                 flow::run_seconds(), wrapped->thread_group[0], wrapped->thread_group[1], wrapped->thread_group[2]);
+        }
+    } else if (shown_not.load(std::memory_order_relaxed) < 3 && few(shown_not, 3)) {
+        logf("device slot 67, %.1f s: a calculating shader handed over as finished code is not made yet: %s - "
+             "answered \"not yet\", the program takes the second road for it\n",
+             flow::run_seconds(), why.c_str());
+    }
+    if ((n & (n - 1)) == 0 && n >= 16) {
+        logf("device slot 67: %llu asked, %llu reached the graphics card, %llu not yet\n", n, on_card, n - on_card);
+    }
+    return made ? 0 : static_cast<HRESULT>(0x8000000AL);  // E_PENDING
 }
 
 void make_pc(Kept& kept) {
@@ -18586,7 +18915,7 @@ long __stdcall D3D12XboxCreateDevice(IUnknown* adapter, const void* parameters, 
          {25, reinterpret_cast<void*>(&w_device_allocation_info)},
          {61, reinterpret_cast<void*>(&w_device_slot61)},  // the console's sampler (description, destination)
          {62, reinterpret_cast<void*>(&w_device_slot62)},  // compute pipeline (description, 0, 0, identifier, out)
-         {67, reinterpret_cast<void*>(&first_way::slot67_not_yet)},  // compute pipeline from finished code
+         {67, reinterpret_cast<void*>(&first_way::slot67_door)},  // compute pipeline from finished code
          {70, reinterpret_cast<void*>(&w_device_slot70)},  // a shader view of the image's own memory
          {108, reinterpret_cast<void*>(&w_device_allocation_info2)},
          {26, reinterpret_cast<void*>(&struct_return_thunk<26, 20>)},  // GetCustomHeapProperties
