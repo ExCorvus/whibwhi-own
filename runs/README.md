@@ -105,3 +105,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-02-0042-port` | ExCorvus's port start with list slot 53 answered: the clear ran twice on the PC list; then the same bare vkd3d heap at the game FSR's first dispatch |
 | `2026-12-02-0057-port` | ExCorvus's port start with FSR's shaders kept as FSR gave them: FFX_FSR4_PASS_0 to _15 named, slot 11 written down; then the same bare heap |
 | `2026-12-02-0119-port` | ExCorvus's port start with FSR's passes answered ok: 29 passes, every ok? answered; no other word; the same bare heap after the two clears |
+| `2026-12-02-0128-port` | ExCorvus's port start: the game's FSR past the bare heap for the first time, passes set and asked to shine, two dispatches; then memory refusals, failed submissions, DEVICE LOST; 2:02, frame 1007 |
