@@ -7915,3 +7915,10 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   go to the installation's own amd_fidelityfx_loader_xbox.dll as Windows connected them, and the game's FSR speaks to
   the weave as on the Windows console. Its passes are still held (the next step: FSR's usual road, its passes handed to
   vkd3d as FSR gave them, her answer "a").
+## 2026-12-02 - the device is lost without FSR (port start 03:04)
+
+- **ExCorvus's start of 03:04:29** (runs/2026-12-02-0304-port), with the detour taken out of the port: the device was
+  lost again (vr -4, first at vkd3d's memory transfer queue), after the 142-second mark, about the same time as at
+  01:41 and 02:21. This time the log holds no FSR at all: no FidelityFX line and no pass of the game's FSR made, named
+  or asked to work. So the lost device does not come from FSR's first dispatch; that it followed the dispatch in the
+  two earlier starts was the moment, not the cause (an error points away from its cause). Left as it failed.
