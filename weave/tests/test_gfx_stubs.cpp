@@ -71,18 +71,23 @@ int main() {
             out = reinterpret_cast<void*>(static_cast<size_t>(1));
             CHECK(query(&store, &store_iid, &out) == 0x8000000AL);
             CHECK(out == nullptr);
-            // The display: when Windows gives its object, the weave stands in front of it and answers "try to switch
-            // HDR on" (+0x20) as the console's display with HDR on: 1, and 0.01, 1000, 1000 nits.
+            // The display: when Windows gives its object, the weave stands in front of it only to write the answer
+            // down: "try to switch HDR on" (+0x20) is Windows' own answer for the PC's screen, passed back as it is
+            // (ExCorvus, 2026-12-02: "it doesn't need to be a yes, it can be a correct no too").
             static const GUID display_provider = {0x03f0fe74, 0xfdd9, 0x4e5c, {0xb6, 0x30, 0xf9, 0x33, 0x9c, 0x47, 0xac, 0xc5}};
             static const GUID display = {0x35f07670, 0x706e, 0x4bfb, {0x94, 0x76, 0x09, 0x07, 0x98, 0xc5, 0xeb, 0xf3}};
             void* shown = nullptr;
-            if (query(&display_provider, &display, &shown) >= 0 && shown) {
-                float numbers[3] = {};
+            void* windows_display = nullptr;
+            if (windows_query && windows_query(&display_provider, &display, &windows_display) >= 0 && windows_display &&
+                query(&display_provider, &display, &shown) >= 0 && shown) {
                 using Try = unsigned(__stdcall*)(void*, unsigned, float*);
+                const auto windows_try = reinterpret_cast<Try>((*static_cast<void***>(windows_display))[4]);
                 const auto try_hdr = reinterpret_cast<Try>((*static_cast<void***>(shown))[4]);
-                CHECK(try_hdr(shown, 0, numbers) == 1u);
-                CHECK(numbers[0] == 0.01f && numbers[1] == 1000.0f && numbers[2] == 1000.0f);
-                CHECK(try_hdr(shown, 0, nullptr) == 1u);
+                float theirs[3] = {}, ours[3] = {};
+                const unsigned their_answer = windows_try(windows_display, 0, theirs);
+                CHECK(try_hdr(shown, 0, ours) == their_answer);
+                CHECK(std::memcmp(theirs, ours, sizeof(ours)) == 0);
+                CHECK(try_hdr(shown, 0, nullptr) == windows_try(windows_display, 0, nullptr));
             }
             // The network part (ExCorvus, 2026-11-29): given when Windows gives it, as one object of the weave's that
             // stands in front of Windows' own; asked again, it is the same object. No method of it is called here.
