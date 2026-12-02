@@ -8316,3 +8316,26 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
     table the views FSR made at its places in a row.
 - **What it is for:** to see which pictures each pass reads and writes, and whether a pass reads something nobody in
   the port fills, or carries its data in itself.
+
+## 2026-12-02 - at the account prompt the port runs for ten minutes without losing its device; FSR's own pictures and buffers, by the names FSR gives them (port start 15:54, started by the agent at ExCorvus's word)
+
+- **ExCorvus:** "can you start it. but only once" / "i can't press a or look at it. can you?" / "we can close it, we
+  have what we need".
+- **The start** (runs/2026-12-02-1554-port; whiwhi 376a7cf): started once by the agent the way a double click
+  does. It stayed at the account prompt (the agent's two pictures of the port's own window, kept on the PC: a plain
+  dark screen, at the bottom right the account choice on Y and the local user's name on A). Keys tapped into the
+  window (Enter, Space, A) did nothing: the A comes from the controller, and the agent has no hand for that.
+- **What it shows:** for 9 minutes 50 seconds the program presented its frames (more than 16,384) and the device
+  was not lost. No loading began: no storage tally, no FSR pass, no dispatch of the ray-tracing library, no held
+  job. So the card's engine does not hang from the port standing and presenting; in every start today it hung
+  inside the loading that follows the A, directly after the ray-tracing library's eight dispatches.
+- **FSR's own things** (the listening's first lines; FSR makes them at device slot 76 about 20 s in, before the
+  prompt, and names them through the public SetName): four pictures of 1920 x 1080 (FSR4UPSCALER_Recurrent, format
+  28; _History and _HistoryReprojected, format 10; _RcasIntermediary, format 67), _Luma_Mip_5 (80 x 45, format 41),
+  _DefaultExposure and _SpdAtomicCounter (1 x 1), and three buffers: _AutoExposure (8 bytes), **_InitializerBuffer
+  (131,072 bytes, with a view to read only)** and **_ScratchBuffer (21,045,760 bytes, with views to read and to
+  write)**. Each picture and the scratch buffer has one view to read and two to write.
+- **Read with care** (ExCorvus: "these are probably hidden textures or something"): by their names and sizes only.
+  Most of what FSR's passes work on is not a picture of its own: it is one buffer of about 20 MB that the passes
+  read and write, and one of 128 KiB that is only read. What lies in them is not read. Which pass reads and writes
+  what comes only when FSR makes its passes, after the A.
