@@ -72,6 +72,14 @@ What works today, and where a run currently stops, is in the **Current state** b
     but drawn from different spots all over the application" (ExCorvus, 2026-12-01: "the rule has to be adapted to say
     that the weave itself can send out 2 different memory adresses as long as they don't artificially sort it into ram
     and vram heaps - they are all meant to go into the cpu togehter").
+12. **The start is where the failure happens.** ExCorvus, 2026-12-02: "the start is where the failures happen not the
+    failure itself"; "this needs to happen at the start not when the game fails"; "the fixes have to be applied at
+    the start". The place where a run stops is the end of a chain, not its cause. Trace back from the stop to the
+    first call of the start that did not get its correct answer, and fix there, so that everything comes when it
+    should (ExCorvus: "we need to rearrange the startup, so everything comes when it should"). Do not work at the
+    place where the run fails. Example, 2026-12-02: device slot 67 is asked once, seven seconds after the start, and
+    refused; from then on every shader takes the late road, FSR makes its passes 140 seconds late, and the run stops
+    there.
 
 ## Safety (unchanged)
 
