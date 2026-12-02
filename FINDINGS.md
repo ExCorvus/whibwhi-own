@@ -8269,3 +8269,26 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   plane 1 the 3840 x 2160 one, both plain. The order of the two planes turns with HDR.
 - Corrected in docs/readings/2026-12-02-device-slot-49-driver-hint.md and in the comment in weave/d3d12_xs.cpp
   (comment only; the library in the port is the one built before).
+
+## 2026-12-02 - THE DRIVER FAILED at the port start of 15:30; Windows does write the graphics hangs down, in another log than the one read before
+
+- **ExCorvus:** "the driver got murdere, maybe i have to restart. the start is finished". (Safety rule 6: written
+  before anything else.)
+- **Start 15:30** (runs/2026-12-02-1530-port; whiwhi a77c411: Windows answers the HDR question; "not switched on",
+  three times): FSR's first dispatch at 143.7 s (log line 2793), then the ray-tracing library's eight list slot 80
+  dispatches (from line 2798), then the device lost ("Failed to submit queue(s), vr -4", line 2806). The same
+  order as 15:19. No crash note of the program. AMD's own programs (RadeonSoftware, AMDRSServ, amdow) were started
+  anew at 15:32:46 to 15:32:50, right after: the driver was brought up again.
+- **What Windows wrote** (Application log, "Windows Error Reporting", read 15:35): at 15:32:34 a burst of
+  LiveKernelEvent reports, by their first number 141 (38), 117 (3), 1b8 (7), 1a8 (3), a1000001 (1). 141 is Windows'
+  public name for "a graphics engine did not answer in time" (VIDEO_ENGINE_TIMEOUT_DETECTED), 117 for "the display
+  driver did not answer in time and was recovered" (VIDEO_TDR_TIMEOUT_DETECTED).
+- **A correction of the entries of 13:20, 14:48 and 15:19,** which said Windows' log has no event of the graphics
+  driver: only the System log was read. The Application log has such a burst after every start of today that lost
+  its device (12:39, 13:22, 13:49, 14:08, 14:09, 14:51, 15:21, 15:32), and the count of 141 grows by about one each
+  time (34, 35, 36, 36, 37, 38): each burst lists the reports kept so far and one new one. So each lost device of
+  today is a graphics engine that did not answer in time, written down by Windows. No whole-machine failure; the
+  banned Vulkan path (safety rule 6) is not in use.
+- **What it says about the cause** (inference): the engine stops answering directly after the ray-tracing library's
+  eight dispatches in the Windows console's form (list slot 80), in 13:20, 14:48, 15:19 and 15:30, whether FSR's
+  first dispatch came before or not. That work is what the card does not come back from.
