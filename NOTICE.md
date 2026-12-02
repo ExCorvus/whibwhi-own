@@ -43,12 +43,12 @@ type in a copy of the source, as the library's own comments name it, and leaves 
 
 ## Third-party library used at run time: AMD's FSR (AMD's binary licence)
 
-The port places **AMD's D3D12 FSR loader** beside the program (docs/BUILD-AND-RUN.md, "The upscaler"): the signed
-`amd_fidelityfx_loader_dx12.dll`, which receives the program's upscaler calls (FidelityFX: create, query, dispatch,
-destroy) and opens the upscaler file of its name; that file in the port is the weave's own, which hands the calls to the
-installation's own upscaler. AMD's `amd_fidelityfx_upscaler_dx12.dll` is not placed. The weave can also hand the calls
-to **AMD's Vulkan FSR** (`amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`) when that is placed
-instead. They come from AMD's FSR SDK
+Since 2026-12-02 evening the port places **AMD's Vulkan FSR** beside the program (docs/BUILD-AND-RUN.md, "The
+upscaler"): the signed `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`, which receive the
+program's upscaler calls (FidelityFX: create, query, dispatch, destroy) from the weave. Before that, and still possible
+in the weave, it placed **AMD's D3D12 FSR loader** (`amd_fidelityfx_loader_dx12.dll`) with an upscaler file of the
+weave's own under the name that loader opens, which handed the calls to the installation's own upscaler; AMD's
+`amd_fidelityfx_upscaler_dx12.dll` is not placed. They come from AMD's FSR SDK
 (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>, release v2.4.0, `Kits/FidelityFX/signedbin`). They are
 copyright Advanced Micro Devices, Inc. and licensed under AMD's licence for those binaries (`docs/license.md` of the
 SDK): installing, copying and distributing them in binary form is allowed, with AMD's notice and disclaimers kept;
