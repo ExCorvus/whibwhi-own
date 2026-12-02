@@ -9234,3 +9234,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Known beforehand:** the first start makes its pipelines anew (a new graphics library), so it reaches "make
   FSR" later once, as on 2026-12-02 20:21.
 - A start to the loading screen is enough; it need not go to where the driver fails.
+
+## 2026-12-02 - stopped: the weave was doing someone else's job at the ray-tracing library's dispatches; the every-shader library taken out of the port again, never started
+
+- ExCorvus, in order: "i think you are overthinking the thing with the shaders" / "i am reallly losing you, i think
+  you are doing FSR's job again" / "there are shaders that are our business but THESE ONES ARE THE WAY FSR PAINTS
+  ITS PICTURE".
+- **What I had done at that one call this evening** (list slot 80, the dispatches that count threads): held the
+  work back; then built a question into every calculating shader of the port so that the weave decides which
+  threads may work (pieces 1 and 2 of "these threads only"); then proposed to round the counts up myself. Each of
+  the three is the weave deciding how work runs that is not its own (rule 3).
+- **Taken out of the port:** d3d12core.dll is back to c0a16428, the library of before; the one with the question
+  in every calculating shader (46890c74) was never started and is kept in
+  C:\whiwhi-alpha\set-aside-d3d12core-46890c74. Pieces 1 and 2 stay on the fork's branch `port-threads`, used by
+  nothing.
+- **Still in the port from this evening, not changed without her word:** list slot 80 holds a dispatch that asks
+  for a part of a thread group (built at her "Yes, build both"). That too is the weave deciding.
+- **Not understood by me yet, and asked:** which shaders are "these ones", and what the weave hands to whom at
+  their calls.
