@@ -8081,4 +8081,9 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   root signature; the program keeps a pipeline answered "made" for the whole start and asks again after a "no"
   (image+0x2479a87); the program also has pipelines with an amplification stage that the weave never carried; and in
   the start of 12:36 the door made none of the 2,048 calculating shaders it was asked for fresh (the ones that ran came
-  from vkd3d's store of earlier starts).
+  from vkd3d's store of earlier starts).- **Door piece D1 built** (dxil-spirv-xbox 10f3cd2f, vkd3d-xbox 0accd16d; not in the port - nothing in the port changes
+  until the switch): the door reads a drawing stage's input - the stage from 'PSV0' (0 pixel, 1 vertex), the
+  program's own lists of inputs and outputs from 'ISG1' / 'OSG1', and the elements 'PSV0' lists after its resources
+  with each one's interpolation mode. A vertex or pixel shader is still answered "not yet", and its line names the
+  lists read. Door test: all as expected (a vertex and a pixel shader with their lists added), every SPIR-V file of
+  the test valid (spirv-val).
