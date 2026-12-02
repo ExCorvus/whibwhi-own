@@ -118,3 +118,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-02-1131-port` | ExCorvus's port start as a Series S: the longest yet (3:10, frame 2235); the device lost after the ray-tracing library's dispatches and a held indirect execution |
 | `2026-12-02-1236-port` | ExCorvus's port start with the program's page table handed to the driver: the view made on the card, no lost device; the program stopped at 140 s (a read at 0xe6) |
 | `2026-12-02-1320-port` | ExCorvus's port start: FSR's first dispatch at 150 s, the ray-tracing library's work right after, then the device lost; no driver reset in Windows' log |
+| `2026-12-02-1405-port` | ExCorvus's port start on the weave of 12:31 ("it ran for sooo long"): no device lost, no FSR dispatch; the program stopped at 157 s (a read at 0xbb03bff8) |
+| `2026-12-02-1448-port` | ExCorvus's port start with the card addresses passed on as they are: FSR's constants passed on, list slots 132 and 131 taken; the device still lost right after the ray-tracing library's work, before FSR's first dispatch |
