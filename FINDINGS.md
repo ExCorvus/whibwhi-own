@@ -7990,3 +7990,10 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   shader was handed back; the switches are written down, not carried. Its first eight calls are written ("command list
   slot 80: a dispatch in the Windows console's form ..."). 27 of 27; d3d12_xs.dll in the port, weave_files.txt names
   47ca260. Windows says Series S.
+## 2026-12-02 - slot 80 carried out, the device still lost after the ray-tracing library's work (port start 04:22)
+
+- **ExCorvus's start of 04:22:25** (runs/2026-12-02-0422-port), with 47ca260, as a Series S: "i think it ran a bit
+  longer". FSR's first dispatch at 157.4 s. XboxBvhBuilder.dll then sent list slot 80 several times (before: once);
+  each carried out as a dispatch on the PC list (1 x 1 x 1 groups, the switches 0x8020). About twenty lines later the
+  device was lost (vr -4). No crash note of the program was found. So answering slot 80 let the library go on, and the device is lost after its work
+  instead of after its first call. Left as it failed.
