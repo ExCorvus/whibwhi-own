@@ -9557,3 +9557,15 @@ ExCorvus: "no not use optiscaler itself, but use it as help and credit ppl. buil
 - **Built** (weave/d3d12_xs.cpp, the border to AMD's library): once, right after the game's first "make FSR" that succeeded, the weave asks AMD's public question "which provider is in use for this context" and writes the name FSR gives itself and its number. Nothing inside FSR is read; nothing is asked a second time; no answer to the game changes.
 - **Credit** (ATTRIBUTION.md, a new part "Other people's work that helped"): the OptiScaler project and its contributors. It is not used in the port and nothing of it is in the repository; its own public description of how FSR 4 is reached from a Vulkan program is why this question is asked.
 - Checked without the game: it builds, 27 of 27 sample tests pass; they show nothing of this. The game makes its FSR in the loading (between about 23 s and 75 s in the starts of this night), so a start has to go that far to show the line.
+
+## 2026-12-03 00:33 - the FSR beside the program is FSR 4: it names itself "4.1.2" (ExCorvus's start)
+
+Written first, as safety rule 6 asks: at the end of the loading the device was lost and the graphics driver failed; the machine stayed up. Not worked on.
+
+ExCorvus: "i started."
+
+- **The answer:** asked once, right after the game's "make" at 80.6 s, AMD's library beside the program named itself "4.1.2" (its number 0xf5a5ca1e01001002; the question was answered with success). So our FSR 4 is installed and is what answers the game's FSR calls. No Direct3D device of its own is needed for that on this card; the way OptiScaler names for Vulkan programs is not our case.
+- **So on FSR's side nothing is missing as far as the port can see from outside:** it is made, it is FSR 4, it answers the game's question and its first dispatch with success. Its passes go from AMD's library to the driver and nobody reads them.
+- **What is missing is on the game's side of the counter:** what FSR is handed. At the first dispatch it gets six pictures; of the game's calculating shaders, which make the light and the pictures behind those six, about 300 of 4,096 are on the card.
+
+Files: `runs/2026-12-03-0033-port/`.
