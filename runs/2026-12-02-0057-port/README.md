@@ -1,0 +1,7 @@
+# Port start 00:57:57, 2026-12-02
+
+ExCorvus started the port by her own hand at 00:57:57 with the game's FSR's own shader kept as FSR gave it (whiwhi 4b9d93e). ExCorvus before: "it's impossible to compile every function an AI can fulfill out of these shaders... i started, go ahead, but read carefully. i think the function is called regenerate. but don't read these numbers and become the function, please carefully".
+
+The game's upscaler made its calculating shaders at device slot 62 from amd_fidelityfx_upscaler_xbox.dll+0x582b; the door was not asked, each was kept as FSR gave it (the first 5980 bytes, the second 1764 bytes). It named them at slot 6: FFX_FSR4_PASS_0 to FFX_FSR4_PASS_15. At slot 11 (from +0x5870) it handed over, the same way for every pass: 0, 0, a place on its own stack, a pointer into its own file (+0x48330, the same every time), a pointer and a number that differ from pass to pass; nothing was written back, answered "not yet". Then list slot 53 cleared twice, and at 98.7 s the same end as before: the bare vkd3d descriptor heap's CPU start called from +0x5b81. Read for names and shapes only; the bytes behind the arguments are in the log and were not decoded. Crash note: Game Running Time: 0h:1m:34s; Frame: 907.
+
+Files: weave-log.txt (the PC account's name replaced by <user>), crash-note.txt (without its session ids). The dump stays on the PC.
