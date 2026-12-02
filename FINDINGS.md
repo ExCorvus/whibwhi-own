@@ -7744,3 +7744,25 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   and answered "not yet"; the names are kept; on the command lists, FSR setting a pass and asking it to shine (its work,
   still held) is written with the pass's name. The program's own shaders are not touched. 27 of 27; d3d12_xs.dll in the
   port, weave_files.txt names d5bed29.
+## 2026-12-02 - the "ok?" "ok!" complete, the bare heap stays; the quiet hand-ons listened to (port start 01:19; built, in the port, not started yet)
+
+- **ExCorvus before the start:** "another approach. i feel like to get this shader to talk, he needs to be in the GPU
+  somewow. he REALLY doesn't need access to the CPU... and AI is the only kind of software that can work in the other
+  direction of the cpu pipeline.." / "i started. but i am probably just misunderstanding something, forget my idea."
+  (Kept here: it may fit later. Told her: the PC's driver takes only the public shader forms or machine code it made
+  itself; FSR's ACCC part was made for the console's chip; the FSR 4 passes for her card live in AMD's driver.)
+- **Her start of 01:19:00** (runs/2026-12-02-0119-port), with d5bed29: the game's upscaler made and named 29 passes
+  (FFX_FSR4_PASS_0 to FFX_FSR4_PASS_26, FFX_FSR4_SPD_AUTOEXPOSURE_PASS, FFX_FSR4_RCAS_PASS); each asked "ok?" at slot
+  11 and got "ok!"; it asked its passes nothing else and set none of them on a list. Then list slot 53 cleared twice
+  and at 108.8 s the same bare heap. Crash note: Game Running 1:46, frame 1053. In the fault the bare heap is the big
+  one (its fields name 0x29000 = 167936 descriptors), and just before, the upscaler held that heap's start as the
+  weave answers it through the wrapper (0xACF7A0000): the same heap first in its wrapper, then bare.
+- **ExCorvus:** "i am just maybe misunderstanding it. it probably kinda works works by throwing little calculating
+  shaders at the cpu, we already measured the individual packages it produces. build it".
+- **Built** (5d33b34; weave/d3d12_xs.cpp, fsr_shader::heard_forward): every call the weave hands on unchanged by the public
+  order (forward_thunk: the list's slots 3 to 26, the device's 3 to 43, every object's 3 to its last forwarded slot)
+  that comes from the game's own FSR file (its address range, told once by Windows: K32GetModuleInformation) is
+  written down: which object and slot, from where, each argument as an object (one of the weave's wrappers, the BARE
+  PC object behind one, or a place holding one after the call), and what came back; the first six of each kind and
+  slot, at most 400. Nothing changes in what is answered. 27 of 27; d3d12_xs.dll in the port, weave_files.txt names
+  5d33b34.
