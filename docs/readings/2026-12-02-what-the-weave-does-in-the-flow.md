@@ -72,8 +72,44 @@ or does in the program's own queue. Each needs its proper answer and a plan befo
 - weave/xgameruntime.cpp (125 lines in the last start, four places that write files), weave/xg_xs.cpp (128 lines in
   the last start; its file of every size answer was last written on 2026-12-02 01:15 and seems to be off, not
   checked in the source), weave/xmem.cpp, weave/loader.cpp.
+  (Gone through later the same evening: see "D, gone through" below; the remark about the size file was wrong.)
 - The fork: vkd3d's own lines (131 in the last start) and the door's notes about each shader it reads (its
   analysis, its "readings", its tally of reasons), which are written while a pipeline request waits.
+
+## D, gone through the same evening (ExCorvus: "yes"; read only, nothing changed)
+
+Looked at: the files the weave's folders received during the port start of 19:47, the weave's other libraries, the
+threads the weave starts itself, and how the fork's door writes its notes. Two things were found that belong at the
+top of part A, and both write files during every start.
+
+**Found: measurement that writes files inside the program's calls**
+
+| # | where | when | what it does there |
+| --- | --- | --- | --- |
+| 10 | weave/d3d12_xs.cpp, `size_readings::note` | every answer about a texture's size (device slot 25 and its kin) | takes a lock, writes one line with the whole description to `%LOCALAPPDATA%\whiwhi\sizes\sizes-<process>.txt` and has it written out at once. Last start: 48,789 lines, 6 MB. Built on 2026-12-01 for the question of the texture pool's room, which was answered that day |
+| 11 | the fork, dxil-spirv `bc/module_xbox_ir.cpp`, `note_analysis` and `note_reading` (inside d3d12core.dll) | every shader the door reads, inside the pipeline request | puts a text together about what the shader's code does, takes one lock shared by all threads that have a shader read, opens `%LOCALAPPDATA%\whiwhi\doornalysis-<process>.txt`, appends, closes it again. Last start: 15,166 lines, 2.4 MB, and 0.7 MB of "readings" beside it |
+
+Item 11 lies in the fork, not in the weave: changing it means building the fork's graphics library again, and the
+fork's head holds two newer changes (the drawing stages) that are not in the port. That is a decision of its own.
+
+**Looked at and found in order**
+
+- weave/xg_xs.cpp: its lines are cut off by counters (128 lines in the last start); it writes no file. My note in
+  the first list that "its file of every size answer seems to be off" was wrong twice: the file is the graphics
+  library's (item 10), and it is written in every start.
+- weave/xgameruntime.cpp: 125 lines in the last start, each kind cut off; the files it writes are the program's own
+  save data, not notes.
+- weave/xmem.cpp, weave/loader.cpp: a handful of lines at the start.
+- The threads the weave starts itself: the frame clock, the sound chip's thread, the video decoder's and the
+  controller's pollers do the answering of their parts; the follow is part C; the threads of the rhythm count, the
+  heap listening, the lens, the written eye, the texture proof and the Windows check start only in a measuring run
+  or with their own switch file, and the last start's log has no line of them.
+
+**Still not looked at**
+
+- What the call paths of weave/d3d12_xs.cpp do in their own bodies beyond the helpers named in this list, and the
+  functions that are not call paths (about 380).
+- vkd3d's own lines in the fork (131 in the last start) and anything else the fork notes while it works.
 
 ## What this list is not
 
