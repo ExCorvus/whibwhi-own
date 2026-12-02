@@ -364,7 +364,65 @@ long XApuEnqueueCommand(void* client, const void* command, unsigned flags) {
     return answer;
 }
 
+// The heart's pace, counted (ExCorvus, 2026-12-02: "Yes, build it"). The heart's send step asks the sound chip for
+// its result count (docs/readings/HEART.md step 13; that it asks once in each beat is a reading, not measured).
+// Every call is counted with its time; a line is written for each five seconds of the first minute and for each
+// thirty seconds after it: how many calls, the shortest and the longest time between two of them, and from how
+// many threads. No answer is changed and nothing is slowed.
+void count_beat_question() {
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static LARGE_INTEGER frequency = {}, first = {}, window_start = {}, last = {};
+    static unsigned long long in_window = 0, total = 0;
+    static double shortest = 0.0, longest = 0.0;
+    static DWORD threads[8] = {};
+    static unsigned thread_count = 0;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    const DWORD thread = GetCurrentThreadId();
+    AcquireSRWLockExclusive(&lock);
+    if (!frequency.QuadPart) {
+        QueryPerformanceFrequency(&frequency);
+        first = window_start = last = now;
+    }
+    const double per_ms = static_cast<double>(frequency.QuadPart) / 1000.0;
+    if (in_window) {
+        const double gap = static_cast<double>(now.QuadPart - last.QuadPart) / per_ms;
+        if (in_window == 1 || gap < shortest) {
+            shortest = gap;
+        }
+        if (in_window == 1 || gap > longest) {
+            longest = gap;
+        }
+    }
+    last = now;
+    ++in_window;
+    ++total;
+    bool known = false;
+    for (unsigned i = 0; i < thread_count; ++i) {
+        known = known || threads[i] == thread;
+    }
+    if (!known && thread_count < 8) {
+        threads[thread_count++] = thread;
+    }
+    const double since_first = static_cast<double>(now.QuadPart - first.QuadPart) / per_ms / 1000.0;
+    const double window = static_cast<double>(now.QuadPart - window_start.QuadPart) / per_ms / 1000.0;
+    if (window >= (since_first < 60.0 ? 5.0 : 30.0)) {
+        std::fprintf(stderr,
+                     "[xapu] the heart's pace: the sound chip's result count was asked %llu time(s) in the last %.1f s "
+                     "(%.1f a second; between two of them %.1f ms at the shortest, %.1f ms at the longest; %u "
+                     "thread(s) so far); %llu since the first, %.1f s ago\n",
+                     in_window, window, static_cast<double>(in_window) / window, shortest, longest, thread_count,
+                     total, since_first);
+        std::fflush(stderr);
+        window_start = now;
+        in_window = 0;
+        shortest = longest = 0.0;
+    }
+    ReleaseSRWLockExclusive(&lock);
+}
+
 unsigned XApuGetResultCount(void* client) {
+    count_beat_question();
     if (client != &g_client) {
         return 0;
     }
