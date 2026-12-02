@@ -8906,3 +8906,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   - **Not looked at yet:** most of the graphics library outside its call paths, three other libraries, and the
     fork's own notes about each shader.
 - Nothing was changed. The order of work is hers.
+
+## 2026-12-02 - part A of the list worked through: the counts behind the measuring switch; two items of the list were wrong (built, in the port, not started yet)
+
+- ExCorvus: "Yes, begin part A".
+- **Correction of the list:** its items 1 and 2 (the sentence at every constant-buffer view, the table of views not
+  answered) do not run in the port: every place that calls them asks for "a measuring run with the first way"
+  first. I had read the helpers and not their callers. The list says so now.
+- **Done** (weave/d3d12_xs.cpp, weave/xcrdapi.cpp; d3d12_xs.dll and xcrdapi.dll in the port; no answer changed):
+  the count of the frame's calculating jobs and the question "is the device lost" at every picture only in a
+  measuring run; the fold look asks the device nothing while it is off; the listening at the console's upscaler
+  is one flag while that upscaler has made no pass; the storage tally puts no name together for each request
+  outside a measuring run (requests not carried out are still counted and written by file and reason).
+- **Left as it is, on purpose:** the count of held draws and dispatches. It is one number, and its line is how the
+  log says that work was not run (rule 9).
+- **What the next start's log will lack because of this:** the lines "the frame's calculating jobs: ...", the
+  storage tally's "carried out" and "began waiting" lines by file, and "[attached]" lines. A measuring run
+  (WHIWHI_MEASURE=1) has them all.
+- The sample tests pass (27 of 27).
