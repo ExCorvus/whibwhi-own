@@ -8454,3 +8454,13 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   library's eight dispatches come before the stop in both.
 - **Open after this start:** which pictures lie at PASS_0's five places to read. That needs a start that reaches
   FSR's first dispatch with this build.
+
+## 2026-12-02 - a new rule for the work: the start is where the failure happens
+
+- ExCorvus: "this has to be a rule in some form. the start is where the failures happen not the failure itself."
+- Written into AGENTS.md as rule 12 of the rules for the work, with her words and today's example: device slot 67,
+  asked once seven seconds after the start and refused; every shader then takes the late road, FSR makes its 29
+  passes about 140 seconds late (at its first dispatch instead of at its creation), and the run stops there.
+- The trace of the start of 18:15 it comes from: the first "no" of the start is device slot 67 (log line 384), then
+  slot 57 (line 474); between and after them the program's calculating shaders go through device slot 62 (291
+  reached the card, 2,048 handed back unchanged).
