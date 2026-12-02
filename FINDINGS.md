@@ -9207,7 +9207,7 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 ## 2026-12-02 - "these threads only", piece 2: written in the fork as laid out, checked without the game (not in the port)
 
 - ExCorvus: "Yes, write piece 2".
-- **Written** (E:kd3d-fork, branch `port-threads`, vkd3d; local, not pushed): three numbers "threads meant" at
+- **Written** (E:\vkd3d-fork, branch `port-threads`, vkd3d; local, not pushed): three numbers "threads meant" at
   the end of the block a call brings to a shader, for every root signature (libs/vkd3d/state.c); calculating
   shaders are told where they lie and written with the question of piece 1 (libs/vkd3d-shader/dxil.c); a list
   writes them in each of the three ways the block is written, marks them to be written again with the rest of the
