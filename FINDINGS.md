@@ -7963,3 +7963,13 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   lost too, after the 137 to 142-second marks. The entries "the device is lost without FSR" and "the device is lost a
   second time without FSR" above are to be read with this. Step two (FSR's passes on the door's road) was never walked:
   FSR did not run in either start.
+## 2026-12-02 - as a Series S again, the picture is back (port starts 03:44 and 03:56)
+
+- **03:44:08** (runs/2026-12-02-0344-port), backtracked (9c2ded1), still as a Series X: no FSR, the device lost after
+  the 121.8-second mark, the program stopped at 173.4 s (write at 0, image+0x23cf683); Game Running Time 2:17.
+- ExCorvus, on "since a change, there is no picture" - the console script: "yes it's that". ConsoleMode written back to
+  0x60, the Series S, at 03:55:50.
+- **03:56:00** (runs/2026-12-02-0356-port), as a Series S: **ExCorvus: "the picture is back".** The game's FSR made its
+  passes, its first dispatch at 160.9 s, the device lost right after it (as at 01:41 and 02:21), the program stopped
+  at 192.4 s (the same write at 0, image+0x23cf683); Game Running Time 2:35, frame 975.
+- So the device is lost on both: as a Series X without FSR, and as a Series S right after FSR's first dispatch.
