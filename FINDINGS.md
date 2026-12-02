@@ -8786,3 +8786,35 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   program gone by itself without a word) is not in the log.
 - Added after asking: ExCorvus closed that start herself ("I closed it"). So it ended by her hand at 155 s, before
   FSR's first dispatch; the program did not stop by itself.
+
+## 2026-12-02 - the game talks to our FSR again: AMD's Vulkan FSR beside the program, the detour through the console's upscaler taken out of the port (set up, in the port, not started yet)
+
+- ExCorvus: "i think we are listening to the wrong thing, because we should listen to what the game does with fsr.
+  our fsr doesn't need a door into our driver" / "i am not certain anymore if we chose the vulkan one or the dx12
+  one, but we replaced the fsr with ours and we need to make the game talk to our fsr- this is my mistake too" /
+  "it's not all of the detour, we only untangled half of our mistake. but we need to set it up yes. our weave needs
+  to tell our fsr the word's the game expects of it's fsr".
+- **What the game does with FSR**, from the log of the start of 18:00, the whole of it: one "make" at 24 s (largest
+  render size 1280 x 720, largest output 1920 x 1080), one question right after it, one dispatch at 147 s with one
+  command list and six pictures. Everything of this evening about 29 passes, their pieces and the door lies behind
+  those three calls, inside the console's own upscaler, and only because the port sent the calls there.
+- **Which FSR, from the files on the PC and the record of the night:** in the port lay AMD's D3D12 loader and the
+  weave's own thin file under the D3D12 upscaler's name, which handed the calls back to the installation's
+  upscaler (built at 00:30). AMD's real D3D12 upscaler cannot work in the port (it asks AMD's own D3D12 driver about
+  the device; the port's device is vkd3d's; two starts). AMD's Vulkan FSR, below vkd3d, is the one FSR of the PC
+  that has answered the game: at 00:08 make, ask and the first dispatch all answered 0; four lines later the driver
+  refused to take over large pieces of the program's memory, which has been worked on since.
+- **Set up** (no new code): amd_fidelityfx_loader_dx12.dll and the weave's amd_fidelityfx_upscaler_dx12.dll moved
+  out of the port into C:\whiwhi-alpha\set-aside-detour-fsr; amd_fidelityfx_loader_vk.dll and
+  amd_fidelityfx_upscaler_vk.dll (signed by AMD, signatures valid) moved back from
+  C:\whiwhi-alpha\set-aside-vulkan-fsr beside the program. The weave's border takes the Vulkan loader when the D3D12
+  one is not there: the game's calls go to it with the Vulkan objects behind vkd3d's. The installation's own
+  upscaler stays installed and is not called. docs/BUILD-AND-RUN.md and NOTICE.md say so.
+- **Taken out of the weave again:** the layout of the console's 29 passes for the door (built this evening, tried
+  without the game, never walked in a start), its exported helper, and the setting and running of a pass made that
+  way. weave/d3d12_xs.cpp is as at 5cd56fd. What it showed stands in the entries above and can be repeated with
+  measure/fsr_passes.py.
+- **Her "half of our mistake":** not untangled further here. Open, to ask her: what the other half is.
+- **Not known before the start:** whether the Vulkan road still holds with everything built since 00:08 (the
+  program's memory passing as one, the page table handed to the driver, list slot 80).
+- The sample tests pass (27 of 27).
