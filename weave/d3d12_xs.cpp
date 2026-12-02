@@ -10977,12 +10977,38 @@ std::vector<std::uint8_t> door_container_of_pass(const void* container, unsigned
     while (m.size() < kCodeAt) {
         put32(m, 0);
     }
-    // OPEN, 2026-12-02 (tried on the 29 passes of the installation's library, without the game): every pass's code
-    // piece holds, after the program's end and among its filler, five words that are neither filler nor walked as
-    // instructions (four zero words and one other, counted, not read). A module of the program's has only filler
-    // there, and the read-back below refuses the laid-out module for it, as the door's own reader would. So no pass
-    // is laid out yet. What the five words are has not been looked at; they are not to be dropped or guessed.
-    m.insert(m.end(), piece[2].begin(), piece[2].end());
+    // The code piece is: the program; filler words; one record of five words; filler to the piece's end. The record
+    // (looked at with ExCorvus's word, 2026-12-02, in the 29 passes of the installation's library: only these five
+    // words, nothing of the program) is {a word, 0, 0, 0, 0}, and the word is 1 in its low byte and, above it, twice
+    // the number of words of the program and five more. So it says how long the code is; it is a description, not
+    // something a pass computes with. A module of the program's has no such record (only filler follows its
+    // program), so the module gets the piece up to the record, and the record is checked first: where it does not
+    // say exactly the length of what lies before it, the pass is not laid out.
+    const std::size_t code_words = piece[2].size() / 4;
+    std::size_t record = code_words;
+    while (record > 0 && word_at(piece[2], (record - 1) * 4) == kModuleFillerWord) {
+        --record;  // the filler after the record
+    }
+    const bool has_record = record >= 5 && record < code_words && word_at(piece[2], (record - 1) * 4) == 0 &&
+                            word_at(piece[2], (record - 2) * 4) == 0 && word_at(piece[2], (record - 3) * 4) == 0 &&
+                            word_at(piece[2], (record - 4) * 4) == 0;
+    if (!has_record) {
+        why = "the code piece does not end as the ones read do (a record of five words, then filler)";
+        return none;
+    }
+    record -= 5;  // the record's first word
+    const std::uint32_t length_word = word_at(piece[2], record * 4);
+    const std::size_t program_words = (length_word >> 8) / 2 >= 5 ? (length_word >> 8) / 2 - 5 : 0;
+    bool only_filler = (length_word & 0xff) == 1 && (length_word >> 8) % 2 == 0 && program_words > 0 &&
+                       program_words + 5 <= record;
+    for (std::size_t i = program_words; only_filler && i < record; ++i) {
+        only_filler = word_at(piece[2], i * 4) == kModuleFillerWord;
+    }
+    if (!only_filler) {
+        why = text("the code piece's record (%08x) does not say the length of the program before it", length_word);
+        return none;
+    }
+    m.insert(m.end(), piece[2].begin(), piece[2].begin() + record * 4);
     while ((m.size() - kCodeAt) % 64) {
         put32(m, kModuleFillerWord);
     }
