@@ -11214,6 +11214,7 @@ void second_road(const void* container, unsigned long long bytes) {
     static std::atomic<unsigned long long> seen{0}, unread{0}, other{0}, pairs{0}, same_setup{0}, same_threads{0},
         same_first{0}, same_second{0};
     static std::atomic<int> shown_setup{0}, shown_threads{0}, shown_first{0}, shown_second{0};
+    static std::atomic<unsigned long long> longer{0}, shorter{0};
     const unsigned long long n = seen.fetch_add(1) + 1;
     if (!container || bytes == 0 || bytes > (16u << 20) || !can_read(container, static_cast<std::size_t>(bytes))) {
         unread.fetch_add(1);
@@ -11223,12 +11224,26 @@ void second_road(const void* container, unsigned long long bytes) {
     const Side game = read_side(static_cast<const std::uint8_t*>(container), static_cast<std::size_t>(bytes));
     if (!laid.ok || !game.ok) {
         unread.fetch_add(1);
-    } else if (laid.program.program_bytes != game.program.program_bytes ||
-               std::memcmp(laid.module.data() + laid.program.code_offset, game.module.data() + game.program.code_offset,
-                           laid.program.program_bytes) != 0) {
-        other.fetch_add(1);  // not the same program: nothing to compare
     } else {
-        pairs.fetch_add(1);
+        // The first measuring start (2026-12-02 23:32) found the code different in every one of 1,992: what slot 67
+        // hands over is not the container's machine code. So the code is counted as one more thing that is the same
+        // or not, and the four descriptions are compared either way; the second table (what the shader uses, by
+        // its own registers) says whether the two are the same shader at all.
+        if (laid.program.program_bytes == game.program.program_bytes &&
+            std::memcmp(laid.module.data() + laid.program.code_offset, game.module.data() + game.program.code_offset,
+                        laid.program.program_bytes) == 0) {
+            pairs.fetch_add(1);
+        } else {
+            other.fetch_add(1);
+            (laid.program.program_bytes > game.program.program_bytes ? longer : shorter).fetch_add(1);
+            static std::atomic<int> shown_code{0};
+            if (shown_code.fetch_add(1) < 3) {
+                logf("[pair check] the code differs: laid out %u bytes in %u instructions, the program's container "
+                     "%u bytes in %u instructions\n",
+                     laid.program.program_bytes, laid.program.instructions, game.program.program_bytes,
+                     game.program.instructions);
+            }
+        }
         if (laid.setup == game.setup) {
             same_setup.fetch_add(1);
         } else if (shown_setup.fetch_add(1) < 3) {
@@ -11259,10 +11274,11 @@ void second_road(const void* container, unsigned long long bytes) {
     }
     if ((n & (n - 1)) == 0 || n % 512 == 0) {
         const unsigned long long p = pairs.load();
-        logf("[pair check] %llu looked at: %llu pairs of the same program (%llu another program, %llu not read); of "
-             "the pairs the same: setup word %llu, thread group %llu, first table %llu, second table %llu\n",
-             n, p, other.load(), unread.load(), same_setup.load(), same_threads.load(), same_first.load(),
-             same_second.load());
+        logf("[pair check] %llu looked at: the code the same in %llu, different in %llu (laid out longer %llu, not "
+             "longer %llu), %llu not read; of all that were read the same: setup word %llu, thread group %llu, first "
+             "table %llu, second table %llu\n",
+             n, p, other.load(), longer.load(), shorter.load(), unread.load(), same_setup.load(), same_threads.load(),
+             same_first.load(), same_second.load());
     }
 }
 
