@@ -115,3 +115,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-02-0344-port` | ExCorvus's port start backtracked, still as a Series X: device lost after 122 s, no FSR |
 | `2026-12-02-0356-port` | ExCorvus's port start as a Series S again: the picture is back (her eyes); FSR's first dispatch at 161 s, the device lost right after |
 | `2026-12-02-0422-port` | ExCorvus's port start with list slot 80 carried out: the ray-tracing library sent it several times, then the device was lost |
+| `2026-12-02-1131-port` | ExCorvus's port start as a Series S: the longest yet (3:10, frame 2235); the device lost after the ray-tracing library's dispatches and a held indirect execution |
