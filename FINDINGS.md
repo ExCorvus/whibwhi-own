@@ -7810,3 +7810,22 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   "not provided yet, not implemented" (a slot no start had asked before), and the next submission failed with vr -4
   (VK_ERROR_DEVICE_LOST; log line 2814), the timeline wait too. The program stopped on its own breakpoint at
   image+0x2474606 at 147.0 s. On her screen the driver failed. Which GPU work faulted is not known; left as it failed.
+## 2026-12-02 - slot 80 read: the ray-tracing library's way out when there is no room; the driver's own fault report switched on (built, in the port, not started yet)
+
+- **ExCorvus on 01:41:** "we need to tackle them all. "run this indirect work"-> frame generation? we need to find out
+  what the xboxbvhbuilder asks, it is probably a liar. the last error can stem from both" / "i think slot 80 is a false
+  flag. it is a sorta errorlog if the other things don't work?" / "do it".
+- **Indirect type 105 is not new:** one of the five command signatures the program makes at its start (12-byte records,
+  as a dispatch's); kept as a description only since 2026-11-26, never drawn; the line at 01:41 said "time 33". What it
+  asks is not in the record.
+- **Read in XboxBvhBuilder.dll** (the installation's library, the port's copy; the function at +0x1483d): when the
+  command list's own memory has room (its position +0x18 below its end +0x28) the library writes the command itself, a
+  hardware record of five words (0x4003cc00, a number from its loop, 1, 1, 0x8020); only when there is no room it calls
+  list slot 80 with the same four values (and, a little before, list slot 45 with 2 for room). The weave keeps that
+  room at zero on purpose (a list keeps position == end, the weave's own choice since 2026-11-26), so the library takes
+  this way every time. Slot 80 is a dispatch in the Windows console's form, the fourth value two of the chip's own
+  switches for how the work starts. Answered "not implemented", nothing of it was sent, so it is not what broke the card.
+- **Built** (de6dfcf; weave/d3d12_xs.cpp): vkd3d's configuration is "no_default_heap_robustness,fault": after a lost device
+  vkd3d asks the driver what failed (VK_KHR_device_fault: kind, the card's address, the driver's words) and writes it.
+  Whether AMD's Windows driver offers it is not known. Only a report. 27 of 27; d3d12_xs.dll in the port,
+  weave_files.txt names de6dfcf.
