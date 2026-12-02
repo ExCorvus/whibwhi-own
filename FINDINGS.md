@@ -7766,3 +7766,17 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   PC object behind one, or a place holding one after the call), and what came back; the first six of each kind and
   slot, at most 400. Nothing changes in what is answered. 27 of 27; d3d12_xs.dll in the port, weave_files.txt names
   5d33b34.
+## 2026-12-02 - DEVICE LOST at the port start of 01:28, after the game's FSR got past the bare heap for the first time
+
+- **ExCorvus's start of 01:28:53** (runs/2026-12-02-0128-port), with 5d33b34 (only listening added). For the first
+  time the game's FSR did not stop at the bare heap: it set its passes on the command list (FFX_FSR4_SPD_AUTOEXPOSURE_PASS,
+  FFX_FSR4_PASS_0, ...) and asked them to shine (held: nothing behind them reaches the card yet); its first dispatch
+  came back (107.4 s) and a second (126.6 s).
+- **The graphics device was lost:** from log line 3121, during FSR's first dispatch, the driver refused to take over
+  256 MiB windows of the program's write-combined memory (546 refusals, as at 22:13 and 00:08); from line 7401 the
+  submissions failed with vr -2 (VK_ERROR_OUT_OF_DEVICE_MEMORY), 768 times; line 7787 "the graphics device is gone
+  (0x887a0005)"; line 9001 "THE PC DEVICE IS LOST ... reason 0x8007000e". The program stopped on a breakpoint of its own
+  at image+0x2474606 (126.9 s), the same place as after the driver reset of 22:13. Crash note: Game Running 2:02, frame
+  1007. Whether the driver reset on the screen: to be asked.
+- The calls of the game's FSR handed on unchanged (listened to): resource slot 6, device slots 15 and 38, six each,
+  nothing came back bare.
