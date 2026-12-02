@@ -2676,6 +2676,9 @@ void draw(const Wrap* list, int slot, unsigned long long a1, unsigned long long 
 }
 
 void copy(ID3D12Resource* destination, unsigned x, unsigned y, ID3D12Resource* source, const D3D12_BOX* box) {
+    if (!look::on()) {
+        return;  // the fold look is off: nothing is asked of the device for it (AGENTS.md rule 13)
+    }
     D3D12_RESOURCE_DESC to{}, from{};
     if (destination) {
         to = destination->GetDesc();
@@ -5168,6 +5171,9 @@ void note(const Wrap* list, const Wrap* pipeline, bool ran, bool indirect, unsig
     if (ran) {
         written_eye::note_job(list);
     }
+    if (!measuring()) {
+        return;  // the count of the frame's jobs is for a measuring run (AGENTS.md rule 13)
+    }
     AcquireSRWLockExclusive(&g_lock);
     const unsigned long long n = ++g_jobs[pipeline->shader_print];
     const std::size_t different = g_jobs.size();
@@ -7451,9 +7457,11 @@ std::string where(const void* p) {
 // FSR's pass objects and the names FSR gave them (slot 6).
 std::mutex g_lock;
 std::unordered_map<const void*, std::string> g_names;
+std::atomic<bool> g_any_pass{false};  // set when the console's upscaler makes its first pass
 
 void keep(const Wrap* object) {
     std::lock_guard<std::mutex> hold(g_lock);
+    g_any_pass.store(true, std::memory_order_relaxed);
     g_names.emplace(object, std::string());
 }
 
@@ -7463,6 +7471,9 @@ void let_go(const Wrap* object) {
 }
 
 bool is_fsr(const void* object, std::string* name = nullptr) {
+    if (!g_any_pass.load(std::memory_order_relaxed)) {
+        return false;  // the console's upscaler has made no pass in this start: no lock, no look-up (rule 13)
+    }
     std::lock_guard<std::mutex> hold(g_lock);
     const auto found = g_names.find(object);
     if (found == g_names.end()) {
@@ -17548,6 +17559,9 @@ void window_place(const char* when, HWND window) {
 
 // From PresentX, after each picture; `any` is an object of the PC device.
 void note(unsigned long long shown, HWND window, ID3D12DeviceChild* any) {
+    if (!measuring()) {
+        return;  // asked at every picture handed over; for a measuring run only (AGENTS.md rule 13)
+    }
     std::lock_guard<std::mutex> hold(lock);
     if (!device && any) {
         any->GetDevice(IID_PPV_ARGS(&device));  // kept for the run
