@@ -19676,6 +19676,30 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxCreateContext(void* 
     const unsigned int r = fn ? fn(context, s.head ? s.head : desc, callbacks) : 1u;
     ffx_border::close_list(s);
     ffx_border::note("create", ffx_border::g_create, desc, &s, r);
+    if (r == 0 && context) {
+        // Once, right after the first make that succeeded: AMD's public question "which provider is in use for
+        // this context" (ffx_api.h, FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION). The library beside the program
+        // holds more than one FSR; which one it makes on this card was never asked (ExCorvus, 2026-12-03: "how can
+        // we install our FSR4 into it without danger"; "build it"). Only the name FSR gives itself is written;
+        // nothing inside FSR is read, and nothing is asked again. The thought to ask came from the OptiScaler
+        // project's own description of how FSR 4 is reached from a Vulkan program (ATTRIBUTION.md).
+        static std::atomic<bool> asked{false};
+        if (!asked.exchange(true)) {
+            using Q = unsigned int (*)(void*, void*);
+            static const Q query = ffx_border::windows_fn<Q>("ffxQuery");
+            struct {
+                unsigned long long type;
+                void* next;
+                unsigned long long id;
+                const char* name;
+            } which{6, nullptr, 0, nullptr};
+            const unsigned int answer = query ? query(context, &which) : 1u;
+            const bool named = which.name && can_read(which.name, 1);
+            logf("[fidelityfx] the FSR beside the program, asked once which one it is: \"%.80s\" (its number 0x%llx; "
+                 "the question was answered 0x%x)\n",
+                 named ? which.name : "no name given", which.id, answer);
+        }
+    }
     return r;
 }
 
