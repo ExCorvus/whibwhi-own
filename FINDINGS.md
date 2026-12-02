@@ -9293,3 +9293,12 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - weave/d3d12_xs.cpp is back to its source of 4a3490d and d3d12_xs.dll in the port with it: a list is given no
   memory by the weave. The change (2c4c649) stays in the history.
 - Not understood by me: how the driver comes to the list's memory on the PC. Not guessed further.
+
+## 2026-12-02 - a page to read first: what is settled and what must stay as it is
+
+- ExCorvus: "you just cannot stop breaking one thing when you fix the other" / "i want to be able to have normal
+  sleep and that again and i can't if we keep running in circles" / (a page every session reads before it touches
+  anything) "Yes, write it".
+- READ-FIRST.md, a draft by the agent from the record, for her to correct: what is settled and not to be found
+  again, what is in the port on purpose, what was tried and taken out, where a loading start stops, what is left
+  undecided, and how a sitting goes (one step, an end, stop at the first "stop"). AGENTS.md points to it.
