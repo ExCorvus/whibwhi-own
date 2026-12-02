@@ -7829,3 +7829,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   vkd3d asks the driver what failed (VK_KHR_device_fault: kind, the card's address, the driver's words) and writes it.
   Whether AMD's Windows driver offers it is not known. Only a report. 27 of 27; d3d12_xs.dll in the port,
   weave_files.txt names de6dfcf.
+## 2026-12-02 - Vulkan's own shader check between vkd3d and the driver, for debugging (built, in the port, not started yet)
+
+- **ExCorvus:** "i feel like the reason the driver dies is because we throw the shader at it in raw bytes, when it
+  should be llvm.copysign.f32'ed" / "build them. we have coded copysign doors into our weave before, we can door them
+  somewhere else".
+- **The record:** 2026-11-27, the driver failed on a builder shader in which llvm.copysign.f32's result was never
+  written (dxil-spirv passed over llvm. calls); fixed in the fork (copysign translated, an unknown llvm. call that
+  gives a value refused) and taken upstream. 2026-11-29, ExCorvus's open lead: a lost device "of the shape of the
+  copysign fault"; the way to check it, Khronos' validation layer between vkd3d and the driver, not done.
+- **Built** (058ccb2; weave/d3d12_xs.cpp, beside vkd3d's configuration): while the switch file
+  %LOCALAPPDATA%\whiwhi\vulkan-check exists (made now, for debugging; it is to be taken away afterwards, not left on
+  like the lens was), the weave switches on the Vulkan SDK's validation layer (C:\VulkanSDK\1.4.363.0,
+  VK_LAYER_KHRONOS_validation) before vkd3d starts, with only its shader check (validate_core with check_shaders;
+  image layouts, command buffers, queries, sync, stateless parameters, object lifetimes, thread safety, unique handles,
+  best practices, GPU-assisted checks and printf off), only errors, to port-logs\vulkan-check-<process>.txt. Together
+  with vkd3d's "fault" report (de6dfcf). 27 of 27; d3d12_xs.dll in the port, weave_files.txt names 058ccb2.
