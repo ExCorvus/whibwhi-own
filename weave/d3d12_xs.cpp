@@ -7862,8 +7862,8 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
             *out = wrapped;
             const unsigned long long n = ++reached;
             if (n <= 8 || (n & (n - 1)) == 0) {
-                logf("device slot 62: a calculating shader of the program's (%llu bytes) reached the graphics card "
-                     "through the door; %llu so far, %llu not yet\n",
+                logf("device slot 62: a calculating shader of the program's (%llu bytes) is on the graphics card, "
+                     "written by the door; so far %llu on the card, %llu kept in the program's own form\n",
                      bytes, n, waiting.load());
             }
             want(_ReturnAddress(), "7 pipelines | slot 62, a compute pipeline of the program's own shader | made "
@@ -7878,9 +7878,9 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
         unsigned long long n = 0;
         *out = unchanged::hand_back(pc.CS.pShaderBytecode, bytes, copied, n);
         if (w <= 8 || (w & (w - 1)) == 0) {
-            logf("device slot 62: a calculating shader of the program's (%llu bytes%s) not made yet through the door "
-                 "(the PC device answered 0x%lx; the door's line says why) - handed back unchanged; %llu not yet, "
-                 "%llu reached the card\n",
+            logf("device slot 62: a calculating shader of the program's (%llu bytes%s): the door's reading stopped "
+                 "(the PC device answered 0x%lx; the door's line says where) - the program keeps it in its own form; so "
+                 "far %llu kept, %llu on the card\n",
                  bytes, copied ? "" : ", its bytes could not be copied", static_cast<unsigned long>(hr), w,
                  reached.load());
         }
@@ -11062,7 +11062,7 @@ HRESULT __stdcall slot67_door(Wrap* self, const void* description, const GUID*, 
                     &through, *pc_identifier(kPipeline), &made);
                 if (hr != 0 || !made) {
                     made = nullptr;
-                    why = text("the door did not make it (the PC device answered 0x%lx; the door's own line says why)",
+                    why = text("the door's reading stopped (the PC device answered 0x%lx; the door's own line says where)",
                                static_cast<unsigned long>(hr));
                 }
             }
@@ -11077,17 +11077,18 @@ HRESULT __stdcall slot67_door(Wrap* self, const void* description, const GUID*, 
         *out = wrapped;
         on_card = reached.fetch_add(1) + 1;
         if (shown_made.load(std::memory_order_relaxed) < 3 && few(shown_made, 3)) {
-            logf("device slot 67, %.1f s: a calculating shader of the program's, handed over as finished code, reached "
-                 "the graphics card through the door (thread group %u x %u x %u)\n",
+            logf("device slot 67, %.1f s: a calculating shader of the program's, handed over as finished code, is on "
+                 "the graphics card, written by the door (thread group %u x %u x %u)\n",
                  flow::run_seconds(), wrapped->thread_group[0], wrapped->thread_group[1], wrapped->thread_group[2]);
         }
     } else if (shown_not.load(std::memory_order_relaxed) < 3 && few(shown_not, 3)) {
-        logf("device slot 67, %.1f s: a calculating shader handed over as finished code is not made yet: %s - "
-             "answered \"not yet\", the program takes the second road for it\n",
+        logf("device slot 67, %.1f s: a calculating shader handed over as finished code: %s - the answer given is "
+             "E_PENDING, and the program goes on by its second road\n",
              flow::run_seconds(), why.c_str());
     }
     if ((n & (n - 1)) == 0 && n >= 16) {
-        logf("device slot 67: %llu asked, %llu reached the graphics card, %llu not yet\n", n, on_card, n - on_card);
+        logf("device slot 67: %llu asked; %llu on the graphics card, %llu by the second road\n", n, on_card,
+             n - on_card);
     }
     return made ? 0 : static_cast<HRESULT>(0x8000000AL);  // E_PENDING
 }
