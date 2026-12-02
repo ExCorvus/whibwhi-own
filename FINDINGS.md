@@ -9203,3 +9203,20 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   docs/readings/2026-12-02-plan-these-threads-only.md.
 - Not written. It changes the block every pipeline of the port uses, so it waits for her word.
 - (The line this entry replaces was a broken write of mine: one garbled line, committed a minute before.)
+
+## 2026-12-02 - "these threads only", piece 2: written in the fork as laid out, checked without the game (not in the port)
+
+- ExCorvus: "Yes, write piece 2".
+- **Written** (E:kd3d-fork, branch `port-threads`, vkd3d; local, not pushed): three numbers "threads meant" at
+  the end of the block a call brings to a shader, for every root signature (libs/vkd3d/state.c); calculating
+  shaders are told where they lie and written with the question of piece 1 (libs/vkd3d-shader/dxil.c); a list
+  writes them in each of the three ways the block is written, marks them to be written again with the rest of the
+  block, and sets them back to "all" after a dispatch that named fewer (libs/vkd3d/command.c). Nothing names
+  fewer yet.
+- **Came up while writing:** with descriptor heaps the block cannot fall back to a uniform block, so there the
+  numbers are added only while the block stays within 256 bytes; otherwise that root signature's shaders are
+  written without the question and a line says so.
+- **Checked without the game:** the fork builds; the door's own test "all as expected"; Khronos' checker. None of
+  them can see whether the numbers reach a shader.
+- **Not in the port.** With this piece alone there, every calculating shader would be told "all" and a start
+  should look as before; calculating work stopping would show a place where the numbers are not written.
