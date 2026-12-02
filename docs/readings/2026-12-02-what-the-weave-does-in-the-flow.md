@@ -26,6 +26,24 @@ These run in every port start. None changes an answer.
 | 8 | weave/xcrdapi.cpp, the storage tally | every storage request | counts the request in tables by file and kind (text keys) and writes them out in tally lines: 1,086 of the 3,260 lines of the last start |
 | 9 | log lines in the call paths | every call that has one | each kind is cut off after its first few lines, so little is written; the test of the counter stays in the call |
 
+## A, worked through the same evening (ExCorvus: "Yes, begin part A")
+
+**Two items of the table above were wrong.** Items 1 and 2 (`constants_measure::note`, `writers::note_unanswered`)
+have no switch of their own, but every place that calls them asks `writers::on()` first, which is "a measuring run
+with the first way". They do not run in the port. I had read the helpers and not the places that call them.
+
+What was done with the others (weave/d3d12_xs.cpp, weave/xcrdapi.cpp; no answer changed):
+
+| # | what | now |
+| --- | --- | --- |
+| 3 | the count of the frame's calculating jobs | only in a measuring run |
+| 4 | the count of held draws and dispatches | **left as it is**: one number counted up, and its line is how the log says that work was not run (rule 9: "the weave still hands them back, and its log says so") |
+| 5 | the fold look's question about both pictures of a copy | asks only when the look is on |
+| 6 | the question "is the device lost" at every picture handed over | only in a measuring run (vkd3d's own line says when a device is lost) |
+| 7 | the listening at the console's upscaler | the code stays, because it is also what answers that upscaler when it is used; while it has made no pass in a start, the test is one flag, no lock and no look-up |
+| 8 | the storage tally | outside a measuring run only the number of requests carried out is counted; no name is put together for each request and waits are not counted by file. Requests **not** carried out are still counted and written by file and reason |
+| 9 | the counter tests of cut-off log lines | not touched |
+
 ## B. Already beside the flow (for orientation)
 
 Switched off outside a measuring run (`measuring()`, WHIWHI_MEASURE=1, since 2026-11-28): the rhythm of frames
