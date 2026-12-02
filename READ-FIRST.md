@@ -33,6 +33,7 @@ in practice.
 - AMD's Vulkan FSR beside the program (`amd_fidelityfx_loader_vk.dll`, `amd_fidelityfx_upscaler_vk.dll`). The
   detour back to the console's upscaler is set aside and stays set aside.
 - The graphics library of the fork's branch `port-notes`: the door writes no notes outside a measuring run.
+  Since 2026-12-02 late with one correction: the door's typed buffer store names all four of its values.
 - No note files, tallies by file, or counts inside the program's calls (the size file, the storage tally by name,
   the frame's job count, the sound decoder's warnings).
 - Device slot 67 makes the program's compute pipelines from the four pieces it is handed, through the door
