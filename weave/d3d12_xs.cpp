@@ -1081,6 +1081,10 @@ void* to_pc(void* value) {
 
 namespace fsr_shader {
 bool from_game_fsr(void* returns_to);
+void heard_view(int slot, void* returns_to, void* pc_resource, const void* description,
+                unsigned long long pc_cpu_handle);
+void heard_table(const Wrap* list, unsigned parameter, unsigned long long handle, bool in_heap);
+void heard_constants(const Wrap* list, unsigned parameter, unsigned long long address);
 void heard_forward(const Wrap* self, int slot, void* const* arguments, void* returns_to, HRESULT result);
 }
 
@@ -3109,6 +3113,11 @@ void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
     }
     using Fn = void(__stdcall*)(void*, void*, void*, void*, void*, void*, void*);
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a[1], a[2], a[3], a[4], a[5], a[6]);
+    if (Slot == 18 || Slot == 19) {
+        // A view the game's FSR makes for one of its passes: written down for the map of its passes (fsr_shader).
+        fsr_shader::heard_view(Slot, _ReturnAddress(), a[1], Slot == 19 ? a3 : a2,
+                               reinterpret_cast<unsigned long long>(a[First]));
+    }
     if (look::on() && Slot >= 18 && Slot <= 21) {
         // The view as the rectangle look tells it: (resource, description, handle), the writable one (resource,
         // counter, description, handle). The description starts with its format and its dimension.
@@ -3616,6 +3625,9 @@ void __stdcall w_list_root_table(Wrap* self, unsigned int index, unsigned long l
     const bool ready = graphics_or_compute_root(self, Graphics);
     unsigned long long pc = 0;
     const bool in_heap = index < 64 && gpu_handle_in_heap(handle, pc);
+    if (!Graphics && fsr_shader::from_game_fsr(_ReturnAddress())) {
+        fsr_shader::heard_table(self, index, in_heap ? pc : handle, in_heap);
+    }
     if (trail::on()) {
         trail::note("list %p slot %d, %s table: parameter %u, handle %s%s", static_cast<void*>(self), 35 + Graphics,
                     Graphics ? "graphics" : "compute", index, handle_place(handle).c_str(),
@@ -3775,6 +3787,9 @@ void __stdcall w_list_root_view(Wrap* self, unsigned int index, unsigned long lo
     constexpr int kind = (Slot - 41) / 2;  // 0 constant buffer, 1 read-only buffer, 2 writable buffer
     static const char* const kinds[3] = {"constant buffer", "read-only buffer", "writable buffer"};
     static std::atomic<int> shown{0}, refused{0};
+    if (!graphics && fsr_shader::from_game_fsr(_ReturnAddress())) {
+        fsr_shader::heard_constants(self, index, address);
+    }
     trail::note("list %p slot %d, %s root %s: parameter %u, address 0x%llx", static_cast<void*>(self), Slot,
                 graphics ? "graphics" : "compute", kinds[kind], index, address);
     if (!root_ready(self, graphics, Slot, refused)) {
@@ -7514,6 +7529,183 @@ void fill_listeners(void** vt, std::integer_sequence<int, Is...>) {
     ((vt[Is + 3] = reinterpret_cast<void*>(&listen<Is + 3>)), ...);
 }
 
+// The map of FSR's passes (ExCorvus, 2026-12-02: "fsr's shaders are raytracing and when you read how they work you
+// need to be careful. they are the key to all of this probably. these are probably hidden textures or something" /
+// "Yes, build it"). Listening only; no answer changes and nothing of a pass's code is read:
+//   * what each view FSR makes names (device slots 18 and 19, the public "a view to read" and "a view to write"):
+//     the picture's size, format and the name FSR gave it (resource slot 6, the public SetName), kept by its place
+//     in the heap;
+//   * which table FSR sets at which root parameter of its list (list slot 35), and which constants (list slot 41);
+//   * at each "asks to shine": the tables and constants set at that moment, and for each table the views FSR made
+//     at its places, one after the other until a place FSR made no view at.
+struct HeardView {
+    int slot = 0;  // 18 a view to read, 19 a view to write
+    unsigned view_format = 0, view_dimension = 0;
+    bool of_nothing = true;
+    unsigned long long width = 0;
+    unsigned height = 0, depth = 0, mips = 0, format = 0, dimension = 0;
+    const void* pc = nullptr;
+};
+struct HeardArgument {
+    int kind = 0;  // 1 a table, 2 constants
+    bool in_heap = false;
+    unsigned long long value = 0;
+};
+std::mutex g_map_lock;
+std::map<unsigned long long, HeardView> g_heard_views;                   // by the PC heap's own place (its handle)
+std::map<const void*, std::string> g_heard_names;                         // a PC resource's name, as FSR gave it
+std::map<const Wrap*, std::map<unsigned, HeardArgument>> g_heard_arguments;  // per list, by root parameter
+std::atomic<int> g_views_said{0};
+
+void heard_name(const void* pc_resource, const void* name) {
+    if (!pc_resource || !name || !can_read(name, 2)) {
+        return;
+    }
+    std::string text;
+    const wchar_t* w = static_cast<const wchar_t*>(name);
+    for (int i = 0; i < 63 && can_read(w + i, 2) && w[i]; ++i) {
+        text.push_back(w[i] >= 32 && w[i] < 127 ? static_cast<char>(w[i]) : '?');
+    }
+    std::lock_guard<std::mutex> hold(g_map_lock);
+    g_heard_names[pc_resource] = text;
+}
+
+void heard_view(int slot, void* returns_to, void* pc_resource, const void* description,
+                unsigned long long pc_cpu_handle) {
+    if (!from_game_fsr(returns_to) || !pc_cpu_handle) {
+        return;
+    }
+    HeardView v;
+    v.slot = slot;
+    if (description && can_read(description, 8)) {
+        std::memcpy(&v.view_format, description, 4);
+        std::memcpy(&v.view_dimension, static_cast<const unsigned char*>(description) + 4, 4);
+    }
+    if (pc_resource) {
+        const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(pc_resource)->GetDesc();
+        v.of_nothing = false;
+        v.width = d.Width;
+        v.height = d.Height;
+        v.depth = d.DepthOrArraySize;
+        v.mips = d.MipLevels;
+        v.format = static_cast<unsigned>(d.Format);
+        v.dimension = static_cast<unsigned>(d.Dimension);
+        v.pc = pc_resource;
+    }
+    std::string name;
+    {
+        std::lock_guard<std::mutex> hold(g_map_lock);
+        g_heard_views[pc_cpu_handle] = v;
+        const auto found = g_heard_names.find(pc_resource);
+        if (found != g_heard_names.end()) {
+            name = found->second;
+        }
+    }
+    if (g_views_said.fetch_add(1) < 96) {
+        if (v.of_nothing) {
+            logf("[fsr map] FSR makes a view to %s of nothing (view format %u, kind %u) at heap place 0x%llx\n",
+                 slot == 19 ? "write" : "read", v.view_format, v.view_dimension, pc_cpu_handle);
+        } else {
+            logf("[fsr map] FSR makes a view to %s of \"%s\" (%llu x %u x %u, %u level(s), format %u; view format %u, "
+                 "kind %u) at heap place 0x%llx\n",
+                 slot == 19 ? "write" : "read", name.c_str(), v.width, v.height, v.depth, v.mips, v.format,
+                 v.view_format, v.view_dimension, pc_cpu_handle);
+        }
+    }
+}
+
+void heard_table(const Wrap* list, unsigned parameter, unsigned long long handle, bool in_heap) {
+    std::lock_guard<std::mutex> hold(g_map_lock);
+    HeardArgument& a = g_heard_arguments[list][parameter];
+    a.kind = 1;
+    a.in_heap = in_heap;
+    a.value = handle;
+}
+
+void heard_constants(const Wrap* list, unsigned parameter, unsigned long long address) {
+    std::lock_guard<std::mutex> hold(g_map_lock);
+    HeardArgument& a = g_heard_arguments[list][parameter];
+    a.kind = 2;
+    a.in_heap = false;
+    a.value = address;
+}
+
+// At a "shine": what is set on the list now. A table's places are walked through the heap it lies in (the PC's
+// shader-visible start and the PC's own start of the same heap are the same places).
+void say_at_shine(const Wrap* list, const std::string& pass) {
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) >= 64) {
+        return;
+    }
+    std::map<unsigned, HeardArgument> arguments;
+    {
+        std::lock_guard<std::mutex> hold(g_map_lock);
+        const auto found = g_heard_arguments.find(list);
+        if (found != g_heard_arguments.end()) {
+            arguments = found->second;
+        }
+    }
+    if (arguments.empty()) {
+        logf("[fsr map] %s shines with nothing FSR set on list %p heard\n", pass.c_str(), static_cast<const void*>(list));
+        return;
+    }
+    for (const auto& [parameter, a] : arguments) {
+        if (a.kind == 2) {
+            logf("[fsr map] %s shines with constants at root parameter %u: address 0x%llx\n", pass.c_str(), parameter,
+                 a.value);
+            continue;
+        }
+        if (!a.in_heap) {
+            logf("[fsr map] %s shines with a table at root parameter %u that lies in no heap shaders can see (0x%llx)\n",
+                 pass.c_str(), parameter, a.value);
+            continue;
+        }
+        unsigned long long cpu = 0, step = 0;
+        AcquireSRWLockShared(&g_heaps_lock);
+        for (const HeapRange& r : g_heaps) {
+            if (r.pc_gpu && a.value >= r.pc_gpu && a.value < r.pc_gpu + r.bytes) {
+                cpu = r.pc_cpu + (a.value - r.pc_gpu);
+                step = g_device && g_device->pc
+                           ? static_cast<ID3D12Device*>(g_device->pc)
+                                 ->GetDescriptorHandleIncrementSize(static_cast<D3D12_DESCRIPTOR_HEAP_TYPE>(r.type))
+                           : 0;
+                break;
+            }
+        }
+        ReleaseSRWLockShared(&g_heaps_lock);
+        std::string places;
+        int count = 0;
+        for (int k = 0; cpu && step && k < 32; ++k) {
+            HeardView v;
+            std::string name;
+            {
+                std::lock_guard<std::mutex> hold(g_map_lock);
+                const auto found = g_heard_views.find(cpu + k * step);
+                if (found == g_heard_views.end()) {
+                    break;
+                }
+                v = found->second;
+                const auto named = g_heard_names.find(v.pc);
+                if (named != g_heard_names.end()) {
+                    name = named->second;
+                }
+            }
+            char part[224];
+            if (v.of_nothing) {
+                std::snprintf(part, sizeof(part), " | place %d: to %s, of nothing", k, v.slot == 19 ? "write" : "read");
+            } else {
+                std::snprintf(part, sizeof(part), " | place %d: to %s \"%s\" %llu x %u, format %u (view format %u)", k,
+                              v.slot == 19 ? "write" : "read", name.c_str(), v.width, v.height, v.format, v.view_format);
+            }
+            places += part;
+            ++count;
+        }
+        logf("[fsr map] %s shines with a table at root parameter %u (heap place 0x%llx): %d view(s) FSR made there in a "
+             "row%s\n",
+             pass.c_str(), parameter, cpu, count, places.empty() ? " - none heard at its first place" : places.c_str());
+    }
+}
+
 // What FSR does with a pass on a command list: setting it, and asking it to shine (its work, held for now).
 void heard_on_list(const Wrap* list, const void* pipeline, const char* what) {
     static std::atomic<int> shown{0};
@@ -7524,12 +7716,18 @@ void heard_on_list(const Wrap* list, const void* pipeline, const char* what) {
     if (shown.fetch_add(1) < 48) {
         logf("[fsr shader] list %p: %s %s\n", static_cast<const void*>(list), what, name.c_str());
     }
+    if (std::strncmp(what, "FSR asks", 8) == 0) {
+        say_at_shine(list, name);
+    }
 }
 
 // The calls of the game's FSR that the weave hands on by the public order unchanged (forward_thunk; ExCorvus,
 // 2026-12-02: "build it"): listened to, the first six of each kind and slot, at most 400 - which slot, from where,
 // each argument as an object (a wrapper, a bare PC object, a place holding one after the call), and what came back.
 void heard_forward(const Wrap* self, int slot, void* const* a, void* returns_to, HRESULT result) {
+    if (slot == 6 && self->pc && std::strstr(self->kind ? self->kind : "", "resource")) {
+        heard_name(self->pc, a[0]);  // the public SetName: the name FSR gives one of its pictures
+    }
     static std::mutex lock;
     static std::map<std::pair<int, int>, int> seen;
     static int total = 0;
@@ -7556,6 +7754,8 @@ void heard_forward(const Wrap* self, int slot, void* const* a, void* returns_to,
 }
 
 }  // namespace fsr_shader
+
+void note_fsr_declared(const Wrap* object, const void* container, unsigned long long bytes);
 
 HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, void* zero2, void* identifier,
                                   void** out) {
@@ -7598,6 +7798,7 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
             Wrap* const kept = unchanged::hand_back(pc.CS.pShaderBytecode, bytes, copied, n);
             kept->kind = "pipeline state (the game's FSR's own shader, kept as FSR gave it)";
             fsr_shader::fill_listeners(kept->vt, std::make_integer_sequence<int, kVtableSlots - 3>{});
+            note_fsr_declared(kept, pc.CS.pShaderBytecode, bytes);
             kept->vt[6] = reinterpret_cast<void*>(&fsr_shader::name_it);
             kept->vt[7] = reinterpret_cast<void*>(&w_get_device);
             kept->vt[11] = reinterpret_cast<void*>(&fsr_shader::slot11);
@@ -8494,6 +8695,75 @@ std::string describe_root_signature(const void* blob, std::size_t size) {
     }
     reader->Release();
     return text;
+}
+
+// What a pass of the game's FSR declares about itself, in the public parts of its container - never its code (the
+// 'ACCC' part is not opened): from 'PSV0' (the public layout) the thread-group size, the lane counts and the list of
+// resources it reads and writes; from 'RTS0' its root signature, read by Windows' own reader. Written once a pass.
+void note_fsr_declared(const Wrap* object, const void* container, unsigned long long bytes) {
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) >= 40 || !container || bytes < 32 || bytes > (1u << 24) ||
+        !can_read(container, static_cast<std::size_t>(bytes))) {
+        return;
+    }
+    const auto* data = static_cast<const std::uint8_t*>(container);
+    const whiwhi::weave::ShaderContainer parts = whiwhi::weave::read_shader_container(data, static_cast<std::size_t>(bytes));
+    if (!parts.ok()) {
+        logf("[fsr map] object %p: its container's parts could not be read\n", static_cast<const void*>(object));
+        return;
+    }
+    std::string text;
+    char part[160];
+    const whiwhi::weave::ShaderChunk* psv = chunk_named(parts, "PSV0");
+    if (psv && static_cast<std::uint64_t>(psv->offset) + 8 + psv->size <= bytes && psv->size >= 8) {
+        const std::uint8_t* payload = data + psv->offset + 8;
+        std::uint32_t info = 0;
+        std::memcpy(&info, payload, 4);
+        if (info >= 24 && 4ull + info <= psv->size) {
+            std::uint32_t lanes[2] = {};
+            std::memcpy(lanes, payload + 4 + 16, 8);
+            std::snprintf(part, sizeof(part), "lanes %u to %u", lanes[0], lanes[1]);
+            text += part;
+        }
+        if (info >= 48 && 4ull + info <= psv->size) {
+            std::uint32_t threads[3] = {};
+            std::memcpy(threads, payload + 4 + 36, 12);
+            std::snprintf(part, sizeof(part), ", thread group %u x %u x %u", threads[0], threads[1], threads[2]);
+            text += part;
+        }
+        const whiwhi::weave::DeclaredResources declared = whiwhi::weave::read_declared_resources(payload, psv->size);
+        if (!declared.found) {
+            text += "; its resource list could not be read (" + declared.reason + ")";
+        } else {
+            unsigned samplers = 0, constants = 0, reads = 0, writes = 0;
+            std::string each;
+            for (const whiwhi::weave::DeclaredResource& r : declared.resources) {
+                const char* kind = r.type == 1 ? "sampler" : r.type == 2 ? "constants"
+                                   : r.type >= 3 && r.type <= 5 ? "read" : r.type >= 6 && r.type <= 9 ? "write" : "other";
+                samplers += r.type == 1;
+                constants += r.type == 2;
+                reads += r.type >= 3 && r.type <= 5 ? r.upper - r.lower + 1 : 0;
+                writes += r.type >= 6 && r.type <= 9 ? r.upper - r.lower + 1 : 0;
+                if (each.size() < 700) {
+                    std::snprintf(part, sizeof(part), " %s(type %u) space %u registers %u-%u;", kind, r.type, r.space,
+                                  r.lower, r.upper);
+                    each += part;
+                }
+            }
+            std::snprintf(part, sizeof(part), "; declares %u to read, %u to write, %u constants, %u sampler(s):", reads,
+                          writes, constants, samplers);
+            text += part;
+            text += each;
+        }
+    } else {
+        text += "no 'PSV0' part";
+    }
+    logf("[fsr map] object %p (%llu bytes): %s\n", static_cast<const void*>(object), bytes, text.c_str());
+    const whiwhi::weave::ShaderChunk* rts = chunk_named(parts, "RTS0");
+    if (rts && static_cast<std::uint64_t>(rts->offset) + 8 + rts->size <= bytes) {
+        logf("[fsr map] object %p, its own root signature: %s\n", static_cast<const void*>(object),
+             describe_root_signature(data + rts->offset + 8, rts->size).c_str());
+    }
 }
 
 bool shader_check_on();
