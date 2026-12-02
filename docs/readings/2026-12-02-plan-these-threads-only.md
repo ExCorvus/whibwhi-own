@@ -86,6 +86,20 @@ So piece 2 needs no new kind of road: three more numbers behind the root paramet
 the shader's root signature uses. **Still to be settled while building:** whether there is always room for three
 more numbers in the first way (it has an upper size), and what is done where there is not.
 
+## Piece 1, built and checked without the game (ExCorvus: "write carefully. we get there")
+
+In the fork's shader stage, on a branch `port-threads` made from the port's state (dxil-spirv eb56768a; nothing of
+it is in the port, and vkd3d does not ask for it yet). A calculating shader can be written with the question in
+front of its work: the work becomes a function of its own, unchanged, and the entry compares the thread's place in
+the whole dispatch with three counts that come as root constant words, and calls the work only below them. It is
+off unless asked for, so every shader the port has today comes out as before.
+
+Checked: the fork builds; the door's own test says "all as expected", with one more case - one of its shaders
+written with the question, which has to hold the call of its work and the thread's place - and Khronos' checker
+finds that shader valid. Not checked, and not checkable without the card: that the right threads then do the work.
+
+Pieces 2, 3 and 4 are not begun.
+
 ## What it costs
 
 One comparison at the start of every thread of every calculating shader the fork writes. That is work in the
