@@ -5781,6 +5781,33 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a1, a2, a3, a4, a5);
 }
 
+// Console list slot 80: a dispatch in the Windows console's form (groups across, down, deep; then the chip's own
+// switches for how the work starts). Read in the installation's XboxBvhBuilder.dll (fn +0x1483d, FINDINGS 2026-12-02
+// "slot 80 read"): with room in the list's own memory the library writes the same dispatch as a hardware record
+// (0x4003cc00, the groups, the switches 0x8020); the weave keeps that room at zero, so the library sends it here.
+// Until 2026-12-02 it was answered "not provided yet, not implemented" and the work never ran; in the starts of 02:21,
+// 03:44 and 03:56 the device was lost right after it. Carried out as the program's other dispatches are (list slot
+// 14, Dispatch): on the PC list with the calculating shader set before it, held like any other where that shader was
+// handed back (ExCorvus: "build that yes"). The switches are written down, not carried: the PC list starts a dispatch
+// its own way.
+void __stdcall w_list_console_dispatch(Wrap* self, void* across, void* down, void* deep, void* switches, void* a5,
+                                       void* a6) {
+    static std::atomic<int> shown{0};
+    const auto groups = [](void* v) {
+        return reinterpret_cast<void*>(static_cast<unsigned long long>(
+            static_cast<unsigned int>(reinterpret_cast<unsigned long long>(v))));
+    };
+    if (shown.fetch_add(1) < 8) {
+        logf("command list slot 80: a dispatch in the Windows console's form, %u x %u x %u groups, the chip's switches "
+             "0x%x (arguments 5 and 6: %p %p; returns to %p) - carried out as a dispatch on the PC list\n",
+             static_cast<unsigned int>(reinterpret_cast<unsigned long long>(across)),
+             static_cast<unsigned int>(reinterpret_cast<unsigned long long>(down)),
+             static_cast<unsigned int>(reinterpret_cast<unsigned long long>(deep)),
+             static_cast<unsigned int>(reinterpret_cast<unsigned long long>(switches)), a5, a6, _ReturnAddress());
+    }
+    w_list_draw<14>(self, groups(across), groups(down), groups(deep), nullptr, nullptr);
+}
+
 // Console list slot 48 (answered always since 2026-12-01, before only with the first way on; old map: the public
 // IASetVertexBuffers, four slots lower in the public order): (first slot, count, views). Measured at the program's calls (run 2026-11-29
 // 05:43): a view is the public 16-byte one - the address of the vertices in the program's memory, their size in
@@ -6421,6 +6448,7 @@ Wrap* wrap_kind(void* pc, int kind) {
                  {52, reinterpret_cast<void*>(&w_list_clear_target)},
                  {53, reinterpret_cast<void*>(&w_list_clear_writable_uint)},
                  {61, reinterpret_cast<void*>(&w_list_execute_indirect)},
+                 {80, reinterpret_cast<void*>(&w_list_console_dispatch)},
                  {139, reinterpret_cast<void*>(&w_list_begin)},
                  {148, reinterpret_cast<void*>(&w_list_upload_memory)}});
             list->recording.store(true);  // a PC list is recording when it is created
