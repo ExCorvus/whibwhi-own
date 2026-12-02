@@ -8888,3 +8888,21 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   the drawing queue, shaders made inside the request, the storage's unpacking), each of which needs its proper
   answer and a plan first.
 - The sample tests pass (27 of 27).
+
+## 2026-12-02 - what the weave does inside the program's calls: a first list (read only, nothing built)
+
+- ExCorvus: "we are doing this for days, why do you still not understand these baseline things we talked about so
+  often.." / (a going-through, slowly, as a list first) "yes, please".
+- The list is docs/readings/2026-12-02-what-the-weave-does-in-the-flow.md. In short:
+  - **Nine places that watch or count inside the program's calls with no switch**, among them a sentence written
+    and counted at every constant-buffer view, a table entry for every view not answered, a count of every
+    calculating job, a question to the device at every picture handed over, the whole listening at the console's
+    upscaler (which is not called any more), and the storage tally (a third of the last start's log).
+  - **Already beside the flow:** what the measuring switch of 2026-11-28 covers, the lens and its looks (off), and
+    what was taken out this evening.
+  - **Four places of real work in the program's line:** the follow (all placed textures read again once a second,
+    the changed ones copied onto the card in the program's drawing queue), pipelines made inside the request, the
+    storage's unpacking, and the work that is held and so missing from the frame.
+  - **Not looked at yet:** most of the graphics library outside its call paths, three other libraries, and the
+    fork's own notes about each shader.
+- Nothing was changed. The order of work is hers.
