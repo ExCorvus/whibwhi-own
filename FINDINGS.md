@@ -9461,3 +9461,21 @@ ExCorvus: "i started and halted before the driver crashed". No fault, no lost de
 - **What it means for the door, if the reading holds:** the door was taught the container's code and its ways (where the setup words are, which register brings what). Code from another compiler may keep other ways. The 123 pipelines slot 67 gave the card were laid out by the container's ways. Whether that is right is exactly what the corrected measuring shows.
 
 Files: `runs/2026-12-02-2332-port/`.
+
+## 2026-12-02 23:44 - the pair check's answer: the same shader written out twice; one reading of mine wrong, one right (ExCorvus's measuring start)
+
+ExCorvus: "the game is shaded twice?" (answered: each shader exists twice, only one of the two is used) / "i have started and stopped shortly before crash". No fault, no lost device.
+
+Of 2,048 looked at, 1,992 read on both sides: the code the same in 0; the thread group the same in 1,992; the second table the same in 1,230; the setup word the same in 643; the first table the same in 50.
+
+- **It is the same shader, written out twice.** The thread group agrees in every pair and what the shader uses agrees in most, while the code differs in every pair by a few instructions (376 bytes in 62 instructions against 380 in 66; 276 in 47 against 280 in 49). So the next container on the thread is the same shader, and slot 67 carries its own finished form of it. Which program wrote which form is not shown.
+- **My reading of the thread group is right:** all 1,992.
+- **My reading of the setup word is not contradicted:** it differs from the container's in 1,349, but each form of the code has its own. Where the two were written down they differ in one thing, how many thread numbers the shader is given, and the two codes differ by a few instructions. That fits; it is not proof.
+- **My reading of the root constants was wrong.** The note's number was taken as how many constants there are; laid out it said 4 where the program's own container, for the same root signature, says 1. **Corrected** (weave/d3d12_xs.cpp): how many values a parameter of root constants holds is taken from the root signature, by its parameter number. A count too large named registers that are not constants and hid them from the door's checks.
+- **The first table differs almost always, and mostly that is as it should be:** the container names every table place the shader declares, the note only the ones its finished code uses.
+- **Not understood, left:** in 762 pairs the note has a line the container has not, of the form {300, a place, register 0, 0x40, 0x404}: something the finished form reads through the first table at register 0 that the other form does not.
+- **The measuring is out again** (the comparing taken out of weave/d3d12_xs.cpp, the switch folder removed), as said before it was built.
+
+So the laying-out stood on two readings, and one of them (the constants) was wrong; with it corrected, what slot 67 hands the door is right as far as this measure can see. Why only 123 of 2,048 are made is then the door's own limits, the same on both roads: the thread numbers, the registers at the start, the samplers from no table, the plain reads from the heap.
+
+Checked without the game: it builds, 27 of 27 sample tests pass. In the port, not yet started. Files: `runs/2026-12-02-2344-port/`.
