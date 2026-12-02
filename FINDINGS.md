@@ -7845,3 +7845,16 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   image layouts, command buffers, queries, sync, stateless parameters, object lifetimes, thread safety, unique handles,
   best practices, GPU-assisted checks and printf off), only errors, to port-logs\vulkan-check-<process>.txt. Together
   with vkd3d's "fault" report (de6dfcf). 27 of 27; d3d12_xs.dll in the port, weave_files.txt names 058ccb2.
+## 2026-12-02 - Vulkan's validation layer cannot run in the program's process: the installation's C++ runtime (port starts 02:09, 02:11, 02:12)
+
+- **ExCorvus:** "it completely crashed, i cannot even open it anymore". Three starts (runs/2026-12-02-0209-port,
+  -0211-port, -0212-port), each stopped at about 1.4 s while vkd3d made its Vulkan instance: a read at address 0 in
+  msvcp140.dll +0x12f70, called from VkLayer_khronos_validation.dll (the Vulkan SDK 1.4.363.0's layer). The process's
+  msvcp140.dll is the installation's own Microsoft C++ runtime (14.29), which Windows gives to everything in the
+  process; the layer was built against a newer one - the same trap as 2026-11-26, when leaning on the installation's
+  copy made a lock in the graphics library read address 0, and why the weave carries its own runtime inside
+  (weave/CMakeLists.txt). The validation file stayed empty. Also in the call path: graphics-hook64.dll (OBS's capture
+  hook), amdvlk64.dll, vulkan-1.dll.
+- **Undone at once:** the switch file %LOCALAPPDATA%\whiwhi\vulkan-check set aside to
+  %LOCALAPPDATA%\whiwhi\set-aside-vulkan-check; without it the weave does not switch the layer on (058ccb2 unchanged),
+  and the port starts as before. vkd3d's "fault" report stays on.
