@@ -1,0 +1,108 @@
+
+###### DEBUG INFO ######
+
+========= SYSTEM INFO =========
+Game Running Time: 0h:2m:25s
+Game Timestamp: [T:40363554]
+Game State: Game Running [T:40236789]
+Frame: 939
+Paused: No
+Streaming Requests: 1210
+TileHeap: used (2888Mb) - total (3977Mb)
+
+========= MEMORYINFO =========
+Game Virtual: 947108976/1218445296
+Resource Virtual: 0/0
+Game Physical: 1286036992/1339031552
+Resource Physical: 0/0
+Unused: 0/203423728
+Pool: 267235728/270532592
+OS: 0/0
+Game External: 0/0
+OS External: 0/0
+
+========= MISC INFO =========
+Game Environment: prod
+Game Locale: EU
+Game SKU: ROW
+TitleID: 7952987a
+Conole Type: Lockhart
+Sandbox: RETAIL
+Version: 930.048.020-vb_sub_story
+Camera Position: <1846.999878, 147.269882, 5.390000>
+Camera Front: <-0.000000, 1.000000, 0.000000>
+Game Time: (3:0)
+System Language: German
+
+========= MISSION =========
+Current Mission Name: 0x98c85f2a [F:934]
+Current Mission Stage: 0x98c85f2a [F:934]
+Last Mission Name: 0x98c85f2a
+Current SRL Name: fbk_stry000_FBK_STRY000_INTRO_min [T:40277695]
+Current SRL State: Prestream [T:40290612]
+
+========= ANIMSCENE =========
+Current AnimScene: 0xe9f5cf99 [T:40327848]
+
+========= SCRIPT =========
+Current script program: 0x0 [T:40327988]
+Currently running script threads: 5
+   - (2) 0x5b5eeffe [T:40270847]
+   - (24) 0x2f44071a [T:40274797]
+   - (25) 0xcbc14f15 [T:40274863]
+   - (26) 0x889f3695 [T:40274898]
+   - (28) 0xf024c932 [T:40275496]
+
+========= PLAYER =========
+Position: <-1782.699951, -1913.000000, 5.027989> [T:40275463]
+Wanted Level: 0 [T:0]
+Arrest State: None [T:0]
+Player Health: 130.00/130.00 [T:40271351]
+Health State: Healthy [T:0]
+Current Vehicle:  [T:40327990]
+
+========= POOLS =========
+ - NOTHING: 0/0
+ - BUILDING: 8442/22500
+ - VEHICLE: 166/700
+ - PED: 87/600
+ - OBJECT: 6781/27500
+ - PORTAL: 16/700
+ - MLO: 9/120
+ - NOTINPOOLS: 0/0
+ - PARTICLESYSTEM: 43/512
+ - LIGHT: 673/8000
+ - LIGHTEMITTER: 238/3000
+ - COMPOSITE: 0/0
+ - INSTANCE_LIST: 21006/45000
+ - GRASS_INSTANCE_LIST: 2412/9000
+ - VEHICLEGLASSCOMPONENT: 0/128
+
+========= PEDS =========
+Peds: 87/600 (real: 64, dummy: 23)
+ - mission: 24
+ - scenario: 0
+ - wander: 43
+ - perschar: 5
+ - other: 0
+
+========= VEHICLES =========
+Cars: 166/700 (real: 3(0 traffic), dummy: 0, superdummy: 156) - clones: 0
+ - ambient: 132
+ - mission: 32
+ - parked: 2
+ - reusePool: 0
+ - scriptExtensions: 31
+ - scriptHandlers: 31
+
+========= NETWORK =========
+
+========= ANIMMISC =========
+Misc Pool Usages:
+ - CObjects: 6781
+ - CMoveObjects: 80
+ - CObjectAnimationComponents: 158
+ - CWeapons: 50
+ - CPedEquippedWeapons: 23
+
+###### END OF DEBUG INFO ######
