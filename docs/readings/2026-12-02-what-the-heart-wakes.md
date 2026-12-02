@@ -45,3 +45,41 @@ A reading by one reader, not checked by a second.
 - Which of the 20 functions wait (set the mark and wait on the semaphore), and on which thread each runs.
 - Whether fn 0x59c2710 runs once for every thread (its table was not looked up).
 - The heart's pace in a port start.
+
+## Second reading, the same evening: who waits (ExCorvus: "Yes, read it")
+
+**A correction first.** "20 functions name a thread's own queue" above was wrong: that was a search for the number
+0x10dc, and most of those places are fields of other objects. The thread's own queue number is set by one small
+piece (0x3a80e0) and read by three (0x3e14e0, 0x43b2e00, 0x4dcbbf9).
+
+- **What the queues are.** fn 0x4e529a0 gives the side of the thread's queue that is being filled; several hundred
+  functions of the program call it. So the queues are how the program's threads send their orders to the sound
+  engine. A queue has two sides.
+- **The hand-over** is fn 0x3e1500 (queue, a number): it writes that number and a running count into the side just
+  filled, sets the side's mark, and turns the queue to its other side. The mark is "handed over", not "someone
+  waits" as the first reading said.
+- **The beat** (fn 0x43a6b40) takes a handed-over side when the heart's beat count is at least 3 past the number
+  the side carries, carries out its entries, clears the mark and releases the side's semaphore.
+- **The wait** is fn 0x5ab1460 (queue): it takes the side the thread is about to fill and waits on that side's
+  semaphore **for at most 100 milliseconds** (fn 0x225110 with 0x64).
+- **Who waits and hands over:**
+  - fn 0x24269b0, asked with the number 2: one round of the program's own update. It begins with fn 0x2425c90,
+    which calls fn 0x5ab12e0, and that begins with the wait. Then comes a long row of the program's update steps,
+    and at the end the hand-over, with the number 0. It is reached from fn 0x21b8f30, a step that is called
+    through a table.
+  - the "audioFrameTimer" step fn 0x25a57b0 (the sound clock's thread, a step every 15 ms): it hands its own queue
+    over through 0x3e14e0.
+  - fn 0x2434490 (called from fn 0x812620) and fn 0x3e14a0 (through a table): hand-overs of two more queues.
+
+## What this says
+
+- Each round of the program's update first waits until the heart has taken what the round before handed over,
+  and gives up waiting after 100 ms. With a heart that beats as it should, the round goes on at the next beat. With
+  a heart that beats slowly, or not at all, **every round of the update starts up to 100 ms late**: at most ten
+  rounds a second.
+- This is the tie between the heart and the program's rhythm that HEART.md left open. Whether the thread that
+  runs fn 0x24269b0 is the one ExCorvus calls the frame pacer is not shown: the record's frame pacer is
+  fn 0x1e0fb30 (it sets the frame length) with the per-frame function fn 0x2481e90, and neither was found on this
+  road. It is the program's update round, and it is paced by the heart.
+- Not read: which thread runs fn 0x21b8f30, what the row of steps in fn 0x24269b0 is, and how often the heart beats
+  in the port.
