@@ -9175,3 +9175,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **How it was read:** Mesa's website refused automated reading and the GitHub mirror was not found, so one folder
   of its public tree was fetched by git into the session's scratch folder, searched, and deleted again. Nothing of
   it is in the repository.
+
+## 2026-12-02 - "these threads only", piece 1: the fork's shader stage can put the question in front of a calculating shader's work (built in the fork, checked without the game; not in the port)
+
+- ExCorvus: "write carefully. we get there".
+- **Read first** (the fork at the port's state): how the shader stage declares the block of numbers a call brings
+  (the root constants), how it already builds a small entry that calls a shader's work as a function of its own
+  (its work-graph shaders), and how its switches for a single shader are passed in.
+- **Built** (E:\vkd3d-fork, branch `port-threads` from `port-notes`; dxil-spirv eb56768a, vkd3d's pointer to it
+  committed; local, not pushed): a switch OptionXboxThreadsMeant. With it a calculating shader's own work becomes a
+  function, unchanged, and the entry asks whether the thread's place in the whole dispatch is below three counts
+  that come as root constant words; only then the work is called. Off unless asked for.
+- **Checked without the game:** the fork builds; the door's own test "all as expected" with one more case (a
+  shader written with the question holds the call of its work and the thread's place); valid by Khronos' checker.
+- **Not in the port, and nothing asks for it yet.** The port's graphics library is unchanged (the branch
+  `port-notes`). Pieces 2 to 4 (the counts reaching the shader with a dispatch, the function for the weave, list
+  slot 80 using it) are not begun. The fork's working folders are left on `port-threads`.
