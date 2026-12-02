@@ -1506,7 +1506,6 @@ void forget(const Wrap* pipeline);
 namespace fsr_shader {
 void let_go(const Wrap* object);
 void heard_on_list(const Wrap* list, const void* pipeline, const char* what);
-void* on_card(const void* object);
 }
 namespace placed_textures {
 void forget(Wrap* texture);
@@ -4162,7 +4161,6 @@ void make_pc(Kept& kept);
 void make_variant(Kept& kept);
 HRESULT __stdcall slot67_not_yet(Wrap*, const void* description, const GUID*, void** out, void*, void*, void*, void*,
                                  void*);
-std::vector<std::uint8_t> door_container_of_pass(const void* container, unsigned long long bytes, std::string& why);
 
 // What a draw with a kept pipeline needs of it.
 struct Drawn {
@@ -5270,22 +5268,6 @@ void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
     self->program_compute.store(kind_of(state) == kPipeline && static_cast<const Wrap*>(state)->shader_print
                                     ? static_cast<const Wrap*>(state)
                                     : nullptr);
-    if (void* const on_card = kind_of(state) == kPipeline && static_cast<const Wrap*>(state)->handed_back
-                                  ? fsr_shader::on_card(state)
-                                  : nullptr) {
-        // A pass of the game's FSR that the door made from the pass's own pieces (device slot 62): the PC pipeline
-        // behind FSR's object is set on the PC list, and what FSR asks the list to run with it is carried out.
-        static std::atomic<int> said{0};
-        want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | a pass of the game's FSR, made through "
-                               "the door - set on the PC list");
-        fsr_shader::heard_on_list(self, state, "FSR sets its pass (on the card)");
-        static_cast<ID3D12GraphicsCommandList*>(self->pc)->SetPipelineState(static_cast<ID3D12PipelineState*>(on_card));
-        self->pipeline_set.store(true);
-        self->pipeline_pc.store(static_cast<ID3D12PipelineState*>(on_card));
-        self->kept_pipeline.store(nullptr);
-        self->unchanged_set.store(false);
-        return;
-    }
     if (kind_of(state) == kPipeline && static_cast<const Wrap*>(state)->handed_back) {
         // A compute shader of the program's handed back unchanged (see "handed back unchanged"): nothing stands
         // behind it, so nothing is set on the PC list, and what the list is asked to run while it is set is held.
@@ -7503,39 +7485,14 @@ std::string where(const void* p) {
 std::mutex g_lock;
 std::unordered_map<const void*, std::string> g_names;
 
-// The PC pipeline the door made from a pass's own pieces, by FSR's object (one reference held until the object goes).
-std::unordered_map<const void*, void*> g_on_card;
-
 void keep(const Wrap* object) {
     std::lock_guard<std::mutex> hold(g_lock);
     g_names.emplace(object, std::string());
 }
 
-void made_on_card(const Wrap* object, void* pc_pipeline) {
-    std::lock_guard<std::mutex> hold(g_lock);
-    g_on_card[object] = pc_pipeline;
-}
-
-void* on_card(const void* object) {
-    std::lock_guard<std::mutex> hold(g_lock);
-    const auto found = g_on_card.find(object);
-    return found == g_on_card.end() ? nullptr : found->second;
-}
-
 void let_go(const Wrap* object) {
-    void* pc_pipeline = nullptr;
-    {
-        std::lock_guard<std::mutex> hold(g_lock);
-        g_names.erase(object);
-        const auto found = g_on_card.find(object);
-        if (found != g_on_card.end()) {
-            pc_pipeline = found->second;
-            g_on_card.erase(found);
-        }
-    }
-    if (pc_pipeline) {
-        static_cast<IUnknown*>(pc_pipeline)->Release();
-    }
+    std::lock_guard<std::mutex> hold(g_lock);
+    g_names.erase(object);
 }
 
 bool is_fsr(const void* object, std::string* name = nullptr) {
@@ -7964,43 +7921,12 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
             kept->vt[11] = reinterpret_cast<void*>(&fsr_shader::slot11);
             fsr_shader::keep(kept);
             *out = kept;
-            // The door, open to FSR's own function: the pass's four pieces ('ACCC') laid out in the form the door
-            // reads (first_way::door_container_of_pass) and handed to the PC device with the root signature FSR
-            // names. A pass the door makes stands behind FSR's object from here on: set on the PC list when FSR
-            // sets it, and its work carried out. A pass it does not make stays kept and held, as before; the line
-            // says why (the door's own line, "xbox door: ...", names what stopped it there).
-            std::string why;
-            void* made = nullptr;
-            HRESULT door_answer = 0;
-            const std::vector<std::uint8_t> laid = first_way::door_container_of_pass(pc.CS.pShaderBytecode, bytes, why);
-            if (!laid.empty()) {
-                D3D12_COMPUTE_PIPELINE_STATE_DESC through = pc;
-                through.pRootSignature = static_cast<ID3D12RootSignature*>(to_pc(pc.pRootSignature));
-                through.CS.pShaderBytecode = laid.data();
-                through.CS.BytecodeLength = laid.size();
-                if (!through.pRootSignature) {
-                    why = "FSR names no root signature the PC device knows";
-                } else {
-                    door_answer = static_cast<ID3D12Device*>(self->pc)->CreateComputePipelineState(
-                        &through, *pc_identifier(kPipeline), &made);
-                    if (door_answer != 0 || !made) {
-                        made = nullptr;
-                        why = "the door did not make it (its own line says why)";
-                    }
-                }
-            }
-            if (made) {
-                fsr_shader::made_on_card(kept, made);
-            }
             static std::atomic<int> said{0};
-            if (said.fetch_add(1) < 32) {
+            if (said.fetch_add(1) < 8) {
                 logf("[fsr shader] device slot 62 (returns to %p%s): the game's FSR's own calculating shader (%llu "
-                     "bytes%s), object %p - %s%s (the PC device answered 0x%lx)\n",
+                     "bytes%s) - the door is not asked; kept as FSR gave it, object %p\n",
                      _ReturnAddress(), fsr_shader::where(_ReturnAddress()).c_str(), bytes,
-                     copied ? "" : ", its bytes could not be copied", static_cast<void*>(kept),
-                     made ? "its own pieces laid out for the door: reached the graphics card"
-                          : "not on the card yet, kept as FSR gave it and its work held: ",
-                     made ? "" : why.c_str(), static_cast<unsigned long>(door_answer));
+                     copied ? "" : ", its bytes could not be copied", static_cast<void*>(kept));
             }
             flow::done(0, timer, key, program_signature, 0, true, false);
             return 0;
@@ -10862,315 +10788,6 @@ void pc_picture(const char* why) {
     for (std::size_t i = 0; i < against.size() && i < 30; ++i) {
         logf("[first way]   %llu pipeline side(s): %s\n", against[i].first, against[i].second.c_str());
     }
-}
-
-// The game's FSR's own question, translated (ExCorvus, 2026-12-02: "we only need to translate teh slot 67 ACCC to
-// my pc and my driver"; "the door only needs to be open to the function of fsr itself").
-//
-// Each of FSR's passes is a container whose 'ACCC' part holds the four pieces of device slot 67: two small ones,
-// the code and the note (measure/fsr_passes.py repeats the layout). The door (vkd3d-xbox, dxil-spirv) writes the
-// card's shader from a container of the program's form: a module with the code, two tables and the shader's setup
-// words. This function lays the pass's own pieces out in that form and changes none of them:
-//   - the code piece whole, as the module's code;
-//   - the note's records as the module's two tables (read_note);
-//   - the first small piece's last word as the setup word (COMPUTE_PGM_RSRC2), the thread counts from the pass's own
-//     'PSV0' part, which is carried over unchanged;
-//   - the record's count of user registers and its group memory from the setup word itself.
-// It reads no instruction of the pass: the code is copied, and the door alone turns it into the card's words.
-// One thing is checked here because nothing else can check it: the first small piece's fourth and fifth words,
-// read as the thread group (low half, high half, the next word's low half), must be the thread group 'PSV0' declares
-// (tried on the 29 passes of the installation's library without the game, 2026-12-02: it is, in all of them). A pass
-// where that does not hold is not laid out, and the reason says both.
-// Returns the container, or nothing and why.
-std::vector<std::uint8_t> door_container_of_pass(const void* container, unsigned long long bytes, std::string& why) {
-    using namespace whiwhi::weave;
-    std::vector<std::uint8_t> none;
-    const auto* data = static_cast<const std::uint8_t*>(container);
-    if (!data || bytes < 32 || bytes > (16u << 20) || !can_read(data, static_cast<std::size_t>(bytes))) {
-        why = "the pass's container cannot be read";
-        return none;
-    }
-    const ShaderContainer read = read_shader_container(data, static_cast<std::size_t>(bytes));
-    const ShaderChunk* accc = nullptr;
-    const ShaderChunk* psv = nullptr;
-    for (const ShaderChunk& chunk : read.chunks) {
-        if (std::memcmp(chunk.name, "ACCC", 4) == 0) {
-            accc = &chunk;
-        } else if (std::memcmp(chunk.name, "PSV0", 4) == 0) {
-            psv = &chunk;
-        }
-    }
-    if (!accc || !psv || accc->size < 0x100 || psv->size < 4 + 48) {
-        why = "the pass has no 'ACCC' part or no 'PSV0' part of the size read";
-        return none;
-    }
-    const std::uint8_t* part = data + accc->offset + 8;
-    const auto part_word = [part](std::size_t at) {
-        std::uint32_t value = 0;
-        std::memcpy(&value, part + at, 4);
-        return value;
-    };
-    if (std::memcmp(part, "FSPX", 4) != 0 || part_word(4) != 1 || part_word(8) != 4 || part_word(12) != accc->size) {
-        why = "the 'ACCC' part does not start as the ones read do (the tag, 1, 4, its size)";
-        return none;
-    }
-    std::vector<std::uint8_t> piece[4];
-    for (int i = 0; i < 4; ++i) {
-        const std::uint32_t place = part_word(16 + 16 * i + 4), size = part_word(16 + 16 * i + 8);
-        if (place < 0x50 || size == 0 || place > accc->size || size > accc->size - place) {
-            why = text("piece %d of the 'ACCC' part lies outside it", i);
-            return none;
-        }
-        piece[i].assign(part + place, part + place + size);
-    }
-    if (piece[0].size() != 0x1c || piece[2].size() % 4 != 0) {
-        why = text("the pieces are not of the sizes read (%zu, %zu, %zu, %zu bytes)", piece[0].size(), piece[1].size(),
-                   piece[2].size(), piece[3].size());
-        return none;
-    }
-    ModuleTables tables;
-    const std::string note_why = read_note(piece[3], tables);
-    if (!note_why.empty()) {
-        why = "its note: " + note_why;
-        return none;
-    }
-    // 'PSV0': the size of the runtime information, then the information; the thread group at +36 of it.
-    const std::uint8_t* info = data + psv->offset + 8;
-    std::uint32_t info_bytes = 0, threads[3] = {};
-    std::memcpy(&info_bytes, info, 4);
-    if (info_bytes < 48 || info_bytes > psv->size - 4) {
-        why = "its 'PSV0' part names no thread group";
-        return none;
-    }
-    std::memcpy(threads, info + 4 + 36, 12);
-    const std::uint32_t small3 = word_at(piece[0], 12), small4 = word_at(piece[0], 16), setup = word_at(piece[0], 24);
-    if ((small3 & 0xffff) != threads[0] || (small3 >> 16) != threads[1] || (small4 & 0xffff) != threads[2]) {
-        why = text("the first small piece's words %08x %08x are not the thread group 'PSV0' declares (%u x %u x %u)",
-                   small3, small4, threads[0], threads[1], threads[2]);
-        return none;
-    }
-
-    using Bytes = std::vector<std::uint8_t>;
-    const auto put32 = [](Bytes& b, std::uint32_t v) {
-        for (int shift = 0; shift < 32; shift += 8) {
-            b.push_back(static_cast<std::uint8_t>(v >> shift));
-        }
-    };
-    const auto set32 = [](Bytes& b, std::size_t at, std::uint32_t v) { std::memcpy(b.data() + at, &v, 4); };
-    const auto put_tag = [](Bytes& b, const char* tag) { b.insert(b.end(), tag, tag + 4); };
-
-    // The module, in the layout shader_program.hpp describes: header, record, the setup words, the code, the first
-    // table, the second table, the name record.
-    constexpr std::size_t kRecordAt = 0xC0, kCodeAt = 0x150;
-    Bytes m;
-    put_tag(m, "FSSM");
-    put32(m, 0x101);
-    put32(m, 0);
-    put32(m, 0);
-    put32(m, 6);
-    put32(m, 0);
-    while (m.size() < 0x78) {
-        put32(m, 0xDEADBEEFu);
-    }
-    set32(m, 0x70, static_cast<std::uint32_t>(kRecordAt - 0x10));  // the place a calculating shader's module uses
-    set32(m, 0x74, 0);
-    while (m.size() < kCodeAt) {
-        put32(m, 0);
-    }
-    // The code piece is: the program; filler words; one record of five words; filler to the piece's end. The record
-    // (looked at with ExCorvus's word, 2026-12-02, in the 29 passes of the installation's library: only these five
-    // words, nothing of the program) is {a word, 0, 0, 0, 0}, and the word is 1 in its low byte and, above it, twice
-    // the number of words of the program and five more. So it says how long the code is; it is a description, not
-    // something a pass computes with. A module of the program's has no such record (only filler follows its
-    // program), so the module gets the piece up to the record, and the record is checked first: where it does not
-    // say exactly the length of what lies before it, the pass is not laid out.
-    const std::size_t code_words = piece[2].size() / 4;
-    std::size_t record = code_words;
-    while (record > 0 && word_at(piece[2], (record - 1) * 4) == kModuleFillerWord) {
-        --record;  // the filler after the record
-    }
-    const bool has_record = record >= 5 && record < code_words && word_at(piece[2], (record - 1) * 4) == 0 &&
-                            word_at(piece[2], (record - 2) * 4) == 0 && word_at(piece[2], (record - 3) * 4) == 0 &&
-                            word_at(piece[2], (record - 4) * 4) == 0;
-    if (!has_record) {
-        why = "the code piece does not end as the ones read do (a record of five words, then filler)";
-        return none;
-    }
-    record -= 5;  // the record's first word
-    const std::uint32_t length_word = word_at(piece[2], record * 4);
-    const std::size_t program_words = (length_word >> 8) / 2 >= 5 ? (length_word >> 8) / 2 - 5 : 0;
-    bool only_filler = (length_word & 0xff) == 1 && (length_word >> 8) % 2 == 0 && program_words > 0 &&
-                       program_words + 5 <= record;
-    for (std::size_t i = program_words; only_filler && i < record; ++i) {
-        only_filler = word_at(piece[2], i * 4) == kModuleFillerWord;
-    }
-    if (!only_filler) {
-        why = text("the code piece's record (%08x) does not say the length of the program before it", length_word);
-        return none;
-    }
-    m.insert(m.end(), piece[2].begin(), piece[2].begin() + record * 4);
-    while ((m.size() - kCodeAt) % 64) {
-        put32(m, kModuleFillerWord);
-    }
-    const std::size_t code_bytes = m.size() - kCodeAt;
-    const std::size_t first_at = m.size();
-    for (const ModuleLayoutEntry& e : tables.layout) {
-        put32(m, e.kind);
-        put32(m, e.offset_words);
-        put32(m, e.kind == 0 ? e.count : 1u);
-        put32(m, e.shader_register);
-        put32(m, static_cast<std::uint32_t>(e.scalar_register) | (static_cast<std::uint32_t>(e.fixed_index) << 8));
-    }
-    const std::size_t second_at = m.size();
-    for (const ModuleResourceEntry& r : tables.resources) {
-        put32(m, r.first);
-        put32(m, r.offset_words);
-        put32(m, r.shader_register);
-        put32(m, r.word3);
-        put32(m, r.last);
-    }
-    const std::size_t name_at = m.size();
-    static const char kName[] = "FSR_pass_from_its_ACCC_part";
-    const std::uint32_t length = static_cast<std::uint32_t>(sizeof(kName) - 1);
-    put32(m, 0);
-    put32(m, 0);
-    put32(m, 0xFFFFFFFFu);
-    put32(m, 0);
-    put32(m, length << 16);
-    m.insert(m.end(), kName, kName + length);
-    set32(m, 8, static_cast<std::uint32_t>(m.size() - 16));
-    set32(m, kRecordAt, static_cast<std::uint32_t>(kCodeAt - 0x10));
-    set32(m, kRecordAt + 8, static_cast<std::uint32_t>(code_bytes));
-    set32(m, kRecordAt + 0x28, static_cast<std::uint32_t>(first_at - 0x10));
-    set32(m, kRecordAt + 0x30, tables.resources.empty() ? 0xDEADBEEFu : static_cast<std::uint32_t>(second_at - 0x10));
-    set32(m, kRecordAt + 0x38, static_cast<std::uint32_t>(tables.layout.size()));
-    set32(m, kRecordAt + 0x3C, static_cast<std::uint32_t>(tables.resources.size()));
-    set32(m, kRecordAt + 0x60, static_cast<std::uint32_t>(name_at - 0x10));
-    set32(m, kRecordAt + 0x68, 1);
-    set32(m, kRecordAt + 0x6C, 20 + length);
-    set32(m, kRecordAt + 0x14, ((setup >> 1) & 31) << 16);    // the user registers the setup word counts
-    set32(m, kRecordAt + 0x4C, ((setup >> 15) & 0x1ff) * 512);  // the group memory it reserves
-    set32(m, kRecordAt + 0x70, 0xDEADBEEFu);
-    set32(m, kRecordAt + 0x74, 0xDEADBEEFu);
-    set32(m, kRecordAt + 0x78, setup);
-    for (int i = 0; i < 3; ++i) {
-        set32(m, kRecordAt + 0x7C + 4 * i, threads[i]);
-    }
-
-    // The module packed as the program's containers pack theirs: 'XBCH' around one zlib stream (stored blocks).
-    Bytes stream = {0x78, 0x01};
-    for (std::size_t at = 0; at < m.size();) {
-        const std::size_t n = std::min<std::size_t>(m.size() - at, 65535);
-        stream.push_back(at + n == m.size() ? 1 : 0);
-        stream.push_back(static_cast<std::uint8_t>(n));
-        stream.push_back(static_cast<std::uint8_t>(n >> 8));
-        stream.push_back(static_cast<std::uint8_t>(~n));
-        stream.push_back(static_cast<std::uint8_t>(~n >> 8));
-        stream.insert(stream.end(), m.begin() + at, m.begin() + at + n);
-        at += n;
-    }
-    std::uint32_t a = 1, b = 0;
-    for (const std::uint8_t c : m) {
-        a = (a + c) % 65521;
-        b = (b + a) % 65521;
-    }
-    for (int shift = 24; shift >= 0; shift -= 8) {
-        stream.push_back(static_cast<std::uint8_t>(((b << 16) | a) >> shift));
-    }
-    Bytes block;
-    put_tag(block, "XBCH");
-    put32(block, 3);
-    put32(block, static_cast<std::uint32_t>(stream.size()));
-    put32(block, 0);
-    put32(block, static_cast<std::uint32_t>(m.size()));
-    put32(block, 0);
-    block.insert(block.end(), stream.begin(), stream.end());
-    Bytes words7;
-    for (const std::uint32_t w : {0x00050066u, 0x80000000u, 0x4C495844u, 0x106u, 0x10u, 4u, 0x43424F4Eu}) {
-        put32(words7, w);
-    }
-    const Bytes words12(16, 0);
-
-    // The 'DXIL' part: the public program header, the directory, the entries, and "NOBC" where bitcode would be.
-    Bytes dxil;
-    put32(dxil, 0x00050060);
-    put32(dxil, 0);
-    put_tag(dxil, "DXIL");
-    put32(dxil, 0x100);
-    put32(dxil, 0);
-    put32(dxil, 4);
-    put_tag(dxil, "XDAT");
-    put32(dxil, 3);
-    put32(dxil, 3 * 12);
-    std::uint32_t at = static_cast<std::uint32_t>(dxil.size() + 3 * 12);
-    const Bytes* entries[3] = {&words12, &block, &words7};
-    const std::uint32_t kinds[3] = {0x12, 0x0D, 0x07};
-    for (int i = 0; i < 3; ++i) {
-        put32(dxil, kinds[i]);
-        put32(dxil, at);
-        put32(dxil, static_cast<std::uint32_t>(entries[i]->size()));
-        at += static_cast<std::uint32_t>(entries[i]->size());
-    }
-    for (const Bytes* e : entries) {
-        dxil.insert(dxil.end(), e->begin(), e->end());
-    }
-    while (dxil.size() % 4) {
-        dxil.push_back(0);
-    }
-    set32(dxil, 16, static_cast<std::uint32_t>(dxil.size() - 8));
-    put_tag(dxil, "NOBC");
-    set32(dxil, 4, static_cast<std::uint32_t>(dxil.size() / 4));
-
-    // The container: the pass's own 'PSV0' part unchanged, and the 'DXIL' part.
-    Bytes out;
-    put_tag(out, "DXBC");
-    for (int i = 0; i < 16; ++i) {
-        out.push_back(0);
-    }
-    put32(out, 1);
-    put32(out, 0);
-    put32(out, 2);
-    const std::size_t table = out.size();
-    put32(out, 0);
-    put32(out, 0);
-    set32(out, table, static_cast<std::uint32_t>(out.size()));
-    put_tag(out, "PSV0");
-    put32(out, psv->size);
-    out.insert(out.end(), data + psv->offset + 8, data + psv->offset + 8 + psv->size);
-    while (out.size() % 4) {
-        out.push_back(0);
-    }
-    set32(out, table + 4, static_cast<std::uint32_t>(out.size()));
-    put_tag(out, "DXIL");
-    put32(out, static_cast<std::uint32_t>(dxil.size()));
-    out.insert(out.end(), dxil.begin(), dxil.end());
-    set32(out, 0x18, static_cast<std::uint32_t>(out.size()));
-
-    // Read back with the weave's own readers of the program's containers: what was laid out must be found again,
-    // piece for piece, before anything is handed on.
-    const PackedProgram packed = read_packed_program(out.data(), out.size());
-    if (!packed.ok()) {
-        why = "the laid-out container does not read back: " + packed.reason;
-        return none;
-    }
-    const ModuleProgram program = find_module_program(packed.bytes.data(), packed.bytes.size());
-    if (!program.found) {
-        why = "the laid-out module's program is not found again: " + program.reason;
-        return none;
-    }
-    const ModuleTables back = read_module_tables(packed.bytes.data(), packed.bytes.size(), program);
-    if (!back.found || !back.understood || back.layout.size() != tables.layout.size() ||
-        back.resources.size() != tables.resources.size()) {
-        why = "the laid-out module's tables do not read back: " +
-              (!back.found ? back.reason : !back.understood ? back.not_understood : std::string("another count"));
-        return none;
-    }
-    if (program.code_offset != kCodeAt || program.code_bytes != code_bytes || program.program_bytes > piece[2].size() ||
-        std::memcmp(packed.bytes.data() + program.code_offset, piece[2].data(), program.program_bytes) != 0) {
-        why = "the laid-out module's code is not the pass's code piece";
-        return none;
-    }
-    return out;
 }
 
 // Device slot 67 in the port: a compute pipeline from finished code. The description is the root signature and
@@ -19724,21 +19341,6 @@ void note(const char* call, std::atomic<unsigned long long>& count, const void* 
 std::atomic<unsigned long long> g_create{0}, g_destroy{0}, g_dispatch{0}, g_query{0}, g_configure{0};
 
 } // namespace ffx_border
-
-// For trying the layout without the game and without the card: lays one pass container out for the door
-// (first_way::door_container_of_pass) and says how many bytes came out, or 0 and why. Nothing is handed to any
-// device. `reason` gets the reason as text (up to `reason_bytes`, always ended).
-extern "C" __declspec(dllexport) unsigned long long __stdcall whiwhi_d3d12_lay_out_pass(const void* container,
-                                                                                       unsigned long long bytes,
-                                                                                       char* reason,
-                                                                                       unsigned int reason_bytes) {
-    std::string why;
-    const std::vector<std::uint8_t> laid = first_way::door_container_of_pass(container, bytes, why);
-    if (reason && reason_bytes) {
-        std::snprintf(reason, reason_bytes, "%s", why.c_str());
-    }
-    return laid.size();
-}
 
 extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxCreateContext(void* context, void* desc,
                                                                           const void* callbacks) {
