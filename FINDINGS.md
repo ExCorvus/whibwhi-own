@@ -8355,3 +8355,14 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   agent (2026-12-01: "you are allowed to press A", and then "nobody pressed A").
 - Seen in passing in the log: the runtime's user method +0xb8 is answered "not implemented" by the weave ("not
   measured with Windows yet"), once, at the prompt.
+
+## 2026-12-02 - the reading of device slot 49 can be repeated: measure/driver_hint.py
+
+- ExCorvus: "commit the measures while i am gone".
+- `measure/driver_hint.py` repeats, read-only on anyone's own copy, what the reading of device slot 49
+  (docs/readings/2026-12-02-device-slot-49-driver-hint.md) says about the executable: the call in fn 0x2478440 with
+  0x11f and 1 on the device from 0x8759d00, the two conditions (display byte 0xa9438f4, system version
+  10.0.26100.9628 or newer through fn 0x55dea0c), the byte 0x765a6d9 set before the call, its one reader
+  fn 0x162ddb0, fn 0x25f3a60 called from that one place, and the table 0x765a53e named by no other code.
+- **Result on the port's copy:** 14 of 14 the same.
+- Not in it, because it is not in the executable: what the console's driver switches on with hint 0x11f.
