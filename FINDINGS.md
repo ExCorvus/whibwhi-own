@@ -9368,3 +9368,16 @@ Written first, as safety rule 6 asks. ExCorvus: "it stopped earlier". With devic
 Slot 67 until then: 2,048 asked, 123 reached the graphics card, 1,925 answered "not yet" by the door's own reasons.
 
 What this says, and no more: one of the shaders handed to the card in this start is one the driver's compiler falls over. The new thing in this start is the 123 shaders laid out from slot 67's pieces, and the laying-out rests on two readings that were never checked (the entry before this one says so). The log does not say which road the failing shader came by. Files: `runs/2026-12-02-2242-port/`.
+
+## 2026-12-02 22:49 - the door's typed buffer store: the shader the driver's compiler fell over, found and corrected (ExCorvus's measuring start; in the port, not yet seen)
+
+Written first for the failure: the start of 22:49 ended with the same fault inside the graphics driver's shader compiler (amdvlk64.dll) as the start of 22:42, at 77.7 s. No device lost, the machine stayed up.
+
+ExCorvus, asked whether to take slot 67 back out or to find the fault: "Keep it, find it"; for the one measuring start: "Yes, set it up" / "started, read carefully". For that start the PC graphics library wrote each shader it handed to the driver onto this PC (its own switch, the folder `shader-check`; taken away again afterwards).
+
+- **Found.** Khronos' checker, run over the 965 written shaders outside the program: 3 are not valid, all with one fault, and one of them carries the name the graphics library gave for the refused shader at 22:42. A typed buffer store that carries two values is written as a vector of four, and the third and fourth were never set: the shader names values that do not exist. The driver's compiler falls over that.
+- **The cause is in the door, not in slot 67's laying-out.** The door named, for a typed store, only as many values as the instruction carries; the writer of the card's shader takes that many but builds the vector from four. The door already had 0 ready for the values the instruction does not carry. Corrected in the fork (dxil-spirv 2946bf19, vkd3d a5397b1f, branch port-notes): a typed store names all four.
+- **Why it showed only now:** through slot 67 the card was given shaders the second road had not given it. Which of the two unchecked readings of the laying-out are right is still not shown by this; the three faulty shaders say nothing against them.
+- **ExCorvus's thought of the same evening**, kept here because it is not followed up yet: "i think we are supposed to sort these by register instead of heaps, or something". The door's most common reason for not making a shader is "the program reads a user register its table does not name".
+
+Checked without the game: the fork builds, the door's own test says "all as expected", Khronos' checker passes its shaders. In the port: d3d12core.dll of a5397b1f (the one of c0a16428 kept in C:\whiwhi-alpha\set-aside-d3d12core-c0a16428). Not started yet. Files: `runs/2026-12-02-2249-port/`.
