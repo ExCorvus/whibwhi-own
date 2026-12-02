@@ -7892,3 +7892,14 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   shaders that reached the driver in this start. Not covered: shaders vkd3d took from its own cache of earlier starts
   (they may not be written again), and FSR's passes (held, they never reach the driver). A valid shader can still
   read or write at an address the card does not hold; that is not something spirv-val can see.
+## 2026-12-02 - under AMD's Developer Panel with Crash Analysis, AMD's Vulkan driver stops at vkd3d's device creation (port start 02:34)
+
+- ExCorvus installed AMD's Radeon Developer Tool Suite (RGD 1.6.3: DX12 and Vulkan, RDNA 4, needs a driver reset;
+  TdrLevel is Windows' default, recover) and started the port with the Developer Panel's Crash Analysis on: "it
+  crashed again right at the start". Her starts between 02:21 and 02:34 are not read or filed (her word: "ignore the
+  starts i did since").
+- **Start of 02:34:47** (runs/2026-12-02-0234-port): at 3.3 s, while vkd3d made its device (its last line:
+  "VK_EXT_descriptor_heap enabled"), a read at address -1 inside amdvlk64.dll +0x2ec1150 (AMD's Vulkan driver), called
+  from d3d12core.dll (vkd3d) from the weave's device creation. Two copies of amdvlk64.dll were in the process. Not a
+  lost device and no driver reset: the driver's library stopped inside the program, in the special mode the panel puts
+  it in. Left as it failed.
