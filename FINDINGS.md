@@ -9020,3 +9020,25 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Also seen on the PC, not used:** other people's FSR packages in her user folder (AMDNR, NeuralHub). They are
   not AMD's own kit and were not opened.
 - Nothing was placed or built.
+
+## 2026-12-02 - her hunch about the rays, and what the record already holds on it (nothing built)
+
+- ExCorvus: "i just have a hunch that it is used by the game. because the shaders make the same stuff with you
+  agents as the normal FSR, all of the sudden you want to arrange shaders correctly and stuff. it could be another
+  one too... maybe DXR's denoiser or ray regeneration... the raytracing isn't normal either way." / "ray
+  reconstruction*".
+- **From the record, gathered for her** (entries of 2026-11-28, 2026-11-30 and 2026-12-01):
+  - the program sets up its own passes by name, among them bvh_skinning, indirect_light_probes,
+    indirect_diffuse_lighting, sr_tracing and sr_denoising, all loaded through its one effect loader;
+  - 55 of the program's about 2,041 calculating shaders hold the chip's own ray test: the rays are traced inside
+    ordinary calculating shaders, against a structure that the installation's builder library builds with its own
+    52 shaders, not by a ray-tracing pipeline of the driver. That is what is "not normal" about it;
+  - the four largest calculating shaders (83 to 108 KB) are the ray tracers; the door stops at them (a jump to an
+    address held in registers), and the frames of that start had not asked for them;
+  - the program makes one FidelityFX effect in every start, the upscaler; no denoiser and no radiance cache was
+    asked up to the end of any start. The console's upscaler library carries the names of AMD's denoiser and its
+    two neighbours only in a list of names.
+- **So:** the unusual ray tracing is in the record and is the program's own; a reconstruction of AMD's or anyone
+  else's being asked by the program has not been seen. Her observation about the agents (the pull to "arrange
+  shaders correctly" when these shaders come up) is noted as hers; it is a reason to go slowly at the ray side, not
+  a finding about the program.
