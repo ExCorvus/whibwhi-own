@@ -51,6 +51,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <psapi.h>  // K32GetModuleInformation: the address range of the game's FSR file (fsr_shader)
 
 // d3d12.h declares D3D12SerializeVersionedRootSignature with C++ linkage; rename it out of the way so this
 // library can export the plain name for the image's import.
@@ -1073,6 +1074,11 @@ void* to_pc(void* value) {
     return result;
 }
 
+namespace fsr_shader {
+bool from_game_fsr(void* returns_to);
+void heard_forward(const Wrap* self, int slot, void* const* arguments, void* returns_to, HRESULT result);
+}
+
 // Slots 3..forward_last go to the PC object's vtable; the rest are stubs; overrides win over both. Arguments
 // that are wrappers are replaced by their PC objects. This covers objects passed directly; an object named
 // inside a structure or an array the image passes needs a method of its own (see w_queue_execute).
@@ -1084,8 +1090,14 @@ HRESULT __stdcall forward_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
         void* const arguments[4] = {a1, a2, a3, a4};
         trail::call("passed on by the public order", self, I, arguments);
     }
-    return reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][I])(
+    const HRESULT result = reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][I])(
         self->pc, to_pc(a1), to_pc(a2), to_pc(a3), to_pc(a4), to_pc(a5), to_pc(a6), to_pc(a7), to_pc(a8));
+    void* const returns_to = _ReturnAddress();
+    if (fsr_shader::from_game_fsr(returns_to)) {
+        void* const arguments[6] = {a1, a2, a3, a4, a5, a6};
+        fsr_shader::heard_forward(self, I, arguments, returns_to, result);
+    }
+    return result;
 }
 
 // Slot 5 of every object, SetPrivateDataInterface(identifier, object): the object to keep is handed to the PC object
@@ -7177,15 +7189,64 @@ void note_compute_ray_census(const void* bytes, unsigned long long length);
 // OSG1 PSV0 RTS0 HASH ACCC), slots 6 and 11 on its object, then its first dispatch.
 namespace fsr_shader {
 
+// Whether a call comes from the game's own FSR file: its address range, as Windows tells it once the file is loaded
+// (K32GetModuleInformation), so that the program's own calls cost only two comparisons.
+std::atomic<std::uintptr_t> g_fsr_begin{0}, g_fsr_end{0};
+
 bool from_game_fsr(void* returns_to) {
-    static const HMODULE game_fsr = GetModuleHandleA("amd_fidelityfx_upscaler_xbox.dll");
-    const HMODULE now = game_fsr ? game_fsr : GetModuleHandleA("amd_fidelityfx_upscaler_xbox.dll");
-    HMODULE caller = nullptr;
-    return now &&
-           GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                              static_cast<const char*>(returns_to), &caller) &&
-           caller == now;
+    std::uintptr_t begin = g_fsr_begin.load(std::memory_order_relaxed);
+    if (!begin) {
+        const HMODULE m = GetModuleHandleA("amd_fidelityfx_upscaler_xbox.dll");
+        MODULEINFO info{};
+        if (!m || !K32GetModuleInformation(GetCurrentProcess(), m, &info, sizeof(info))) {
+            return false;
+        }
+        begin = reinterpret_cast<std::uintptr_t>(info.lpBaseOfDll);
+        g_fsr_end.store(begin + info.SizeOfImage, std::memory_order_relaxed);
+        g_fsr_begin.store(begin, std::memory_order_relaxed);
+    }
+    const std::uintptr_t at = reinterpret_cast<std::uintptr_t>(returns_to);
+    return at >= begin && at < g_fsr_end.load(std::memory_order_relaxed);
 }
+
+// A value as an object: one of the weave's wrappers, the BARE PC object behind one, or neither.
+std::string as_object(const void* value) {
+    if (reinterpret_cast<std::uintptr_t>(value) < 0x10000) {
+        return {};
+    }
+    if (is_wrap(value)) {
+        return std::string(" [a wrapper: ") + static_cast<const Wrap*>(value)->kind + "]";
+    }
+    const char* bare = nullptr;
+    AcquireSRWLockShared(&g_wraps_lock);
+    for (const void* w : g_wraps) {
+        if (static_cast<const Wrap*>(w)->pc == value) {
+            bare = static_cast<const Wrap*>(w)->kind;
+            break;
+        }
+    }
+    ReleaseSRWLockShared(&g_wraps_lock);
+    if (bare) {
+        return std::string(" [BARE: the PC object behind a wrapper: ") + bare + "]";
+    }
+    return {};
+}
+
+// A value and, when it is a place that can be read, the object the place holds after the call.
+std::string described(const void* value) {
+    std::string out = as_object(value);
+    if (out.empty() && reinterpret_cast<std::uintptr_t>(value) >= 0x10000 && can_read(value, sizeof(void*))) {
+        const void* held = nullptr;
+        std::memcpy(&held, value, sizeof(held));
+        const std::string inside = as_object(held);
+        if (!inside.empty()) {
+            out = " (a place holding" + inside + ")";
+        }
+    }
+    return out;
+}
+
+
 
 std::string bytes_behind(const void* p) {
     if (reinterpret_cast<std::uintptr_t>(p) < 0x10000 || !can_read(p, 64)) {
@@ -7311,6 +7372,35 @@ void heard_on_list(const Wrap* list, const void* pipeline, const char* what) {
     if (shown.fetch_add(1) < 48) {
         logf("[fsr shader] list %p: %s %s\n", static_cast<const void*>(list), what, name.c_str());
     }
+}
+
+// The calls of the game's FSR that the weave hands on by the public order unchanged (forward_thunk; ExCorvus,
+// 2026-12-02: "build it"): listened to, the first six of each kind and slot, at most 400 - which slot, from where,
+// each argument as an object (a wrapper, a bare PC object, a place holding one after the call), and what came back.
+void heard_forward(const Wrap* self, int slot, void* const* a, void* returns_to, HRESULT result) {
+    static std::mutex lock;
+    static std::map<std::pair<int, int>, int> seen;
+    static int total = 0;
+    {
+        std::lock_guard<std::mutex> hold(lock);
+        int& n = seen[{self->kind_id, slot}];
+        if (n >= 6 || total >= 400) {
+            return;
+        }
+        ++n;
+        ++total;
+    }
+    std::string args;
+    for (int i = 0; i < 6; ++i) {
+        char t[40];
+        std::snprintf(t, sizeof(t), "%s%p", i ? ", " : "", a[i]);
+        args += t;
+        args += described(a[i]);
+    }
+    logf("[fsr heard] %s %p, slot %d (offset 0x%x), handed on to the PC object as asked (returns to %p%s): %s - came "
+         "back 0x%lx\n",
+         self->kind, static_cast<const void*>(self), slot, slot * 8, returns_to, where(returns_to).c_str(), args.c_str(),
+         static_cast<unsigned long>(result));
 }
 
 }  // namespace fsr_shader
