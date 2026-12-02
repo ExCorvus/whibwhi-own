@@ -78,8 +78,8 @@ What works today, and where a run currently stops, is in the **Current state** b
     first call of the start that did not get its correct answer, and fix there, so that everything comes when it
     should (ExCorvus: "we need to rearrange the startup, so everything comes when it should"). Do not work at the
     place where the run fails. Example, 2026-12-02: device slot 67 is asked once, seven seconds after the start, and
-    refused; from then on every shader takes the late road, FSR makes its passes 140 seconds late, and the run stops
-    there.
+    refused; from then on every calculating shader takes the second road, and the run stops more than two minutes
+    later, somewhere else.
 
 ## Safety (unchanged)
 
