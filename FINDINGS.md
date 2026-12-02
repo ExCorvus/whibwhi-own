@@ -7974,3 +7974,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   at 192.4 s (the same write at 0, image+0x23cf683); Game Running Time 2:35, frame 975.
 - So the device is lost on both: as a Series X without FSR, and as a Series S right after FSR's first dispatch.- ExCorvus, on what she saw at 03:56: "where the intro video is supposed to be isn't void, but still black. after this
   comes the loading screen, completely visible. then it just dies".
+## 2026-12-02 - the last call before every lost device: list slot 80 answered as a dispatch (built, in the port, not started yet)
+
+- **ExCorvus:** "nono START ewith the dying, not the video" / "read it, yes" / "build that yes".
+- **Found** (only the lines before the first lost line, not the frame's flood): in the starts of 02:21, 03:44 (Series X)
+  and 03:56 (Series S) XboxBvhBuilder.dll calls command list slot 80 exactly once (returns to +0x149c0; 1, 1, 1, the
+  switches 0x8020), and the very next line is vkd3d's "Failed to submit ..., vr -4". Called "not what broke the card"
+  on 2026-12-02 above; three of three say to look again.
+- **The record:** the weave keeps a list's own room at zero so that the program sends every command as a call instead
+  of writing hardware records (sound, kept). On that way the library sends its one dispatch through slot 80, which the
+  weave had no answer for: "not provided yet, not implemented" (against rule 2), so that work never ran. Whether what
+  followed on the card relied on it is not proven.
+- **Built** (47ca260; weave/d3d12_xs.cpp, w_list_console_dispatch): list slot 80 is carried out as the program's other
+  dispatches (list slot 14): on the PC list with the calculating shader set before it, held like any other where that
+  shader was handed back; the switches are written down, not carried. Its first eight calls are written ("command list
+  slot 80: a dispatch in the Windows console's form ..."). 27 of 27; d3d12_xs.dll in the port, weave_files.txt names
+  47ca260. Windows says Series S.
