@@ -8643,3 +8643,34 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   it is still "not yet", because the door has no entry for finished pieces. The sample tests pass (27 of 27).
 - **What is left before slot 67 can make a pipeline:** the door's entry for finished pieces (code words, the
   note's tables, the thread group from the first small piece if the guess 8 x 8 x 1 holds), in the vkd3d fork.
+
+## 2026-12-02 - slot 67: every code and every note is read (port start 19:03); the pieces are laid beside the container the program sends next (built, in the port, not started yet)
+
+- **Start 19:03** (runs/2026-12-02-1903-port, short, no device lost): of 2,048 requests of device slot 67 the code
+  is read to its end in 2,048 and the note in 2,048. The two forms taught at 19:00 were all that was missing.
+- ExCorvus, on beginning the door's entry for finished pieces: "Yes, begin it".
+- **Read in the fork before building** (E:\vkd3d-fork, subprojects/dxil-spirv):
+  - The door takes from a container: the program's words, the module's two tables, and the shader's setup words
+    in the module's record (COMPUTE_PGM_RSRC2 and the thread counts X, Y, Z, at record +0x78), checked against the
+    thread group the container's description part declares.
+  - The first small piece of a slot 67 request ends with the word 0x00000b8a in all six seen. Read as
+    COMPUTE_PGM_RSRC2 in AMD's public layout that is: 5 user registers, the group number's x, y and z, two thread
+    numbers. So the last word of the first small piece is, by its shape, the setup word; and its fourth and fifth
+    words (0x00080008, 1) the thread group 8 x 8 x 1. Guesses until checked.
+  - **So no new entry in the door is needed for the form:** what the door reads from a container can be laid out
+    from slot 67's pieces by the weave (the door's own test builds such a container from loose parts). The fork is
+    not changed, and its two newer commits (the drawing stages, D1 and D2, not in the port) stay out of this.
+- **The question this turns up:** for a calculating shader the program asks slot 67 and, on "not yet", slot 62
+  with the whole container, milliseconds apart on the same thread. If the pieces and the container hold the same
+  program, an answer at slot 67 gives the card the same shader slot 62 gives it today, one call earlier, and what
+  is lost at the kickoff is not the "no" of slot 67 but the 2,048 calculating shaders the door cannot read yet
+  through either road. If they differ, slot 67 carries code the card has never been given.
+- **Built** (weave/d3d12_xs.cpp, first_way pair_check; d3d12_xs.dll in the port): the weave keeps what slot 67 was
+  handed on a thread until that thread's next slot 62 request and checks its own translation of the pieces against
+  the program's container, point by point: the code word for word, the note's records against the module's two
+  tables, the small piece's last word against the setup word, its fourth and fifth words against the thread
+  counts. Counted, a line at every power of two ("[pair 67/62]"), the first three disagreements of each point with
+  their numbers. No answer is changed. The sample tests pass (27 of 27); they do not show this.
+- **What the next short start decides:** where every point agrees, the weave's translation of slot 67's question
+  is right, and the step after it builds the container from the pieces and answers slot 67 with the pipeline the
+  door makes from it.
