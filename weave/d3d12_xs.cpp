@@ -15850,6 +15850,8 @@ void* xg_function(const char* name) {
 // program names, the texture proof's kind; one whose arrangement the device chooses; one in rows), what it is used as
 // (drawn into, depth, written by shaders, read only), the program's own flag bits, the size and alignment answered,
 // and its plain rows. Each line is written out at once, so the lines before a stop are kept.
+// Since 2026-12-02 evening only in a measuring run (WHIWHI_MEASURE=1): it ran in every port start, 48,789 lines and
+// 6 MB in the last one, under a lock inside each of the program's size questions (AGENTS.md rule 13).
 namespace size_readings {
 std::mutex g_lock;
 FILE* g_file = nullptr;
@@ -15857,6 +15859,9 @@ bool g_tried = false;
 
 void note(const char* where, const D3D12_RESOURCE_DESC& d, unsigned program_layout, unsigned answered_layout,
           unsigned long long bytes, unsigned long long alignment, unsigned long long rows) {
+    if (!measuring()) {
+        return;  // a file of every size answer, written inside the program's call: for a measuring run only (rule 13)
+    }
     std::lock_guard<std::mutex> hold(g_lock);
     if (!g_tried) {
         g_tried = true;
@@ -15971,7 +15976,10 @@ D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int vi
             // and padded to the largest alignment among them (fn 0x1a0da90), was larger than its room. Each
             // description whose answer has an alignment above 64 KiB, or a size more than twice its plain rows and
             // at least 1 MiB above them, is written once.
-            if (bytes && total_bytes) {
+            // Both readings ask the texture library a second time, for the same texture in plain rows, only to
+            // compare: a measurement inside the program's size question. Since 2026-12-02 evening they are made only
+            // in a measuring run (AGENTS.md rule 13); the answer itself does not use them.
+            if (measuring() && bytes && total_bytes) {
                 WhiwhiXgDescription plain = asked;
                 plain.layout = 0x100;
                 const unsigned long long rows = total_bytes(&plain);
