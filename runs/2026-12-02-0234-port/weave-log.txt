@@ -1,0 +1,103 @@
+[weave] this process had no place for the weave's words; they go into this file (2026-12-02 02:34:47)
+[fault] the fault report is attached; this process's own program: C:\whiwhi-alpha\game\game_scarlett_master.exe
+[weave] the program is this process's own program; its package drive G:\ is answered from C:\whiwhi-alpha\game (read-only)
+[console] the image's allocation routines (image+0x4deb420, image+0x4e38ec0) now answer XMemAlloc and XMemFree
+[weave] Windows was told that this process counts in the screen's own pixels
+[weave] api-ms-win-core-file-l1-1-0.dll: 10 answered by the weave: CreateDirectoryW, CreateFileW, DeleteFileW, FindFirstFileW, GetDiskFreeSpaceExW, GetFileAttributesA, GetFileAttributesExW, GetFileAttributesW, RemoveDirectoryW, SetFileAttributesW
+[weave] api-ms-win-core-memory-l1-1-0.dll: 1 answered by the weave: VirtualFree
+[weave] ext-ms-win-rtcore-ntuser-window-ansi-l1-1-0.dll: 1 answered by the weave: CreateWindowExA
+[weave] api-ms-win-core-file-l2-1-0.dll: 1 answered by the weave: MoveFileExW
+[weave] GameInput.dll: 1 answered by the weave: #1
+[d3d12_xs] [shader store] loaded 2082 written shaders (1200 of them refusals, kept with their reason) from C:\Users\<user>\AppData\Local\whiwhi\shader-store\translator-b4c44283a3c2d451-1.bin in 0.00 s, before the program starts
+[weave] amd_fidelityfx_loader_xbox.dll: 4 answered by the weave: ffxCreateContext, ffxDestroyContext, ffxDispatch, ffxQuery
+[weave] attached in the program's import table: 18 entries
+[d3d12_xs] D3D12ConfigureVirtualMemoryX: block dwords 0x0 0x3 (on a PC the driver manages virtual memory; answered success)
+[xgameruntime] Windows' own runtime: loaded (C:\Windows\System32\xgameruntime.dll)
+[xgameruntime] InitializeApiImplEx2: the image's flag word is 0xa (it says: a packaged app); Windows' own runtime is woken with 0x2 (as an ordinary PC program, which is what the process is for Windows)
+[xgameruntime] InitializeApiImplEx2: Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the runtime's base object (1. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the runtime's base object (2. time): Windows' own runtime answered 0x00000000
+[xgameruntime] the network part: Windows' own runtime gave its object; the weave's object stands in front of it (the connection and the local port are Windows' answers, the questions about a server stay with the weave)
+[xgameruntime] QueryApiImpl: provider {37e56907-2f10-41e8-b72f-36edb185331a} interface {bf2346b2-39af-4658-b5ea-44713c7e83b3} - XNetworking: the weave's own object in front of Windows' own (the connection and the local port from Windows; questions about a server kept by the weave)
+[xgameruntime] the network part: method +0x78, what the connection is (ask 1), a new answer: Windows answered 0x00000000; its numbers 3, 1, 6; the byte read as 'ready' 1 (the other three bytes 0 0 0)
+[xgameruntime] QueryApiImpl, the runtime's base object (3. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl: provider {01acd177-91f9-4763-a38e-ccbb55ce32e0} interface {01acd177-91f9-4763-a38e-ccbb55ce32e0} - XUser: the weave's own object, answering as Windows does on an account with no Xbox user
+[xgameruntime] XUser, method +0x108: be told when a user changes - taken, a token given (no user changes, so no call back)
+[weave] GameInputCreate: answered by C:\Windows\SYSTEM32\GameInputRedist.dll
+[xcrdapi] DStorageGetFactory: riid {62959d11-d45f-4884-a0a3-f7862ea243ae} (the console factory IID the image asks for) - answering with our own factory (console vtable layout)
+[xcrdapi] SetStagingBufferSize: 33554432 bytes - no staging buffer on a PC (reads go straight into the destination); answered success
+[xcrdapi] OpenFile: "G:\appdata0.rpf" -> "C:\whiwhi-alpha\game\appdata0.rpf" (found)
+[xgameruntime] QueryApiImpl, the package interface (1. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the package interface (2. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the runtime's base object (4. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the package interface (3. time): Windows' own runtime answered 0x00000000
+[xcrdapi] OpenFile: "G:\common.rpf" -> "C:\whiwhi-alpha\game\common.rpf" (found)
+[xcrdapi] OpenFile: "G:\movies.rpf" -> "C:\whiwhi-alpha\game\movies.rpf" (found)
+[xcrdapi] OpenFile: "G:\shaders.rpf" -> "C:\whiwhi-alpha\game\shaders.rpf" (found)
+[xcrdapi] OpenFile: "G:\anim.rpf" -> "C:\whiwhi-alpha\game\anim.rpf" (found)
+[xcrdapi] OpenFile: "G:\data.rpf" -> "C:\whiwhi-alpha\game\data.rpf" (found)
+[xcrdapi] OpenFile: "G:\levels.rpf" -> "C:\whiwhi-alpha\game\levels.rpf" (found)
+[xcrdapi] OpenFile: "G:\navmeshes.rpf" -> "C:\whiwhi-alpha\game\navmeshes.rpf" (found)
+[xcrdapi] OpenFile: "G:\packs.rpf" -> "C:\whiwhi-alpha\game\packs.rpf" (found)
+[xcrdapi] OpenFile: "G:\textures.rpf" -> "C:\whiwhi-alpha\game\textures.rpf" (found)
+[xcrdapi] OpenFile: "G:\audio.rpf" -> "C:\whiwhi-alpha\game\audio.rpf" (found)
+[xcrdapi] OpenFile: "G:\script.rpf" -> "C:\whiwhi-alpha\game\script.rpf" (found)
+[xgameruntime] QueryApiImpl, the runtime's base object (5. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl: provider {f4faf4d4-2d04-4fce-b3e0-474a713a3e84} interface {41a4e10c-5a7e-41d9-8c37-37bde62a07d6} - permanent local storage: the weave's own object, the PC's answer (a folder in the user's local application data)
+[xgameruntime] the title's own number: read from the installation's identity file (MicrosoftGame.Config); the weave gives it, Windows' runtime is not asked for it
+[xgameruntime] permanent local storage: the place is C:\Users\<user>\AppData\Local\whiwhi\permanent\7952987a\ (there)
+[xgameruntime] permanent local storage: method +0x20: where it is (room 256) - the place given
+[xgameruntime] QueryApiImpl, the runtime's base object (6. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the display mode interface {03f0fe74-...} (1. time): Windows' own runtime answered 0x00000000
+[xgameruntime] the display mode interface, method +0x20 (try to switch HDR on, preference 0, a place for the three numbers): answered by the weave as the Windows console's display with HDR on - enabled; 0.01, 1000 and 1000 nits
+[window] the program's window (asked: style 0xcf0000, 1920 x 1080) made as on the console: no frame (style 0x80000000), over the main screen \\.\DISPLAY1 at 0,0, 1920 x 1080 -> made
+[d3d12_xs] the program's image: 0x7ff6c8220000 to 0x7ff6d328d000 (184995840 bytes); the device was asked from image+0x24785bc; the file Windows knows there: game_scarlett_master.exe
+[d3d12_xs] D3D12XboxCreateDevice: adapter 0x0, parameters block dwords 0x20004 0x0 0x100000 0x0, riid {5405c344-d457-444e}
+[d3d12_xs] vkd3d's pipeline cache: C:\Users\<user>\AppData\Local\whiwhi\vkd3d-cache
+[d3d12_xs] vkd3d's configuration: no_default_heap_robustness (the slots of a heap start at its memory), fault (the driver's own report after a lost device)
+[d3d12_xs] using the vkd3d-built d3d12.dll at C:\whiwhi-alpha\game\d3d12_vk.dll (D3D12 on Vulkan)
+914c:info:vkd3d_instance_apply_application_workarounds: Application DB JSON hash: 3685efe98f0227c6ec24fc81801d85adcd8db2bc
+914c:info:vkd3d_get_engine_version_from_static_db: Parsing static application database hash: 4f8a35a295dd60b6f8291dbfe9d23c054f3dd6a0
+914c:info:vkd3d_instance_deduce_config_flags_from_environment: shader_cache is used, global_pipeline_cache is enforced.
+914c:info:vkd3d_config_flags_init_once: VKD3D_CONFIG='no_default_heap_robustness,fault'.
+914c:info:vkd3d_get_vk_version: vkd3d-proton - applicationVersion: 3.2.0.
+914c:info:vkd3d_instance_init: vkd3d-proton - build: 581dfd5f59c1dc7+.
+914c:info:vkd3d_physical_device_info_init_maint9: Implementation does not support eliding QFOT for non-compressed optimal images.
+914c:info:vkd3d_physical_device_info_init_maint10: Implementation can copy depth aspect on compute queue.
+914c:info:vkd3d_physical_device_info_init_maint10: Implementation can copy depth aspect on transfer queue.
+914c:info:vkd3d_physical_device_info_init_maint10: Implementation can copy stencil aspect on compute queue.
+914c:info:vkd3d_physical_device_info_init_maint10: Implementation can copy stencil aspect on transfer queue.
+914c:info:d3d12_device_init_workarounds: Broken NULL PRT with SMEM detected, per-game workarounds may apply.
+914c:info:d3d12_device_init_workarounds: Nooping SV_ShadingRate on RDNA4 due to unknown HW quirk causing hangs.
+914c:info:vkd3d_memory_info_decide_hvv_usage: Topology: No more than 1 device local heap, HVV access is viable.
+914c:info:vkd3d_memory_info_upload_hvv_memory_properties: Topology: HVV usage is allowed, using DEVICE_LOCAL | HOST_COHERENT for UPLOAD.
+914c:info:vkd3d_memory_info_init_budgets: Applying resizable BAR budget to memory types: 0x4444.
+914c:info:vkd3d_bindless_state_init_heap: VK_EXT_descriptor_heap enabled (32 / 16 size, raw uav counter off).
+[fault] at 3.294 s of the process, on thread 37196:
+[fault] exception 0xc0000005 (read at 0xffffffffffffffff) at 0x7fff4fbf1150, instruction 0x7fff4fbf1150, rcx 0x1a440b29b78 rdx 0x1a440b29b78 rsp 0x9bee5fe088 [rsp] 0x7fff4cff55ad [rcx] 0x1a440b29b78 bytes: 70 9b b2 40 a4 01 00 00 00 00 00 00 00 00 00 00 07 00 00 00 00 00 00 00 e0 91 e9 75 a4 01 00 00 [rcx] 0x1a440b29b78 vt 0x1a440b29b70: +0x00=0x1a440b29b70 +0x08=0x1a440b29b70 +0x10=0x0 +0x18=0x7 +0x20=0x1a475e991e0 +0x28=0x1 +0x30=0x0 +0x38=0x91005c001a9811b2 +0x40=0x1a440b29bb0 +0x48=0x7fff532a6c50 +0x50=0x1a4404ee758 +0x58=0x1a440ca8730 +0x60=0x1a475e60100 +0x68=0x0 +0x70=0x0 +0x78=0x90005d001a9411b6 +0x80=0x1a440b29c30 +0x88=0x1a440b29c30 +0x90=0x1a440b29c30 +0x98=0x10101 +0xa0=0xa80 +0xa8=0x1a475f3b358 +0xb0=0x0 +0xb8=0x90005e001a9011ca
+[fault]   [rsp] lies in: amdvlk64.dll+0x2c55ad
+[fault]   stack words pointing into code (candidates): [rsp+0x0] amdvlk64.dll+0x2c55ad [rsp+0x8] amdvlk64.dll+0x18769f [rsp+0x50] amdvlk64.dll+0x11e9d6 [rsp+0x180] amdvlk64.dll+0x27371d [rsp+0x1e0] amdvlk64.dll+0x26a7a1
+[fault]   rax 0x91005c001a9811b2
+[fault]   rbx 0x9bee5fe230 -> words 0x320a2e0cb3f77139 0x320a2e0cb3f77139 0x0 0x0 0x9bee5fe230
+[fault]   rcx 0x1a440b29b78 -> words 0x1a440b29b70 0x0 0x7 0x1a475e991e0 0x1a440b29b78
+[fault]   rdx 0x1a440b29b78 -> words 0x1a440b29b70 0x0 0x7 0x1a475e991e0 0x1a440b29b78
+[fault]   rsi 0x0
+[fault]   rdi 0x1a4763b6690 -> words 0x7fff532917b0 0x1a4763b71b8 0x1a475e9f928 0x1ac000101 0x1a4763b6690
+[fault]   rbp 0x9bee5fe190 -> words 0x0 0x0 0x3b9bd3a0 0x0 0x9bee5fe190
+[fault]   r8 0x9bee5fe230 -> words 0x320a2e0cb3f77139 0x320a2e0cb3f77139 0x0 0x0 0x9bee5fe230
+[fault]   r9 0x1a46241fee0 -> words 0x1a4624c1a60 0x1a462474370 0x100000008 0x0 0x1a46241fee0
+[fault]   r10 0x1a473440000 -> words 0x0 0x1008cd021d62aed 0x2ffeeffee 0x1a4738c0018 0x1a473440000
+[fault]   r11 0x9bee5fb270 -> words 0x0 0x1a473440000 0x0 0x1a440b29c00 0x9bee5fb270
+[fault]   r12 0x0
+[fault]   r13 0x1a440d456f0 -> words 0x7fff53291cc0 0x0 0x1a4404a8cd0 0x0 0x1a440d456f0
+[fault]   r14 0x1a4763b6690 -> words 0x7fff532917b0 0x1a4763b71b8 0x1a475e9f928 0x1ac000101 0x1a4763b6690
+[fault]   r15 0x1a440b29b78 -> words 0x1a440b29b70 0x0 0x7 0x1a475e991e0 0x1a440b29b78
+[fault] unwind: [0x7fff4cff55ad] [0x7fff4cfa371d] [0x7fff4cf9a7a1] [0x7ffff996b054] [0x7ffff996dd49] [0x7ffff996cb1c] [0x7ffff98f1194] [0x7ffff98ef461] [0x7ffff98f94ce] [0x7ffff98e5235] [0x7ff8132111df] [0x7ffffb17457e]
+[xgameruntime] QueryApiImpl, the runtime's base object (7. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl: provider {973a344e-24bf-4d0f-8457-56c534892b29} interface {2549f142-6419-4a06-97b5-931aab7c2f34} - the title's own interface: Windows' own object, with the weave in front of it for the title's number
+[xgameruntime] the title's own interface, method +0x18: the title's number - given by the weave from the installation's identity file
+[xgameruntime] QueryApiImpl, the runtime's base object (8. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the system interface (1. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the system interface (2. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl, the system interface (3. time): Windows' own runtime answered 0x00000000
+[xgameruntime] QueryApiImpl: provider {b884675d-b738-4a9c-815d-9a9a1e0c6c9b} interface {b884675d-b738-4a9c-815d-9a9a1e0c6c9b} - Windows' own runtime answered with its object
