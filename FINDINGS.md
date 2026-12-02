@@ -8995,3 +8995,28 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - ExCorvus, on where the work stands: "there really isn't a lot to do. we have translated the iportant system calls
   correctly. we just need to install local FSR and ray regenreation into it. we made an impressive architecture,
   and we just need to get it down ther eisn't must to overthink."
+
+## 2026-12-02 - AMD's ray regeneration is on the PC, in the same kit as our FSR; the game has not been seen asking for it (read on the PC and in AMD's public pages; nothing built)
+
+- ExCorvus: "we just need to install local FSR and ray regenreation into it" / "i have openGPU and the radeon dev
+  panel, you can go haywire".
+- **Correction:** I had told her there was no ray regeneration file of AMD's on the PC. There is: I had searched
+  too narrowly.
+- **Found** (E:\third_party\fidelityfx-sdk-2.4.0, AMD's official FSR SDK 2.4.0, the kit the port's FSR files come
+  from; `Kits/FidelityFX/signedbin`): amd_fidelityfx_denoiser_dx12.dll (9 MB), beside the loaders, the two
+  upscalers, frame generation and a radiance cache. AMD's public page in the kit
+  (`Kits/FidelityFX/docs/techniques/denoising.md`) names it: "AMD FSR Ray Regeneration 1.2.1 ... a machine
+  learning-based denoiser for ray-traced workloads"; it "requires an AMD Radeon RX 9000 Series GPU or later" (hers
+  is one). Only the public page and the public header were read, nothing inside AMD's libraries.
+- **What the kit says about using it:** it is asked through the same five FSR calls as the upscaler, with
+  description types of its own (the denoiser's effect number: make, dispatch, and one dispatch description for each
+  kind of light it is given: direct and indirect, diffuse and specular, occlusion, the dominant light). It comes for
+  D3D12 only: the kit has no Vulkan file of it.
+- **What stands against "just install it", from the record:** the program's FSR calls carry only description types
+  of the upscaling family (FINDINGS 2026-12-01, measure/fidelityfx.py), and in every start the game made one
+  upscaler and asked it one question. It has not been seen asking anyone for a ray regeneration; the cleaning of
+  its noisy light is, as far as read, an effect of its own. A file placed beside the program that nothing calls
+  does nothing.
+- **Also seen on the PC, not used:** other people's FSR packages in her user folder (AMDNR, NeuralHub). They are
+  not AMD's own kit and were not opened.
+- Nothing was placed or built.
