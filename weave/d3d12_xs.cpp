@@ -9822,11 +9822,22 @@ std::string read_layout(const std::vector<std::uint8_t>& piece, Layout& layout) 
 // container's two tables pair such an entry (taken from that pairing; not compared shader by shader yet).
 std::string read_note(const std::vector<std::uint8_t>& note, whiwhi::weave::ModuleTables& tables) {
     using namespace whiwhi::weave;
-    if (note.size() < 16 || note.size() % 4 != 0 || (note.size() - 16) % 32 != 0 || word_at(note, 0) != 2 ||
-        word_at(note, 4) != note.size() - 12) {
+    // The note beside a calculating program (device slot 67; seen in the port start of 18:37 on 2026-12-02, six
+    // notes): a header of six words {0x403, its size less 20, a word that differs per program, 0, 0, a word whose
+    // high half is the number of resources and whose low half was 0x440 in all six}, then the same records of eight
+    // words, two for each resource. What the third word and 0x440 say is not established; they are not used.
+    std::size_t first_record = 16;
+    if (note.size() >= 24 && note.size() % 4 == 0 && word_at(note, 0) == 0x403) {
+        if ((note.size() - 24) % 32 != 0 || word_at(note, 4) != note.size() - 20 ||
+            (word_at(note, 20) >> 16) * 2 != (note.size() - 24) / 32) {
+            return "a calculating program's note that is not of the form read";
+        }
+        first_record = 24;
+    } else if (note.size() < 16 || note.size() % 4 != 0 || (note.size() - 16) % 32 != 0 || word_at(note, 0) != 2 ||
+               word_at(note, 4) != note.size() - 12) {
         return "not of the form read";
     }
-    for (std::size_t at = 16; at < note.size(); at += 32) {
+    for (std::size_t at = first_record; at < note.size(); at += 32) {
         const unsigned tag = word_at(note, at);
         if (tag == 0x42 || tag == 0x43) {
             continue;
