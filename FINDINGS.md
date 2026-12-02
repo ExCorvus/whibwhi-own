@@ -8722,3 +8722,33 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **The next step, named by ExCorvus, not begun:** translate the slot 67 question in FSR's 'ACCC' part to her PC
   and her driver.
 - The sample tests pass (27 of 27); d3d12_xs.dll and xapu.dll in the port are the cleaned ones.
+
+## 2026-12-02 - FSR's own question laid out for the door: the thread group and the notes hold in all 29 passes, the code piece carries five words the door's form has no place for (built, tried without the game; in the port, no pass reaches the card yet)
+
+- ExCorvus: "we only need to translate teh slot 67 ACCC to my pc and my driver" / "let's go" / while it was built:
+  "i think the language FSR talks is LLVM, so it will probably produce a giant block of llvm code".
+- **Built** (weave/d3d12_xs.cpp): first_way::door_container_of_pass lays a pass's own four pieces out in the form
+  the door reads from the program's containers - the code piece as the module's code, the note's records as the
+  two tables, the first small piece's last word as the setup word, the pass's own 'PSV0' part carried over - and
+  reads the result back with the weave's own readers before anything is handed on. At device slot 62 a pass of the
+  game's FSR is laid out and handed to the PC device with the root signature FSR names; a pass the door makes
+  stands behind FSR's object, is set on the PC list when FSR sets it, and its work is carried out. A pass that is
+  not made stays kept and held as before, and its line says why. It reads no instruction of a pass.
+- **Tried without the game and without the card** (the exported whiwhi_d3d12_lay_out_pass, on the 29 containers of
+  the port's copy of the upscaler library; a scratch script, sizes and reasons only):
+  - **The thread group is confirmed.** The first small piece's fourth word holds x in its low half and y in its
+    high half, the fifth word z in its low half: the same as the thread group each pass's 'PSV0' part declares, in
+    all 29 (my first reading took the whole fifth word for z and was wrong in all 29; its high half is 0x10 there
+    and 0 in the program's requests, meaning not known).
+  - **The note is read in all 29** with the reader taught this evening.
+  - **No pass is laid out yet:** in every one the read-back says "the code holds something other than filler
+    after the end-of-program word". Counted, not read: after the first filler word each code piece has 43 to 57
+    filler words, four zero words and one other word. A module of the program's has only filler there. The door's
+    own reader has the same rule, so it would refuse the same way.
+- **So in the port nothing changes for FSR yet:** every pass stays kept and held, and its line names this reason.
+- **Not done, on purpose:** the five words were not looked at, not dropped and not guessed. Whether they are
+  something the pass reads while it runs decides whether the door needs a place for them.
+- **On her word about LLVM:** the door does write each shader it reads as a module in LLVM's form inside
+  dxil-spirv (parseXboxMachineCode returns such a module), and dxil-spirv turns that into the card's SPIR-V. So for
+  FSR's passes the road is: the pass's code -> the door -> a block of LLVM-form code -> SPIR-V -> her driver.
+- The sample tests pass (27 of 27).
