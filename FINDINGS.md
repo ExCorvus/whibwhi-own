@@ -8784,3 +8784,5 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   the start of 18:15 not at all before the stop at 154.5 s.
 - So nothing is known yet about what the door says to FSR's passes. How the start ended (closed by hand, or the
   program gone by itself without a word) is not in the log.
+- Added after asking: ExCorvus closed that start herself ("I closed it"). So it ended by her hand at 155 s, before
+  FSR's first dispatch; the program did not stop by itself.
