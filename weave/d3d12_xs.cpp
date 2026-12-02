@@ -19711,9 +19711,255 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxDestroyContext(void*
     return r;
 }
 
+// The look at what the game hands FSR (ExCorvus, 2026-12-03: "everything is still dark. how can it be seen?" / "Yes,
+// build it"). A measuring run of its own: only while the switch folder %LOCALAPPDATA%\\whiwhi\\fsr-look exists, and only
+// at the game's first FSR dispatch. Before the dispatch is handed to FSR, each picture the description names is copied
+// once, on the program's own list, into a buffer of the weave's; a few seconds later a thread of the weave's reads the
+// buffer, writes one line for each picture (its size, its format, the state the game names for it, and how much of it
+// is not zero) and shows it in the lens's window. The buffer is filled with a mark first, so that "the copy never ran"
+// (the list was not carried out on the card) cannot be mistaken for "the picture is empty".
+// Nothing inside FSR is read: these are the pictures the game puts on the counter, before FSR has them (rule 14).
+namespace fsr_look {
+
+struct Shot {
+    ID3D12Resource* picture = nullptr;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT place{};
+    UINT rows = 0;
+    UINT64 row_bytes = 0, bytes = 0;
+    unsigned state = 0, format = 0, number = 0;
+    unsigned long long address = 0;
+};
+
+bool on() {
+    static const bool there = [] {
+        char base[MAX_PATH] = {};
+        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+        return n && n < MAX_PATH &&
+               GetFileAttributesA((std::string(base) + "\\whiwhi\\fsr-look").c_str()) != INVALID_FILE_ATTRIBUTES;
+    }();
+    return there;
+}
+
+D3D12_RESOURCE_STATES d3d12_state(unsigned ffx) {
+    // AMD's public names for the state a picture is handed over in (ffx_api_types.h), in Direct3D's.
+    unsigned state = 0;
+    state |= (ffx & (1u << 1)) ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS : 0;
+    state |= (ffx & (1u << 2)) ? D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE : 0;
+    state |= (ffx & (1u << 3)) ? D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE : 0;
+    state |= (ffx & (1u << 4)) ? D3D12_RESOURCE_STATE_COPY_SOURCE : 0;
+    state |= (ffx & (1u << 5)) ? D3D12_RESOURCE_STATE_COPY_DEST : 0;
+    state |= (ffx & (1u << 8)) ? D3D12_RESOURCE_STATE_RENDER_TARGET : 0;
+    state |= (ffx & (1u << 9)) ? D3D12_RESOURCE_STATE_DEPTH_WRITE : 0;
+    return static_cast<D3D12_RESOURCE_STATES>(state);
+}
+
+void read_later(ID3D12Resource* buffer, std::vector<Shot> shots, UINT64 total) {
+    const unsigned char kMark = 0xA5;
+    for (const unsigned wait_ms : {3000u, 6000u}) {
+        Sleep(wait_ms);
+        void* at = nullptr;
+        const D3D12_RANGE all{0, static_cast<SIZE_T>(total)};
+        if (buffer->Map(0, &all, &at) != 0 || !at) {
+            logf("[fsr look] the buffer with the copies cannot be read\n");
+            return;
+        }
+        const auto* base = static_cast<const std::uint8_t*>(at);
+        bool any_ran = false;
+        for (const Shot& shot : shots) {
+            const std::uint8_t* from = base + shot.place.Offset;
+            bool marked = true;
+            for (UINT64 i = 0; i < shot.bytes && marked; i += 61) {
+                marked = from[i] == kMark;
+            }
+            any_ran = any_ran || !marked;
+        }
+        if (!any_ran && wait_ms == 3000u) {
+            buffer->Unmap(0, nullptr);
+            continue;  // looked at once more, later
+        }
+        for (const Shot& shot : shots) {
+            const std::uint8_t* from = base + shot.place.Offset;
+            const unsigned w = shot.place.Footprint.Width, h = shot.place.Footprint.Height;
+            const unsigned element = w ? static_cast<unsigned>(shot.row_bytes / w) : 0;
+            bool marked = true;
+            for (UINT64 i = 0; i < shot.bytes && marked; i += 61) {
+                marked = from[i] == kMark;
+            }
+            if (marked || !element) {
+                logf("[fsr look] picture %u (%u x %u, format %u, handed over in state 0x%x): its copy did not run - "
+                     "the list it was recorded on was not carried out on the card in these %u seconds\n",
+                     shot.number, w, h, shot.format, shot.state, wait_ms == 3000u ? 3u : 9u);
+                continue;
+            }
+            unsigned long long not_zero = 0, counted = 0;
+            for (unsigned y = 0; y < h; ++y) {
+                const std::uint8_t* row = from + static_cast<std::size_t>(y) * shot.place.Footprint.RowPitch;
+                for (std::size_t x = 0; x < static_cast<std::size_t>(w) * element; ++x) {
+                    not_zero += row[x] != 0;
+                }
+                counted += static_cast<unsigned long long>(w) * element;
+            }
+            logf("[fsr look] picture %u (%u x %u, format %u, handed over in state 0x%x): %llu of its %llu bytes are not "
+                 "zero (%.1f in a hundred)\n",
+                 shot.number, w, h, shot.format, shot.state, not_zero, counted,
+                 counted ? 100.0 * static_cast<double>(not_zero) / static_cast<double>(counted) : 0.0);
+            unsigned step = 1;
+            while (static_cast<unsigned long long>(w / step) * (h / step) * element > (8ull << 20)) {
+                step *= 2;
+            }
+            lens::Item item;
+            char who[200];
+            std::snprintf(who, sizeof(who),
+                          "handed to FSR at its first dispatch, picture %u: %u x %u, format %u, state 0x%x (%.1f in a "
+                          "hundred of its bytes not zero)",
+                          shot.number, w, h, shot.format, shot.state,
+                          counted ? 100.0 * static_cast<double>(not_zero) / static_cast<double>(counted) : 0.0);
+            item.who = who;
+            item.width = w / step;
+            item.height = h / step;
+            item.format = shot.format;
+            item.element_bytes = element;
+            item.row_bytes = item.width * element;
+            item.address = shot.address;
+            item.bytes.resize(static_cast<std::size_t>(item.width) * item.height * element);
+            for (unsigned y = 0; y < item.height; ++y) {
+                for (unsigned x = 0; x < item.width; ++x) {
+                    std::memcpy(item.bytes.data() + (static_cast<std::size_t>(y) * item.width + x) * element,
+                                from + static_cast<std::size_t>(y) * step * shot.place.Footprint.RowPitch +
+                                    static_cast<std::size_t>(x) * step * element,
+                                element);
+                }
+            }
+            if (item.width && item.height && !lens::send(item)) {
+                logf("[fsr look] the lens's window did not take picture %u\n", shot.number);
+            }
+        }
+        buffer->Unmap(0, nullptr);
+        return;
+    }
+}
+
+// Before the game's first dispatch is handed to FSR: desc is the game's own description, still naming the weave's
+// wrappers (the list at +16, then the pictures, each followed by AMD's public description of it and its state).
+void before_first_dispatch(const void* desc) {
+    static std::atomic<bool> done{false};
+    if (!on() || !desc || done.exchange(true)) {
+        return;
+    }
+    const auto* p = static_cast<const unsigned char*>(desc);
+    std::size_t n = 512;
+    while (n > 16 && !can_read(p, n)) {
+        n -= 16;
+    }
+    void* named = nullptr;
+    if (n < 24) {
+        return;
+    }
+    std::memcpy(&named, p + 16, 8);
+    Wrap* list_wrap = is_wrap(named) && static_cast<Wrap*>(named)->kind_id == kList ? static_cast<Wrap*>(named) : nullptr;
+    if (!list_wrap || !list_wrap->pc) {
+        logf("[fsr look] the first dispatch names no command list of the program's; nothing is copied\n");
+        return;
+    }
+    auto* list = static_cast<ID3D12GraphicsCommandList*>(list_wrap->pc);
+    ID3D12Device* device = nullptr;
+    if (list->GetDevice(IID_PPV_ARGS(&device)) != 0 || !device) {
+        return;
+    }
+    std::vector<Shot> shots;
+    UINT64 total = 0;
+    for (std::size_t at = 24; at + 48 <= n; at += 8) {
+        void* value = nullptr;
+        std::memcpy(&value, p + at, 8);
+        if (!is_wrap(value)) {
+            continue;
+        }
+        Wrap* w = static_cast<Wrap*>(value);
+        if (w->kind_id != kResource || !w->pc) {
+            continue;
+        }
+        Shot shot;
+        shot.picture = static_cast<ID3D12Resource*>(w->pc);
+        shot.number = static_cast<unsigned>(shots.size()) + 1;
+        shot.address = w->title_address;
+        std::memcpy(&shot.state, p + at + 40, 4);
+        const D3D12_RESOURCE_DESC d = shot.picture->GetDesc();
+        if (d.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || d.SampleDesc.Count != 1) {
+            continue;
+        }
+        device->GetCopyableFootprints(&d, 0, 1, total, &shot.place, &shot.rows, &shot.row_bytes, &shot.bytes);
+        if (!shot.bytes || shot.bytes == ~0ull || shot.bytes > (64ull << 20)) {
+            continue;
+        }
+        shot.format = static_cast<unsigned>(shot.place.Footprint.Format);
+        shot.format = shot.format == 39 ? 41u : shot.format == 53 ? 56u : shot.format;  // a depth part, as numbers
+        total = (total + shot.bytes + 511) & ~511ull;
+        shots.push_back(shot);
+        at += 40;
+    }
+    if (shots.empty()) {
+        device->Release();
+        logf("[fsr look] the first dispatch names no picture that can be copied\n");
+        return;
+    }
+    D3D12_HEAP_PROPERTIES readable{};
+    readable.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC b{};
+    b.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    b.Width = total;
+    b.Height = 1;
+    b.DepthOrArraySize = 1;
+    b.MipLevels = 1;
+    b.SampleDesc.Count = 1;
+    b.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ID3D12Resource* buffer = nullptr;
+    const HRESULT hr = device->CreateCommittedResource(&readable, D3D12_HEAP_FLAG_NONE, &b, D3D12_RESOURCE_STATE_COPY_DEST,
+                                                       nullptr, IID_PPV_ARGS(&buffer));
+    device->Release();
+    void* mapped = nullptr;
+    if (hr != 0 || !buffer || buffer->Map(0, nullptr, &mapped) != 0 || !mapped) {
+        logf("[fsr look] the PC device made no buffer for the copies (0x%lx)\n", static_cast<unsigned long>(hr));
+        return;
+    }
+    std::memset(mapped, 0xA5, static_cast<std::size_t>(total));
+    buffer->Unmap(0, nullptr);
+    for (const Shot& shot : shots) {
+        const D3D12_RESOURCE_STATES named_state = d3d12_state(shot.state);
+        D3D12_RESOURCE_BARRIER move{};
+        move.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        move.Transition.pResource = shot.picture;
+        move.Transition.Subresource = 0;
+        move.Transition.StateBefore = named_state;
+        move.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+        const bool moves = !(named_state & D3D12_RESOURCE_STATE_COPY_SOURCE);
+        if (moves) {
+            list->ResourceBarrier(1, &move);
+        }
+        D3D12_TEXTURE_COPY_LOCATION to{}, from{};
+        to.pResource = buffer;
+        to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        to.PlacedFootprint = shot.place;
+        from.pResource = shot.picture;
+        from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        from.SubresourceIndex = 0;
+        list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+        if (moves) {
+            std::swap(move.Transition.StateBefore, move.Transition.StateAfter);
+            list->ResourceBarrier(1, &move);
+        }
+    }
+    logf("[fsr look] %.1f s: before the game's first dispatch is handed to FSR, %zu picture(s) it names are copied once "
+         "on the program's own list; they are read in a few seconds and shown in the lens's window\n",
+         flow::run_seconds(), shots.size());
+    std::thread(read_later, buffer, shots, total).detach();
+}
+
+}  // namespace fsr_look
+
 extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxDispatch(void* context, const void* desc) {
     using F = unsigned int (*)(void*, const void*);
     static const F fn = ffx_border::windows_fn<F>("ffxDispatch");
+    fsr_look::before_first_dispatch(desc);
     ffx_border::Swapped s = ffx_border::swap_objects(desc);
     const unsigned int r = fn ? fn(context, s.head ? s.head : desc) : 1u;
     ffx_border::close_list(s);
