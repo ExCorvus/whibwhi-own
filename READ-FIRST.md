@@ -35,7 +35,12 @@ in practice.
 - The graphics library of the fork's branch `port-notes`: the door writes no notes outside a measuring run.
 - No note files, tallies by file, or counts inside the program's calls (the size file, the storage tally by name,
   the frame's job count, the sound decoder's warnings).
-- Device slot 67 answers "not yet" in three lines and does nothing else.
+- Device slot 67 makes the program's compute pipelines from the four pieces it is handed, through the door
+  (ExCorvus, 2026-12-02 late: "let's let the compute pipelines into the face"; "Yes, build it"). A shader the door
+  cannot make yet is answered "not yet". It writes three lines of each kind and a count, and reads nothing request
+  by request.
+- A shadow picture (depth, also marked writable by compute) has a numbers face beside it; its writable views are
+  views of that face.
 
 ## 3. Tried and taken out again. Do not rebuild without her word
 
