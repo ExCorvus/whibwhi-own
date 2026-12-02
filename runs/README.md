@@ -112,3 +112,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-02-0234-port` | ExCorvus's port start under AMD's Developer Panel with Crash Analysis: AMD's Vulkan driver stopped at 3.3 s while vkd3d made its device |
 | `2026-12-02-0304-port` | ExCorvus's port start with the game's FSR reached directly: device lost again at about the same time, with no FSR pass made before it |
 | `2026-12-02-0332-port` | ExCorvus's port start with FSR's passes on the door's road: device lost again after 137 s with no FSR in the log, then the program stopped at 198 s |
+| `2026-12-02-0344-port` | ExCorvus's port start backtracked, still as a Series X: device lost after 122 s, no FSR |
+| `2026-12-02-0356-port` | ExCorvus's port start as a Series S again: the picture is back (her eyes); FSR's first dispatch at 161 s, the device lost right after |
