@@ -1,0 +1,73 @@
+# Read first: what is settled, and what must stay as it is
+
+**A draft, written by the agent on 2026-12-02 late evening from the record, for ExCorvus to correct.** She asked
+for it ("Yes, write it") because the work kept going in circles: each session started without what the last one had
+settled, fixed one part and closed another. Every session reads this page before it touches anything. Where this
+page and an agent's idea disagree, this page wins; where it is wrong, ExCorvus crosses it out.
+
+The rules are in [AGENTS.md](AGENTS.md). This page is not a rule set. It is what the rules have already decided
+in practice.
+
+## 1. Settled. Do not reopen, do not find again
+
+- **The console is a Windows PC in a less fancy coat.** "it is the same." Do not reason your way to a different
+  machine, a different chip, or a special ability the PC lacks.
+- **The driver knows the memory.** "it just knows, it knows how my gpu behaves and my cpu." The weave does not place,
+  size or hand out memory for the card, and does not act as the driver.
+- **What FSR produces is none of our business.** "there are shaders that are inside the game, meant for the game,
+  but the shaders fsr produces are none of our business." Do not read, list, lay out, translate, hold or steer FSR's
+  passes or what it paints with. Do not send them to the door.
+- **The game talks to our FSR.** Since 2026-12-02 evening that is AMD's Vulkan FSR beside the program. It answers
+  the game's "make" and its question. What the game asks of FSR is three calls, and by how they behave they are an
+  upscaler's.
+- **Our measurements must not be in the way of the flow** (rule 13). Measuring is a run of its own
+  (WHIWHI_MEASURE=1). Nothing that watches, counts or writes down inside the program's calls.
+- **The start is where the failure happens** (rule 12). Do not work at the place where a run stops.
+- **Do not read the flood** (rule 10). Thousands of shaders, heaps or requests are not there to be read one by one.
+- **The heart beats at its own pace in the port:** 187.5 a second, one beat every 256 samples. Measured. Do not
+  measure it again.
+- **`docs/exe-map/` and `exe-map.zip` are never opened.**
+
+## 2. In the port on purpose. Do not undo
+
+- AMD's Vulkan FSR beside the program (`amd_fidelityfx_loader_vk.dll`, `amd_fidelityfx_upscaler_vk.dll`). The
+  detour back to the console's upscaler is set aside and stays set aside.
+- The graphics library of the fork's branch `port-notes`: the door writes no notes outside a measuring run.
+- No note files, tallies by file, or counts inside the program's calls (the size file, the storage tally by name,
+  the frame's job count, the sound decoder's warnings).
+- Device slot 67 answers "not yet" in three lines and does nothing else.
+
+## 3. Tried and taken out again. Do not rebuild without her word
+
+Each of these was the weave doing someone else's job, or reading the flood. They are in the history and in
+FINDINGS of 2026-12-02; that is where they stay.
+
+- Reading every one of the program's 2,048 requests of device slot 67, and comparing them with slot 62.
+- The map of FSR's 29 passes, and laying their pieces out for the door.
+- A question "is this thread meant?" built into every calculating shader (the fork's branch `port-threads`).
+- Giving a command list memory of its own.
+- A count of the heart's pace.
+
+## 4. Where a loading start stops today (a fact, not a task)
+
+About two and a half minutes in, directly after the dispatches of the installation's ray-tracing library, the
+device is lost and the graphics driver fails (Windows writes LiveKernelEvent 141). It is the same with every FSR
+set-up tried. A start to the account prompt or the loading screen does not reach it. Do not ask ExCorvus for a
+start that runs into it unless the step cannot be seen any other way.
+
+## 5. Left in the port from 2026-12-02 and not decided
+
+- List slot 80 holds a dispatch that asks for part of a thread group. That is the weave deciding. ExCorvus has not
+  said whether it stays.
+- Her sentence "we only untangled half of our mistake" about FSR: the other half has not been named.
+- Two side branches in the fork (`port-notes`, `port-threads`) are local and not pushed.
+
+## 6. How a sitting goes
+
+1. Read this page and the Current state block of [FINDINGS.md](FINDINGS.md). Nothing else first.
+2. One step. Say in a few plain words which call gets attached to which answer and where the weave sits.
+   ExCorvus says yes.
+3. Do that step and nothing around it. No "and then I also".
+4. When she says stop, stop the first time. Say in two lines where it stands.
+5. Short answers. Her usage limit and her nights are part of the cost of every step.
+6. When a step is done, the sitting has an end, whether it worked or not.
