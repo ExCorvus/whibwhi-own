@@ -10827,6 +10827,37 @@ HRESULT __stdcall slot67_not_yet(Wrap*, const void* description, const GUID*, vo
             code_why = decode_piece(piece[2], decoded);
             note_why = read_note(piece[3], tables);
         }
+        // A note the reader does not read: for the first three of each reason, its size and first eight words, and -
+        // when the reason is root constants - the first record that says so, whole (eight words). The description
+        // beside the code, not the code. With these the reader can be taught the forms it refuses (port start
+        // 18:47, 2026-12-02: 765 of another form, 953 with root constants, of 2,048).
+        if (!note_why.empty() && !piece[3].empty()) {
+            static SRWLOCK seen_lock = SRWLOCK_INIT;
+            static std::map<std::string, int> seen;
+            AcquireSRWLockExclusive(&seen_lock);
+            const bool show = seen.size() < 16 && seen[note_why]++ < 3;
+            ReleaseSRWLockExclusive(&seen_lock);
+            if (show) {
+                const std::vector<std::uint8_t>& note = piece[3];
+                std::string head, record;
+                for (std::size_t at = 0; at + 4 <= note.size() && at < 32; at += 4) {
+                    head += text(" %08x", word_at(note, at));
+                }
+                const std::size_t from = note.size() >= 24 && word_at(note, 0) == 0x403 ? 24 : 16;
+                for (std::size_t at = from; at + 32 <= note.size(); at += 32) {
+                    if (word_at(note, at) == 0x41 && ((word_at(note, at + 4) >> 8) & 0xff) == 0) {
+                        for (std::size_t w = 0; w < 32; w += 4) {
+                            record += text(" %08x", word_at(note, at + w));
+                        }
+                        break;
+                    }
+                }
+                logf("device slot 67: a note not read (%s) - %zu bytes, %zu more than its header and whole records "
+                     "of 32; its first eight words:%s%s%s\n",
+                     note_why.c_str(), note.size(), note.size() >= from ? (note.size() - from) % 32 : note.size(),
+                     head.c_str(), record.empty() ? "" : " | its first record of root constants:", record.c_str());
+            }
+        }
         // The pieces that are not code, as words, for the first calls: the two small pieces whole, and the note's
         // first twelve and last four words. A compute note is not of the form the graphics notes have (port start
         // 18:32, 2026-12-02: none of 2,048 read), and its form has to be seen before it can be read.
