@@ -17710,6 +17710,51 @@ HMODULE pc_d3d12() {
                 logf("vkd3d's configuration: no_default_heap_robustness (the slots of a heap start at its memory), fault "
                      "(the driver's own report after a lost device)\n");
             }
+            // Vulkan's own check of every shader on its way to the driver (ExCorvus, 2026-12-02: "i feel like the reason
+            // the driver dies is because we throw the shader at it in raw bytes, when it should be llvm.copysign.f32'ed";
+            // "build them"). On 2026-11-27 the driver failed on a shader with a value the translator never wrote
+            // (llvm.copysign.f32); the way to check the same shape, noted on 2026-11-29 and not done then: Khronos'
+            // validation layer between vkd3d and the driver. Only while the switch file %LOCALAPPDATA%\whiwhi\vulkan-check
+            // exists (debugging, not for every start), and only its shader check: every other part of the layer is off,
+            // only errors are written, to port-logs\vulkan-check-<process>.txt. The layer is the Vulkan SDK's on this PC.
+            {
+                char base[MAX_PATH] = {};
+                const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+                const std::string root = n && n < MAX_PATH ? std::string(base) + "\\whiwhi" : std::string();
+                if (!root.empty() && GetFileAttributesA((root + "\\vulkan-check").c_str()) != INVALID_FILE_ATTRIBUTES &&
+                    GetEnvironmentVariableA("VK_INSTANCE_LAYERS", nullptr, 0) == 0) {
+                    const std::string file =
+                        root + "\\port-logs\\vulkan-check-" + std::to_string(GetCurrentProcessId()) + ".txt";
+                    static const char* const settings[][2] = {
+                        {"VK_INSTANCE_LAYERS", "VK_LAYER_KHRONOS_validation"},
+                        {"VK_KHRONOS_VALIDATION_VALIDATE_CORE", "true"},
+                        {"VK_KHRONOS_VALIDATION_CHECK_SHADERS", "true"},
+                        {"VK_KHRONOS_VALIDATION_CHECK_SHADERS_CACHING", "true"},
+                        {"VK_KHRONOS_VALIDATION_CHECK_IMAGE_LAYOUT", "false"},
+                        {"VK_KHRONOS_VALIDATION_CHECK_COMMAND_BUFFER", "false"},
+                        {"VK_KHRONOS_VALIDATION_CHECK_QUERY", "false"},
+                        {"VK_KHRONOS_VALIDATION_VALIDATE_SYNC", "false"},
+                        {"VK_KHRONOS_VALIDATION_STATELESS_PARAM", "false"},
+                        {"VK_KHRONOS_VALIDATION_OBJECT_LIFETIME", "false"},
+                        {"VK_KHRONOS_VALIDATION_THREAD_SAFETY", "false"},
+                        {"VK_KHRONOS_VALIDATION_UNIQUE_HANDLES", "false"},
+                        {"VK_KHRONOS_VALIDATION_VALIDATE_BEST_PRACTICES", "false"},
+                        {"VK_KHRONOS_VALIDATION_GPUAV_ENABLE", "false"},
+                        {"VK_KHRONOS_VALIDATION_PRINTF_ENABLE", "false"},
+                        {"VK_KHRONOS_VALIDATION_REPORT_FLAGS", "error"},
+                        {"VK_KHRONOS_VALIDATION_DEBUG_ACTION", "VK_DBG_LAYER_ACTION_LOG_MSG"},
+                        {"VK_KHRONOS_VALIDATION_ENABLE_MESSAGE_LIMIT", "true"},
+                        {"VK_KHRONOS_VALIDATION_DUPLICATE_MESSAGE_LIMIT", "10"},
+                    };
+                    for (const auto& s : settings) {
+                        SetEnvironmentVariableA(s[0], s[1]);
+                    }
+                    SetEnvironmentVariableA("VK_KHRONOS_VALIDATION_LOG_FILENAME", file.c_str());
+                    logf("[vulkan check] Khronos' validation layer between vkd3d and the driver, its shader check only "
+                         "(the switch file %s\\vulkan-check is there); errors to %s\n",
+                         root.c_str(), file.c_str());
+                }
+            }
             d3d12 = LoadLibraryExA(vk.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
             if (d3d12) {
                 logf("using the vkd3d-built d3d12.dll at %s (D3D12 on Vulkan)\n", vk.c_str());
