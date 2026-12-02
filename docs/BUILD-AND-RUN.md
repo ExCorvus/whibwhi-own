@@ -242,7 +242,18 @@ The script builds only the XMA1/XMA2 decoders (no programs, no network, no assem
 `weave\build.cmd`: the build takes FFmpeg's headers from there. Without FFmpeg the weave still builds, and its sound
 chip answers "not implemented".
 
-## The upscaler: AMD's D3D12 loader in front of the game's own FSR
+## The upscaler: the game talks to AMD's Vulkan FSR on the PC (since 2026-12-02 evening)
+
+Since the evening of 2026-12-02 the port places AMD's Vulkan FSR beside the game's program file:
+`amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll` from the same SDK release as below
+(`Kits/FidelityFX/signedbin`, AMD's binary licence, see `NOTICE.md`). The program's three FSR calls (make, ask,
+dispatch) go through the weave's FidelityFX border to it, with the Vulkan objects that stand behind vkd3d's D3D12
+ones; the installation's own upscaler is not called (ExCorvus: "we replaced the fsr with ours and we need to make the
+game talk to our fsr"; "our weave needs to tell our fsr the word's the game expects of it's fsr"). The D3D12 loader and
+the weave's thin file described in the next section are not in the port; that section is kept as the record of the
+set-up before it.
+
+## Before that: AMD's D3D12 loader in front of the game's own FSR
 
 The program makes and runs FSR where it believes it runs on a Series S (Windows' value `ConsoleMode` 0x60 under
 `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OEM`; 0x64 is the Series X, which uses the program's own upscaler).
