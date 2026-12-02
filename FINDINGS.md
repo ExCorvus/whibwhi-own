@@ -7903,3 +7903,15 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   from d3d12core.dll (vkd3d) from the weave's device creation. Two copies of amdvlk64.dll were in the process. Not a
   lost device and no driver reset: the driver's library stopped inside the program, in the special mode the panel puts
   it in. Left as it failed.
+## 2026-12-02 - the game's FSR talks to the driver: the detour through AMD's PC loader taken out of the port (not started yet)
+
+- **ExCorvus:** "i think we overworked again, we should have just translated the game's upscaler to fsr4 instead of
+  weaving in our own ones. that was a tricky one because it exists in the game and the OS" / "no, i mean that the
+  game's FSR talks to the driver instead of the windows one. it is the same translation but in th eother direction" /
+  (to: FSR's passes go to vkd3d as they are, or the way of the program's other shaders) "a.. and do one yes".
+- **Done in the port, no code changed:** AMD's D3D12 loader (amd_fidelityfx_loader_dx12.dll) and the weave's thin
+  amd_fidelityfx_upscaler_dx12.dll (fsr_upscaler_door.cpp) set aside in C:\whiwhi-alpha\set-aside-detour-fsr. With
+  neither loader beside the program, own_process.cpp (fidelityfx_answer) does not step in: the program's five FFX calls
+  go to the installation's own amd_fidelityfx_loader_xbox.dll as Windows connected them, and the game's FSR speaks to
+  the weave as on the Windows console. Its passes are still held (the next step: FSR's usual road, its passes handed to
+  vkd3d as FSR gave them, her answer "a").
