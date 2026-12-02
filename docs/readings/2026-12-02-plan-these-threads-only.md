@@ -56,6 +56,36 @@ of machine and the card has the switch; the road lacks the word.
   ("thread groups (or threads) to launch"); I did not find it written out, and it decides the question in piece 1.
 - In the fork: how vkd3d hands small numbers to a calculating shader with a call (piece 2).
 
+## The two readings, done the same evening (ExCorvus: "Yes, read both"; nothing built)
+
+**1. Which threads the card starts when fewer than a group are asked: the first ones in each direction.**
+Read in the open source of AMD's Vulkan driver for Linux (Mesa, `src/amd/vulkan/radv_cmd_buffer.c`, the function
+that prepares a dispatch; the tree's head of 2026-12-02, fetched by git into a scratch folder and deleted again).
+That driver has a dispatch whose counts are threads ("unaligned") and prepares it in two ways that mean the same:
+
+- with the switch USE_THREAD_DIMENSIONS and the counts in threads; or
+- as whole groups, rounded up, with a second number for each direction, "NUM_THREAD_PARTIAL": how many threads
+  of the last group in that direction are started, which it works out as the asked count less the whole groups
+  before it. Its own comment: "If aligned, these should be an entire block size, not 0."
+
+So a dispatch counted in threads starts the threads whose place in the whole dispatch is below the asked count,
+in each direction, and no others. The question of piece 1 ("is this thread's place below the count?") is exactly
+that. The same file confirms the second switch: it sets CS_W32_EN when the shader's "wave_size == 32".
+
+Seen there too: that driver uses such dispatches for its own copying and clearing work, one thread per element
+(`radv_unaligned_dispatch(cmd_buffer, count, 1, 1)`). The installation's ray-tracing library asks in the same shape.
+
+**2. How the fork hands small numbers to a shader with a call: two ways, both already there.**
+Read in the fork at the port's state (`libs/vkd3d/command.c`, where a list brings its root parameters up to date
+before a draw or dispatch): the numbers a program sets as root constants reach the shader either as push
+constants (written with the call) or, when the root signature is marked for it, as one small block of constants
+written fresh for each call. And the fork's shader stage already takes switches for a single shader from vkd3d
+(its "quirks"), which is how the question of piece 1 can be switched on for calculating shaders only.
+
+So piece 2 needs no new kind of road: three more numbers behind the root parameters, in whichever of the two ways
+the shader's root signature uses. **Still to be settled while building:** whether there is always room for three
+more numbers in the first way (it has an upper size), and what is done where there is not.
+
 ## What it costs
 
 One comparison at the start of every thread of every calculating shader the fork writes. That is work in the
