@@ -9060,3 +9060,27 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **So, by how it behaves, what the game calls through FSR is an upscaler and not a ray regeneration.** Not settled
   by this: what the game's own passes sr_tracing and sr_denoising do inside themselves, and whether the game asks
   for something later than any start has reached.
+
+## 2026-12-02 - the two switches of the ray-tracing library's dispatch, by AMD's public tables: its three numbers are threads, not thread groups (read; nothing built)
+
+- ExCorvus, on what the ray side still lacks: "we still need to correctly call on them, if they are ray
+  regeneration or not is really not of matter" / (item 1, the builder library's dispatch) "Yes, begin item 1".
+- **Read** in AMD's own published source on the PC (E:\third_party\amd-pal, the register tables
+  `gfx9_plus_merged_registers.h` and `gfx9CmdUtil.cpp`, BuildDispatchDirect), not from memory: the fourth value of a
+  direct dispatch is the register COMPUTE_DISPATCH_INITIATOR. Its bit 5 is USE_THREAD_DIMENSIONS and its bit 15 is
+  CS_W32_EN. AMD's own function names the first parameter "Thread groups (or threads) to launch" and sets bit 5 from
+  "dimInThreads".
+- **So 0x8020, the value the installation's builder library sends with every one of its dispatches (list slot 80),
+  says two things:** the three numbers are counts of **threads**, not of thread groups; and the shader runs with 32
+  lanes side by side.
+- **What the weave does with it today** (w_list_console_dispatch, since 2026-12-02 04:21): it hands the three numbers
+  to the PC list as thread groups and writes the switches down. The library's "1 x 1 x 1" is one thread; on the PC it
+  is carried out as one whole thread group. The library's shaders have thread groups 1, 32, 64, 256, 512 and 1,024
+  threads wide (measure/builder_shaders.py), so, unless the shader set at that moment is the one of width 1, the PC
+  starts up to 1,023 threads the console never starts, each doing the shader's work at a place nobody asked for.
+- **Not known:** which of the library's shaders is set on the list at these eight dispatches (the weave has not
+  kept a shader's thread group); whether the surplus threads are what breaks the card. In every loading start of the
+  day the device is lost directly after these dispatches; that is where they stand, not a proof.
+- **The lane switch:** the PC's driver chooses how many lanes run side by side; it is not carried either. Open.
+- Nothing built. The PC's dispatch can only start whole thread groups; where the asked threads do not fill whole
+  groups, the surplus threads have to be kept from working some other way, which is not built anywhere yet.
