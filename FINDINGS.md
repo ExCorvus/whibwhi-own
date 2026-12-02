@@ -8464,3 +8464,34 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - The trace of the start of 18:15 it comes from: the first "no" of the start is device slot 67 (log line 384), then
   slot 57 (line 474); between and after them the program's calculating shaders go through device slot 62 (291
   reached the card, 2,048 handed back unchanged).
+
+## 2026-12-02 - device slot 67, the first "no" of the start: its own method, "not yet" instead of "not implemented" (built, in the port, not started yet); and a correction
+
+- ExCorvus, on building the answer of device slot 67 first: "yes, that is a good idea".
+- **Built** (whiwhi 000623b, d3d12_xs.dll in the port): device slot 67 is no longer the blanket "not implemented".
+  The weave's own method reads the description (the root signature and four pieces: two small ones, the code, the
+  note beside it), reads the code and the note with the readers the weave already has for finished code
+  (first_way: decode_piece, read_note), and writes for the first six calls of the program and of the game's FSR
+  who asks, when, how long the pieces are and whether code and note could be read; at every power of two the
+  count so far and the reasons. No pipeline is made, nothing is kept, nothing is answered as made: the answer is
+  "not yet" (E_PENDING), and the caller takes the second road (device slot 62) as before.
+- **Why it is only this piece:** the card's shader is written by the door (vkd3d-xbox, dxil-spirv), and the door
+  takes a whole container (its packed module, its two tables, the thread group from the container's description
+  part). It has no entry for finished pieces. From the record (2026-11-28/29): slot 67's code is instruction words
+  the weave's walk reads to their end in about three of five, and the note carries what a container's second table
+  carries. Not known yet: what the two small pieces (0x1c and 0x14 bytes) are, and where the thread group's size is
+  when there is no container. The next start says how many of slot 67's requests the readers can read; the door's
+  entry for pieces is the step after it.
+- **Correction of what I wrote two hours ago** (rule 12's example in AGENTS.md, and the entry "a new rule" above):
+  I wrote that FSR makes its 29 passes "about 140 seconds late (at its first dispatch instead of at its creation)"
+  because slot 67 is refused. That is not shown. What is shown: FSR makes its passes inside its first dispatch (the
+  start of 18:00), through device slot 62. Whether FSR asks slot 67 at all in the port, and when, is in no log: the
+  weave named a refused slot only once per start. The record of 2026-11-28 says only that the library's own text
+  names slot 67 with a fallback. The rule's example now says only what the log shows; the new method names FSR's
+  calls of slot 67 with their time, so the next start settles it.
+- **From the record, for the question whether the upscaler's face is a wrong one** (FINDINGS 2026-11-28, read in
+  the installation's files): the upscaler library holds FSR 4 alone, the passes of its network model by name, in an
+  8-bit form; a denoiser is named only in its list of effect names, it has none of its own. The program's own
+  "sr_denoising" is an effect the program loads itself through its effect loader. So the cleaning of noisy light is
+  the program's, not the library's.
+- The sample tests pass (27 of 27); they do not show any of this.
