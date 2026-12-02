@@ -8023,3 +8023,31 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   in a reservation of 0x1686d0000 bytes from 0x325710000; the crash note's TileHeap is 6236 MB), and the driver
   refused it; at 11:31 and 03:44 the address was 0; at 04:22 the PC device called the place wrong (0x80070057). A
   shader whose root view is not set reads whatever is there. Not proven to be the cause; left as found.
+## 2026-12-02 - the key to the driver: the program's page table handed to it; the view for the graphics side only made on the card from the start (built, in the port, not started yet)
+
+- **ExCorvus:** "we need to correct the tables. it is important. if we don't place them pae by page there will never be
+  a picture" / "some of the pages belong to the normal ram, the cpu knows how to handle most of the allocation by
+  itself, you don't need to write something that does it's job. we just need to tell it how" / "we are seeing the
+  driver as a wall, when the driver itself is doing most of this work by itself ... write the correct tables onto your
+  specifc piece of hardware" / "the driver isn't the wall we have to write a door into, it is the door we need to find
+  a key for. read what you have to" / "the windows OS of the console sends the page table threads into the program,
+  which then uses it to build the picture around it" / "let's build it".
+- **Read (the key):** (1) the weave answered an address in the view for the graphics side only through the program's
+  page record (queue slot 31) only when every 64 KiB page was named and the pool pages followed each other; otherwise
+  "not passed on" (the root views of every start since 02:21) - against rule 2. (2) Microsoft's description of
+  OpenExistingHeapFromAddress, the call the pool is opened with (device slot 74): such heaps "can be used for placed and
+  reserved resources, as orthogonally as other heaps". (3) vkd3d's UpdateTileMappings hands the driver exactly the
+  page and the place in the heap, or nothing; the driver writes its own table. (4) vkd3d's device_workarounds.c, for
+  every AMD driver but Mesa RADV 26.2 and newer: "NULL pages which are read through SMEM unit does not understand PRT,
+  leading to GPU hangs on a bogus page fault instead of returning the correct 0 value" - a shader that reads constants
+  where no page lies hangs the chip. (5) The driver's own limits (Vulkan SDK's vulkaninfo, outside the program): one
+  buffer at most 0x80000000 bytes, sparse residency for buffers, non-resident reads strict.
+- **Built** (c6c34a9; weave/d3d12_xs.cpp, namespace view_on_card): the first page-table call (queue slot 31) makes the
+  view for the graphics side only on the PC device - the memory library's region of 64 KiB pages that call names, and
+  every such region of the same protection - as reserved buffers of 2 GiB starting 1 GiB apart, with no memory of
+  their own (a range of up to 1 GiB lies whole in one; a page in two, rule 11). Every page-table call is then handed to
+  the PC queue as UpdateTileMappings onto the pool heap: shown pages as their pool page, pages no longer shown as
+  nothing; the driver writes them into the card's table in the queue's order. An address in that view (root views,
+  constant-buffer views, and every other answer through pc_address_of) is the place in those buffers. Written:
+  "[view on card] ..." (each view made, the first four page-table calls and then at powers of two). Nothing the program
+  did not name is mapped. 27 of 27; d3d12_xs.dll in the port, weave_files.txt names c6c34a9.
