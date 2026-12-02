@@ -9302,3 +9302,17 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - READ-FIRST.md, a draft by the agent from the record, for her to correct: what is settled and not to be found
   again, what is in the port on purpose, what was tried and taken out, where a loading start stops, what is left
   undecided, and how a sitting goes (one step, an end, stop at the first "stop"). AGENTS.md points to it.
+
+## 2026-12-02 - list slot 80 translated: threads into the thread groups that hold them (built, in the port, not started yet)
+
+- ExCorvus: "before you just go on to undo all our work again do the translation work, stop measuring . you measure
+  once what they call, you translate the call, that is all that should happen".
+- **The call, measured once** (FINDINGS of this evening): the installation's ray-tracing library asks for a dispatch
+  in the Windows console's form: three counts and the chip's switches; with bit 5 the counts are threads.
+- **The translation** (weave/d3d12_xs.cpp, w_list_console_dispatch; d3d12_xs.dll in the port): the PC's dispatch
+  counts thread groups, so the threads become the thread groups that hold them: each count divided by the thread
+  group the shader declares, rounded up (7 threads of 64: one group). Counts that are thread groups go on as they
+  are. Nothing is held any more, and nothing else is decided there. Its first eight calls are written, no more.
+- **Before:** until this evening 16 threads were run as 16 whole groups; then they were held. Both are gone.
+- READ-FIRST.md, part 5, first point, is settled by this.
+- The sample tests pass (27 of 27); they do not show this.
