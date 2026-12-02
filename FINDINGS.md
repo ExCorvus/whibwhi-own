@@ -8575,3 +8575,20 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   round of the update starts up to 100 ms late.
 - **Not shown:** that this thread is the frame pacer of the record (fn 0x1e0fb30, fn 0x2481e90); which thread runs
   the round; how often the heart beats in a port start. Nothing built.
+
+## 2026-12-02 - slot 67's notes: 329 of 2,048 read; the heart's pace is counted (port start 18:47; the count built, in the port, not started yet)
+
+- **Start 18:47** (runs/2026-12-02-1847-port, short, closed before the loading; no device lost): of 2,048 requests
+  of device slot 67 the code was read to its end in 2,047 and the note in 329. 765 notes have the six-word header
+  and do not fit the rest of the form the reader was taught at 18:40 (which of its three checks fails is not
+  written yet); 953 carry root constants ("how many the note means is not read yet"). So the form of 18:37 is one
+  of several.
+- **The heart's pace, counted** (ExCorvus: "Yes, build it"; whiwhi, weave/xapu.cpp, xapu.dll in the port): each
+  call of XApuGetResultCount is counted with its time. The heart's send step asks it (HEART.md step 13; once in
+  each beat is a reading, not measured). The log gets one line for each five seconds of the first minute and each
+  thirty seconds after: how many calls, a second's average, the shortest and longest time between two, and from
+  how many threads. No answer is changed.
+- **Why:** each round of the program's update waits for the heart, at most 100 ms (the entry above). On the
+  console a beat is 1,024 samples (HEART.md, an inference) - at 48,000 a second that would be about 47 beats a
+  second, one every 21 ms. The next start says what it is in the port.
+- The sample tests pass (27 of 27); they do not show any of this.
