@@ -8007,3 +8007,19 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   failed.- ExCorvus on the start of 11:31: "usually when i start the game, there is a long white sreen before the game actually
   starts. this time it had the background color that the shaderless picture create from the get go. every time we fix
   somrthing the blood flows better. let's check the shadies".
+## 2026-12-02 - the shader check without vkd3d's store: the same 1008, all valid; the root views the PC could not open (port start 12:00)
+
+- **ExCorvus's start of 12:00:41** (runs not filed: her PC was put to sleep and woken at 12:05; a start at 12:06 left an
+  empty log), with the shader-check switch on and vkd3d's own store set aside (%LOCALAPPDATA%\whiwhi\set-aside-vkd3d-
+  cache-20261202-1159), so that every shader was made anew. ExCorvus: "come on we have to solve this thing with the
+  driver, we cannot test properly if everything we do just murders it".
+- **The shaders:** vkd3d wrote 1008 SPIR-V files, the very same names as at 02:21 - its store had hidden none. All 1008
+  valid (spirv-val, the same flags). Not the shaders. The switch is set aside again.
+- **The same end:** FSR's first dispatch at 203.2 s, the ray-tracing library's slot 80 carried out, the device lost.
+- **Found, in every start since 02:21** (02:21, 03:44, 03:56, 04:22, 11:31, 12:00): command list slots 41 to 45 (the
+  root views, a shader's memory named by its address) were "not passed on" where "the program's memory there could
+  not be opened on the PC device" - the weave writes 12 to 16 of them, its limit - the last one shortly before the
+  lost device. At 02:21 and 12:00 the address lay in a stretch Windows says is reserved but not committed (0x397930000,
+  in a reservation of 0x1686d0000 bytes from 0x325710000; the crash note's TileHeap is 6236 MB), and the driver
+  refused it; at 11:31 and 03:44 the address was 0; at 04:22 the PC device called the place wrong (0x80070057). A
+  shader whose root view is not set reads whatever is there. Not proven to be the cause; left as found.
