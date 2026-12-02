@@ -8818,3 +8818,18 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 - **Not known before the start:** whether the Vulkan road still holds with everything built since 00:08 (the
   program's memory passing as one, the page table handed to the driver, list slot 80).
 - The sample tests pass (27 of 27).
+
+## 2026-12-02 - AMD's Vulkan FSR answers the game's "make" and its question again (port start 19:41); is it the right one - an open question of hers
+
+- Filed in runs/2026-12-02-1941-port (65 s, to the account prompt; no device lost, no fault). The Vulkan loader
+  was loaded and given vkd3d's Vulkan objects; the game's make (23.5 s) and its question were answered 0 by AMD's
+  FSR library. The first dispatch was not reached.
+- ExCorvus: "are we sure vulkan fsr is the correct one? it only becomes vulkan after vkd3d".
+- **Not sure, and her point stands on the order of things:** the game speaks D3D12, and what it hands over becomes
+  Vulkan only below vkd3d. An FSR in the game's own place would be a D3D12 one, before vkd3d. The Vulkan FSR sits
+  below vkd3d, and to reach it the weave takes vkd3d's objects apart for Vulkan work at that one place: DX12 and
+  Vulkan out of their order (her words of the night: "our software carries DX12 and vulkan in irregular sequence").
+- **Why it is the Vulkan one all the same, today:** AMD's D3D12 FSR, the driver's and the kit's, asks AMD's own
+  D3D12 driver about the device it is given, and the port's device is vkd3d's (two starts, both stopped in
+  amdxc64.dll). So the Vulkan FSR is the one that works with the device the port has, not the one that fits the
+  order. Which is right is hers to decide; nothing built.
