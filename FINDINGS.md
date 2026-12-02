@@ -8775,3 +8775,12 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   input without a new function. If the door's lines show that FSR's programs need what the door does not have, the
   new function she names belongs in the fork, beside the door. Not begun.
 - The sample tests pass (27 of 27).
+
+## 2026-12-02 - the first start with FSR's passes laid out for the door ends before FSR makes them (port start 19:29)
+
+- Filed in runs/2026-12-02-1929-port. The log runs 155 s, into the loading, and ends in the program's ordinary
+  work: no fault line, no lost device, no crash note, no report of Windows. FSR made no pass and was not asked for
+  its first dispatch; list slot 80 did not come. In the start of 18:00 FSR's first dispatch came at 147.3 s, in
+  the start of 18:15 not at all before the stop at 154.5 s.
+- So nothing is known yet about what the door says to FSR's passes. How the start ended (closed by hand, or the
+  program gone by itself without a word) is not in the log.
