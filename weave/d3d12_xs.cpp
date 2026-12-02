@@ -9828,8 +9828,13 @@ std::string read_note(const std::vector<std::uint8_t>& note, whiwhi::weave::Modu
     // words, two for each resource. What the third word and 0x440 say is not established; they are not used.
     std::size_t first_record = 16;
     if (note.size() >= 24 && note.size() % 4 == 0 && word_at(note, 0) == 0x403) {
+        // Port start 18:58 (three more notes): when the low half is 0x8440 the note has one record more than two
+        // for each resource (5 for 2, 9 for 4, 27 for 13). What that record is, its own tag says below.
+        const std::size_t records = (note.size() - 24) / 32;
+        const std::size_t resources = word_at(note, 20) >> 16;
+        const bool one_more = (word_at(note, 20) & 0x8000) != 0;
         if ((note.size() - 24) % 32 != 0 || word_at(note, 4) != note.size() - 20 ||
-            (word_at(note, 20) >> 16) * 2 != (note.size() - 24) / 32) {
+            records != resources * 2 + (one_more ? 1 : 0)) {
             return "a calculating program's note that is not of the form read";
         }
         first_record = 24;
@@ -9859,10 +9864,21 @@ std::string read_note(const std::vector<std::uint8_t>& note, whiwhi::weave::Modu
         if (r.resource_class > 3 || (r.arrival != 0 && r.arrival != 1 && r.arrival != 3 && r.arrival != 4)) {
             return text("a resource of class %u arriving in way %u, which is not read", r.resource_class, r.arrival);
         }
-        if (r.arrival == 0) {
-            return "root constants (how many the note means is not read yet)";
-        }
         ModuleLayoutEntry l;
+        if (r.arrival == 0) {
+            // Root constants (port start 18:58, two different records: {0x41, class 2 arriving in way 0, offset 0,
+            // shader register 500 or 502, 0, 0x00010504 or 0x00020604}). Read as the other records are read: the
+            // last word's low byte is the size in words, here the number of constants (4 in both), its second
+            // byte the first scalar register (5, 6) and its third the root parameter (1, 2) - a calculating
+            // program's parameters start at register 4, so parameter 1 at 5 and parameter 2 at 6 fit. A container's
+            // first table says the same of a run of constants: one scalar register for each. Taken from these two
+            // records and that description; not compared shader by shader.
+            if (r.resource_class != 2 || r.descriptor_words == 0 || r.offset_words != 0) {
+                return text("root constants of a kind not read (class %u, %u words, offset %u)", r.resource_class,
+                            r.descriptor_words, r.offset_words);
+            }
+            l.count = r.descriptor_words;
+        }
         l.kind = r.arrival == 3 && r.resource_class == 1 ? 6u : r.arrival;
         l.offset_words = r.offset_words;
         l.shader_register = r.shader_register;
