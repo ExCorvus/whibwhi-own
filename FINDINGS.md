@@ -9405,3 +9405,14 @@ ExCorvus, on the shaders turned away for a register: "i think we are supposed to
 - **Left as it is:** the 160 that were there before slot 67 (shaders that read s2 or s3, which no first table tallied names for a calculating shader). A separate, smaller matter.
 
 Checked without the game: it builds, 27 of 27 sample tests pass; they show nothing of this. A start by ExCorvus to the press-A screen shows it: the door's count of this refusal should fall back toward 160 and the pipelines made at slot 67 rise above 123 of 2,048.
+
+## 2026-12-02 late - how AMD's published FSR makes a pipeline: by register, one root signature for each pipeline (read, nothing built)
+
+ExCorvus: "you are correct, but your deduction is missing a piece. FSR is doing this, but *how* does it do it?. maybe you should read that in openGPU or something". Read in AMD's published source (FidelityFX SDK 2.4.0, `Kits/FidelityFX/backend/dx12/ffx_dx12.cpp`, the function that creates a pipeline; public, MIT licence; nothing of it is copied here).
+
+- FSR hands its backend a shader together with a list of what the shader uses and **the register each thing is bound to** (read-only pictures and buffers, writable ones, constant buffers, each with register, space and count).
+- From that list the backend **builds a root signature of its own for this one pipeline** (its comment: "simply create one root signature per pipeline"): the fixed samplers at registers 0, 1, 2 ...; one table for the writable things and one for the read-only things, each from register 0 up to the highest register used, so that **place k of a table is register k**; each constant buffer as a root parameter of its own at its register.
+- At the same time it keeps, for each thing, its register as the slot it will be put into when the pass runs. Nothing is looked up through a heap by number: the register is the address.
+- One more thing in it: a writable buffer in a register space of AMD's own (number 2147420894) is not a real buffer. It marks that the shader uses AMD's own instructions, and the backend gives it a root parameter by itself.
+
+What this says for the port: FSR does for its own passes the very job the weave's laying-out does for the game's shaders at device slot 67, and it does it by register, with the root signature and the shader's list as one unit. That is the form the correction of this evening moved toward. Not yet held against it: whether a thing in AMD's own register space appears in the game's notes, and how the game's constant buffers arrive (as values or as an address).
