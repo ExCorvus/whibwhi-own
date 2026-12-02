@@ -1604,19 +1604,20 @@ void* front(void* windows) {
 
 } // namespace title
 
-// ---- The display: HDR on, as on the Windows console ----------------------------------------------------------
+// ---- The display: Windows answers whether HDR is on ----------------------------------------------------------
 //
-// ExCorvus, 2026-12-01: "the HDR is essential. it is the canvass probably"; "it doesn't matter if my monitor uses it".
 // The display mode interface {03f0fe74-...}/{35f07670-...} is Windows' own object; its method +0x20 is, by its shape
 // and the public order, XDisplayTryEnableHdrMode(preference, information or none). The program asks it twice: fn
 // 0x2481ca0 with (0, none) before it reads the mode list, and fn 0x5a38910 when it builds its own display object,
 // where on the answer 1 it sets its HDR mark (4) and keeps the three numbers (FINDINGS 2026-12-01, "where the
-// program's 4K comes from"). Windows answered that for the PC's own screen. The weave stands in front of Windows'
-// object and answers +0x20 as the Windows console's display does with HDR on: XDisplayHdrModeResult::Enabled (1),
-// and, when a place is given, the console's default numbers in Microsoft's public documentation of the function:
-// 0.01, 1000 and 1000 nits (minimum, maximum and whole-picture maximum tone map luminance). Every other method is
-// Windows' own, passed on. What the program then hands over in the HDR colour space, the weave's PresentX lays onto
-// the PC's screen (d3d12_xs.cpp, compose).
+// program's 4K comes from").
+// From 2026-12-01 to 2026-12-02 the weave answered +0x20 itself, always "enabled; 0.01, 1000 and 1000 nits"
+// (ExCorvus then: "the HDR is essential ... it doesn't matter if my monitor uses it"). ExCorvus, 2026-12-02: "it
+// doesn't need HDR, it probably just checks if hdr is there, if not then it uses the SDR panel and if yes, it uses
+// the hdr panel? it doesn't need to be a yes, it can be a correct no too". So the question goes to Windows' own
+// object and its answer is the answer, for the PC's own screen: the result as it is, and the three numbers as
+// Windows wrote them. The weave stands in front only to write the answer down. With HDR off for the screen that is
+// "not switched on", and the program takes its plain road by itself.
 namespace display {
 
 struct HdrInformation {
@@ -1625,27 +1626,32 @@ struct HdrInformation {
     float max_full_frame_tone_map_luminance;
 };
 
-constexpr std::uint32_t kHdrEnabled = 1;
-
-// +0x20: try to switch HDR on.
+// +0x20: try to switch HDR on. Windows' own answer, passed back as it is.
 std::uint32_t __stdcall try_hdr(title::Front* self, std::uint32_t preference, HdrInformation* information) {
-    (void)self;
+    using F = std::uint32_t(__stdcall*)(void*, std::uint32_t, HdrInformation*);
     if (information) {
-        information->min_tone_map_luminance = 0.01f;
-        information->max_tone_map_luminance = 1000.0f;
-        information->max_full_frame_tone_map_luminance = 1000.0f;
+        *information = HdrInformation{};
     }
+    const std::uint32_t answer =
+        reinterpret_cast<F>((*static_cast<void***>(self->windows))[4])(self->windows, preference, information);
     static std::atomic<int> said{0};
     if (said.fetch_add(1) < 4) {
         std::lock_guard<std::mutex> lock(g_log);
         std::fprintf(stderr,
                      "[xgameruntime] the display mode interface, method +0x20 (try to switch HDR on, preference %u, %s): "
-                     "answered by the weave as the Windows console's display with HDR on - enabled%s\n",
-                     preference, information ? "a place for the three numbers" : "no place for numbers",
-                     information ? "; 0.01, 1000 and 1000 nits" : "");
+                     "Windows' own runtime answered %u (%s) for the PC's screen",
+                     preference, information ? "a place for the three numbers" : "no place for numbers", answer,
+                     answer == 1 ? "HDR switched on" : answer == 0 ? "HDR not switched on" : "another answer");
+        if (information) {
+            std::fprintf(stderr, "; its three numbers: %g, %g and %g nits",
+                         static_cast<double>(information->min_tone_map_luminance),
+                         static_cast<double>(information->max_tone_map_luminance),
+                         static_cast<double>(information->max_full_frame_tone_map_luminance));
+        }
+        std::fprintf(stderr, " - passed back as it is\n");
         std::fflush(stderr);
     }
-    return kHdrEnabled;
+    return answer;
 }
 
 void* front(void* windows) {
@@ -2101,7 +2107,7 @@ long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
         }
         const long result = f ? f(provider, iid, out) : kNoInterface;
         if (p == &kWindowsAnswers[3] && result >= 0 && out && *out) {
-            *out = display::front(*out);  // HDR on, as on the Windows console (namespace display)
+            *out = display::front(*out);  // Windows' own answer to the HDR question, written down (namespace display)
         }
         // Each part has its own count (one shared count let the base object, asked for most, crowd the others out
         // of the log): its first eight answers, then every time the answer is a new one, then at powers of two.
