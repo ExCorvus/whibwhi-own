@@ -11463,14 +11463,64 @@ ID3D12Heap* span_heap(Wrap* device, unsigned long long address, unsigned long lo
         hr = 0x80004002L;
         return nullptr;
     }
-    const unsigned long long base = address & ~0xFFFFull;
-    const unsigned long long span_bytes = ((address + bytes + 0xFFFFull) & ~0xFFFFull) - base;
+    unsigned long long base = address & ~0xFFFFull;
+    unsigned long long span_bytes = ((address + bytes + 0xFFFFull) & ~0xFFFFull) - base;
+    // The program's own private memory passes as one (ExCorvus, 2026-12-02: "yes, we need to make it pass as one").
+    // Until then each address not inside an opened part opened a part of its own from that address (a buffer named by
+    // its address alone up to 256 MiB, list slots 41 to 46), and as the program's frames went on through its
+    // write-combined region, part after part overlapped the last: the driver refused them (vr -1000072003) and in the
+    // end the device was lost (port starts 2026-12-01 22:13, 2026-12-02 00:08 and 01:28). Now the first time a part of
+    // the program's private committed memory is met, the whole stretch of it is opened at once - every region of the
+    // same allocation, committed and readable, that joins the one the address lies in - and every address in it is
+    // found inside afterwards. On the Windows console the graphics side sees the program's memory as one; there are no
+    // windows. The program file's own memory, the page pool and the bytes behind the page record are not touched.
+    bool whole = false;
+    {
+        MEMORY_BASIC_INFORMATION info{};
+        const auto usable = [](const MEMORY_BASIC_INFORMATION& m, const void* allocation) {
+            return m.AllocationBase == allocation && m.State == MEM_COMMIT && m.Type == MEM_PRIVATE &&
+                   !(m.Protect & (PAGE_NOACCESS | PAGE_GUARD));
+        };
+        if (VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof(info)) == sizeof(info) &&
+            usable(info, info.AllocationBase)) {
+            const void* const allocation = info.AllocationBase;
+            unsigned long long start = reinterpret_cast<unsigned long long>(info.BaseAddress);
+            unsigned long long end = start + info.RegionSize;
+            MEMORY_BASIC_INFORMATION joining{};
+            while (start > reinterpret_cast<unsigned long long>(allocation) &&
+                   VirtualQuery(reinterpret_cast<const void*>(start - 1), &joining, sizeof(joining)) == sizeof(joining) &&
+                   usable(joining, allocation)) {
+                start = reinterpret_cast<unsigned long long>(joining.BaseAddress);
+            }
+            while (VirtualQuery(reinterpret_cast<const void*>(end), &joining, sizeof(joining)) == sizeof(joining) &&
+                   usable(joining, allocation)) {
+                end = reinterpret_cast<unsigned long long>(joining.BaseAddress) + joining.RegionSize;
+            }
+            // In the 64 KiB steps a heap takes, inside the committed stretch.
+            const unsigned long long whole_base = (start + 0xFFFFull) & ~0xFFFFull;
+            const unsigned long long whole_end = end & ~0xFFFFull;
+            if (whole_base < whole_end && whole_base <= base && base + span_bytes <= whole_end) {
+                base = whole_base;
+                span_bytes = whole_end - whole_base;
+                whole = true;
+            }
+        }
+    }
     if (measuring()) {
         note_new_part(address, bytes, base, span_bytes);
     }
     ID3D12Heap* heap = nullptr;
     hr = device13->OpenExistingHeapFromAddress1(reinterpret_cast<void*>(base), span_bytes, __uuidof(ID3D12Heap),
                                                 reinterpret_cast<void**>(&heap));
+    if (whole) {
+        static std::atomic<int> said{0};
+        if (said.fetch_add(1) < 24 || hr != 0) {
+            logf("[spans] the program's memory passes as one: the whole stretch of %llu bytes from 0x%llx opened at once "
+                 "(asked for %llu bytes at 0x%llx) - %s (0x%lx)\n",
+                 span_bytes, base, bytes, address, hr == 0 && heap ? "taken by the PC device" : "NOT taken by the PC device",
+                 static_cast<unsigned long>(hr));
+        }
+    }
     if (hr != 0 || !heap) {
         hr = hr ? hr : 0x80004005L;
         return nullptr;
