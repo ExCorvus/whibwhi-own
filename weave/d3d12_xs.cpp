@@ -1085,6 +1085,11 @@ void heard_view(int slot, void* returns_to, void* pc_resource, const void* descr
                 unsigned long long pc_cpu_handle);
 void heard_table(const Wrap* list, unsigned parameter, unsigned long long handle, bool in_heap);
 void heard_constants(const Wrap* list, unsigned parameter, unsigned long long address);
+void heard_view_copy(void* returns_to, unsigned long long pc_to, unsigned long long pc_from, unsigned count,
+                     unsigned type);
+void heard_content_copy(void* returns_to, const char* how, void* pc_destination, unsigned long long destination_offset,
+                        void* pc_source, unsigned long long source_offset, unsigned long long bytes);
+void heard_open(void* returns_to, void* pc_resource, unsigned subresource);
 void heard_forward(const Wrap* self, int slot, void* const* arguments, void* returns_to, HRESULT result);
 }
 
@@ -1783,6 +1788,8 @@ void __stdcall w_list_copy_texture(Wrap* self, const D3D12_TEXTURE_COPY_LOCATION
     }
     fold::copy(destination ? d.pResource : nullptr, x, y, source ? s.pResource : nullptr, box);
     reinterpret_cast<Fn>(pc_vt[16])(self->pc, destination ? &d : nullptr, x, y, z, source ? &s : nullptr, box);
+    fsr_shader::heard_content_copy(_ReturnAddress(), "a picture copy", destination ? d.pResource : nullptr, 0,
+                                   source ? s.pResource : nullptr, 0, 0);
 }
 
 Wrap* g_device = nullptr;  // the one device wrapper
@@ -3113,6 +3120,13 @@ void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
     }
     using Fn = void(__stdcall*)(void*, void*, void*, void*, void*, void*, void*);
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a[1], a[2], a[3], a[4], a[5], a[6]);
+    if (Slot == 24) {
+        // Views the game's FSR copies to the places its passes shine with: followed for the map of its passes.
+        fsr_shader::heard_view_copy(_ReturnAddress(), reinterpret_cast<unsigned long long>(a[2]),
+                                    reinterpret_cast<unsigned long long>(a[3]),
+                                    static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(a[1])),
+                                    static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(a[4])));
+    }
     if (Slot == 18 || Slot == 19) {
         // A view the game's FSR makes for one of its passes: written down for the map of its passes (fsr_shader).
         fsr_shader::heard_view(Slot, _ReturnAddress(), a[1], Slot == 19 ? a3 : a2,
@@ -3198,6 +3212,22 @@ void __stdcall w_device_copy_descriptors(Wrap* self, unsigned int dest_count, co
                                                           source_sizes, static_cast<D3D12_DESCRIPTOR_HEAP_TYPE>(type));
     for (std::size_t i = 0; dest_starts && i < dest.size(); ++i) {
         speak_slots(dest_starts[i], dest_sizes ? dest_sizes[i] : 1u, 23);
+    }
+    if (fsr_shader::from_game_fsr(_ReturnAddress())) {
+        // The game's FSR copies its views in ranges: followed range by range when both lists are in step (one
+        // source range for each target range, of the same length), and said when they are not.
+        bool in_step = dest.size() == source.size();
+        for (std::size_t i = 0; in_step && i < dest.size(); ++i) {
+            in_step = (dest_sizes ? dest_sizes[i] : 1u) == (source_sizes ? source_sizes[i] : 1u);
+        }
+        for (std::size_t i = 0; in_step && i < dest.size(); ++i) {
+            fsr_shader::heard_view_copy(_ReturnAddress(), dest[i].ptr, source[i].ptr, dest_sizes ? dest_sizes[i] : 1u,
+                                        type);
+        }
+        if (!in_step) {
+            logf("[fsr map] FSR copies views in ranges that are not in step (%u target range(s), %u source range(s)) - "
+                 "not followed\n", dest_count, source_count);
+        }
     }
     if (look::on()) {
         // For the rectangle look: what was written at each source is written at its target, both lists in step.
@@ -6126,6 +6156,8 @@ void __stdcall w_list_copy_buffer(Wrap* self, void* destination, unsigned long l
     static_cast<ID3D12GraphicsCommandList*>(self->pc)->CopyBufferRegion(
         static_cast<ID3D12Resource*>(to_pc(destination)), destination_offset + placed_delta_of(destination),
         static_cast<ID3D12Resource*>(to_pc(source)), source_offset + placed_delta_of(source), bytes);
+    fsr_shader::heard_content_copy(_ReturnAddress(), "a buffer copy", to_pc(destination), destination_offset,
+                                   to_pc(source), source_offset, bytes);
 }
 
 // List slot 61: the arguments of ExecuteIndirect (signature, maximum count, argument buffer, offset, count
@@ -7630,6 +7662,80 @@ void heard_constants(const Wrap* list, unsigned parameter, unsigned long long ad
     a.value = address;
 }
 
+// A resource as the map names it: FSR's own name for it when it gave one, and its size.
+std::string heard_thing(void* pc_resource) {
+    if (!pc_resource) {
+        return "nothing";
+    }
+    const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(pc_resource)->GetDesc();
+    std::string name;
+    {
+        std::lock_guard<std::mutex> hold(g_map_lock);
+        const auto found = g_heard_names.find(pc_resource);
+        if (found != g_heard_names.end()) {
+            name = found->second;
+        }
+    }
+    char text[192];
+    if (d.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER) {
+        std::snprintf(text, sizeof(text), "\"%s\" (a buffer of %llu bytes)", name.c_str(), d.Width);
+    } else {
+        std::snprintf(text, sizeof(text), "\"%s\" (a picture of %llu x %u, format %u)", name.c_str(), d.Width, d.Height,
+                      static_cast<unsigned>(d.Format));
+    }
+    return text;
+}
+
+// The game's FSR copies views from where it made them to the places a pass shines with (device slots 23 and 24):
+// what was heard at each source place is now also known at its target place. Nothing is changed.
+void heard_view_copy(void* returns_to, unsigned long long pc_to, unsigned long long pc_from, unsigned count,
+                     unsigned type) {
+    if (!from_game_fsr(returns_to) || !pc_to || !pc_from || !g_device || !g_device->pc) {
+        return;
+    }
+    const unsigned step = static_cast<ID3D12Device*>(g_device->pc)
+                              ->GetDescriptorHandleIncrementSize(static_cast<D3D12_DESCRIPTOR_HEAP_TYPE>(type));
+    unsigned known = 0;
+    {
+        std::lock_guard<std::mutex> hold(g_map_lock);
+        for (unsigned i = 0; i < count && i < 4096u; ++i) {
+            const auto found = g_heard_views.find(pc_from + static_cast<unsigned long long>(i) * step);
+            if (found != g_heard_views.end()) {
+                g_heard_views[pc_to + static_cast<unsigned long long>(i) * step] = found->second;
+                ++known;
+            } else {
+                g_heard_views.erase(pc_to + static_cast<unsigned long long>(i) * step);
+            }
+        }
+    }
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 12) {
+        logf("[fsr map] FSR copies %u view(s) (heap type %u) from heap place 0x%llx to 0x%llx: %u of them heard when "
+             "FSR made them\n", count, type, pc_from, pc_to, known);
+    }
+}
+
+// The game's FSR copies content into a picture or buffer on a command list (list slots 15 and 16): who gets it,
+// from what, how much. Listened to only.
+void heard_content_copy(void* returns_to, const char* how, void* pc_destination, unsigned long long destination_offset,
+                        void* pc_source, unsigned long long source_offset, unsigned long long bytes) {
+    static std::atomic<int> said{0};
+    if (!from_game_fsr(returns_to) || said.fetch_add(1) >= 48) {
+        return;
+    }
+    logf("[fsr map] FSR asks for %s into %s at %llu from %s at %llu, %llu byte(s) (0: the whole part named)\n", how,
+         heard_thing(pc_destination).c_str(), destination_offset, heard_thing(pc_source).c_str(), source_offset, bytes);
+}
+
+// The game's FSR opens one of its buffers to write it itself (resource slot 8, the public Map).
+void heard_open(void* returns_to, void* pc_resource, unsigned subresource) {
+    static std::atomic<int> said{0};
+    if (!from_game_fsr(returns_to) || said.fetch_add(1) >= 32) {
+        return;
+    }
+    logf("[fsr map] FSR opens %s (part %u) to write it itself\n", heard_thing(pc_resource).c_str(), subresource);
+}
+
 // At a "shine": what is set on the list now. A table's places are walked through the heap it lies in (the PC's
 // shader-visible start and the PC's own start of the same heap are the same places).
 void say_at_shine(const Wrap* list, const std::string& pass) {
@@ -7673,16 +7779,25 @@ void say_at_shine(const Wrap* list, const std::string& pass) {
             }
         }
         ReleaseSRWLockShared(&g_heaps_lock);
+        // A table has a place for every register and most stay empty: the walk goes over the empty ones, up to the
+        // next table set on the same list (or 24 places).
+        int limit = 24;
+        for (const auto& [other_parameter, other] : arguments) {
+            if (other.kind == 1 && other.in_heap && step && other.value > a.value &&
+                (other.value - a.value) / step < static_cast<unsigned long long>(limit)) {
+                limit = static_cast<int>((other.value - a.value) / step);
+            }
+        }
         std::string places;
         int count = 0;
-        for (int k = 0; cpu && step && k < 32; ++k) {
+        for (int k = 0; cpu && step && k < limit; ++k) {
             HeardView v;
             std::string name;
             {
                 std::lock_guard<std::mutex> hold(g_map_lock);
                 const auto found = g_heard_views.find(cpu + k * step);
                 if (found == g_heard_views.end()) {
-                    break;
+                    continue;
                 }
                 v = found->second;
                 const auto named = g_heard_names.find(v.pc);
@@ -7700,9 +7815,9 @@ void say_at_shine(const Wrap* list, const std::string& pass) {
             places += part;
             ++count;
         }
-        logf("[fsr map] %s shines with a table at root parameter %u (heap place 0x%llx): %d view(s) FSR made there in a "
-             "row%s\n",
-             pass.c_str(), parameter, cpu, count, places.empty() ? " - none heard at its first place" : places.c_str());
+        logf("[fsr map] %s shines with a table at root parameter %u (heap place 0x%llx, %d place(s) looked at): %d view(s) "
+             "heard%s\n",
+             pass.c_str(), parameter, cpu, limit, count, places.empty() ? " - none" : places.c_str());
     }
 }
 
@@ -16611,6 +16726,7 @@ HRESULT __stdcall w_device_slot76(Wrap* self, const D3D12_HEAP_PROPERTIES* prope
 // follow carries what is written there onto the card's copy (see "a texture the program placed at an address and
 // writes itself"). Every other resource goes to the PC device.
 HRESULT __stdcall w_resource_map(Wrap* self, unsigned int subresource, const D3D12_RANGE* range, void** data) {
+    fsr_shader::heard_open(_ReturnAddress(), self->pc, subresource);
     if (self->over_image_memory && !self->pool_bytes_at) {
         if (data) {
             *data = reinterpret_cast<void*>(self->title_address);
