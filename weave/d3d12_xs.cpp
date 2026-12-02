@@ -1477,6 +1477,10 @@ void forget(const Wrap* pipeline);
 namespace unchanged {
 void forget(const Wrap* pipeline);
 }
+namespace fsr_shader {
+void let_go(const Wrap* object);
+void heard_on_list(const Wrap* list, const void* pipeline, const char* what);
+}
 namespace placed_textures {
 void forget(Wrap* texture);
 std::string describe_at(unsigned long long address);
@@ -1513,6 +1517,7 @@ ULONG __stdcall w_release(Wrap* self) {
             note_pipeline_let_go();
             if (self->handed_back) {
                 unchanged::forget(self);
+                fsr_shader::let_go(self);
             } else if (!self->pc) {
                 first_way::forget(self);
             }
@@ -5113,6 +5118,7 @@ void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
         // behind it, so nothing is set on the PC list, and what the list is asked to run while it is set is held.
         want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | held: a compute shader of the program's "
                                "handed back unchanged - nothing set on the PC list");
+        fsr_shader::heard_on_list(self, state, "FSR sets its pass");
         self->pipeline_set.store(false);
         self->pipeline_pc.store(nullptr);
         self->kept_pipeline.store(nullptr);
@@ -5203,6 +5209,8 @@ bool pipeline_ready(Wrap* self, const char* what, const void* from = nullptr) {
     if (self->unchanged_set.load()) {
         want(from, "8 drawing | %s | held: a compute shader of the program's handed back unchanged - nothing run", what);
         unchanged::note_held(what);
+        const std::string asked = std::string("FSR asks to shine (") + what + ", held for now):";
+        fsr_shader::heard_on_list(self, self->program_compute.load(), asked.c_str());
         return false;
     }
     if (const Wrap* kept = self->kept_pipeline.load()) {
@@ -7211,6 +7219,32 @@ std::string where(const void* p) {
     return {};
 }
 
+// FSR's pass objects and the names FSR gave them (slot 6).
+std::mutex g_lock;
+std::unordered_map<const void*, std::string> g_names;
+
+void keep(const Wrap* object) {
+    std::lock_guard<std::mutex> hold(g_lock);
+    g_names.emplace(object, std::string());
+}
+
+void let_go(const Wrap* object) {
+    std::lock_guard<std::mutex> hold(g_lock);
+    g_names.erase(object);
+}
+
+bool is_fsr(const void* object, std::string* name = nullptr) {
+    std::lock_guard<std::mutex> hold(g_lock);
+    const auto found = g_names.find(object);
+    if (found == g_names.end()) {
+        return false;
+    }
+    if (name) {
+        *name = found->second.empty() ? std::string("(no name yet)") : found->second;
+    }
+    return true;
+}
+
 HRESULT __stdcall name_it(Wrap* self, const wchar_t* name) {
     static std::atomic<int> shown{0};
     if (!name || !can_read(name, sizeof(wchar_t))) {
@@ -7221,24 +7255,62 @@ HRESULT __stdcall name_it(Wrap* self, const wchar_t* name) {
     for (int i = 0; i < 120 && can_read(name + i, sizeof(wchar_t)) && name[i]; ++i) {
         text += name[i] < 0x80 ? static_cast<char>(name[i]) : '?';
     }
-    if (shown.fetch_add(1) < 16) {
+    {
+        std::lock_guard<std::mutex> hold(g_lock);
+        g_names[self] = text;
+    }
+    if (shown.fetch_add(1) < 32) {
         logf("[fsr shader] object %p, slot 6: named \"%s\" - kept\n", static_cast<void*>(self), text.c_str());
     }
     return 0;
 }
 
+// Slot 11, FSR's "ok?" to a pass (ExCorvus, 2026-12-02: "they are really basically in an "ok?" "ok!" "ok?" "ok!"
+// conversation"; "it's the prescaled actual picture"; "build it"): answered "ok!" (S_OK). What FSR handed over - its
+// own form, the picture - is left exactly as FSR filled it; nothing of the weave's is written into it.
 HRESULT __stdcall slot11(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6) {
     static std::atomic<int> shown{0};
-    if (shown.fetch_add(1) < 8) {
-        void* const a[6] = {a1, a2, a3, a4, a5, a6};
-        logf("[fsr shader] object %p, slot 11 (returns to %p%s): FSR hands over %p %p %p %p %p %p\n",
-             static_cast<void*>(self), _ReturnAddress(), where(_ReturnAddress()).c_str(), a1, a2, a3, a4, a5, a6);
-        for (int i = 0; i < 6; ++i) {
-            logf("[fsr shader]   argument %d %p%s: %s\n", i + 1, a[i], where(a[i]).c_str(), bytes_behind(a[i]).c_str());
-        }
-        logf("[fsr shader]   nothing written back; answered \"not yet\" (E_PENDING) - the answer's form is not known yet\n");
+    if (shown.fetch_add(1) < 32) {
+        std::string name;
+        is_fsr(self, &name);
+        logf("[fsr shader] %s, slot 11: FSR asks \"ok?\" (returns to %p%s; hands over %p %p %p%s %p %p %p) - "
+             "answered \"ok!\", its form left as FSR filled it\n",
+             name.c_str(), _ReturnAddress(), where(_ReturnAddress()).c_str(), a1, a2, a3, a4, where(a4).c_str(), a5, a6);
+    }
+    return 0;
+}
+
+// Every other question FSR asks a pass object: listened to and written down (which slot, from where, what is handed
+// over and where each piece points - not what lies behind it), the first four times of each slot; answered "not yet".
+template <int I>
+HRESULT __stdcall listen(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6) {
+    static std::atomic<int> shown{0};
+    if (shown.fetch_add(1) < 4) {
+        std::string name;
+        is_fsr(self, &name);
+        logf("[fsr shader] %s, slot %d (offset 0x%x): FSR asks (returns to %p%s); hands over %p%s %p%s %p%s %p%s %p %p - "
+             "listened to, answered \"not yet\"\n",
+             name.c_str(), I, I * 8, _ReturnAddress(), where(_ReturnAddress()).c_str(), a1, where(a1).c_str(), a2,
+             where(a2).c_str(), a3, where(a3).c_str(), a4, where(a4).c_str(), a5, a6);
     }
     return static_cast<HRESULT>(0x8000000AL);
+}
+
+template <int... Is>
+void fill_listeners(void** vt, std::integer_sequence<int, Is...>) {
+    ((vt[Is + 3] = reinterpret_cast<void*>(&listen<Is + 3>)), ...);
+}
+
+// What FSR does with a pass on a command list: setting it, and asking it to shine (its work, held for now).
+void heard_on_list(const Wrap* list, const void* pipeline, const char* what) {
+    static std::atomic<int> shown{0};
+    std::string name;
+    if (!is_fsr(pipeline, &name)) {
+        return;
+    }
+    if (shown.fetch_add(1) < 48) {
+        logf("[fsr shader] list %p: %s %s\n", static_cast<const void*>(list), what, name.c_str());
+    }
 }
 
 }  // namespace fsr_shader
@@ -7283,8 +7355,11 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
             unsigned long long n = 0;
             Wrap* const kept = unchanged::hand_back(pc.CS.pShaderBytecode, bytes, copied, n);
             kept->kind = "pipeline state (the game's FSR's own shader, kept as FSR gave it)";
+            fsr_shader::fill_listeners(kept->vt, std::make_integer_sequence<int, kVtableSlots - 3>{});
             kept->vt[6] = reinterpret_cast<void*>(&fsr_shader::name_it);
+            kept->vt[7] = reinterpret_cast<void*>(&w_get_device);
             kept->vt[11] = reinterpret_cast<void*>(&fsr_shader::slot11);
+            fsr_shader::keep(kept);
             *out = kept;
             static std::atomic<int> said{0};
             if (said.fetch_add(1) < 8) {
