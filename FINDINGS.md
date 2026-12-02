@@ -8215,3 +8215,15 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   program did not look at the answer before either.
 - **Open:** the function behind hint 0x11f; in the port nobody makes the per-frame decision the program hands to
   the driver while it presents its two planes.
+
+## 2026-12-02 - the hint is taken; the device is lost right after the ray-tracing library's eight dispatches, whether FSR's first dispatch came before or not (port start 15:19)
+
+- **Start 15:19** (runs/2026-12-02-1519-port; whiwhi 2276159): device slot 49 is written as built, "the program
+  gives the driver a hint (hint 0x11f, value 1) - taken and kept", once, right after the device is made. Fifteen
+  calls are left that the weave answers "not implemented": device slots 67, 57, 71; list slots 71, 72, 146, 74, 126,
+  75, 142, 70, 62, 85, 101, 86.
+- **The end, laid beside 14:48:** at 14:48 the ray-tracing library's eight list slot 80 dispatches and the lost
+  device came before FSR's first dispatch; at 15:19 FSR's first dispatch came first (150.8 s), then the eight
+  dispatches, then the loss. What is the same in both, and in 13:20: the device is lost directly after the eight
+  slot 80 dispatches. FSR's first dispatch is not what the loss follows. The sound went on after the loss; no crash
+  note.
