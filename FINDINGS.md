@@ -9479,3 +9479,13 @@ Of 2,048 looked at, 1,992 read on both sides: the code the same in 0; the thread
 So the laying-out stood on two readings, and one of them (the constants) was wrong; with it corrected, what slot 67 hands the door is right as far as this measure can see. Why only 123 of 2,048 are made is then the door's own limits, the same on both roads: the thread numbers, the registers at the start, the samplers from no table, the plain reads from the heap.
 
 Checked without the game: it builds, 27 of 27 sample tests pass. In the port, not yet started. Files: `runs/2026-12-02-2344-port/`.
+
+## 2026-12-02 23:51 - the start with the constants corrected: 132 of 2,048 at slot 67 (ExCorvus's start)
+
+ExCorvus: "what are these setup words anyways?" (answered in plain words: a small note that travels with each calculating shader and tells the chip what to lay ready in its registers before the first instruction - how many registers carry things from the game, which group numbers and how many thread numbers it gets, how much memory its group shares; AMD's public COMPUTE_PGM_RSRC2, written by whoever made the shader's code) / "i started". Closed in the loading at about 89 s; no fault, no lost device.
+
+- Device slot 67 gave the card 132 of 2,048 pipelines (123 before). A small step, in the right direction.
+- The door's reason "the module's table names a register past the shader's user registers" (82 at 23:21) is no longer among its ten largest: the wrong count of constants was its cause.
+- What is left is the door's own limits, the same on both roads. Largest first, of 4,096: a thread number its setup words do not give it 1,051; a description taken from the resource heap by number and only read 678; a sampler from no sampler table 531; a descriptor whose words do not come from one table place 471; a register at its start that its setup words do not give it 380; a user register its table does not name 275.
+
+Next, not begun: the largest of them, the thread numbers. Files: `runs/2026-12-02-2351-port/`.
