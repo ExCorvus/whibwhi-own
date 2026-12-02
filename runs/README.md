@@ -104,3 +104,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-02-0033-port` | ExCorvus's port start with AMD's D3D12 loader in front of the game's own FSR: make and ask went through to the game's upscaler, answered 0; at its first dispatch the bare vkd3d heap again; frame 883 |
 | `2026-12-02-0042-port` | ExCorvus's port start with list slot 53 answered: the clear ran twice on the PC list; then the same bare vkd3d heap at the game FSR's first dispatch |
 | `2026-12-02-0057-port` | ExCorvus's port start with FSR's shaders kept as FSR gave them: FFX_FSR4_PASS_0 to _15 named, slot 11 written down; then the same bare heap |
+| `2026-12-02-0119-port` | ExCorvus's port start with FSR's passes answered ok: 29 passes, every ok? answered; no other word; the same bare heap after the two clears |
