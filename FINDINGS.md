@@ -9220,3 +9220,17 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   them can see whether the numbers reach a shader.
 - **Not in the port.** With this piece alone there, every calculating shader would be told "all" and a start
   should look as before; calculating work stopping would show a place where the numbers are not written.
+
+## 2026-12-02 - pieces 1 and 2 of "these threads only" in the port on their own, for a check (in the port, not started yet)
+
+- ExCorvus: "Yes, check piece 2".
+- **In the port:** d3d12core.dll of the fork's branch `port-threads` (vkd3d 46890c74, dxil-spirv eb56768a); the
+  library of c0a16428 is kept in C:\whiwhi-alpha\set-aside-d3d12core-c0a16428. The weave is unchanged (4a3490d):
+  nothing names fewer threads than "all", and list slot 80 still holds a part of a group.
+- **What the start is to show:** every calculating shader of the port now asks whether its thread is meant and
+  is told "all". A start should look as it did before. Calculating work that stops, pictures that stay empty where
+  they were not, or new lines of vkd3d about a block or a push would point at a place where the three numbers are
+  not written.
+- **Known beforehand:** the first start makes its pipelines anew (a new graphics library), so it reaches "make
+  FSR" later once, as on 2026-12-02 20:21.
+- A start to the loading screen is enough; it need not go to where the driver fails.
