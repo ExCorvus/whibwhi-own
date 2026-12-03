@@ -4,6 +4,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <appmodel.h>
 
 #include <algorithm>
 #include <atomic>
@@ -1450,6 +1451,28 @@ void* wrap(void* inner, bool second) {
 
 } // namespace user_on_windows
 
+// ---- Does Windows know this process as a package? -----------------------------------------------------------
+//
+// Asked of Windows once (GetCurrentPackageFullName): a process Windows knows as a package is told that the room for
+// its package's name is too small; a process it does not know as one gets APPMODEL_ERROR_NO_PACKAGE. When the port is
+// registered with Windows as the program's package and started through it (ExCorvus, 2026-12-03: "Yes, build it"),
+// the start's word "a packaged app" is true for Windows, and Windows' own runtime answers the parts that hang on a
+// package itself: the package, the title's number, the permanent local storage. The weave stands in front of none of
+// them then.
+bool windows_knows_the_package() {
+    static const bool known = [] {
+        UINT32 length = 0;
+        const LONG result = GetCurrentPackageFullName(&length, nullptr);
+        const bool yes = result == ERROR_INSUFFICIENT_BUFFER;
+        std::lock_guard<std::mutex> lock(g_log);
+        std::fprintf(stderr, "[xgameruntime] Windows knows this process as a package: %s\n",
+                     yes ? "yes" : "no (it is started as a program file)");
+        std::fflush(stderr);
+        return yes;
+    }();
+    return known;
+}
+
 // ---- The title's own number -----------------------------------------------------------------------------------
 //
 // Read in the image: fn 0x55dd264 asks the pair {973a344e-...} / {2549f142-...}, method +0x18, for one 32-bit
@@ -2052,15 +2075,14 @@ long __stdcall InitializeApiImplEx(void* a1, void* a2, void* a3) {
 // (package, display mode, speech, permanent storage, network: 0x8924010d each), woken without it it gives four of
 // them and refuses permanent storage with another code, 0x80004005; that part is the weave's own object either way
 // (measured 2026-11-29 with a small test program, each way in a process of its own). So Windows' runtime is woken
-// as what the process is for Windows, an ordinary PC program. WHIWHI_START_AS_PACKAGED=1 hands the word on as given.
+// as what the process is for Windows, an ordinary PC program. When Windows knows the process as a package (the port
+// registered and started through it, windows_knows_the_package), the word is handed on as given.
 long __stdcall InitializeApiImplEx2(void* a1, void* a2, void* a3, void* a4) {
     using F = long(__stdcall*)(void*, void*, void*, void*);
     const auto f = windows_function<F>("InitializeApiImplEx2");
     const std::uintptr_t given = reinterpret_cast<std::uintptr_t>(a3);
     std::uintptr_t handed = given;
-    char v[8] = {};
-    const DWORD n = GetEnvironmentVariableA("WHIWHI_START_AS_PACKAGED", v, sizeof(v));
-    const bool as_given = n > 0 && n < sizeof(v) && v[0] == '1';
+    const bool as_given = windows_knows_the_package();
     if ((given & 0x8) && !as_given) {
         handed = given & ~static_cast<std::uintptr_t>(0x8);
     }
@@ -2072,7 +2094,7 @@ long __stdcall InitializeApiImplEx2(void* a1, void* a2, void* a3, void* a4) {
                      static_cast<unsigned long long>(given), (given & 0x8) ? " (it says: a packaged app)" : "",
                      static_cast<unsigned long long>(handed),
                      handed != given ? " (as an ordinary PC program, which is what the process is for Windows)"
-                                     : (as_given && (given & 0x8)) ? " (as given: WHIWHI_START_AS_PACKAGED=1)" : "");
+                                     : (as_given && (given & 0x8)) ? " (as given: Windows knows this process as a package)" : "");
         std::fflush(stderr);
     }
     const long result = f ? f(a1, a2, reinterpret_cast<void*>(handed), a4) : kNotImplemented;
@@ -2084,6 +2106,22 @@ long __stdcall InitializeApiImplEx2(void* a1, void* a2, void* a3, void* a4) {
 // go to it; the pairs the weave answers itself get its own objects; every other pair is asked of Windows' runtime and
 // logged once, and where Windows gives no object (and for the store) the answer is "not yet" (see the end).
 long __stdcall QueryApiImpl(const GUID* provider, const GUID* iid, void** out) {
+    // The parts that hang on a package: when Windows knows the process as one, Windows' own runtime answers them.
+    const Pair packaged[] = {title::kPair, permanent::kPair};
+    if (find_pair(packaged, provider, iid) && windows_knows_the_package()) {
+        using F = long(__stdcall*)(const GUID*, const GUID*, void**);
+        const auto f = windows_function<F>("QueryApiImpl");
+        if (!f && out) {
+            *out = nullptr;
+        }
+        const long result = f ? f(provider, iid, out) : kNoInterface;
+        char text[200];
+        std::snprintf(text, sizeof(text), "%s: Windows knows the package; Windows' own runtime answered 0x%08lx%s",
+                      IsEqualGUID(*provider, title::kPair.provider) ? title::kPair.name : permanent::kPair.name,
+                      static_cast<unsigned long>(result), result >= 0 && out && *out ? " with its object" : "");
+        log_once_per_pair(provider, iid, text);
+        return result;
+    }
     const Pair titles[] = {title::kPair};
     if (find_pair(titles, provider, iid)) {
         using F = long(__stdcall*)(const GUID*, const GUID*, void**);
