@@ -9619,3 +9619,13 @@ ExCorvus: "do step 1". Written out in [docs/readings/2026-12-03-what-fsr-asks-of
 - On this PC the names match: Windows' `amdxc64.dll` has those two entries; the driver's `amdxcffx64.dll` (in the driver's folder) has `UpdateFfxApiProvider` and one more with "Ex".
 - Upstream's own comment in our fork says the real driver library "will only crash" with a device that is not AMD's: the stop of 2026-12-01 in our record. The fork loads a stand-in only under Wine, never on plain Windows.
 - Not known from it: which library FSR 4 itself then comes from; whether the real driver library is in the port's process before a stand-in could take its name.
+
+## 2026-12-03 - the weave's stand-in under the driver library's name (built and tested; not in the port)
+
+ExCorvus: "ok next step" (piece 2 of "the correct FSR is the Direct3D one").
+
+- **Built** (weave/amd_driver_standin.cpp, built as `amdxc64.dll`; our own code, written from the reading of 2026-12-03, nothing copied): it offers the driver library's two entries. Asked for FSR's interface, it gives an object whose one question is handed, unread, to the driver's own FSR 4 library (`amdxcffx64.dll`, found among the driver's files on this PC, the newest one), and returns what that library returns. Asked for the Anti-Lag interface, it asks the graphics device handed in. Anything it does not know: no such interface.
+- **Said plainly:** two interfaces are known only by their numbers, and what they are for is not known. They are given an object whose methods do nothing, as the stand-in others built gives. Each such answer and each such call is written to the log, so that it is not taken for work done. That is a gap, not an answer.
+- **Checked without the game** (weave/tests/test_amd_driver_standin.cpp): the two entries are there by name; FSR's interface is given and its question, with no driver's library to hand it to, is answered "no such interface"; Anti-Lag is asked of the device; the two unknown interfaces are given; an interface it does not know is refused and the caller's place is cleared. 28 of 28 sample tests pass. The driver's own library is not loaded in the test.
+- **Not in the port.** Alone it could only disturb: AMD's other libraries in the process also look for a library of this name. It goes in together with the border speaking Direct3D again and AMD's Direct3D FSR beside the program (pieces 3 and 4).
+- **Still not known:** whether the real driver library, which the record shows coming into the process around the first picture (FINDINGS 2026-11-29), would be found by name before or after this one. That decides where in the start the stand-in has to be loaded.
