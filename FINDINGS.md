@@ -10115,3 +10115,13 @@ ExCorvus's start of 11:49 (`runs/2026-12-03-1149-port`): "okok, i started an dth
 - **Read in the program file** ([docs/readings/2026-12-03-what-decides-fsrs-per-frame-work.md](docs/readings/2026-12-03-what-decides-fsrs-per-frame-work.md)): each frame the game calls FSR's per-frame work only while one flag is 0. The flag lies in the record kept at 0x74f8ab8 (byte +0x10 or +0x11, one for each of two threads) and is set by fn 0x27e5980, called by two small functions that are handed over by address (1: fn 0x27e5960; 0: fn 0x27e5920). With the flag set, the game shows FSR's output picture with nothing written into it by FSR.
 - **Not established:** what sets the flag in a start and what it stands for. ExCorvus, while it was read: "watchdog".
 - **Read further:** the flag is kept with a word of reason bits (the record's +0xc, bits 2 and 4 tested by the setter) and is read each frame by the game's per-frame function fn 0x162ddb0 as well. By its shape it is a "the game stands still" state with several reasons; no name for it was found in the file. Not read: which reasons are set in a start and whether the watchdog's watch scope is one of them.
+
+## 2026-12-03 - the watchdog and the frames' flag, read; a look at both built (in the port since 12:02, its switch not set)
+
+ExCorvus: "read into it, the watchdog is important, but consider that the new information changes things". Reading: the last part of [docs/readings/2026-12-03-what-decides-fsrs-per-frame-work.md](docs/readings/2026-12-03-what-decides-fsrs-per-frame-work.md). Weave a5fe518.
+
+- **In the code the watchdog and the flag are not joined directly:** no function that touches the watchdog's state touches the flag's record, and none that opens or closes a watch scope calls a setter of the flag.
+- **Two functions open a watch scope and do not close it themselves.** One is in the graphics part (fn 0x2474500): it opens the scope and then stops the program at a breakpoint of its own; by its shape the graphics part's own way out when something has gone wrong with the card. The other (fn 0x50070f0) wraps one call kept at 0x71b8da0.
+- **Not known, and not readable from the file:** what the flag and the scope count do in a start, now that FSR is the ML upscaler and the first wave is long.
+- **Built:** the video look, only while its switch is set, also reads the flag's record, the active upscaler's object and the watchdog's pause, kick, open scopes and stop, from beside the program, and writes a line when they change. The stand-in writes the driver's list of matrix kinds once (which of the 15 found no room in FSR's 14 was not known).
+- The switch is not set. Nothing the program gets is changed.
