@@ -992,9 +992,17 @@ std::vector<std::uint8_t> rectangle_geometry_shader(const std::uint8_t* vertex_s
     bool found = false;
     for (std::uint32_t i = 0; i < parts && !found; ++i) {
         const std::uint32_t at = read_word(vertex_shader + 0x20 + 4 * i);
-        if (at + 8ull > size || std::memcmp(vertex_shader + at, "OSGN", 4) != 0) {
+        if (at + 8ull > size) {
             continue;
         }
+        // 'OSGN': six words an element. 'OSG1' (the program's own containers): eight, the stream before them and
+        // the minimum precision after them.
+        const bool plain = std::memcmp(vertex_shader + at, "OSGN", 4) == 0;
+        if (!plain && std::memcmp(vertex_shader + at, "OSG1", 4) != 0) {
+            continue;
+        }
+        const std::uint32_t record = plain ? 24u : 32u;
+        const std::uint32_t lead = plain ? 0u : 4u;
         found = true;
         const std::uint32_t bytes = read_word(vertex_shader + at + 4);
         const std::uint8_t* chunk = vertex_shader + at + 8;
@@ -1002,11 +1010,14 @@ std::vector<std::uint8_t> rectangle_geometry_shader(const std::uint8_t* vertex_s
             return refuse("the vertex shader's output signature is cut off");
         }
         const std::uint32_t count = read_word(chunk);
-        if (8ull + 24ull * count > bytes) {
+        if (8ull + static_cast<unsigned long long>(record) * count > bytes) {
             return refuse("the vertex shader's output signature is cut off");
         }
         for (std::uint32_t k = 0; k < count; ++k) {
-            const std::uint8_t* e = chunk + 8 + 24 * k;
+            const std::uint8_t* e = chunk + 8 + record * k + lead;
+            if (!plain && read_word(e - 4) != 0) {
+                return refuse("an output of the vertex shader goes to a stream other than 0");
+            }
             OutputElement out;
             const std::uint32_t name_at = read_word(e);
             for (std::uint32_t c = name_at; c < bytes && chunk[c]; ++c) {
@@ -1024,7 +1035,7 @@ std::vector<std::uint8_t> rectangle_geometry_shader(const std::uint8_t* vertex_s
         }
     }
     if (!found) {
-        return refuse("the vertex shader has no plain output signature ('OSGN')");
+        return refuse("the vertex shader has no output signature ('OSGN' or 'OSG1')");
     }
     if (elements.empty()) {
         return refuse("the vertex shader writes no outputs");
