@@ -48,3 +48,16 @@ For a pixel shader the door takes one scalar register as given at the start: the
 - What a pixel shader finds in s9, s11 or s32 at its start. The notes give counts, not the instructions.
 - What the mark 24 means (reading "the start with the switch", point 6); those pipelines do not reach the door and are not in these notes.
 - Whether the weave's translator wrote the shaders that now stop at the scalar start register, before the switch. Its rule was the same; its log of reasons was not compared.
+
+## The door's second note file (read afterwards, ExCorvus: "Yes, read it")
+
+`readings-12364.txt` on the PC holds, for the first shaders of each lane kind, the container's header words, the module's two tables, the setup words and which registers are read at the start. It holds no list of instructions, and it holds no shader that stops at the scalar start register: its places were taken by shaders seen earlier. So it cannot say what a pixel shader does with s9 or s11.
+
+What it does say, about one of the two pixel shaders that stop at a sampler from no table and are visited around the first rectangle request (3,936 bytes, 781 instructions):
+
+- Its first table names three fixed samplers, one table arriving in s8, four root constants in s9 to s12 and the resource heap in s13. It reads s14 at its start, the register after the last one the table names. That is the register the door's rule expects, and the door accepts it there: the reading goes on and stops later, at the sample.
+- So for this shader the rule for the start register holds, and what stops it is how the sampler's words reach the sample. The table says the samplers are fixed ones; the door reads a fixed sampler only where its words are loaded from the pair s0:s1 at the sampler's number.
+
+What follows for the stop at s9 and s11: with one table arriving in s8 the register after it is s9, and with root constants up to s10 it is s11. So in those shaders the register read is most likely the very one the rule expects, used in another way than moved into M0 and nothing else. That is reasoned from the layout of one shader, not read from the shaders that stop.
+
+The door's line for a user register already names the instruction that first reads it and where. Its line for the start register does not.
