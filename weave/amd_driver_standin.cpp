@@ -409,6 +409,17 @@ HRESULT __stdcall card_matrices(CardInterface* self, unsigned long long* count, 
         CardMatrix* const card = new CardMatrix[have]();
         unsigned int got = have;
         answer = kinds(device, &got, card);
+        static std::atomic<bool> listed{false};
+        if (answer == S_OK && once(listed)) {
+            // The driver's list, written once: each kind's three sizes, its four number types and whether the adding
+            // saturates, and whether it found room.
+            for (unsigned int i = 0; i < got; ++i) {
+                say("[amd stand-in] the driver's list, kind %u of %u: %llu x %llu x %llu, types %d %d %d -> %d, saturating "
+                    "%u; %s\n",
+                    i + 1, got, card[i].m, card[i].n, card[i].k, card[i].a_type, card[i].b_type, card[i].c_type,
+                    card[i].result_type, card[i].saturating, i < room ? "written" : "no room for it");
+            }
+        }
         for (unsigned int i = 0; answer == S_OK && i < got && written < room; ++i, ++written) {
             list[written].m = card[i].m;
             list[written].n = card[i].n;
