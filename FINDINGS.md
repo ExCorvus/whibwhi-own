@@ -9752,3 +9752,13 @@ ExCorvus: "Yes, read it". The reading: `docs/readings/2026-12-03-the-video-pictu
 - **The start of 02:22:** at 71.5 s the nine layers are placed on the pool's own pages (three of 3840 x 2160, six of 1920 x 1080, format 61), and the program's Map of them is answered with those pages. So everything up to the decoding is there.
 - **Four places are left, in order:** (1) the library's threads write the frame into those pool pages; (2) the card's texture on the same pages shows it; (3) the program's draw is handed the layers as views; (4) that draw lands in the presented picture. The log says nothing about any of the four: nothing counts the bytes in the layers, and no line shows a view of a layer (the lines are limited, so that is no proof).
 - Not read: the program's draw that composes the three layers.
+
+## 2026-12-03 - the video look reads the layers' bytes and counts the views asked of them (in the port, not yet seen)
+
+ExCorvus: "Yes, build it". whiwhi 688897c, `weave/d3d12_xs.cpp`, `namespace video_look`.
+
+- **Place 1 of the four:** each one-channel texture of video size (format 61, at least 960 wide) that is made on the pool's own pages is noted, and once a second the look's thread reads a sample of its bytes where the video library writes them (every eighth row, every seventh byte): how many are not zero, the smallest and the largest, and a print that changes when the content does.
+- **Place 3:** two counters for each layer: how often a view was asked at its address (device slot 70), and how often such a view named the layer's own texture.
+- **In the program's line, said plainly:** the noting of a layer and the two counters stand inside the program's calls, a few comparisons each, and only while the switch `video-look` is set. Everything else is read from the look's own thread.
+- Places 2 and 4 are not looked at by this.
+- The switch is set for the next start. 28 sample tests pass.
