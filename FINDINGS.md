@@ -10254,3 +10254,11 @@ ExCorvus: "it's not just doing upscaling work. it renders all of the video"; "Ye
 - fn 0xfdaae0 is handed over as stage 0x1e and calls it when bits 0 and 1 of its object's +0x15e4 are set.
 - fn 0x4fd1b20 calls it only when the module's mode number (0x7453ed0) is **5** (**corrected:** not "must not be 5"), and the module's on-switch (0x7453ee0) is 1. Modes 1, 2, 3 and 0 are set in code; mode 5 only comes from a record the game has loaded (+0x80 = 1, mode at +0x84; fn 0x2754d40, fn 0x2756e90).
 - Not read: what runs the numbered stages, who sets the bits at +0x15e4, whether the intro is such a record, and which caller the intro uses. Nothing built.
+
+## 2026-12-03 - the third view-drawer's module stays in mode 2; mode 5 is never reached (port start 13:19)
+
+ExCorvus: "i started and let the intro play. remember the issue is the start". Run: [runs/2026-12-03-1319-port](runs/2026-12-03-1319-port/README.md). Whiwhi f6e1dcd.
+
+- The module's mode: 0, then 1 at 12.3 s (on-switch on at 13.3 s), then 2 at 35.3 s, the same second the active upscaler's object is first there; 2 to the end of the log (95.4 s). **Mode 5, in which this caller draws a view with FSR, is never reached.** Mode 2 is set in code (fn 0x11f740); mode 5 only comes from a loaded record.
+- Read from line 1 forward, the first answer that is not full is still the one of the record: device slot 67 at 11.9 s (a shader handed over as finished code; the door's reading stops, the PC device answers 0x80004005), then shaders of slot 62, then device method slot 57 and command list method slots 71, 72, 146, 74 ("not provided yet"), then from 12.3 s drawing pipelines of slot 86 not on the card. Mode 1 begins in the same second as the first pipeline not on the card.
+- Not read: whether the intro on the console is entered through such a record (mode 5), and what runs the numbered stages 0xf and 0x1e. Nothing built.
