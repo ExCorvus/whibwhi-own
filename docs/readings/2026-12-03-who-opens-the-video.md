@@ -1,5 +1,9 @@
 # Who opens the video, read backwards from the video library's border (2026-12-03)
 
+> **Corrected the same night** (`2026-12-03-the-video-manager-whole.md`): point 5 below and the sentence "it is a
+> part of a user-interface movie" are wrong. The records are the video manager's own, one per video asked for. The
+> claim was taken from the nearness of addresses, not from an instruction. The rest stands.
+
 ExCorvus, 2026-12-03: "weave isn't all thin.. it is also meant to imitate the shellcode the executable includes, and
 it might be that that is what renders the video... that is why it's always empty and expects data it doesn't get...
 we are supposed to deliver it"; "it isn't the system side. there is literal shell inside the executable. remember,
