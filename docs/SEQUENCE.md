@@ -79,7 +79,9 @@ inside it. Agreed with her the same evening ("yes, good recommendation"); the op
    constants (the scalar buffer load) are answered; other plain reads of buffers and pictures say "not yet". FINDINGS
    2026-12-01, "the resource heap taken by number", "constants read through descriptions from the resource heap".
 5. **The shaders (G).** The calculating shaders through the door (setup words, thread numbers, user registers,
-   samplers, the ray test), the drawing shaders through the weave's translator.
+   samplers, the ray test). The drawing shaders through the door too since 2026-12-03 (device slot 86 hands the
+   stages over unchanged; a pipeline the door cannot read yet is held, its draws counted as held; FINDINGS, "the
+   switch"): in the port, not yet seen in a start. Until then they went through the weave's translator.
 6. **The frame (G, T).** The present's planes, HDR, the screen's beat. WHOLE as far as known.
 7. **Her eyes.** The loading screen with the intro video laid over it (ExCorvus, 2026-12-01: "i think the 'intro
    video' is really just a loading screen with an intro video laid over"); no picture yet.
