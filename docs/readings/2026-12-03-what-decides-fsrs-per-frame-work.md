@@ -39,3 +39,18 @@ Not read: which reason bits are set in a start, by whom, and whether the watchdo
 - **What the new information changes:** since today FSR is made as the ML upscaler, and the first wave of pipelines stands in the program's line for a long time on a new graphics library. Both happen while the loading scope is open. What the frames' flag and the scope count do during that time is not known; no start has read them.
 
 Built for that, off unless its switch is set: the video look (from beside the program, once a second, a line when something changes) also reads the flag's record, the active upscaler's object and the watchdog's four values.
+
+## Read on: what else has to be true before the game calls FSR for a frame (ExCorvus: "shaders... does FSR ADD the colors?"; "Yes, read it")
+
+Asked after the start of 12:05 showed the flag off for the whole start and still no dispatch. Nothing inside FSR was opened.
+
+- **From the frame function down there is no further condition.**
+  - fn 0x17bd7f0 chooses its path with the upscaler's number (fn 0x5400190, then fn 0x5400180: "2 or more"). That number is 6 or 7 in every case (fn 0x7e93f0 gives nothing else; it is kept at 0x7b98470), so the path with the FSR call is always taken.
+  - fn 0x290b0a0 has only the flag: set, the object's method +0x78; not set, its method +0x60.
+  - The FSR object's method +0x60 is fn 0x28ef700 (method table at 0x6300b50). Once it is called it reaches FSR's dispatch (its one call of it, 0x28f03db, through the stub at 0x5f3ffb0). The object's byte +0x98 only switches an extra stretch of preparation on (0x28ef78c to 0x28efda1) and does not skip the dispatch. **Corrected:** the look reads that byte, and it was taken for a condition; it is not one.
+- **So when FSR is not dispatched and the flag is off, the frame function itself is not called.** It has three callers, each a part of drawing a view of the scene:
+  - fn 0xfdaae0: only when two bits of its object's +0x15e4 are set (bit 0, then bit 1);
+  - fn 0x4adb70: only when the byte at 0x9fd62ed is not 0;
+  - fn 0x4fd1b20 (called from fn 0x4fd1ad0): behind several conditions of its own, among them a kind number that must not be 5 and the two-plane byte 0xa9438f4.
+- **What it says:** in the program FSR's per-frame work belongs to drawing a view of the scene. Where no view is drawn, FSR is not called, whatever else is true. In the long measuring start of today the one dispatch came at 268.8 s.
+- **Not read:** which of the three callers runs when, what switches a view on, and whether the intro draws a view on the console. That FSR is not called during the port's intro can therefore be the program's own order or a view that should be drawn and is not; the file has not said which.
