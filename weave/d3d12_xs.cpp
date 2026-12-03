@@ -93,6 +93,11 @@
 // once, when the device is made.
 namespace video_look {
 void start();
+// While the look's switch is set: a texture made on the pool's own pages, and a view asked at an address.
+void layer(const void* pc, unsigned long long address, unsigned long long pool_address, unsigned width, unsigned height,
+           int format);
+void view_asked(unsigned long long address);
+void view_named(const void* pc);
 }
 
 namespace {
@@ -12985,6 +12990,8 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
             wrapped->over_image_memory = true;
             wrapped->pool_bytes_at = pool_address;
             placed_textures::note(wrapped);
+            video_look::layer(on_pool, address, pool_address, static_cast<unsigned>(rows.Width), rows.Height,
+                              static_cast<int>(rows.Format));
             *out = wrapped;
             if (measuring()) {
                 std::lock_guard<std::mutex> hold(g_in_memory_lock);
@@ -15137,6 +15144,7 @@ bool named_placed(Wrap* self, const std::vector<ID3D12Resource*>& placed, const 
         auto* device = static_cast<ID3D12Device*>(self->pc);
         const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
         device->CreateShaderResourceView(pc, &view, at);
+        video_look::view_named(pc);
         look::note(at.ptr, look::of_resource(1, "the texture the program placed at this address", pc,
                                              static_cast<unsigned>(view.Format), static_cast<unsigned>(view.ViewDimension),
                                              address));
@@ -15186,6 +15194,7 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
 
     std::lock_guard<std::mutex> hold(g_lock);
     const unsigned long long asked = ++g_asked;
+    video_look::view_asked(address);
     struct AtEnd {
         unsigned long long n;
         ~AtEnd() {
@@ -19729,8 +19738,9 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxDestroyContext(void*
 // it"). The reading docs/readings/2026-12-03-the-video-manager-whole.md names a chain of five links between the
 // program's set-up and the video library's "open", and says the executable cannot tell which link is the first that
 // does not hold in a start: that lies in the program's memory at fixed places. This reads those places, once a second,
-// on a thread of the weave's own, and writes a line when something has changed. It only reads; no call of the
-// program's is touched and nothing it is answered changes (AGENTS.md rule 13). On only while the switch
+// on a thread of the weave's own, and writes a line when something has changed. It only reads, and nothing the
+// program is answered changes (AGENTS.md rule 13); the one part that stands in a call of the program's is said at
+// the layers below. On only while the switch
 // %LOCALAPPDATA%\whiwhi\video-look exists, and only in a process whose program is the one the reading was made on
 // (two instructions are compared first). It is taken out again when it has answered.
 namespace video_look {
@@ -19899,6 +19909,106 @@ std::string record(std::uintptr_t image, int index) {
     return line;
 }
 
+// The video's layers (docs/readings/2026-12-03-the-video-picture-path.md): one-channel textures the program places on
+// the pool's own pages, into which the video library's threads write each decoded frame. Noted when they are made
+// (only while the switch is set); the look's thread then reads a sample of each one's bytes once a second, and two
+// counters say how often a view was asked at a layer's address and how often such a view named the layer's texture.
+// The noting and the two counters are the only part of the look that stands in a call of the program's: a few
+// comparisons each, and only while the switch is set.
+struct Layer {
+    const void* pc = nullptr;
+    unsigned long long address = 0, pool = 0;
+    unsigned width = 0, height = 0;
+    std::atomic<unsigned long long> asked{0}, named{0};
+    std::string last;
+};
+const int kMostLayers = 24;
+Layer g_layers[kMostLayers];
+std::atomic<int> g_layer_count{0};
+std::mutex g_layer_lock;
+
+void layer(const void* pc, unsigned long long address, unsigned long long pool_address, unsigned width, unsigned height,
+           int format) {
+    if (!on() || format != 61 || width < 960) {
+        return;
+    }
+    std::lock_guard<std::mutex> hold(g_layer_lock);
+    const int n = g_layer_count.load();
+    if (n >= kMostLayers) {
+        return;
+    }
+    g_layers[n].pc = pc;
+    g_layers[n].address = address;
+    g_layers[n].pool = pool_address;
+    g_layers[n].width = width;
+    g_layers[n].height = height;
+    g_layer_count.store(n + 1);
+}
+
+void view_asked(unsigned long long address) {
+    if (!on()) {
+        return;
+    }
+    const int n = g_layer_count.load();
+    for (int i = 0; i < n; ++i) {
+        Layer& l = g_layers[i];
+        if (address >= l.address && address < l.address + static_cast<unsigned long long>(l.width) * l.height) {
+            ++l.asked;
+        }
+    }
+}
+
+void view_named(const void* pc) {
+    if (!on()) {
+        return;
+    }
+    const int n = g_layer_count.load();
+    for (int i = 0; i < n; ++i) {
+        if (g_layers[i].pc == pc) {
+            ++g_layers[i].named;
+        }
+    }
+}
+
+// A sample of one layer's bytes where the video library writes them: every eighth row, every seventh byte of it.
+std::string layer_line(int index) {
+    Layer& l = g_layers[index];
+    std::vector<unsigned char> row(l.width);
+    unsigned long long looked = 0, not_zero = 0, sum = 0;
+    unsigned smallest = 255, largest = 0;
+    bool readable = true;
+    for (unsigned y = 0; y < l.height && readable; y += 8) {
+        const void* from = reinterpret_cast<const void*>(l.pool + static_cast<unsigned long long>(y) * l.width);
+        if (!texture_proof::guarded_copy(row.data(), from, row.size())) {
+            readable = false;
+            break;
+        }
+        for (unsigned x = 0; x < l.width; x += 7) {
+            const unsigned v = row[x];
+            ++looked;
+            not_zero += v != 0;
+            sum = sum * 31 + v;
+            smallest = v < smallest ? v : smallest;
+            largest = v > largest ? v : largest;
+        }
+    }
+    char line[420];
+    if (!readable) {
+        std::snprintf(line, sizeof(line),
+                      "layer %d (%u x %u, the program's 0x%llx, pool pages at 0x%llx): its bytes cannot be read; views asked "
+                      "at its address %llu, of them naming its texture %llu",
+                      index, l.width, l.height, l.address, l.pool, l.asked.load(), l.named.load());
+    } else {
+        std::snprintf(line, sizeof(line),
+                      "layer %d (%u x %u, the program's 0x%llx, pool pages at 0x%llx): of %llu bytes looked at %llu are not "
+                      "zero, smallest %u, largest %u, their print %016llx; views asked at its address %llu, of them naming "
+                      "its texture %llu",
+                      index, l.width, l.height, l.address, l.pool, looked, not_zero, looked ? smallest : 0u, largest, sum,
+                      l.asked.load(), l.named.load());
+    }
+    return line;
+}
+
 void look() {
     const std::uintptr_t image = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     // The reading was made on one program file. Two of its instructions, as read: the set-up's write of the switch
@@ -19918,7 +20028,7 @@ void look() {
     std::string last_head, last_table;
     std::vector<std::string> last_records(kMostRecords);
     int lines = 0;
-    for (unsigned tick = 0; lines < 600; ++tick) {
+    for (unsigned tick = 0; lines < 1500; ++tick) {
         std::uint8_t the_switch = 0;
         std::int32_t count = 0, waiting = 0;
         get(image + kSwitch, the_switch);
@@ -19949,13 +20059,22 @@ void look() {
                 ++lines;
             }
         }
+        const int layers = g_layer_count.load();
+        for (int i = 0; i < layers; ++i) {
+            const std::string one = layer_line(i);
+            if (one != g_layers[i].last) {
+                g_layers[i].last = one;
+                logf("[video look] %.1f s: %s\n", now, one.c_str());
+                ++lines;
+            }
+        }
         if (tick && tick % 30 == 0) {
             logf("[video look] %.1f s: as before (%s)\n", now, head);
             ++lines;
         }
         Sleep(1000);
     }
-    logf("[video look] 600 lines written: the look ends here\n");
+    logf("[video look] 1500 lines written: the look ends here\n");
 }
 
 void start() {
