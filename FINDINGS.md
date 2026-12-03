@@ -10026,3 +10026,12 @@ ExCorvus, after her start of 10:49 with the door reading a constant buffer by el
 - **The ten shaders in the program file:** the door makes seven; three pixel shaders stop at an export to a colour output that is not float.
 - **Not established:** what the rectangle pipeline's shader stops at; what the mark 24 says; what the 910 other pipelines held after request 47,452 stop at; whether the pipelines on the card draw rightly.
 - One measuring start of the port would name every reason, with nothing built.
+
+## 2026-12-03 - what stops the drawing shaders (reading of the measuring start of 11:03)
+
+ExCorvus: "Yes, measuring start"; "did one normnak and one wiht the script" (`runs/2026-12-03-1102-port`, `runs/2026-12-03-1103-port`). Reading: [docs/readings/2026-12-03-what-stops-the-drawing-shaders.md](docs/readings/2026-12-03-what-stops-the-drawing-shaders.md). Nothing was built.
+
+- **The door's notes:** 12,332 visits, 5,863 different shaders, 1,521 of them drawing shaders (they export). 1,296 drawing shaders stop. The graphics library's cache keeps made pipelines from the door, so the made ones are mostly not in the notes.
+- **Five kinds of place hold 1,172 of the 1,296:** a description taken from the resource heap by number and only read, in a typed buffer load (346); a sampler that comes from no sampler table (386: MIMG opcodes 39, 32, 36, 71); a vertex shader's start register v3 (225); a scalar register read at the start beyond the user registers (215: s9 92, s11 74, s32 23).
+- **The first rectangle pipeline** is asked between the door's sums at 512 and 1,024 visits. The drawing shaders stopped there: nine new pixel shaders at the scalar start register s9, one seen before at s11, two seen before at a sampler from no table. Its own shader is one of these twelve; which one is not in the notes.
+- **Not established:** which of the two stops holds the loading screen; what a pixel shader finds in s9, s11 or s32 at its start; what the mark 24 means.
