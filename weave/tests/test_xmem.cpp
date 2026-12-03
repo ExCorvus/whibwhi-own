@@ -510,6 +510,29 @@ static void test_many_pages() {
     CHECK(state_of(range) == MEM_FREE);
 }
 
+// Game limit, game used, tools limit, tools used: four 64-bit counts against this PC, nothing written past them;
+// pages the program holds count as used.
+static void test_working_set() {
+    unsigned long long block[8];
+    for (unsigned long long& q : block) {
+        q = 0xABABABABABABABABull;
+    }
+    CHECK(XMemGetWorkingSetStatistics(0xFFFFFFFFul, block) == 1);
+    CHECK(block[1] > 0 && block[0] >= block[1]);
+    CHECK(block[2] == 0 && block[3] == 0);
+    for (int i = 4; i < 8; ++i) {
+        CHECK(block[i] == 0xABABABABABABABABull);
+    }
+    unsigned long long count = 64;
+    std::vector<unsigned long long> entries(count);
+    CHECK(XMemAllocatePhysicalPages(0x380, &count, entries.data()) == 1);
+    unsigned long long after[4] = {};
+    CHECK(XMemGetWorkingSetStatistics(1, after) == 1);
+    CHECK(after[0] >= after[1] && after[1] > 0);
+    CHECK(XMemFreePhysicalPages(entries.size(), entries.data()) == 1);
+    CHECK(XMemGetWorkingSetStatistics(1, nullptr) == 0);
+}
+
 int main() {
     const unsigned long long ranges_before = whiwhi_xmem_page_ranges(nullptr, 0);
     test_pages();
@@ -521,6 +544,7 @@ int main() {
     test_image_routines();
     test_threads();
     test_many_pages();
+    test_working_set();
     CHECK(whiwhi_xmem_page_ranges(nullptr, 0) == ranges_before);
     if (failures == 0) {
         std::printf("test_xmem: all checks passed\n");
