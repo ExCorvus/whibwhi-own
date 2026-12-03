@@ -10477,3 +10477,12 @@ ExCorvus: "do you still think to do it like that is right?"; "Yes, build it". Re
 - **Graphics library** (vkd3d-xbox 26ed7ff5). d3d12core.dll in the port (built 16:24); the one before in `game\set-aside-before-door-literal64`. vkd3d's pipeline cache is emptied by the new build.
 - Still open, not built: s13 (word 1) is written by a two-source operation; the door follows add, sub, and, or, xor, andn2, orn2, shifts, bfm, mul and bfe_u32, not min, max or a choice by condition.
 - Not started yet.
+
+## 2026-12-03 - start 16:26 with the door that follows a 64-bit move of a literal word: the sampler stops at 13 s are gone
+
+ExCorvus: "Yes, start it". d3d12core.dll of vkd3d-xbox 26ed7ff5 (built 16:24) in the port; vkd3d's pipeline cache empty for the new build. Started by the agent at 16:26:11; log `20261203-162611-11956.log`. Still running when written (about 1:30); black on screen.
+
+- The shaders that in 15:51 and 16:14 stopped at "a sampler that comes from no sampler table" (MIMG opcode 36, words 2 and 3 from one 64-bit move) do not stop: 35 such lines in 16:14, 0 in 16:26. The literal 64-bit move was what left those words unknown.
+- The door over the whole of the program's shaders seen so far: 65,441 written for the card and 95 where the reading stops (16:14: 65,431 and 105).
+- Device slot 67 is now first asked at 12.3 s. Its first shader of that call that the door does not write stops at "a lane permute across 16 lanes (v_permlane16)" (VOP3 opcode 887); 21 such lines in this start, 0 in 16:14, where those shaders stopped earlier, at the sampler. Device slot 67 at 12.3 s gets the door's "not yet", and the program goes on by its second road (slot 62); at the last count 1,024 asked, 145 on the graphics card, 879 by the second road.
+- 10 lines of "a sampler that comes from no sampler table" with MIMG opcode 71 are still there, as in 16:14. Nothing built.
