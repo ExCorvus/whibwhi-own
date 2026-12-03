@@ -1,0 +1,62 @@
+# What switches a view of the scene on (2026-12-03)
+
+ExCorvus: "do you understand now? it's not just doing upscaling work. it renders all of the video"; "Yes, read
+them". So the intro is drawn as a view, and FSR makes its whole picture. The question read here: the three callers of
+the frame function (fn 0x17bd7f0), and what each one waits for. Read from the program file only; nothing inside FSR
+was opened.
+
+## The three callers, read in full
+
+**fn 0x4adb70 (handed over as stage number 0xf).**
+- It does not call anything directly. A small function at 0x200eb80 hands the address of its jump stub (0x4adb60)
+  to fn 0x4ff02e0 together with the number 0xf. fn 0x4ff02e0 enters it with the object at 0x9c3b740 (fn 0x4ff03c0).
+  The function itself starts with fn 0x369a80(…, 0xf, 1), the same number.
+- **Inside it there is no condition before the frame function.** The byte at 0x9fd62ed only decides whether
+  fn 0x4e1710 is called first; both ways reach the call at 0x4add51. **Corrected:** the previous reading named that
+  byte a condition; it is not one.
+- So it draws a view whenever stage 0xf is run.
+
+**fn 0xfdaae0 (handed over as stage number 0x1e).**
+- Handed over the same way: fn 0x200f460 gives its jump stub (0xfdaad0) to fn 0x4ff02e0 with the number 0x1e. It
+  starts with fn 0x369a80(…, 0x1e, 1).
+- It calls the frame function (0xfdab76, with the number at its object's +8) only when bit 0 and then bit 1 of its
+  object's +0x15e4 are set.
+- So it draws a view when stage 0x1e is run and its object has both bits.
+
+**fn 0x4fd1b20 (called from fn 0x4fd1ad0).**
+- fn 0x4fd1ad0 is handed over by address from two places: fn 0x1b50740, and fn 0x22571e0, which starts the module
+  the function belongs to. That module keeps its state at 0x7453e88 to 0x7453f18.
+- The module has a mode number (dword 0x7453ed0) and an on-switch (byte 0x7453ee0). fn 0x4fd1b20 returns at once when
+  the mode is 0, when fn 0x4fd2280 says yes, when the on-switch is 0, when fn 0x120530 says yes, or when fn 0x11f950
+  or fn 0x120ce0 says no.
+- **It calls the frame function only when the mode number is 5** (0x4fd1c56, then 0x4fd1ef7, with the view number
+  -1, after a one-time setup at 0x4fd2171). **Corrected:** the previous reading said the mode must *not* be 5; it
+  must be 5. In modes 1 to 4 this caller draws no view with FSR.
+- The two-plane byte (0xa9438f4) does not decide this call; it decides other work further down in the same function.
+
+## Where the mode number comes from
+
+- One function sets it: fn 0x22572d0 (it tells fn 0x5b5d3d0 the old and the new mode, then keeps the new one).
+- **Mode 1:** when the module starts (fn 0x22571e0), and from fn 0x21b8960 (called from fn 0x81b270), through
+  fn 0x1d67570 with 1.
+- **Mode 2:** fn 0x11f740, the first thing fn 0x4fd1ad0 calls, moves the mode from 1 to 2 when byte 0x7453ebd is 0.
+- **Mode 3:** fn 0x2b1cbb0 asks for the current mode or 3; fn 0x1d67570 only acts when the mode is 0, so this gives 3.
+- **Mode 0:** fn 0x1d5d040 sets it back to 0 when it leaves a mode (it also clears the on-switch when called with 1).
+- **Any other mode, 5 among them, comes from a record the game has loaded:** fn 0x2754d40 and fn 0x2756e90 look up a
+  record (the second through fn 0x2748e80), and when the record's byte +0x80 is 1 they pass its number +0x84 to
+  fn 0x2754dc0, which leaves the current mode (fn 0x1d5d040) and enters the record's mode (fn 0x1d67570). No line of
+  code in the file writes the number 5 into the mode itself.
+- The on-switch 0x7453ee0 is set to 1 at the end of the module's start (0x22572bc), cleared by fn 0x1d5d040, and also
+  written by fn 0x2247940 (0x2247a20).
+
+## What it says
+
+- Two of the three callers draw a view whenever a numbered stage (0xf, 0x1e) is run; nothing in them stands in the way
+  once they run. Which stages run, and when, is decided by whatever runs the stages handed to fn 0x4ff02e0. That has
+  not been read.
+- The third caller draws a view only in mode 5, and mode 5 is entered only from a record the game has loaded (a
+  record with +0x80 = 1 and +0x84 = 5). By its shape, that is how the game moves into a piece of content such as the
+  intro: the content's own record names the mode.
+- **Not read:** whether the intro is one of these records, which of the three callers the intro uses on the console,
+  what runs the numbered stages, and who sets the two bits at +0x15e4. In a start of the port the mode number and the
+  on-switch have never been read.
