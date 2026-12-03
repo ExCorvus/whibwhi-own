@@ -10591,3 +10591,11 @@ ExCorvus: "they are probably GI, because it is raytracing and normal illuminatio
 
 - It fits the record: slot 67's list goes on to shaders with ray tests (from entry 1,126), and sr_tracing and sr_denoising load through the same way to a compute pipeline (fn 0x247fd30; 2026-11-28).
 - With the shapes of the previous entry: the first ~80 shaders (no ray test, one picture read and written again as 1 to 6 smaller ones) would be GI's preparation, the pyramids the tracing and the denoiser read; the 16 x 16 ones that stop at 12.1 s (opcode 143) among them.
+## 2026-12-03 - the door reads the 16-bit class test (built, in the port)
+
+ExCorvus: "update them and let's tackle it"; "Yes, build it". The first call of the start not answered in full: device slot 67 at about 12.1 s, whose first shader not written stops at "a vector compare this door does not read" (VOPC and VOP3 opcode 143). By LLVM's public AMDGPU description (`VOPCInstructions.td`, read on GitHub, not copied), opcode 0x08f of this generation is v_cmp_class_f16 and 0x09f v_cmpx_class_f16: the 16-bit form of the class test the door already read for 32-bit values.
+
+- **Door** (dxil-spirv-xbox a83c2aff, branch door-drawing): the same ten kinds as the 32-bit class test (signalling and quiet NaN, infinity, normal, denormal and zero, each negative or positive), read from the 16-bit value's own bits (the half op_sel names; sign 0x8000, 5 exponent bits, quiet bit 0x200, 10 mantissa bits), so a 16-bit denormal stays one; abs and neg act on the sign bit. The cmpx form writes the lane mask, as the door's other cmpx compares.
+- **Door test** (0177014c): the wave64 shader with v_cmp_class_f16 in place of its compare, its VOP3 form on the high half with abs and neg, and v_cmpx_class_f16, each made; spirv-val passes; all as expected.
+- **Graphics library** (vkd3d-xbox 8bb0adbb). d3d12core.dll in the port (built 17:12, sha256 8e850fe0ce05...); the one before (e17f2996, 3075379a07df...) in `game\set-aside-before-door-class-f16`. vkd3d's pipeline cache is emptied by the new build.
+- Not started yet.
