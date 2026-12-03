@@ -15,8 +15,9 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   `game\set-aside-before-door-copy-across-blocks`.
 - d3d12_xs.dll of whiwhi 20f5cd46 (8eb76155125adc70...: slot 133's 0x20000 as the state VIDEO_DECODE_WRITE; slot 49's
   hint 0x11f to AMD's driver as Fluid Motion Frames, which the driver has on for the whole PC).
-- xmem.dll (d44bab5c92c06d0b...: straight into Windows; the working-set answer's four counts each their own number,
-  game limit and game used the RAM, tools limit and tools used the card's own memory, read from the PC it runs on).
+- xmem.dll (666fb55e13c8a5ec...: straight into Windows; the working-set answer's four counts each their own number,
+  game limit and game used the RAM, tools limit and tools used the card's own memory, read from the PC it runs on;
+  the tools memory's yes only when the card gives more than is used).
 - xcrdapi.dll (39d25598c5c904b1...) with Microsoft's DirectStorage for Windows beside it.
 - Every start since 20:32 ends at about two minutes with the graphics driver reset (LiveKernelEvent 141), written
   first each time, not read further.
@@ -11012,3 +11013,14 @@ Read: the record (`docs/console-libs/xcrdapi-dstorage.md`, with its corrections 
 - **Only how it works is in the repository** (ExCorvus: "only how it works"): no numbers of a particular PC, here or in the code. The numbers of ExCorvus's PC that the two entries above had are taken out.
 - **In the port:** xmem.dll (sha256 d44bab5c92c06d0b...); the one before (dda58e535d225007...) in `set-aside-before-tools-pair`.
 - **Start 22:19:54, started and watched by the agent:** the program did not ask for the working-set numbers (no line). The intro's painted picture and the loading screen were on the screen again.
+
+## 2026-12-03 - port start 22:30: the graphics driver reset again (written first, safety rule 6)
+
+- At 135.115 s the weave's log has a fault (exception 0xc0000005, a read at 0xffffffffffffffff, instruction image+0x4fafef8). Windows' error reporting listed LiveKernelEvent reports of codes 141, 117 and a1000001 at 22:32:52-53; which of them belong to this start is not separated. The screen: black to about 70 s; at about 85 s the intro's painted picture; at about 100 s and 120 s the loading screen with its picture; by about 140 s the desktop with a black background. The machine kept running. Not read further (rules A and B). Run: [runs/2026-12-03-2230-port](runs/2026-12-03-2230-port/README.md).
+
+## 2026-12-03 - the tools memory's yes is true (ExCorvus: "tools memory answer true must be true")
+
+- **Before:** `XMemIsToolsMemAvailable` answered yes always, with the reason "a PC has no reserved tools slice".
+- **Built (`weave/xmem.cpp`, `weave/xmem.h`, `weave/tests/test_xmem.cpp`):** the tools memory is the card's own memory, as in the working-set block's tools pair. The answer is yes when Windows gives the process more of it (tools limit) than the process uses now (tools used), read when it is asked; written once in the log with both numbers. The test asks that the yes and the tools pair agree. The weave, 28 of 28 tests.
+- **In the port:** xmem.dll (sha256 666fb55e13c8a5ec...); the one before (d44bab5c92c06d0b...) in `set-aside-before-tools-yes`.
+- **Start 22:30:34, started and watched by the agent:** the program did not ask whether the tools memory is there, nor for the working-set numbers (no line of either).
