@@ -10183,3 +10183,11 @@ ExCorvus: "Yes, read it". Reading: the last part of [docs/readings/2026-12-03-de
 - Work reaches one of the five queue objects by its number. The number is not fixed by the kind of work: a thing that already carries a number keeps it, a new one gets the number unused longest (fn 0x4fdffd0).
 - Nothing was found that sends one kind of work to the queue of flags 1 and another to 2 or 3. What the console's driver does with the flags is not in the file. Nothing built; the weave's four PC queues stay as they are.
 - Not read: how many numbers the list holds, and what the things put on the lanes are.
+
+## 2026-12-03 - what travels on the four queues of slot 48 is command lists, submitted by one thread of the graphics part
+
+ExCorvus: "could it be the textureproof textures?"; "they probably create the lighting. and these 1-4 calls are calling them for the specific lighting in this moment. read it". Reading: the last part of [docs/readings/2026-12-03-device-slot-48-the-four-queues.md](docs/readings/2026-12-03-device-slot-48-the-four-queues.md).
+
+- Work put on a queue object goes through a second ring to one thread (fn 0x2481e90), which submits the gathered command lists on that record's own queue (queue slot 35, last argument 3), signals fences (slot 16), and also calls queue slot 32 and device slot 80.
+- The four queues and four of the six lists are of type 2, the computing kind by the PC's numbering. Not the texture pages (queue slot 31 is not among the thread's calls).
+- Not read: what those lists compute (her thought: the lighting of the moment). Not checked: the weave's answers to queue slot 32 and device slot 80, and which queue each of the port's submissions arrives on. Nothing built.
