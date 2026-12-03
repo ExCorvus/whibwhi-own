@@ -10262,3 +10262,16 @@ ExCorvus: "i started and let the intro play. remember the issue is the start". R
 - The module's mode: 0, then 1 at 12.3 s (on-switch on at 13.3 s), then 2 at 35.3 s, the same second the active upscaler's object is first there; 2 to the end of the log (95.4 s). **Mode 5, in which this caller draws a view with FSR, is never reached.** Mode 2 is set in code (fn 0x11f740); mode 5 only comes from a loaded record.
 - Read from line 1 forward, the first answer that is not full is still the one of the record: device slot 67 at 11.9 s (a shader handed over as finished code; the door's reading stops, the PC device answers 0x80004005), then shaders of slot 62, then device method slot 57 and command list method slots 71, 72, 146, 74 ("not provided yet"), then from 12.3 s drawing pipelines of slot 86 not on the card. Mode 1 begins in the same second as the first pipeline not on the card.
 - Not read: whether the intro on the console is entered through such a record (mode 5), and what runs the numbered stages 0xf and 0x1e. Nothing built.
+
+## 2026-12-03 - the FSR bridge checked, read-only: the game's three descriptions reach FSR in its own words
+
+ExCorvus: "we are bridging FSR... the game is meant to tell it what kinds of pipelines it draws"; "you need to check read only if we made an error"; "it is just the same kind of FSR and we need to teach it to talk to my driver"; "update the records too". Nothing in the weave was changed.
+
+- The game's "make FSR" (fn 0x28ef1d0) hands three descriptions. Compared with AMD's public headers (FidelityFX SDK 2.4.0, `ffx_api.h`, `dx12/ffx_api_dx12.h`, `upscalers/include/ffx_upscale.h`):
+  - 0x10000 is the public upscaler description (flags 0x29, largest render size 1280 x 720, largest output size 1920 x 1080). Handed on unchanged.
+  - 0x1000002 names the graphics device; the bridge gives it under the public D3D12 number 0x2 with the PC device.
+  - 0x1000b is the public "upscaler version" description (sub-id 0x0b of the upscaler), holding the version the game was built with, 0x1001001 = 4.1.1 by the header's own formula. AMD's PC FSR knows it (it is 4.1.2). Handed on unchanged. **Corrected:** in the conversation it was first called a description only the console has; it is not.
+  - The game's question 0x10004 is the public "jitter phase count". Handed on unchanged.
+- So the bridge loses nothing the game says at "make", and FSR asks the driver's own FSR 4 library through the stand-in. The "2 graphics devices" in the log line is the one device counted twice (the bridge's copy of each description is 512 bytes, wider than the description); FSR reads only the description itself.
+- The drawing pipelines refused from 12.3 s are asked by the game's own code (image+0x2479a8d), 22 s before FSR is made (34.8 s). They are not FSR's, and the weave makes no pipeline in FSR's place (its own are the rectangle pass and the pass that lays the screen's planes).
+- Records brought in line with the port: READ-FIRST names AMD's Direct3D FSR and the stand-in instead of the Vulkan FSR; the port's own file list (`weave_files.txt`, not in the repository) names the Direct3D loader and upscaler with their fingerprints.
