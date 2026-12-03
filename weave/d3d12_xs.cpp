@@ -11073,6 +11073,13 @@ HRESULT __stdcall slot67_door(Wrap* self, const void* description, const GUID*, 
     if (made) {
         Wrap* const wrapped = wrap_kind(made, kPipeline);
         keep_thread_group(wrapped, laid.data(), laid.size());
+        // The door's fingerprint of the container, as device slot 62 sets it: a list that runs a job with this
+        // pipeline is known to have run a calculating job of the program's (the lens's eye waits for that).
+        unsigned long long print = 1469598103934665603ull;
+        for (const std::uint8_t b : laid) {
+            print = (print ^ b) * 1099511628211ull;
+        }
+        wrapped->shader_print = print ? print : 1;
         wrapped->shader_bytes = laid.size();
         *out = wrapped;
         on_card = reached.fetch_add(1) + 1;
