@@ -26,6 +26,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <dxgi1_4.h>
+#include <psapi.h>
 
 #include <atomic>
 #include <cstdarg>
@@ -93,6 +95,7 @@ struct State {
     std::vector<void*> windows; // per slab: its whole memory mapped once, for writes by entry (whiwhi_xmem_write_pages)
     std::vector<PhysicalPage> pages; // index = page number - 1
     std::vector<std::uint32_t> free_pages;
+    std::uint64_t handed_out = 0;    // pages the program holds (XMemGetWorkingSetStatistics: what the game uses)
     std::map<std::uint64_t, PageRange> ranges; // by base address
 };
 
@@ -278,6 +281,7 @@ int allocate_pages(unsigned long long* count, unsigned long long* entries) {
         page.allocated = true;
         entries[i] = static_cast<std::uint64_t>(number) << 4;
     }
+    s.handed_out += wanted;
     return 1;
 }
 
@@ -297,6 +301,7 @@ int free_pages(unsigned long long count, const unsigned long long* entries) {
         }
         PhysicalPage& page = s.pages[number - 1];
         page.allocated = false;
+        --s.handed_out;
         if (page.views == 0) {
             s.free_pages.push_back(number);
         }
@@ -813,22 +818,109 @@ void whiwhi_xmem_set_allocation_hooks(WhiwhiXmemAllocRoutine alloc, WhiwhiXmemFr
     g_free_routine.store(free_routine);
 }
 
-int XMemGetWorkingSetStatistics(unsigned long kind, void* statistics) {
+}  // extern "C"
+
+namespace {
+
+// The graphics card's memory as Windows gives it to this process: the card's own (local) memory budget Windows sets
+// for the process and what the process uses of it now (IDXGIAdapter3::QueryVideoMemoryInfo, Windows' own dxgi.dll), of
+// the hardware adapter with the most memory of its own. The adapter is found once and kept.
+bool card_memory(std::uint64_t& budget, std::uint64_t& used) {
+    static IDXGIAdapter3* const adapter = []() -> IDXGIAdapter3* {
+        const HMODULE dxgi = LoadLibraryExW(L"dxgi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!dxgi) {
+            return nullptr;
+        }
+        using Create = HRESULT(WINAPI*)(REFIID, void**);
+        const auto create = reinterpret_cast<Create>(GetProcAddress(dxgi, "CreateDXGIFactory1"));
+        IDXGIFactory1* factory = nullptr;
+        if (!create || FAILED(create(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory))) || !factory) {
+            return nullptr;
+        }
+        IDXGIAdapter3* best = nullptr;
+        SIZE_T most = 0;
+        IDXGIAdapter1* one = nullptr;
+        for (UINT i = 0; factory->EnumAdapters1(i, &one) != DXGI_ERROR_NOT_FOUND; ++i) {
+            DXGI_ADAPTER_DESC1 desc{};
+            IDXGIAdapter3* three = nullptr;
+            if (SUCCEEDED(one->GetDesc1(&desc)) && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) &&
+                desc.DedicatedVideoMemory > most &&
+                SUCCEEDED(one->QueryInterface(__uuidof(IDXGIAdapter3), reinterpret_cast<void**>(&three)))) {
+                if (best) {
+                    best->Release();
+                }
+                best = three;
+                most = desc.DedicatedVideoMemory;
+            }
+            one->Release();
+        }
+        factory->Release();
+        return best;
+    }();
+    if (!adapter) {
+        return false;
+    }
+    DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+    if (FAILED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info))) {
+        return false;
+    }
+    budget = info.Budget;
+    used = info.CurrentUsage;
+    return true;
+}
+
+std::atomic<bool> g_working_set_said{false};
+
+}  // namespace
+
+extern "C" {
+
+// The block is the game's and the tools' share (ExCorvus, 2026-12-03: "game limit, game used, tools limit, tools
+// used"), four 64-bit byte counts in that order; nothing is written past them. Mapped against this PC (ExCorvus: "map
+// it against my hardware, so it can use all of the ram and the vram if it needs"), RAM and the card's memory together
+// as one (AGENTS.md rule 11):
+//   game used:  this process's own committed memory (Windows: private usage), the program's physical pages handed
+//               out (Windows sections, not counted as private), and what the process uses of the card's memory;
+//   game limit: game used in RAM, Windows' free physical memory, and the card's memory budget Windows gives the
+//               process;
+//   tools limit and tools used: 0; a PC has no tools partition.
+// The partition flags are not read: the four numbers are written whichever partitions are asked for.
+int XMemGetWorkingSetStatistics(unsigned long flags, void* statistics) {
     try {
         if (!statistics) {
             return 0;
         }
-        MEMORYSTATUSEX mem{};
-        mem.dwLength = sizeof(mem);
-        GlobalMemoryStatusEx(&mem);
-        std::memset(statistics, 0, 0x78);
+        PROCESS_MEMORY_COUNTERS_EX process{};
+        process.cb = sizeof(process);
+        MEMORYSTATUSEX machine{};
+        machine.dwLength = sizeof(machine);
+        if (!GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&process),
+                                  sizeof(process)) ||
+            !GlobalMemoryStatusEx(&machine)) {
+            return 0;
+        }
+        std::uint64_t pages = 0;
+        {
+            Guard guard;
+            pages = state().handed_out;
+        }
+        std::uint64_t card_budget = 0;
+        std::uint64_t card_used = 0;
+        const bool card = card_memory(card_budget, card_used);
+        const std::uint64_t ram_used = process.PrivateUsage + pages * kPage;
+        const std::uint64_t game_used = ram_used + card_used;
+        const std::uint64_t game_limit = ram_used + machine.ullAvailPhys + card_budget;
         auto* q = static_cast<unsigned long long*>(statistics);
-        q[0] = mem.ullTotalPhys;
-        q[1] = mem.ullAvailPhys;
-        q[2] = mem.ullTotalPageFile;
-        q[3] = mem.ullAvailPageFile;
-        note("XMemGetWorkingSetStatistics kind 0x%lx: answered with the machine's numbers (total %llu, available %llu)",
-             kind, mem.ullTotalPhys, mem.ullAvailPhys);
+        q[0] = game_limit;
+        q[1] = game_used;
+        q[2] = 0;
+        q[3] = 0;
+        if (!g_working_set_said.exchange(true)) {
+            note("XMemGetWorkingSetStatistics (flags 0x%lx): game limit %llu, game used %llu, tools 0 and 0 - this PC's "
+                 "RAM (%llu in use by the game, %llu free) and the card's memory (%s: budget %llu, %llu in use)",
+                 flags, game_limit, game_used, ram_used, machine.ullAvailPhys, card ? "as Windows gives it" : "not given",
+                 card_budget, card_used);
+        }
         return 1;
     } catch (...) {
         return 0;
