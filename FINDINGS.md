@@ -10832,3 +10832,14 @@ Read on Microsoft Learn (the Microsoft Game Development Kit's pages: "MicrosoftG
 - **What 0x8924010d means is in no public page found:** a search of public code finds it only in this project's record and in one other project that treats it as a known refusal of the network part.
 - **On the screen:** the loading artwork at about 2:05 at full brightness and in its own colours (screenshot kept on this PC). In 18:44 and 17:54 the screenshots caught it dim and tinted purple; whether those were caught during a fade is not known, so no cause is named.
 - Filed: `runs/2026-12-03-1856-port`. **Not built further.**
+
+## 2026-12-03 - the port registered by Microsoft's own tool, wdapp (registered as an "Application"; ExCorvus: "Yes, use wdapp")
+
+- **Microsoft's Game Development Kit**, October 2026 (`GDK_2610.0.9661.zip` from Microsoft's release on GitHub, 1.36 GB, sha256 as the release states), downloaded to `E:\gdk-ref`. Not installed: its installers were only unpacked into a folder (`msiexec /a`). `wdapp.exe` is signed by Microsoft Corporation.
+- **My registration taken away** (`scripts/register_package.ps1 -Remove`). The port's console `appxmanifest.xml` was moved to `game\set-aside-before-wdapp` first, so that nothing of Microsoft's tool could overwrite it.
+- **First answer of wdapp, with the installation's identity file as it is:** "Executable specified by MicrosoftGame.config targets a non-PC platform and will be skipped", then "No remaining executables found", registration failed (0x80070057). Microsoft's own tool does not take a program named for `Scarlett` on a PC. This confirms her decision "Set PC family".
+- **So the port folder's copy of `MicrosoftGame.Config` now says `TargetDeviceFamily="PC"`** (the only change; the copy before it in `game\set-aside-before-wdapp`). The installation's own file is untouched.
+- **Second answer:** "Registered RockstarGamesInc.28872443D20A7_1.0.2.1_x64__k2ss7vbb13xte", application `GTAO`, and: **"Game registered as an Application, if game specific OS features are needed, run as an Administrator to register as a Game."** Windows: the package's place is the port folder itself, development mode, status Ok. wdapp wrote nothing into the port folder; it kept its generated manifest in the temporary folder.
+- **What wdapp's manifest has that mine did not:** the program as a full-trust desktop application (`Windows.FullTrustApplication`) in its own folder, no external location; write virtualization of files and registry turned off; the capabilities `appLicensing` and `unvirtualizedResources`; the protocol `ms-xbl-7952987a` (the title's number).
+- **Not yet:** registered "as a Game". Microsoft's tool says that needs an administrator; that is ExCorvus's to run, not the agent's (an elevation prompt is hers to answer). `C:\whiwhi-alpha\package` from the hand-made registration is no longer used.
+- **Not started.**
