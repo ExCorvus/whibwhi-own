@@ -9858,3 +9858,10 @@ ExCorvus, with the planes laid from inside out: "it's stil black. could it be th
 - So the laying shows what plane 1 holds, and that is nearly black. The order of the planes was not what kept the intro away.
 - The intro's layers hold values up to 255 in those seconds. The bright picture is in the layers and not in the plane: between them lies the program's draw of the layers into the plane. That draw has not been read or seen.
 - The look copies bytes out of memory and writes nothing; the window was black with sound at 02:22, before the look read layers or surfaces. Not shown to her eyes yet: a start with the switch off.
+
+## 2026-12-03 03:31 - with the video look off the window is black as before (ExCorvus's start)
+
+ExCorvus: "ok it wasn't that". Start filed as `runs/2026-12-03-0331-port`, no measuring switch set. No fault, no device lost.
+
+- The look does not keep the intro off the screen. Its switch stays off (`set-aside-lensideo-look`).
+- Open as before: the program's draw of the video's layers into the large plane.
