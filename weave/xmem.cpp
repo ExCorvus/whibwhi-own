@@ -870,6 +870,7 @@ bool card_memory(std::uint64_t& budget, std::uint64_t& used) {
 }
 
 std::atomic<bool> g_working_set_said{false};
+std::atomic<bool> g_tools_said{false};
 
 }  // namespace
 
@@ -926,9 +927,20 @@ int XMemGetWorkingSetStatistics(unsigned long flags, void* statistics) {
     }
 }
 
+// Yes only when it is true (ExCorvus, 2026-12-03: "tools memory answer true must be true"): the tools memory is the
+// card's own memory, as in the working-set block's tools pair, and it is there when Windows gives the process more of
+// it than the process uses now.
 int XMemIsToolsMemAvailable(void) {
-    note("XMemIsToolsMemAvailable: answered yes (a PC has no reserved tools slice)");
-    return 1;
+    std::uint64_t tools_limit = 0;
+    std::uint64_t tools_used = 0;
+    const bool card = card_memory(tools_limit, tools_used);
+    const int available = card && tools_limit > tools_used ? 1 : 0;
+    if (!g_tools_said.exchange(true)) {
+        note("XMemIsToolsMemAvailable: %s - the card's own memory (%s): tools limit %llu, tools used %llu",
+             available ? "yes" : "no", card ? "as Windows gives it" : "Windows gave no answer", tools_limit,
+             tools_used);
+    }
+    return available;
 }
 
 int XMemTransferMemory(unsigned long kind, unsigned long long bytes) {
