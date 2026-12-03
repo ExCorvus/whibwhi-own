@@ -17,8 +17,8 @@ static int failures = 0;
     } while (0)
 
 int main() {
-    // The memory library must export XMemVirtualQuery (the installation's ray-tracing builder imports it) and
-    // answer from the region registry / Windows.
+    // The memory library must export XMemVirtualQuery (the installation's ray-tracing builder imports it); it is
+    // Windows' VirtualQuery.
     const HMODULE xmem = LoadLibraryA("xmem.dll");
     CHECK(xmem != nullptr);
     if (xmem) {
@@ -30,7 +30,8 @@ int main() {
             char buffer[0x800] = {};
             CHECK(query(buffer, &mbi, sizeof(mbi)) == sizeof(mbi));
             CHECK(mbi.State == MEM_COMMIT);
-            CHECK(query(nullptr, &mbi, sizeof(mbi)) == 0);
+            MEMORY_BASIC_INFORMATION windows{};
+            CHECK(query(nullptr, &mbi, sizeof(mbi)) == VirtualQuery(nullptr, &windows, sizeof(windows)));
             CHECK(query(buffer, &mbi, 8) == 0);  // buffer too small
         }
     }
