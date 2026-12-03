@@ -10843,3 +10843,22 @@ Read on Microsoft Learn (the Microsoft Game Development Kit's pages: "MicrosoftG
 - **What wdapp's manifest has that mine did not:** the program as a full-trust desktop application (`Windows.FullTrustApplication`) in its own folder, no external location; write virtualization of files and registry turned off; the capabilities `appLicensing` and `unvirtualizedResources`; the protocol `ms-xbl-7952987a` (the title's number).
 - **Not yet:** registered "as a Game". Microsoft's tool says that needs an administrator; that is ExCorvus's to run, not the agent's (an elevation prompt is hers to answer). `C:\whiwhi-alpha\package` from the hand-made registration is no longer used.
 - **Not started.**
+
+## 2026-12-03 - start 19:08 (registered as a game by wdapp) ended with a fault inside the graphics driver at 159.8 s (written first, safety rule 6)
+
+At 159.837 s the program's thread 41328 faulted: exception 0xc0000005 (a read at 0x11f), the stack words naming `amdvlk64.dll`, AMD's Vulkan driver. The PC went on working. No sparse buffer was involved. Not read further (rules A and B).
+
+## 2026-12-03 - start 19:08: registered as a game, Windows' runtime still walls at the console's packaged bit (read from the first line; no build)
+
+- **Before it:** ExCorvus ran `wdapp register` as administrator. Gaming Services now has the program in its own table of games (`HKLM\SOFTWARE\Microsoft\GamingServices\GameConfig\RockstarGamesInc.28872443D20A7_1.0.2.1_x64__k2ss7vbb13xte`, with `Executable`, `PersistentLocalStorage`, `Protocol`, `ShellVisuals`). Windows: the package's place is the port folder, status Ok.
+- **The start:** Windows knows the process as a package; the word 0xa is taken (0x00000000); then the network part, the package interface, permanent local storage, display mode, speech and the pair {b884675d-...} are refused with 0x8924010d, as in 18:44 and 18:56.
+- **So it is the word, not the package.** Three registrations (by hand, by wdapp as an application, by wdapp as a game) give the same refusals as long as the word carries the console's packaged bit 0x8; without that bit Windows' runtime gave four of these parts before (2026-11-29/30). ExCorvus: "i think the weave needs to translate this to something that the windows runtime doesn't wall with".
+- **The screen:** a second loading artwork (another figure) at full brightness at about 2:30, while the program still ran. Then the fault at 159.8 s.
+- Filed: `runs/2026-12-03-1908-port`.
+
+## 2026-12-03 - the weave translates the start word into the PC's form (built, in the port at 19:15; ExCorvus: "Yes, build it")
+
+- `weave/xgameruntime.cpp`, `InitializeApiImplEx2`: the program's word goes to Windows' runtime with the console's packaged bit 0x8 taken out, every time (0xa becomes 0x2, 0xb becomes 0x3); the rest of the word as given. Whether the process is a package is said on the PC by Windows itself, through its registration; the log names both the translation and whether Windows knows the package.
+- Unchanged from 18:44: when Windows knows the package, the title's number and the permanent local storage go to Windows' runtime, not to the weave's own answers. Without a package, everything is answered as before 18:44.
+- Weave build: 28 of 28 tests passed. In the port: `xgameruntime.dll` (sha256 a6160f58...); the one before in `game\set-aside-before-word-translation`.
+- Not started yet. What the start will show first: whether Windows' runtime, woken with 0x2 in a process it knows as a registered game, answers the package, the permanent local storage, the network part, display mode and speech.
