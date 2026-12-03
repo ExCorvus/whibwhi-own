@@ -13,7 +13,7 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   d7d6ac55, which follows the copy of the interpolation register through the blocks; the fork takes Windows' video
   states, 4116a163). The build the intro ran with (bf712256, 9b6acfe93a45047e...) is in
   `game\set-aside-before-door-copy-across-blocks`.
-- d3d12_xs.dll of whiwhi 20f5cd46 (8eb76155125adc70...: slot 133's 0x20000 as the state VIDEO_DECODE_WRITE; slot 49's
+- d3d12_xs.dll (9032713e5df9b6c5...: the page pool open on the card as heaps of at most 2 GiB; slot 133's 0x20000 as the state VIDEO_DECODE_WRITE; slot 49's
   hint 0x11f to AMD's driver as Fluid Motion Frames, which the driver has on for the whole PC).
 - xmem.dll (666fb55e13c8a5ec...: straight into Windows; the working-set answer's four counts each their own number,
   game limit and game used the RAM, tools limit and tools used the card's own memory, read from the PC it runs on;
@@ -11024,3 +11024,14 @@ Read: the record (`docs/console-libs/xcrdapi-dstorage.md`, with its corrections 
 - **Built (`weave/xmem.cpp`, `weave/xmem.h`, `weave/tests/test_xmem.cpp`):** the tools memory is the card's own memory, as in the working-set block's tools pair. The answer is yes when Windows gives the process more of it (tools limit) than the process uses now (tools used), read when it is asked; written once in the log with both numbers. The test asks that the yes and the tools pair agree. The weave, 28 of 28 tests.
 - **In the port:** xmem.dll (sha256 666fb55e13c8a5ec...); the one before (d44bab5c92c06d0b...) in `set-aside-before-tools-yes`.
 - **Start 22:30:34, started and watched by the agent:** the program did not ask whether the tools memory is there, nor for the working-set numbers (no line of either).
+
+## 2026-12-03 - port start 22:44: the graphics driver reset again (written first, safety rule 6)
+
+- At 136.100 s the weave's log has a fault (exception 0xc0000005, a read at 0xffffffffffffffff, at 0x7fff1fbc654c, outside the program's image), and before it six "device lost" lines (vr -4) of the graphics library. Windows' error reporting listed LiveKernelEvent reports of codes 141, 117 and a1000001 at 22:46:48-49; which of them belong to this start is not separated. The screen: black at about 25 s and 65 s; at about 90 s the studio's logo, dim, on the dark screen; at about 110 s the loading screen with its picture; black at about 130 s; an even dark grey at about 150 s and 175 s, the program not answering Windows; at about 205 s the program was gone and the desktop back with a black background. The machine kept running. Not read further (rules A and B). Run: [runs/2026-12-03-2244-port](runs/2026-12-03-2244-port/README.md).
+
+## 2026-12-03 - the page pool on the card in pieces of at most 2 GiB (ExCorvus: "Yes, build it"; watching 22:44: "still runs but there is kinda something missing x)")
+
+- **Before:** device slot 74 opened the program's page pool (3,977 MiB as a Series S) as one heap on the PC device. The graphics library lays one buffer over each heap, and every start said "Buffer size 4170186752 exceeds maxBufferSize of 2147483648": the driver takes at most 2 GiB in one buffer.
+- **Built (`weave/d3d12_xs.cpp`):** the pool's own memory is opened as heaps of at most 2 GiB, one after the other from its start, none overlapping (the driver does not take the same memory over twice); the program's addresses stay as they are and nothing is copied. Each use finds the piece that holds its bytes: buffers and textures placed through the page record or at the pool's own addresses get the piece and their place in it; the page-table calls (queue slot 31) go to the PC queue as UpdateTileMappings in runs that keep the call's order, one run per piece. Bytes across the border of two pieces are not placed on one heap; that is said where it happens (the page record's reason, a texture of its own, or the asking call's failure). The weave, 28 of 28 tests.
+- **In the port:** d3d12_xs.dll (sha256 9032713e5df9b6c5...); the one before (8eb76155125adc70...) in `set-aside-before-pool-pieces`.
+- **Start 22:44:29, started and watched by the agent:** "the pool's own memory is open on the PC device as 2 heap(s) of at most 2 GiB"; the graphics library's line about maxBufferSize is gone. No bytes lay across the border of the two pieces (no line). The weave's lines are otherwise as in 22:30 (79 textures of their own against 80). ExCorvus, watching: "still runs but there is kinda something missing x)". The agent's screenshots did not show the intro's painted picture (none was taken between about 65 s and 90 s).
