@@ -109,6 +109,8 @@ In the earlier attempt (code not in this repository):
   in the port and nothing of it is in this repository. What helped was its own public description: that FSR 4 is
   reached from a Vulkan program on a Direct3D 12 device beside it, where the native Vulkan choices are the older
   FSR. That is why the port asks the FSR beside the program which one it is (FINDINGS 2026-12-03).
+  Its public source (GNU GPL 3) also describes AMD's driver interfaces by name; read on 2026-12-03 for what
+  the interface is that FSR asks the card's ML ability through. Read, not copied.
 
 - **The stand-in for AMD's driver library in Valve's Wine for Proton** (`dlls/amdxc64`, by Etaash Mathamsetty,
   LGPL 2.1 or later; https://github.com/ValveSoftware/wine) and **vkd3d-proton** (Hans-Kristian Arntzen and
