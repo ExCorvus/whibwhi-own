@@ -4,6 +4,11 @@
 // calls them; the flag values are the ones the public Windows SDK header (winnt.h) names: MEM_64K_PAGES,
 // MEM_LARGE_PAGES, MEM_RESERVE_PLACEHOLDER, MEM_REPLACE_PLACEHOLDER and the PAGE_GRAPHICS_* protections.
 //
+// The console's memory library is Windows' own memory calls with the console's words on them (ExCorvus,
+// 2026-12-03: "the console is windows"; "Straight into Windows"). Each call goes into the Windows call it is.
+// The library keeps only what Windows has no word for: the program's page numbers, and the ranges those pages
+// are mapped into with the protection the program named for them.
+//
 // Physical pages are 64 KiB pages of pagefile-backed memory (no file on disk). A page is named by a 64-bit
 // entry: non-zero, low four bits clear. Entry 0 means "no page".
 #ifndef WHIWHI_WEAVE_XMEM_H
@@ -17,27 +22,23 @@
 
 #define WHIWHI_XMEM_PAGE_BYTES 0x10000ull
 
-// Kinds of region the library keeps a record of.
-#define WHIWHI_XMEM_PLACEHOLDER 1ul // reserved address range the image splits and replaces itself
-#define WHIWHI_XMEM_PAGES 2ul       // reserved address range that physical pages are mapped into
-#define WHIWHI_XMEM_COMMITTED 3ul   // committed memory from XMemVirtualAlloc
-#define WHIWHI_XMEM_HEAP 4ul        // one XMemAlloc allocation
-
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 // ---- The console's functions ------------------------------------------------------------------------------
 
-// Reserves or commits address space. Answered combinations (anything else returns null and is counted):
-//   address null, MEM_RESERVE | MEM_RESERVE_PLACEHOLDER              a placeholder range
+// Reserves or commits address space, through Windows' VirtualAlloc2. Answered combinations (anything else returns
+// null):
+//   address null, MEM_RESERVE | MEM_RESERVE_PLACEHOLDER              a Windows placeholder range
 //   address given, MEM_64K_PAGES | MEM_RESERVE | MEM_REPLACE_PLACEHOLDER
-//                                                                    turns one placeholder of an earlier
-//                                                                    placeholder range into a range for pages
+//                                                                    turns one Windows placeholder (as Windows
+//                                                                    reports it) into a range for pages
 //   address null, MEM_64K_PAGES | MEM_RESERVE                        a range for physical pages
 //   address null, MEM_64K_PAGES or MEM_LARGE_PAGES, with MEM_COMMIT  committed memory (64 KiB or 2 MiB aligned)
-// The access part of `protect` (no access, read-only, read-write) is applied; its caching and graphics bits
-// and `attributes` are kept in the region record.
+// Windows is given the access part of `protect` (no access, read-only, read-write) and its caching bits. The
+// graphics bits have no place in desktop Windows: for a range for pages the whole protection is kept with the
+// range; `attributes` has no Windows counterpart.
 WHIWHI_XMEM_API void* XMemVirtualAlloc(void* address, unsigned long long size, unsigned long type,
                                        unsigned long attributes, unsigned long protect);
 
@@ -58,8 +59,9 @@ WHIWHI_XMEM_API void* XMemMapPhysicalPages(void* address, unsigned long long cou
 WHIWHI_XMEM_API int XMemMapPhysicalPagesScatter(void* const* addresses, unsigned long long count,
                                                 const unsigned long long* entries);
 
-// XMemAllocDefault is the allocation itself: zero-filled, aligned to 64 KiB. `attributes` is kept in the record;
-// its layout is not known beyond what the image's own routines read from it.
+// XMemAllocDefault is the allocation itself: Windows' committed memory, zero-filled, aligned to 64 KiB, freed by
+// Windows (XMemFreeDefault). `attributes` has no Windows counterpart; its layout is not known beyond what the
+// image's own routines read from it.
 //
 // XMemAlloc and XMemFree go through the image's allocation routines when the image has them (see
 // whiwhi_xmem_set_allocation_hooks below), and are the same as the Default pair when it has not. An image
@@ -73,22 +75,21 @@ WHIWHI_XMEM_API void* XMemAllocDefault(unsigned long long size, unsigned long lo
 WHIWHI_XMEM_API void XMemFreeDefault(void* pointer, unsigned long long attributes);
 
 // Answered with the PC's own numbers: a PC has no reserved "tools" memory slice, so tools memory is available,
-// and the working set is the machine's (GlobalMemoryStatusEx). Each call is logged; the field meanings of the
-// statistics block are not known, so it is filled with the machine's totals and the rest zeroed.
+// and the working set is the machine's (GlobalMemoryStatusEx). The field meanings of the statistics block are not
+// known, so it is filled with the machine's totals and the rest zeroed.
 WHIWHI_XMEM_API int XMemGetWorkingSetStatistics(unsigned long kind, void* statistics);
 WHIWHI_XMEM_API int XMemIsToolsMemAvailable(void);
 WHIWHI_XMEM_API int XMemTransferMemory(unsigned long kind, unsigned long long bytes);
 
-// The query some shipped console libraries import (XboxBvhBuilder.dll asks for it): like VirtualQuery, but it
-// also reports the regions this library created, with their console protect/type bits. Fills a
-// MEMORY_BASIC_INFORMATION-shaped block; returns the bytes written.
+// The query some shipped console libraries import (XboxBvhBuilder.dll asks for it): Windows' VirtualQuery.
 WHIWHI_XMEM_API unsigned long long XMemVirtualQuery(const void* address, void* buffer, unsigned long long length);
 
 // ---- For the weave ----------------------------------------------------------------------------------------
 
 // Stands in for the image's VirtualFree import: an image frees what XMemVirtualAlloc gave it with VirtualFree.
-// A release of one of this library's regions is carried out here (size 0 or the region's size); every other
-// call goes to Windows unchanged.
+// A range for pages is released here (size 0 or the range's size: its views and its placeholders). Everything
+// else is Windows' VirtualFree; a release with the allocation's own size, which the image passes where Windows
+// wants 0, is given to Windows as 0 when Windows reports that size for the allocation.
 WHIWHI_XMEM_API int __stdcall whiwhi_xmem_virtual_free(void* address, unsigned long long size, unsigned long type);
 
 // The image's allocation routines (the two it exports in __XMemAllocationHooks__). From then on XMemAlloc and
@@ -98,43 +99,15 @@ typedef void (*WhiwhiXmemFreeRoutine)(void* pointer, unsigned long long attribut
 WHIWHI_XMEM_API void whiwhi_xmem_set_allocation_hooks(WhiwhiXmemAllocRoutine alloc,
                                                        WhiwhiXmemFreeRoutine free_routine);
 
-typedef struct WhiwhiXmemRegion {
+// The ranges for pages, with the protection the program named for each (graphics bits included).
+typedef struct WhiwhiXmemPageRange {
     void* base;
     unsigned long long bytes;
-    unsigned long kind;            // WHIWHI_XMEM_*
-    unsigned long type;            // as given to XMemVirtualAlloc
-    unsigned long protect;         // as given to XMemVirtualAlloc, graphics bits included
-    unsigned long long attributes; // as given to XMemVirtualAlloc or XMemAlloc
-    unsigned long long mapped_pages;
-} WhiwhiXmemRegion;
+    unsigned long protect; // as given to XMemVirtualAlloc
+} WhiwhiXmemPageRange;
 
-// Copies up to `capacity` region records, lowest address first, and returns how many regions there are.
-WHIWHI_XMEM_API unsigned long long whiwhi_xmem_regions(WhiwhiXmemRegion* out, unsigned long long capacity);
-
-typedef struct WhiwhiXmemStatistics {
-    unsigned long long calls_virtual_alloc;
-    unsigned long long calls_allocate_pages;
-    unsigned long long calls_free_pages;
-    unsigned long long calls_map;
-    unsigned long long calls_map_scatter;
-    unsigned long long calls_alloc;
-    unsigned long long calls_free;
-    unsigned long long calls_virtual_free;
-    unsigned long long refused;         // calls answered with a failure
-    unsigned long long host_failures;   // Windows calls that failed where they should not have
-    unsigned long long pages_allocated; // physical pages handed out and not taken back
-    unsigned long long pages_capacity;  // physical pages there is memory behind
-    unsigned long long views;           // 64 KiB mappings in place
-    unsigned long long regions;
-    unsigned long long bytes_committed; // committed regions and XMemAlloc allocations
-    unsigned long long calls_working_set_statistics;
-    unsigned long long calls_tools_mem_available;
-    unsigned long long calls_transfer_memory;
-    unsigned long long calls_virtual_query;
-    unsigned long long calls_through_image_routines; // XMemAlloc / XMemFree calls handed to the image's routines
-} WhiwhiXmemStatistics;
-
-WHIWHI_XMEM_API void whiwhi_xmem_statistics(WhiwhiXmemStatistics* out);
+// Copies up to `capacity` ranges, lowest address first, and returns how many ranges there are.
+WHIWHI_XMEM_API unsigned long long whiwhi_xmem_page_ranges(WhiwhiXmemPageRange* out, unsigned long long capacity);
 
 // Writes `count` bytes into physical pages as the console's storage engine does when a request names its
 // destination by the program's page-table entries (xcrdapi.dll; docs/console-libs/xcrdapi-dstorage.md): `entries`
@@ -147,9 +120,9 @@ WHIWHI_XMEM_API int __stdcall whiwhi_xmem_write_pages(const unsigned long long* 
                                                       const void* bytes, unsigned long long count);
 
 // Where the physical pages named by `count` consecutive entries lie in this library's own memory, so that a reader
-// (Windows' I/O ring, for the storage library) can put file bytes straight into them: `memory[i]` is the start of
-// the 64 KiB page entry i names, valid while the page is handed out or mapped. The pages count as written. All or
-// nothing: returns 1, or 0 with nothing given when an entry names no page that is handed out.
+// (the storage library) can put file bytes straight into them: `memory[i]` is the start of the 64 KiB page entry i
+// names, valid while the page is handed out or mapped. The pages count as written. All or nothing: returns 1, or 0
+// with nothing given when an entry names no page that is handed out.
 WHIWHI_XMEM_API int __stdcall whiwhi_xmem_page_memory(const unsigned long long* entries, unsigned long long count,
                                                       void** memory);
 
