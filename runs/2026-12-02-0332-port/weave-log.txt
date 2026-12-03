@@ -85,16 +85,10 @@
 [d3d12_xs] descriptor heap memory: handed to the graphics library: 0x0 - heaps of types 0 and 1 are made on the memory library's memory (one memory)
 [d3d12_xs] D3D12XboxCreateDevice: PC device created, wrapper returned
 [d3d12_xs] device: structure-returning slot 26 (20 bytes) was called with the place first, the object second
-[d3d12_xs] device slot 8: a real PC queue was created and wrapped
 0fa4:fixme:d3d12_device_CreateFence: Shared fences not supported by Vulkan host, returning regular fence.
 0fa4:fixme:d3d12_fence_init: Ignoring flags 0x1.
-[d3d12_xs] device slot 36: a real PC fence was created and wrapped
 2664:info:vkd3d_pipeline_library_disk_thread_main: Performing async setup of stream archive ...
-[d3d12_xs] device slot 48: description {2, 0, 1, 0} -> a PC queue of type 2, priority 0, wrapped (the third and fourth numbers are not understood and not applied)
-[d3d12_xs] device slot 48: description {2, 0, 2, 0} -> a PC queue of type 2, priority 0, wrapped (the third and fourth numbers are not understood and not applied)
-[d3d12_xs] device slot 48: description {2, 0, 3, 0} -> a PC queue of type 2, priority 0, wrapped (the third and fourth numbers are not understood and not applied)
 [d3d12_xs] 2664:info:vkd3d_pipeline_library_disk_cache_merge: No write cache exists. No need to merge any disk caches.
-device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wrapped (the third and fourth numbers are not understood and not applied)
 0fa4:fixme:d3d12_device_CreateFence: Shared fences not supported by Vulkan host, returning regular fence.
 0fa4:fixme:d3d12_fence_init: Ignoring flags 0x1.
 0fa4:fixme:d3d12_device_CreateFence: Shared fences not supported by Vulkan host, returning regular fence.
@@ -105,15 +99,8 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 0fa4:fixme:d3d12_fence_init: Ignoring flags 0x1.
 2664:info:vkd3d_pipeline_library_disk_cache_initial_setup: Merging pipeline libraries took 0.340 ms.
 2664:info:vkd3d_pipeline_library_disk_cache_initial_setup: Mapping read-only cache took 0.098 ms.
-[d3d12_xs] device slot 9: a real PC command allocator was created and wrapped
-[d3d12_xs] device slot 73: description {0, 2, 1, 0} -> a PC command list of type 0, wrapped (the other three numbers are not understood and not applied)
 [d3d12_xs] command list: method slot 132 (offset 0x420) called - not provided yet, answered not implemented (returns to 00007FF6CA698BA4; arguments 0000000000700000 0000000000000000 0000000000000000 0000FFFFFFFFFF00 000000E130FFF780 0000021F00000F00)
 [d3d12_xs] command list: method slot 131 (offset 0x418) called - not provided yet, answered not implemented (returns to 00007FF6CA698BC5; arguments 000000000000C3C0 0000000080020000 0000000000000000 0000FFFFFFFFFF00 000000E130FFF780 0000021F00000F00)
-[d3d12_xs] device slot 73: description {2, 2, 1, 0} -> a PC command list of type 2, wrapped (the other three numbers are not understood and not applied)
-[d3d12_xs] device slot 73: description {2, 2, 1, 0} -> a PC command list of type 2, wrapped (the other three numbers are not understood and not applied)
-[d3d12_xs] device slot 73: description {2, 2, 1, 0} -> a PC command list of type 2, wrapped (the other three numbers are not understood and not applied)
-[d3d12_xs] device slot 73: description {2, 2, 1, 0} -> a PC command list of type 2, wrapped (the other three numbers are not understood and not applied)
-[d3d12_xs] device slot 73: description {0, 6, 1, 0} -> a PC command list of type 0, wrapped (the other three numbers are not understood and not applied)
 2664:info:vkd3d_pipeline_library_disk_cache_initial_setup: Parsing stream archive took 18.800 ms.
 2664:info:vkd3d_pipeline_library_disk_thread_main: Done performing async setup of stream archive.
 [d3d12_xs] device: asked for IDXGIDevice - the weave's object for the display, answered from Windows' adapter and output
@@ -132,40 +119,21 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 133: resource flag bits 0x20000 are console-only; they are not understood and not applied
 [d3d12_xs] device slot 133: a PC buffer of 182452224 bytes now lies over the image's memory at 0xe1d310000 (no copy; it starts 0x0 bytes earlier, on a 64 KiB boundary)
 0fa4:fixme:d3d12_device_get_descriptor_handle_increment_size: Unhandled type 0x4.
-[d3d12_xs] descriptor heap memory: the graphics library asked the memory library for 39845888 bytes (heap type 0, flags 0x1) and got 0xe1c810000
-0fa4:info:d3d12_descriptor_heap_create_on_library_memory: vkd3d-xbox: descriptor heap type 0 (1245184 descriptors, flags 0x1) on the memory library's memory 0000000E1C810000, 39845888 bytes, taken over as the GPU's descriptor heap.
-[d3d12_xs] device slot 14: descriptor heap type 0, 1245184 descriptors of 32 bytes, flags 0x1 - the image sees it at 0xe1c810000 (from the memory library), the PC heap is at 0xe1c810000
-[d3d12_xs] device slot 14: the heap's address 0xe1c810000 is Windows memory type 0x40000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in no region
-[d3d12_xs] descriptor heap memory: the graphics library asked the memory library for 2048 bytes (heap type 1, flags 0x1) and got 0xe28110000
-0fa4:info:d3d12_descriptor_heap_create_on_library_memory: vkd3d-xbox: descriptor heap type 1 (128 descriptors, flags 0x1) on the memory library's memory 0000000E28110000, 2048 bytes, taken over as the GPU's descriptor heap.
-[d3d12_xs] device slot 14: descriptor heap type 1, 128 descriptors of 16 bytes, flags 0x1 - the image sees it at 0xe28110000 (from the memory library), the PC heap is at 0xe28110000
-[d3d12_xs] device slot 14: the heap's address 0xe28110000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x1000 bytes from 0xe28110000, type 0x0, attributes 0x800004]
-[d3d12_xs] device slot 14: descriptor heap type 1, 128 descriptors of 16 bytes, flags 0x0 - the image sees it at 0xe28120000 (from the memory library), the PC heap is at 0x25f72a85080
-[d3d12_xs] device slot 14: the heap's address 0xe28120000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x1000 bytes from 0xe28120000, type 0x0, attributes 0x800004]
-[d3d12_xs] device slot 14: descriptor heap type 2, 4096 descriptors of 32 bytes, flags 0x0 - the image sees it at 0xe28130000 (from the memory library), the PC heap is at 0x21f6591cb40
-[d3d12_xs] device slot 14: the heap's address 0xe28130000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x20000 bytes from 0xe28130000, type 0x0, attributes 0x800004]
-[d3d12_xs] device slot 14: descriptor heap type 3, 2048 descriptors of 32 bytes, flags 0x0 - the image sees it at 0xe28150000 (from the memory library), the PC heap is at 0x21f64e83320
-[d3d12_xs] device slot 14: the heap's address 0xe28150000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x10000 bytes from 0xe28150000, type 0x0, attributes 0x800004]
 [d3d12_xs] device slot 17: a constant-buffer view handed on as given (time 1): 0 bytes, written at in a heap of type 0 (shader-visible), as the program sees it
 [d3d12_xs] device slot 70: a buffer view of the image's memory at 0xe1d310000 (182452224 bytes, format 39, first element 0, 45613056 elements) made on the PC device (no copy)
 [d3d12_xs] device slot 25: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 24, flags 0x300005 leaves the arrangement to the device: the Windows console's device chooses layout number 0x11b; in rows it would take 33177600 bytes (1 so far)
 [d3d12_xs] [sizes] every texture size answer is written to C:\Users\<user>\AppData\Local\whiwhi\sizes\sizes-35112.txt
 [d3d12_xs] device slot 25: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 24, layout number 0x11b, flags 0x300005 takes 33423360 bytes in the texture library's layout for it (alignment 0x10000)
-[d3d12_xs] device slot 127: committed resource - heap type 1, heap flags 0x8; dimension 3, 3840 x 2160 x 1, mips 1, format 24, samples 1, layout order 0, flags 0x300005; initial layout 0x3, clear value 000000E130FFF438, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
 [d3d12_xs] device slot 127: resource flag bits 0x300000 are console-only; they are not understood and not applied
 [d3d12_xs] device slot 127: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 24, flags 0x300005 leaves the arrangement to the device: the Windows console's device chooses layout number 0x11b; in rows it would take 33177600 bytes (2 so far)
 [d3d12_xs] device slot 127: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 24, layout number 0x11b, flags 0x300005 takes 33423360 bytes in the texture library's layout for it (alignment 0x10000)
 [d3d12_xs] device slot 127: the screen surface (3840 x 2160, format 24) lies on its own block of the memory library at 0xe28160000 (33423360 bytes), in rows - drawn into and written there, one memory, nothing held twice
-[d3d12_xs] view written into the image's heap memory: yes
 [d3d12_xs] device slot 25: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 24, flags 0x300005 leaves the arrangement to the device: the Windows console's device chooses layout number 0x11b; in rows it would take 33177600 bytes (3 so far)
 [d3d12_xs] device slot 25: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 24, layout number 0x11b, flags 0x300005 takes 33423360 bytes in the texture library's layout for it (alignment 0x10000)
-[d3d12_xs] device slot 127: committed resource - heap type 1, heap flags 0x8; dimension 3, 3840 x 2160 x 1, mips 1, format 24, samples 1, layout order 0, flags 0x300005; initial layout 0x3, clear value 000000E130FFF438, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
 [d3d12_xs] device slot 127: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 24, flags 0x300005 leaves the arrangement to the device: the Windows console's device chooses layout number 0x11b; in rows it would take 33177600 bytes (4 so far)
 [d3d12_xs] device slot 127: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 24, layout number 0x11b, flags 0x300005 takes 33423360 bytes in the texture library's layout for it (alignment 0x10000)
 [d3d12_xs] device slot 127: the screen surface (3840 x 2160, format 24) lies on its own block of the memory library at 0xe2a140000 (33423360 bytes), in rows - drawn into and written there, one memory, nothing held twice
-[d3d12_xs] view written into the image's heap memory: yes
 0fa4:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
-[d3d12_xs] device slot 16: a real PC root signature was created and wrapped
 [d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5136 bytes, checksum f4e06d9b778a4adc) to the PC device
 [d3d12_xs] device slot 62 (returns to 00007FF8113BC4E4): a compute pipeline of a PC shader (5136 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
 [d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (7876 bytes, checksum 631c735093eeb6e8) to the PC device
@@ -288,21 +256,12 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 0fa4:fixme:d3d12_root_signature_init_global: Ignoring root signature flags 0x3000000.
 [d3d12_xs] device slot 62: handing a compute pipeline of a PC shader (5284 bytes, checksum d1fde8c221a2049c) to the PC device
 [d3d12_xs] device slot 62 (returns to 00007FF8113BC4E4): a compute pipeline of a PC shader (5284 bytes, arguments 3 and 4: 0000000000000000 0000000000000000) made by the PC device, 0x0
-[d3d12_xs] device slot 39: a real PC query heap was created and wrapped
-[d3d12_xs] device slot 27: a real PC resource was created and wrapped
-[d3d12_xs] device slot 14: descriptor heap type 0, 3128 descriptors of 32 bytes, flags 0x0 - the image sees it at 0xe2c160000 (from the memory library), the PC heap is at 0x25f759f6a91
-[d3d12_xs] device slot 14: the heap's address 0xe2c160000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x19000 bytes from 0xe2c160000, type 0x0, attributes 0x800004]
 0fa4:fixme:vkd3d_create_buffer: Buffer size 2306867200 exceeds maxBufferSize of 2147483648.
 [d3d12_xs] [spans] the program's memory passes as one: the whole stretch of 2306867200 bytes from 0xd49400000 opened at once (asked for 6144 bytes at 0xd49400000) - taken by the PC device (0x0)
 [d3d12_xs] device slot 70: a buffer view of the image's memory at 0xd49400000 (6144 bytes, format 57, first element 0, 3072 elements) made on the PC device (no copy)
 [d3d12_xs] device slot 70: a buffer view of the image's memory at 0xd49401800 (768 bytes, format 57, first element 3072, 378 elements) made on the PC device (no copy)
-[d3d12_xs] device slot 41: a real PC command signature (stride 16, 1 arguments, first type 0) was created and wrapped
-[d3d12_xs] device slot 41: a real PC command signature (stride 20, 1 arguments, first type 1) was created and wrapped
 [d3d12_xs] device slot 41: command signature with argument type 105 (stride 12, 1 arguments) - a type the PC device does not have. Kept as a description only: executing it draws nothing until the type is understood, and says so
-[d3d12_xs] device slot 41: a real PC command signature (stride 12, 1 arguments, first type 2) was created and wrapped
-[d3d12_xs] device slot 41: a real PC command signature (stride 12, 1 arguments, first type 10) was created and wrapped
 [d3d12_xs] device slot 16: the program's root signature (92 bytes) made with its parameters as register spaces (92 bytes), 0x00000000
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
 [d3d12_xs] device slot 74: the image registers its page pool, address 0xe2c180000, 99776 pages (6236 MiB), result place 0x7ff6cf3dfcc8
 0fa4:fixme:vkd3d_create_buffer: Buffer size 6538919936 exceeds maxBufferSize of 2147483648.
 [d3d12_xs] device slot 74: the pool's own memory is open as a heap on the PC device (no copy)
@@ -313,9 +272,7 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 86 #4: 688 bytes, subobject types 0 1, 0 shader(s) written -> 0x80070057: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16); 0 made, 4 not so far (returns to 00007FF6CA699A8D)
 [d3d12_xs] device slot 86 #5: 688 bytes, subobject types 0 1, 0 shader(s) written -> 0x80070057: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16); 0 made, 5 not so far (returns to 00007FF6CA699A8D)
 [d3d12_xs] device slot 86 #6: 688 bytes, subobject types 0 1, 0 shader(s) written -> 0x80070057: vertex shader: s9 holds an address the PC gives as a binding and is read as a number (by SOP2 16); 0 made, 6 not so far (returns to 00007FF6CA699A8D)
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 1): 256 bytes, written at in a heap of type 0 (shader-visible), as the program sees it
 [d3d12_xs] device slot 16: the program's root signature (116 bytes) made with its parameters as register spaces (160 bytes), 0x00000000
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x0, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
 [d3d12_xs] device slot 25: a texture of dimension 3, 256 x 128 x 1, 1 mips, format 61, flags 0x300000 leaves the arrangement to the device: the Windows console's device chooses layout number 0x116; in rows it would take 32768 bytes (5 so far)
 [d3d12_xs] device slot 25: a texture of dimension 3, 256 x 128 x 1, 1 mips, format 61, layout number 0x116, flags 0x300000 takes 32768 bytes in the texture library's layout for it (alignment 0x1000)
 [xg_xs] XGSuggestSwizzleMode (returns to 00007FF6CD0ECCA7): type 3, 256 x 128 x 1, 1 mips, format code 61, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 1)
@@ -560,8 +517,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 133: a resource at the image's address 0xd579f0000: dimension 3, width 1, height 1, depth 1, mips 1, format 19, flags 0x2, state 0x6, clear value 0xe130fff208, identifier {696442be-...}
 [d3d12_xs] device slot 133: the texture at 0xd579f0000 (dimension 3, 1 x 1 x 1, 1 mips, format 19, 4 samples, flags 0x2) does not lie in the program's memory: it is not a two-dimensional texture of one level, one slice and one sample - a PC texture of its own instead
 [d3d12_xs] device slot 133: a real PC texture stands for the one the image placed at 0xd579f0000; its pixels are in the PC device's memory, not at that address
-[d3d12_xs] view written into the image's heap memory: yes
-[d3d12_xs] view written into the image's heap memory: yes
 [d3d12_xs] device slot 25: a texture of dimension 3, 1 x 1 x 6, 1 mips, format 28, flags 0x300000 leaves the arrangement to the device: the Windows console's device chooses layout number 0x116; in rows it would take 24 bytes (20 so far)
 [xg_xs] XGSuggestSwizzleMode (returns to 00007FF6CD0ECCA7): type 3, 1 x 1 x 6, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered 0x100 (rows); the field held 0x0 before (call 29)
 [xg_xs] XGCreateTextureComputer (returns to 00007FF6C9917146): type 3, 1 x 1 x 6, 1 mips, format code 28, 1 samples, layout number 0x100, flags 0x300000 - answered with the untiled layout: 4 bytes per slice, 6 slice(s)
@@ -594,9 +549,7 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] queue slot 18: timestamp frequency asked - the PC queue answered 0x0, 100000000 ticks per second
 [d3d12_xs] command allocator slot 9: the image names its function 00007FF6CD77DF10 (context 0000000D041E4840) for the allocator's memory - kept on the allocator: the lists' upload memory (slot 148) is cut out of the program's memory through it
 [d3d12_xs] command list slot 139: list 0000021F61A709D0 starts recording with allocator 0000021F64DFEA20 - the PC list's Reset answered 0x0
-[d3d12_xs] command list slot 32: 2 descriptor heap(s) set on the PC list
 [d3d12_xs] command list: method slot 71 (offset 0x238) called - not provided yet, answered not implemented (returns to 00007FF6CD0F46AA; arguments 0000000E1C800008 0000000000000000 0000000000000000 00007FF600000000 0000000D041E4840 0000000000000000)
-[d3d12_xs] command list slot 32: 2 descriptor heap(s) set on the PC list
 [d3d12_xs] command list: method slot 72 (offset 0x240) called - not provided yet, answered not implemented (returns to 00007FF6CA6A2B37; arguments 0000000D04196718 0000000000000000 0000000000000000 0000000D00000001 00007FF6D2B637A8 0000000000000001)
 [d3d12_xs] command list: method slot 74 (offset 0x250) called - not provided yet, answered not implemented (returns to 00007FF6CA6A4B12; arguments 0000000E1C800000 0000000000000007 0000000000000001 000000E100000001 000000E130FFFC6C 0000000074505001)
 [d3d12_xs] WaitFrameEventX: event type 0, timeout 0 ms, fence 0x0, flags 0x2, token in 0x0 -> frame 441, 0 microseconds from the call (on the screen's beat)
@@ -605,12 +558,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] command list slot 52: render target cleared on the PC list to (0, 0, 0, 0)
 [d3d12_xs] queue slot 35: 1 command list(s) submitted to the PC queue (0 of them closed here first); frame token 442 and last argument 3 not used
 [d3d12_xs] queue slot 16: fence 0000021F61742900 to be signalled with 1 - the PC queue answered 0x0
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x0, address 1 1 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 1 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x0, address 3 3 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 3 3 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x0, address 2 2 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 2 2 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
 [d3d12_xs] device slot 25: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 65, flags 0x300001 leaves the arrangement to the device: the Windows console's device chooses layout number 0x11b; in rows it would take 8294400 bytes (28 so far)
 [d3d12_xs] device slot 108: a texture of dimension 3, 3840 x 2160 x 1, 1 mips, format 65, flags 0x300001 leaves the arrangement to the device: the Windows console's device chooses layout number 0x11b; in rows it would take 8294400 bytes (29 so far)
 [d3d12_xs] device slot 133: a resource at the image's address 0xd57a00000: dimension 3, width 3840, height 2160, depth 1, mips 1, format 65, flags 0x300001, state 0x6, clear value 0xe130fff6a8, identifier {696442be-...}
@@ -666,8 +613,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 86 #544: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 512 made, 30 not so far (returns to 00007FF6CA699A8D)
 [xcrdapi] status entry 0 written after go #7: 0x00000000 (4200 requests carried out, 0 not, on this queue)
 [d3d12_xs] device slot 86 #1055: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 1024 made, 30 not so far (returns to 00007FF6CA699A8D)
-[d3d12_xs] descriptor heap memory: the graphics library asked the memory library for 128 bytes (heap type 0, flags 0x1) and got 0xfb1d80000
-9240:info:d3d12_descriptor_heap_create_on_library_memory: vkd3d-xbox: descriptor heap type 0 (4 descriptors, flags 0x1) on the memory library's memory 0000000FB1D80000, 128 bytes, taken over as the GPU's descriptor heap.
 [d3d12_xs] PresentX: the pass that lays the planes is made (Windows' shader compiler, format 24)
 [d3d12_xs] PresentX: the swap chain reports its frame statistics (when a present was shown)
 [d3d12_xs] PresentX: frame token 442 - the image's surface (3840 x 2160) copied and presented to the window when the program presented it, 0x0; 1 frame(s) presented so far; the window is visible (its thread 4004, this thread 37440)
@@ -719,9 +664,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 133: the texture at 0xd5cbc1000 (dimension 3, 160 x 90 x 1, 1 mips, format 41, 1 samples, flags 0x4) does not lie in the program's memory: its bytes lie in the Windows console's arrangement, not in rows - a PC texture of its own instead
 [d3d12_xs] device slot 133: a texture of format 41 the PC device makes for the program may be read in 21 format(s) of its size: 24 25 26 28 29 30 31 32 34 35 36 37 38 41 42 43 67 87 88 91 93
 [d3d12_xs] device slot 133: the texture at 0xd5cd30000 (dimension 3, 3840 x 2160 x 1, 1 mips, format 28, 1 samples, flags 0x1) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 2 2 2, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: not written: a resource taken from the descriptor heap by number
 [d3d12_xs] device slot 86 #2992: 688 bytes, subobject types 0 1 2, 1 shader(s) written -> 0x80070057: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type; 2926 made, 64 not so far (returns to 00007FF6CA699A8D)
 [d3d12_xs] device slot 86 #3272: 688 bytes, subobject types 0 1 2, 1 shader(s) written -> 0x80070057: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type; 3144 made, 128 not so far (returns to 00007FF6CA699A8D)
@@ -732,16 +674,10 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 86 #16735: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 16384 made, 351 not so far (returns to 00007FF6CA699A8D)
 [d3d12_xs] device slot 86 #26744: 688 bytes, subobject types 0 1 2, 1 shader(s) written -> 0x80070057: pixel shader: not written: a texel read whose values go to an instruction the pass cannot type; 26232 made, 512 not so far (returns to 00007FF6CA699A8D)
 [d3d12_xs] device slot 86 #33374: 688 bytes, subobject types 0 1 2 3 4 5 8 9 10 21 17 12 14 15 16, 2 shader(s) written -> 0x00000000; 32768 made, 605 not so far (returns to 00007FF6CA699A8D)
-[d3d12_xs] device slot 14: descriptor heap type 0, 3128 descriptors of 32 bytes, flags 0x0 - the image sees it at 0xfb1d90000 (from the memory library), the PC heap is at 0x260208da091
-[d3d12_xs] device slot 14: the heap's address 0xfb1d90000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x19000 bytes from 0xfb1d90000, type 0x0, attributes 0x800004]
-[d3d12_xs] device slot 14: descriptor heap type 0, 3128 descriptors of 32 bytes, flags 0x0 - the image sees it at 0xfb1db0000 (from the memory library), the PC heap is at 0x26020b48091
-[d3d12_xs] device slot 14: the heap's address 0xfb1db0000 is Windows memory type 0x20000 (private 0x20000, mapped 0x40000), state 0x1000, protect 0x4; held by the memory library in [kind 4, 0x19000 bytes from 0xfb1db0000, type 0x0, attributes 0x800004]
 [d3d12_xs] fence slot 12: fence 0000021F61742900 asked for the address of its completed value - 0000021F61743970, holding 2 now
 [d3d12_xs] fence slot 12: fence 0000021F61742900 asked for the address of its completed value - 0000021F61743970, holding 2 now
 [d3d12_xs] fence slot 12: fence 0000021F61751C70 asked for the address of its completed value - 0000021F61752CE0, holding 0 now
 [d3d12_xs] command list slot 139: list 0000021F61A709D0 starts recording with allocator 0000021F64DFB0F0 - the PC list's Reset answered 0x0
-[d3d12_xs] command list slot 32: 2 descriptor heap(s) set on the PC list
-[d3d12_xs] command list slot 32: 2 descriptor heap(s) set on the PC list
 [d3d12_xs] WaitFrameEventX: event type 0, timeout 0 ms, fence 0x0, flags 0x2, token in 0x0 -> frame 462, 0 microseconds from the call (on the screen's beat)
 [d3d12_xs] device slot 133: texture layout number 0x100 is a console tiling number; the PC texture gets the PC device's own layout
 [d3d12_xs] queue slot 35: 1 command list(s) submitted to the PC queue (0 of them closed here first); frame token 463 and last argument 0 not used
@@ -757,7 +693,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] command list slot 50: 1 render target(s) and a depth target set on the PC list
 [d3d12_xs] command list: method slot 70 (offset 0x230) called - not provided yet, answered not implemented (returns to 00007FF6C8253396; arguments 0000021F682209C0 7FFFFFFFFFFFFFFC 0000000000000000 000000E130FFF748 0000000D041F6F00 0000000000000000)
 [d3d12_xs] command list slot 44: graphics root read-only buffer set (parameter 0): the program's memory at 0xe1d34ff80, 128 bytes of it opened as it is
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 2): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] command list slot 34: graphics root signature set on the PC list
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 1): first 0, count 1; the first view is 4080 bytes at 0xe1d34ef30 of the program's memory, stride 24, opened as it is
 [d3d12_xs] command list slot 50: 1 render target(s) and a depth target set on the PC list
@@ -766,7 +701,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 2): first 0, count 1; the first view is 4080 bytes at 0xe1d34deb0 of the program's memory, stride 24, opened as it is
 [d3d12_xs] command list slot 50: 1 render target(s) set on the PC list
 [d3d12_xs] command list slot 36: graphics root descriptor table 0 set (handle 0x300b3de20 as the image has it)
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 4): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] command list slot 34: graphics root signature set on the PC list
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 3): first 0, count 1; the first view is 4080 bytes at 0xe1d34cdd0 of the program's memory, stride 24, opened as it is
 [d3d12_xs] command list slot 50: 1 render target(s) set on the PC list
@@ -815,7 +749,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] WaitFrameEventX: event type 0, timeout 0 ms, fence 0x0, flags 0x2, token in 0x0 -> frame 464, 0 microseconds from the call (on the screen's beat)
 [d3d12_xs] command list slot 52: render target cleared on the PC list to (0, 0, 0, 0)
 [d3d12_xs] command list slot 44: graphics root read-only buffer set (parameter 0): the program's memory at 0xe1d38ff80, 128 bytes of it opened as it is
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 8): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] command list slot 25: a pipeline state set on the PC list
 [d3d12_xs] rectangles: draw 2 (plain, 3 and 1 as numbers) through the rectangle pipeline
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 8): first 0, count 1; the first view is 4080 bytes at 0xe1d38deb0 of the program's memory, stride 24, opened as it is
@@ -830,7 +763,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 81 (frame statistics, returns to 00007FF6CA6A2716): types 0x11100, room for 6 - answered with the times Windows measured (present, and display when the swap chain reported it)
 [d3d12_xs] command list slot 25: a pipeline state set on the PC list
 [d3d12_xs] rectangles: draw 4 (plain, 3 and 1 as numbers) through the rectangle pipeline
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 16): 256 bytes, written at in a heap of type 0, as the program sees it
 [xcrdapi] a queue's reads go to Windows' I/O ring: made (0x00000000)
 [xcrdapi] request #1: 880 bytes at offset 0x11811000 read by Windows into 0xd08ca7540
 [xcrdapi] request #2: 4064 bytes at offset 0xa3fe000 read by Windows into 0xd08c2efe0
@@ -865,7 +797,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] [file textures] view 46 answered, a texture the image made itself: type 2, 128 x 1 x 1, 1 level(s), format 65, layout number 0x100, flags 0x300000, 128 bytes in rows in ordinary memory at 0xd63b74000 - a PC texture made and filled, nothing rearranged; the view (dimension 2, format 65) written where the image named
 [d3d12_xs] [file textures] view 47 answered, a texture the image made itself: type 2, 128 x 1 x 1, 1 level(s), format 65, layout number 0x100, flags 0x300000, 128 bytes in rows in ordinary memory at 0xd63b75000 - a PC texture made and filled, nothing rearranged; the view (dimension 2, format 65) written where the image named
 [d3d12_xs] [file textures] view 48 answered, a texture the image made itself: type 2, 128 x 1 x 1, 1 level(s), format 65, layout number 0x100, flags 0x300000, 128 bytes in rows in ordinary memory at 0xd63b76000 - a PC texture made and filled, nothing rearranged; the view (dimension 2, format 65) written where the image named
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 32): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 32): first 0, count 1; the first view is 4080 bytes at 0xe1d48deb0 of the program's memory, stride 24, opened as it is
 [d3d12_xs] device slot 62: a calculating shader of the program's (2636 bytes) reached the graphics card through the door; 4 so far, 39 not yet
 [d3d12_xs] device slot 62: a calculating shader of the program's (2328 bytes) reached the graphics card through the door; 5 so far, 39 not yet
@@ -894,13 +825,10 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 5f54:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: 128 shaders of the program seen: 0 made, 128 not made yet; why:
     27x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 36)
     24x the program reads a register at its start that its setup words do not give it
-    20x a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 15)
     20x the program reads a thread number its setup words do not give it
     11x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 39)
     11x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 71)
-    3x a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 14)
     3x a lane permute across 16 lanes (v_permlane16) (VOP3 opcode 888)
-    2x a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12)
     2x a packed 16-bit vector operation (VOP3P opcode 32)
 [d3d12_xs] device slot 62: a calculating shader of the program's (2524 bytes) not made yet through the door (the PC device answered 0x80004005; the door's line says why) - handed back unchanged; 128 not yet, 28 reached the card
 [d3d12_xs] PresentX: frame token 477 - the image's surface (3840 x 2160) copied and presented to the window when the program presented it, 0x0; 16 frame(s) presented so far; the window is visible (its thread 4004, this thread 37440)
@@ -936,7 +864,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [xcrdapi] request #1: 114608 bytes at offset 0x278384000 read by Windows into 0xeba89ae0
 [xcrdapi] request #2: 220496 bytes at offset 0x2783a0000 read by Windows into 0xebaa5a90
 [xcrdapi] request #3: 255776 bytes at offset 0x2783d6000 read by Windows into 0xebadb7e0
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 64): 256 bytes, written at in a heap of type 0, as the program sees it
 [xcrdapi] request #1: 149344 bytes at offset 0x27846a000 read by Windows into 0xebb6edc0
 [xcrdapi] request #2: 272400 bytes at offset 0x27848f000 read by Windows into 0xebb93520
 [xcrdapi] request #3: 86928 bytes at offset 0x2784d2000 read by Windows into 0xebbd5d30
@@ -958,8 +885,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
     27x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 36)
     25x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 39)
     24x a buffer access with 16-bit data (MUBUF opcode 128)
-    21x a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 15)
-    20x a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12)
     15x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 71)
     6x the program reads a user register its table does not name
 [d3d12_xs] device slot 62: a calculating shader of the program's (3360 bytes) not made yet through the door (the PC device answered 0x80004005; the door's line says why) - handed back unchanged; 256 not yet, 39 reached the card
@@ -978,12 +903,10 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
     116x the program reads a thread number its setup words do not give it
     73x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 39)
     49x the program reads a register at its start that its setup words do not give it
-    44x a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12)
     30x a buffer access with 16-bit data (MUBUF opcode 131)
     29x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 71)
     28x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 36)
     24x a buffer access with 16-bit data (MUBUF opcode 128)
-    21x a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 15)
     18x the container could not be read: the program could not be found in its module: after an end-of-program word, a walk meets a word of no known format
 [d3d12_xs] device slot 62: a calculating shader of the program's (53736 bytes) not made yet through the door (the PC device answered 0x80004005; the door's line says why) - handed back unchanged; 512 not yet, 114 reached the card
 [d3d12_xs] device slot 62: a calculating shader of the program's (816 bytes) reached the graphics card through the door; 128 so far, 541 not yet
@@ -1001,7 +924,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [xgameruntime] QueryApiImpl, the system interface (2. time): Windows' own runtime answered 0x00000000
 [xgameruntime] the network part: method +0x78, what the connection is (ask 4): Windows answered 0x00000000; its numbers 3, 1, 6; the byte read as 'ready' 1 (the other three bytes 0 0 0)
 [xgameruntime] the network part: method +0x78, what the connection is (ask 8): Windows answered 0x00000000; its numbers 3, 1, 6; the byte read as 'ready' 1 (the other three bytes 0 0 0)
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 128): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 128): first 0, count 1; the first view is 4080 bytes at 0xe1d88deb0 of the program's memory, stride 24, opened as it is
 [xgameruntime] the network part: method +0x20, the local port asked for later: Windows answered 0x00000000
 [xgameruntime] the network part: asked for 16 times so far (one object for all of them)
@@ -1159,13 +1081,11 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [xgameruntime] XUser, method +0x48: a user's local number - 1
 [xgameruntime] XUser, method +0x18: duplicate a user - the local user
 [xgameruntime] XUser, method +0x20: close a user
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 256): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 256): first 0, count 1; the first view is 4080 bytes at 0xe1ddeef30 of the program's memory, stride 24, opened as it is
 5f54:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: a shader that turns brightness and colour layers into red, green and blue (1f20410e1057322b, 4176 bytes): 2 of the numbers (0.468 (BT.709 green from red colour), 0.213 (BT.709 studio green from blue)); it reads pictures 38 times and writes pictures 2 times; not made: a sample whose level of detail comes from neighbouring lanes (MIMG opcode 32) at pc 0xcc
 [xgameruntime] the network part: asked for 128 times so far (one object for all of them)
 [xgameruntime] the network part: method +0x78, what the connection is (ask 128): Windows answered 0x00000000; its numbers 3, 1, 6; the byte read as 'ready' 1 (the other three bytes 0 0 0)
 5f54:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: 1024 shaders of the program seen: 0 made, 1024 not made yet; why:
-    216x a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12)
     166x the program reads a thread number its setup words do not give it
     147x the program reads a register at its start that its setup words do not give it
     102x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 39)
@@ -1181,21 +1101,11 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] rectangles: draw 128 (plain, 3 and 1 as numbers) through the rectangle pipeline
 [xgameruntime] the network part: asked for 256 times so far (one object for all of them)
 [xgameruntime] the network part: method +0x78, what the connection is (ask 256): Windows answered 0x00000000; its numbers 3, 1, 6; the byte read as 'ready' 1 (the other three bytes 0 0 0)
-8f80:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: a shader that turns brightness and colour layers into red, green and blue (4795b85909f17384, 12444 bytes): 2 of the numbers (0.213 (BT.709 studio green from blue), 0.165 (BT.2020 green from blue colour)); it reads pictures 16 times and writes pictures 1 times; not made: a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12) at pc 0xb64
 1d98:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: a shader that turns brightness and colour layers into red, green and blue (c77ebc01b1820800, 65016 bytes): 2 of the numbers (0.213 (BT.709 studio green from blue), 0.165 (BT.2020 green from blue colour)); it reads pictures 169 times and writes pictures 1 times; not made: the program reads a register at its start that its setup words do not give it; s78
-8950:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: a shader that turns brightness and colour layers into red, green and blue (0273d1e3a4de2c34, 12864 bytes): 2 of the numbers (0.213 (BT.709 studio green from blue), 0.165 (BT.2020 green from blue colour)); it reads pictures 17 times and writes pictures 1 times; not made: a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12) at pc 0xbd8
-3fe8:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: a shader that turns brightness and colour layers into red, green and blue (07185db7d505a693, 65916 bytes): 2 of the numbers (0.213 (BT.709 studio green from blue), 0.165 (BT.2020 green from blue colour)); it reads pictures 163 times and writes pictures 2 times; not made: a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12) at pc 0xb78
-13a0:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: a shader that turns brightness and colour layers into red, green and blue (79feea35d9b43d40, 66376 bytes): 2 of the numbers (0.213 (BT.709 studio green from blue), 0.165 (BT.2020 green from blue colour)); it reads pictures 164 times and writes pictures 2 times; not made: a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12) at pc 0xb74
-7f64:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: a shader that turns brightness and colour layers into red, green and blue (85c06edfccde61c4, 65116 bytes): 2 of the numbers (0.213 (BT.709 studio green from blue), 0.165 (BT.2020 green from blue colour)); it reads pictures 168 times and writes pictures 1 times; not made: a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12) at pc 0x7bc
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 512): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 512): first 0, count 1; the first view is 4080 bytes at 0xe1e88deb0 of the program's memory, stride 24, opened as it is
-3728:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: a shader that turns brightness and colour layers into red, green and blue (cefd95dbb29792ee, 11644 bytes): 2 of the numbers (0.213 (BT.709 studio green from blue), 0.165 (BT.2020 green from blue colour)); it reads pictures 15 times and writes pictures 1 times; not made: a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12) at pc 0xbe4
-8950:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: a shader that turns brightness and colour layers into red, green and blue (bde7460b68b77bc8, 65720 bytes): 2 of the numbers (0.213 (BT.709 studio green from blue), 0.165 (BT.2020 green from blue colour)); it reads pictures 162 times and writes pictures 2 times; not made: a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12) at pc 0xb7c
-8e14:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: a shader that turns brightness and colour layers into red, green and blue (ea547e8f1da1a589, 64312 bytes): 2 of the numbers (0.213 (BT.709 studio green from blue), 0.165 (BT.2020 green from blue colour)); it reads pictures 167 times and writes pictures 1 times; not made: a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12) at pc 0x7c8
 [xgameruntime] the network part: method +0x28, the result of the local port asked for later: Windows answered 0x00000000, port 3074
 [d3d12_xs] device slot 62: a calculating shader of the program's (2336 bytes) reached the graphics card through the door; 256 so far, 1916 not yet
 7ee4:err:vkd3d_dxil_log_callback: dxil-spirv: xbox door: 2048 shaders of the program seen: 0 made, 2048 not made yet; why:
-    674x a description taken from the resource heap by number and only read: read-only or writable is not known yet (MUBUF opcode 12)
     345x the program reads a register at its start that its setup words do not give it
     281x the program reads a thread number its setup words do not give it
     166x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 39)
@@ -1206,38 +1116,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
     31x a sampler that comes from no sampler table (built in the code, or fixed) (MIMG opcode 36)
     30x a buffer access with 16-bit data (MUBUF opcode 131)
 [d3d12_xs] device slot 62: a calculating shader of the program's (3124 bytes) not made yet through the door (the PC device answered 0x80004005; the door's line says why) - handed back unchanged; 2048 not yet, 291 reached the card
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 3 3 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 3 3 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x14, address 3 3 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x14, address 3 3 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x14, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x14, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 3 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 3 3, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 4, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 4, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x0, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x0, address 4 4 4, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 4, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 4, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 4 4 4, LOD 0..12 bias 0, anisotropy 4, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 4 4 4, LOD 0..12 bias 0, anisotropy 4, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 8, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 8, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 3 3 3, LOD 0..12 bias 0, anisotropy 4, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 3 3 3, LOD 0..12 bias 0, anisotropy 4, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 4 4 4, LOD 0..12 bias 0, anisotropy 8, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 4 4 4, LOD 0..12 bias 0, anisotropy 8, comparison 1
 [xgameruntime] the network part: asked for 512 times so far (one object for all of them)
 [xgameruntime] the network part: method +0x78, what the connection is (ask 512): Windows answered 0x00000000; its numbers 3, 1, 6; the byte read as 'ready' 1 (the other three bytes 0 0 0)
 [d3d12_xs] PresentX: frame token 717 - the image's surface (3840 x 2160) copied and presented to the window when the program presented it, 0x0; 256 frame(s) presented so far; the window is visible (its thread 4004, this thread 37440)
@@ -1260,7 +1138,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] [file textures] view 279 answered: a stack of 32 x 32 x 156, 1 level(s), format 98, layout number 0x105 at the image's 0xb454ed000 (638976 bytes as they lie, found by its page record) - a PC texture made and filled, 319360 bytes in rows; the view (dimension 10, format 98, levels 1 from 0) written where the image named
 [d3d12_xs] [file textures] view 310 answered: a stack of 256 x 128 x 4, 1 level(s), format 28, layout number 0x105 at the image's 0xb4132c000 (524288 bytes as they lie, found by its page record) - a PC texture made and filled, 524288 bytes in rows; the view (dimension 5, format 28, levels 1 from 0) written where the image named
 [d3d12_xs] [file textures] view 311 answered: a stack of 256 x 128 x 4, 1 level(s), format 28, layout number 0x105 at the image's 0xb412ac000 (524288 bytes as they lie, found by its page record) - a PC texture made and filled, 524288 bytes in rows; the view (dimension 5, format 28, levels 1 from 0) written where the image named
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 1024): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: a shader of stage 24 (the pass writes vertex and pixel only)
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: not written: VINTRP 1, a component the input elements at that register do not have
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: not written: VOP2 33 v_madak_f32
@@ -1296,12 +1173,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: not written: a constant buffer read at a place computed at run time
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: not written: VOP3 865
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: vertex shader: reads v3 before any write, and nothing is known to provide it
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 4 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 4 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 4 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 3 3 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 1 3 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x15, address 3 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: vertex shader: the decode: the program ends at word 611 but there are 35 word(s) after it
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: vertex shader: not written: MUBUF 12, an element index into a buffer that is not a constant buffer
 [xgameruntime] XUser, method +0x68: is the user a guest - no
@@ -1366,7 +1237,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 1024): first 0, count 1; the first view is 4080 bytes at 0xe1e2ee980 of the program's memory, stride 24, opened as it is
 [d3d12_xs] the frame's calculating jobs: shader 41c8f330dc5ab3e4 (1668 bytes): 64 jobs so far, ran on the graphics card
 [d3d12_xs] the frame's calculating jobs: shader db7648bb299e660a (2708 bytes): 64 jobs so far, ran on the graphics card
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 2048): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] the frame's calculating jobs: shader 41c8f330dc5ab3e4 (1668 bytes): 128 jobs so far, ran on the graphics card
 [d3d12_xs] the frame's calculating jobs: shader db7648bb299e660a (2708 bytes): 128 jobs so far, ran on the graphics card
 [xgameruntime] the network part: asked for 1024 times so far (one object for all of them)
@@ -1375,14 +1245,12 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] rectangles: draw 512 (plain, 3 and 1 as numbers) through the rectangle pipeline
 [d3d12_xs] the frame's calculating jobs: shader 41c8f330dc5ab3e4 (1668 bytes): 256 jobs so far, ran on the graphics card
 [d3d12_xs] the frame's calculating jobs: shader db7648bb299e660a (2708 bytes): 256 jobs so far, ran on the graphics card
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 4096): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] [file textures] the follow, 40.6 s, look 32: 419 of 419 texture(s) read again (90968588 bytes, 0.186 s); 0 changed since their last copy (0 of them all zero when first copied), 0 bytes in rows wait for the program's next drawing submission; 0 could not be read, 0 not put into rows; so far 0 change(s), 0 of them in textures all zero when first copied, 0 round(s) copied onto the card
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 2048): first 0, count 1; the first view is 4080 bytes at 0xe1d78d800 of the program's memory, stride 24, opened as it is
 [d3d12_xs] the frame's calculating jobs: shader 41c8f330dc5ab3e4 (1668 bytes): 512 jobs so far, ran on the graphics card
 [d3d12_xs] the frame's calculating jobs: shader db7648bb299e660a (2708 bytes): 512 jobs so far, ran on the graphics card
 [xgameruntime] the network part: asked for 2048 times so far (one object for all of them)
 [xgameruntime] the network part: method +0x78, what the connection is (ask 2048): Windows answered 0x00000000; its numbers 3, 1, 6; the byte read as 'ready' 1 (the other three bytes 0 0 0)
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 8192): 256 bytes, written at in a heap of type 0, as the program sees it
 [d3d12_xs] PresentX: frame token 1489 - the image's surface (3840 x 2160) copied and presented to the window when the program presented it, 0x0; 1024 frame(s) presented so far; the window is visible (its thread 4004, this thread 37440)
 [d3d12_xs] rectangles: draw 1024 (plain, 3 and 1 as numbers) through the rectangle pipeline
 [d3d12_xs] [spans] the program's memory passes as one: the whole stretch of 1228931072 bytes from 0xd00000000 opened at once (asked for 48 bytes at 0xd19529500) - taken by the PC device (0x0)
@@ -1393,14 +1261,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 133: a texture of format 54 the PC device makes for the program may be read in 12 format(s) of its size: 49 50 51 52 54 56 57 58 59 85 86 115
 [d3d12_xs] device slot 133: the texture at 0xd63fef000 (dimension 3, 20 x 12 x 1, 1 mips, format 2, 1 samples, flags 0x4) does not lie in the program's memory: its bytes lie in the Windows console's arrangement, not in rows - a PC texture of its own instead
 [d3d12_xs] device slot 133: a texture of format 2 the PC device makes for the program may be read in 3 format(s) of its size: 2 3 4
-[d3d12_xs] device slot 127: committed resource - heap type 3, heap flags 0x0; dimension 1, 768 x 1 x 1, mips 1, format 0, samples 1, layout order 1, flags 0x0; initial layout 0xffffffff, clear value 0000000000000000, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
-[d3d12_xs] device slot 127: a real PC resource was created and wrapped
-[d3d12_xs] device slot 127: committed resource - heap type 3, heap flags 0x0; dimension 1, 768 x 1 x 1, mips 1, format 0, samples 1, layout order 1, flags 0x0; initial layout 0xffffffff, clear value 0000000000000000, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
-[d3d12_xs] device slot 127: a real PC resource was created and wrapped
-[d3d12_xs] device slot 127: committed resource - heap type 3, heap flags 0x0; dimension 1, 768 x 1 x 1, mips 1, format 0, samples 1, layout order 1, flags 0x0; initial layout 0xffffffff, clear value 0000000000000000, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
-[d3d12_xs] device slot 127: a real PC resource was created and wrapped
-[d3d12_xs] device slot 127: committed resource - heap type 3, heap flags 0x0; dimension 1, 768 x 1 x 1, mips 1, format 0, samples 1, layout order 1, flags 0x0; initial layout 0xffffffff, clear value 0000000000000000, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
-[d3d12_xs] device slot 127: a real PC resource was created and wrapped
 [d3d12_xs] device slot 133: the texture at 0xd6b330000 (dimension 3, 1 x 1 x 1, 1 mips, format 2, 1 samples, flags 0x1) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: not written: MIMG 0, 16-bit address components
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: not written: VOP3 344
@@ -1426,14 +1286,8 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: vertex shader: reads s0 before any write, and nothing is known to provide it
 [d3d12_xs] device slot 86: a new reason a pipeline was not made: pixel shader: the decode: the program ends at word 53 but there are 4 word(s) after it
 [d3d12_xs] device slot 133: the texture at 0xd6c451000 (64 x 150, format 29) lies in the program's memory, in rows of 256 bytes, as on the console - what the program writes there is the texture
-[d3d12_xs] device slot 127: committed resource - heap type 2, heap flags 0x0; dimension 1, 115200 x 1 x 1, mips 1, format 0, samples 1, layout order 1, flags 0x0; initial layout 0xffffffff, clear value 0000000000000000, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
-[d3d12_xs] device slot 127: a real PC resource was created and wrapped
 [d3d12_xs] device slot 133: the texture at 0xd6d350000 (64 x 128, format 28) lies in the program's memory, in rows of 256 bytes, as on the console - what the program writes there is the texture
-[d3d12_xs] device slot 127: committed resource - heap type 2, heap flags 0x0; dimension 1, 98304 x 1 x 1, mips 1, format 0, samples 1, layout order 1, flags 0x0; initial layout 0xffffffff, clear value 0000000000000000, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
-[d3d12_xs] device slot 127: a real PC resource was created and wrapped
 [d3d12_xs] device slot 133: the texture at 0xd6d360000 (64 x 320, format 41) lies in the program's memory, in rows of 256 bytes, as on the console - what the program writes there is the texture
-[d3d12_xs] device slot 127: committed resource - heap type 2, heap flags 0x0; dimension 1, 245760 x 1 x 1, mips 1, format 0, samples 1, layout order 1, flags 0x0; initial layout 0xffffffff, clear value 0000000000000000, then 0000000000000000 0 0000000000000000, identifier {696442be-...}
-[d3d12_xs] device slot 127: a real PC resource was created and wrapped
 [d3d12_xs] device slot 133: the texture at 0xd94340000 (dimension 3, 2304 x 576 x 1, 1 mips, format 54, 1 samples, flags 0x4) does not lie in the program's memory: its bytes lie in the Windows console's arrangement, not in rows - a PC texture of its own instead
 [d3d12_xs] [file textures] view 428 names the texture the program placed at its address 0xd94610000: the PC texture (dimension 3, 2048 x 512 x 1, 1 level(s), format 42, flags 0x4), the view (dimension 4, format 67) written where the program named - nothing copied
 [d3d12_xs] [file textures] view 429 names the texture the program placed at its address 0xd94a10000: the PC texture (dimension 3, 2304 x 576 x 1, 1 level(s), format 42, flags 0x4), the view (dimension 4, format 67) written where the program named - nothing copied
@@ -1512,11 +1366,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 133: the texture at 0xdcca30000 (dimension 3, 128 x 128 x 6, 1 mips, format 26, 1 samples, flags 0x4) does not lie in the program's memory: it is not a two-dimensional texture of one level, one slice and one sample - a PC texture of its own instead
 [d3d12_xs] device slot 133: the texture at 0xdcd090000 (dimension 3, 128 x 128 x 1, 1 mips, format 3, 1 samples, flags 0x5) does not lie in the program's memory: it is drawn into (a render target, a depth target or writable) - a PC texture of its own instead
 [d3d12_xs] device slot 133: a texture of format 3 the PC device makes for the program may be read in 3 format(s) of its size: 2 3 4
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 1, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 2, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 4, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 8, comparison 1
-[d3d12_xs] device slot 61: Windows' sampler written at in a heap of type 1, as the program sees it: filter 0x55, address 1 1 1, LOD 0..12 bias 0, anisotropy 16, comparison 1
 [d3d12_xs] [file textures] view 470 names the texture the program placed at its address 0xdcd6fa000: the PC texture (dimension 2, 128 x 1 x 1, 1 level(s), format 61, flags 0x0), the view (dimension 2, format 61) written where the program named - nothing copied
 [d3d12_xs] [file textures] view 473 names the texture the program placed at its address 0xdcd6fd000: the PC texture (dimension 2, 32 x 1 x 1, 1 level(s), format 61, flags 0x0), the view (dimension 2, format 61) written where the program named - nothing copied
 [d3d12_xs] device slot 133: the texture at 0xdcd710000 (dimension 4, 32 x 32 x 36, 1 mips, format 42, 1 samples, flags 0x4) does not lie in the program's memory: it is not a two-dimensional texture of one level, one slice and one sample - a PC texture of its own instead
@@ -1563,104 +1412,22 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] device slot 133: the texture at 0xb4d000000 (3840 x 2160, format 61), at an address the page record maps onto the pool, lies on the pool's own pages at 0xe64990000 (pool page 14465, 0 bytes into it): made there in rows of 3840 bytes - one memory, nothing copied
 [d3d12_xs] device slot 133: the texture at 0xb4c800000 (1920 x 1080, format 61), at an address the page record maps onto the pool, lies on the pool's own pages at 0xe64770000 (pool page 14431, 0 bytes into it): made there in rows of 1920 bytes - one memory, nothing copied
 [d3d12_xs] device slot 133: the texture at 0xb4c400000 (1920 x 1080, format 61), at an address the page record maps onto the pool, lies on the pool's own pages at 0xe64550000 (pool page 14397, 0 bytes into it): made there in rows of 1920 bytes - one memory, nothing copied
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
 [d3d12_xs] command list slot 47: index buffer set on the PC list: 393216 bytes at 0xd04b22500 of the program's memory, format 57, opened as it is
 [d3d12_xs] command list slot 40: 2 graphics root constants set (parameter 1, position 0)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
 [d3d12_xs] command list slot 47: index buffer set on the PC list: 393216 bytes at 0xd04b22500 of the program's memory, format 57, opened as it is
 [d3d12_xs] command list slot 40: 2 graphics root constants set (parameter 1, position 0)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2 time(s)
 [d3d12_xs] command list slot 47: index buffer set on the PC list: 393216 bytes at 0xd04b22500 of the program's memory, format 57, opened as it is
 [d3d12_xs] command list slot 40: 2 graphics root constants set (parameter 1, position 0)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
 [d3d12_xs] command list slot 47: index buffer set on the PC list: 393216 bytes at 0xd04b22500 of the program's memory, format 57, opened as it is
 [d3d12_xs] command list slot 40: 2 graphics root constants set (parameter 1, position 0)
 [d3d12_xs] device slot 133: the texture at 0xdcdbfc000 (256 x 1, format 2) lies in the program's memory, in rows of 4096 bytes, as on the console - what the program writes there is the texture
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 8 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 16 time(s)
 [d3d12_xs] the frame's calculating jobs: shader 61950e6e1940cd3d (8332 bytes): 64 jobs so far, ran on the graphics card
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 32 time(s)
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 4096): first 0, count 1; the first view is 1151984 bytes at 0xd04a09090 of the program's memory, stride 16, opened as it is
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 64 time(s)
 [d3d12_xs] the frame's calculating jobs: shader 41c8f330dc5ab3e4 (1668 bytes): 1024 jobs so far, ran on the graphics card
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 128 time(s)
 [d3d12_xs] the frame's calculating jobs: shader 61950e6e1940cd3d (8332 bytes): 128 jobs so far, ran on the graphics card
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 256 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 512 time(s)
 [d3d12_xs] the frame's calculating jobs: shader 61950e6e1940cd3d (8332 bytes): 256 jobs so far, ran on the graphics card
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 16384): 256 bytes, written at in a heap of type 0, as the program sees it
 [xgameruntime] the network part: asked for 4096 times so far (one object for all of them)
 [xgameruntime] the network part: method +0x78, what the connection is (ask 4096): Windows answered 0x00000000; its numbers 3, 1, 6; the byte read as 'ready' 1 (the other three bytes 0 0 0)
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 1024 time(s)
 [d3d12_xs] command list slot 48: vertex buffers set on the PC list (time 8192): first 0, count 1; the first view is 1088912 bytes at 0xd04a186f0 of the program's memory, stride 16, opened as it is
 [xapu] open: stream 0, +0x18 = 1 (0x1), answered opened
 [xapu] opus.dll loaded; packets are checked and decoded at 48000 Hz, results answered at once, floats written interleaved (the weave's choices)
@@ -1804,7 +1571,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] [file textures]   not answered, 21 time(s): a texture only part of whose pages the image has shown
 [d3d12_xs] [file textures]   not answered, 1 time(s): a texture whose levels the address library and the PC device count differently (type 3, 512 x 1056 x 1, format 98, level 4)
 [d3d12_xs] the frame's calculating jobs: shader 61950e6e1940cd3d (8332 bytes): 1024 jobs so far, ran on the graphics card
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 2048 time(s)
 [d3d12_xs] device slot 17: a constant-buffer view NOT made (time 2): its constants (112 bytes, asked of the PC as 256, at 0xb6cbcff50) lie in the view for the graphics side only and were not found on the program's page pool through the page record (0x80070057); its place is left as it is
 [d3d12_xs] [file textures] view 3989 answered, a texture in rows behind the page record: type 3, 16 x 2 x 1, 1 level(s), format 10, layout number 0x100, flags 0x300000, 256 bytes found through the page record at 0xb5d573d00 - a PC texture made and filled, nothing rearranged; the view (dimension 4, format 10) written where the image named
 [d3d12_xs] device slot 17: a constant-buffer view NOT made (time 3): its constants (112 bytes, asked of the PC as 256, at 0xb5d57ff50) lie in the view for the graphics side only and were not found on the program's page pool through the page record (0x80070057); its place is left as it is
@@ -1818,7 +1584,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [d3d12_xs] [file textures]   not answered, 18 time(s): a texture in one of AMD's block arrangements in ordinary memory whose bytes cannot all be read
 [d3d12_xs] [file textures]   not answered, 21 time(s): a texture only part of whose pages the image has shown
 [d3d12_xs] [file textures]   not answered, 1 time(s): a texture whose levels the address library and the PC device count differently (type 3, 512 x 1056 x 1, format 98, level 4)
-[d3d12_xs] device slot 17: a constant-buffer view made on the PC's address of the same bytes of the program's memory (time 32768): 256 bytes, written at in a heap of type 0 (shader-visible), as the program sees it
 [d3d12_xs] device slot 17: a constant-buffer view NOT made (time 8): its constants (112 bytes, asked of the PC as 256, at 0xb6c9dff10) lie in the view for the graphics side only and were not found on the program's page pool through the page record (0x80070057); its place is left as it is
 [d3d12_xs] [file textures] the follow, 98.9 s: an archive texture behind the page record at 0xb5bcd0000 (type 3, 256 x 256 x 1, format 98, in 7 part(s)), first copied at 87.1 s, has changed since its last copy (change 1 of it) - its rows go to the card again
 [d3d12_xs] [file textures] the follow, 98.9 s: an archive texture behind the page record at 0xb5bcc4000 (type 3, 128 x 128 x 1, format 98, in 6 part(s)), first copied at 98.7 s when all its bytes were zero, has changed since its last copy (change 1 of it) - its rows go to the card again
@@ -2090,7 +1855,6 @@ device slot 48: description {2, 0, 0, 1} -> a PC queue of type 2, priority 0, wr
 [xcrdapi] storage tally 1: 45x carried out: weapon_liveries.ttpf | zlib, into physical pages
 [d3d12_xs] command list: a dispatch with a calculating shader of the program's that the door cannot read yet (time 16) - held: nothing run
 [d3d12_xs] rectangles: a rectangle pipeline made for pipeline 00000260204953E0 (932-byte geometry shader); 2 made, 0 not so far
-[d3d12_xs] sampler heap: its table set to the start of the list's sampler heap 4096 time(s)
 [d3d12_xs] [file textures] the follow, 137.1 s: round 16, 27 texture(s), copied onto the card on the program's drawing queue before its lists (3161 texture copies in all)
 [d3d12_xs] [file textures] a view not answered: a view by address of a texture the program placed there: a view of format 80 on a texture of blocks (read only in its own family) of format 98
 [d3d12_xs] device slot 133: the texture at 0xc74c00000 (dimension 3, 1024 x 1024 x 1, 9 mips, format 65, 1 samples, flags 0x0) does not lie in the program's memory: its bytes lie in the Windows console's arrangement, not in rows - a PC texture of its own instead
