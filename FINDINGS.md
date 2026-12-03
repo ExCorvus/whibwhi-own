@@ -10423,3 +10423,9 @@ ExCorvus: "the inputs need to be rearranged. NOT TRANSLATED. they have a differe
 - So nothing in the descriptions sits in another order. What differs from the PC is what the fields point at (device, command list, resources: the weave's objects) and the device description's number (0x1000002). The weave's redirect hands on exactly those as the PC objects and 0x2.
 - In the starts of 15:38 and 15:41 the redirect and the stand-in for the driver's library were not in use: AMD's loader lay under the game's name, so the game handed it the weave's objects directly.
 - Port (no code changed): AMD's loader is `amd_fidelityfx_loader_dx12.dll` again beside `amd_fidelityfx_upscaler_dx12.dll`; the game's own `amd_fidelityfx_loader_xbox.dll` and `amd_fidelityfx_upscaler_xbox.dll` are back in their place from `C:\whiwhi-alpha\set-aside-xbox-fsr`. With that, the game's five FSR calls go through the redirect to AMD's loader, and the stand-in `amdxc64.dll` is loaded first. weave_files.txt already names these files.
+
+## 2026-12-03 - start 15:51 with FSR's files under their own names: a fault inside AMD's Vulkan driver library at about 13 s (written first, safety rule 6)
+
+- Started by the agent at 15:51:37 (standing OK), weave f4b5e86, AMD's loader as `amd_fidelityfx_loader_dx12.dll`, the game's own FSR files in their place. Log `20261203-155137-27268.log`, last line at 13.3 s.
+- Windows: APPCRASH 15:51:50, faulting module amdvlk64.dll 32.0.32029.2010, exception 0xc0000005, offset 0x114d7a9. The PC went on working.
+- The same kind of end as 15:30, 15:36 and 15:38, before the second at which the program makes FSR (35 s); so this start says nothing yet about the redirected FSR. Not read further (rule B).
