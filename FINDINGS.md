@@ -10686,3 +10686,9 @@ Read: the door's own code (`check_inputs`, `find_inputs`, `register_use`, `read_
 - **Tried without the game** (dxil-spirv-xbox 2e887df4, `xbox/door_test.cpp`): one hand-made shader, a lane read into s14 and a vector add that takes s14. With the walker as it was, the door stops at it with the port's own line ("s14 first read by VOP2 at 0x3c, written by no instruction of the program"); with the change it is made. "door test: all as expected"; spirv-val accepts every file.
 - **In the port:** d3d12core of vkd3d-xbox 040ea85e (sha256 6ac2f6e0a4de43c9...), the copy before it in `set-aside-before-door-readlane`. Not started yet.
 - **Not shown:** that this is the cause in 8d25e84afce69df0; the next start's line for that shader says it. The two shaders stopping on s32 (a write earlier in the code, a way to the read that misses it) are not touched by this.
+
+## 2026-12-03 - start 17:54 ended with a fault inside the graphics driver at 219.3 s (written first, safety rule 6)
+
+- **What happened.** Port start 17:54:20 (started by the agent; d3d12core of vkd3d-xbox 040ea85e). At 219.303 s of the process the weave's log has its fault lines: exception 0xc0000005 (a read at 0xffffffffffffffff), and the stack words that point into code name AMD's Vulkan driver `amdvlk64.dll`. The process ended; the desktop came back and the PC went on working. No crash note of the program was written, and Windows' application log has no entry naming the program for it.
+- **Not the banned path.** No sparse buffer was made; the build differs from 17:42's only in the door's count of the lane read.
+- **Not read further** (rules A and B): the end is not the work.
