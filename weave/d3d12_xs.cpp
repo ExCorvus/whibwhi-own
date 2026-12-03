@@ -20039,3 +20039,137 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
     }
     return TRUE;
 }
+
+// FSR redirect (ExCorvus, 2026-12-03: "you need to redirect them, not WRITE THEM DOWN"; "THEY ARE PC OBJECTS THERE
+// IS NO REASON TO RETRANSLATE IT ONLY TO TELL TO MY FSR THROUGH THE CORRECT INPUTS"). The program's five FidelityFX
+// calls (own_process.cpp points them here when AMD's Direct3D FSR lies beside the program) go to AMD's Direct3D FSR
+// loader, each with the inputs it can take: where a description names one of the weave's objects, the PC object
+// behind it; the program's description of its graphics device (type 0x1000002, the device at +16) under the public
+// Direct3D 12 number (0x2) with the PC device. The descriptions are copies, so the program's own memory is not
+// written; nothing else in them changes and nothing is written down. After a dispatch the descriptor heaps the
+// program last set on its command list are set on it again, since FSR sets its own on that list.
+namespace fsr_redirect {
+
+HMODULE loader() {
+    static const HMODULE m = [] {
+        char program[MAX_PATH] = {};
+        const DWORD n = GetModuleFileNameA(nullptr, program, MAX_PATH);
+        if (!n || n >= MAX_PATH) {
+            return static_cast<HMODULE>(nullptr);
+        }
+        std::string folder(program, n);
+        folder.erase(folder.find_last_of("\\/") + 1);
+        return LoadLibraryExA((folder + "amd_fidelityfx_loader_dx12.dll").c_str(), nullptr,
+                              LOAD_WITH_ALTERED_SEARCH_PATH);
+    }();
+    return m;
+}
+
+template <typename F>
+F fn(const char* name) {
+    const HMODULE m = loader();
+    return m ? reinterpret_cast<F>(GetProcAddress(m, name)) : nullptr;
+}
+
+constexpr unsigned long long kConsoleDevice = 0x01000002ull;
+constexpr unsigned long long kPcDevice = 0x00000002ull;
+constexpr std::size_t kMost = 512;
+
+struct Inputs {
+    std::vector<std::vector<unsigned char>> nodes;
+    void* head = nullptr;
+    Wrap* list = nullptr;
+};
+
+Inputs pc_inputs(const void* desc) {
+    Inputs s;
+    s.nodes.reserve(16);
+    const unsigned char* p = static_cast<const unsigned char*>(desc);
+    unsigned char* before = nullptr;
+    for (int i = 0; p && i < 16; ++i) {
+        std::size_t n = kMost;
+        while (n > 16 && !can_read(p, n)) {
+            n -= 16;
+        }
+        if (n < 16 || !can_read(p, n)) {
+            break;
+        }
+        s.nodes.emplace_back(kMost, 0);
+        unsigned char* mine = s.nodes.back().data();
+        std::memcpy(mine, p, n);
+        unsigned long long type = 0;
+        std::memcpy(&type, mine, 8);
+        if (type == kConsoleDevice && n >= 24) {
+            void* named = nullptr;
+            std::memcpy(&named, mine + 16, 8);
+            if (is_wrap(named) && static_cast<Wrap*>(named)->pc) {
+                std::memcpy(mine, &kPcDevice, 8);
+                std::memcpy(mine + 16, &static_cast<Wrap*>(named)->pc, 8);
+            }
+        } else {
+            for (std::size_t at = 16; at + 8 <= n; at += 8) {
+                void* value = nullptr;
+                std::memcpy(&value, mine + at, 8);
+                if (!is_wrap(value) || !static_cast<Wrap*>(value)->pc) {
+                    continue;
+                }
+                Wrap* w = static_cast<Wrap*>(value);
+                if (w->kind_id == kList && !s.list) {
+                    s.list = w;
+                }
+                std::memcpy(mine + at, &w->pc, 8);
+            }
+        }
+        const unsigned char* next = nullptr;
+        std::memcpy(&next, mine + 8, 8);
+        if (before) {
+            std::memcpy(before + 8, &mine, 8);
+        } else {
+            s.head = mine;
+        }
+        before = mine;
+        p = next;
+    }
+    return s;
+}
+
+}  // namespace fsr_redirect
+
+extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxCreateContext(void* context, void* desc,
+                                                                          const void* callbacks) {
+    using F = unsigned int (*)(void*, void*, const void*);
+    static const F f = fsr_redirect::fn<F>("ffxCreateContext");
+    fsr_redirect::Inputs s = fsr_redirect::pc_inputs(desc);
+    return f ? f(context, s.head ? s.head : desc, callbacks) : 1u;
+}
+
+extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxDestroyContext(void* context, const void* callbacks) {
+    using F = unsigned int (*)(void*, const void*);
+    static const F f = fsr_redirect::fn<F>("ffxDestroyContext");
+    return f ? f(context, callbacks) : 1u;
+}
+
+extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxQuery(void* context, void* desc) {
+    using F = unsigned int (*)(void*, void*);
+    static const F f = fsr_redirect::fn<F>("ffxQuery");
+    fsr_redirect::Inputs s = fsr_redirect::pc_inputs(desc);
+    return f ? f(context, s.head ? s.head : desc) : 1u;
+}
+
+extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxConfigure(void* context, const void* desc) {
+    using F = unsigned int (*)(void*, const void*);
+    static const F f = fsr_redirect::fn<F>("ffxConfigure");
+    fsr_redirect::Inputs s = fsr_redirect::pc_inputs(desc);
+    return f ? f(context, s.head ? s.head : desc) : 1u;
+}
+
+extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxDispatch(void* context, const void* desc) {
+    using F = unsigned int (*)(void*, const void*);
+    static const F f = fsr_redirect::fn<F>("ffxDispatch");
+    fsr_redirect::Inputs s = fsr_redirect::pc_inputs(desc);
+    const unsigned int r = f ? f(context, s.head ? s.head : desc) : 1u;
+    if (s.list && s.list->pc && s.list->pc_heap_count) {
+        static_cast<ID3D12GraphicsCommandList*>(s.list->pc)->SetDescriptorHeaps(s.list->pc_heap_count, s.list->pc_heaps);
+    }
+    return r;
+}
