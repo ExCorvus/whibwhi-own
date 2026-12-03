@@ -9898,3 +9898,14 @@ ExCorvus: "Yes, build it". Piece D4 of the plan of 2026-12-02 (dxil-spirv-xbox 5
 - **Door test:** three cases, all as expected; every SPIR-V file valid. The written vertex shader reads the card's inputs at locations 0 and 1.
 - The port is untouched; the fork's working folder is back on `port-notes`.
 - **Left before the switch:** D5 vertex outputs (the rest), D6 pixel inputs, D7 pixel outputs (the rest); then W1 to W5 in the weave.
+
+## 2026-12-03 - the door for the drawing shaders: a vertex shader's outputs, the rest (built, tried without the game; not in the port)
+
+ExCorvus: "Yes, build it". Piece D5 of the plan of 2026-12-02 (dxil-spirv-xbox, branch `door-drawing`).
+
+- **Built**, by the weave's translator's readings of the program's vertex shaders: the parameters are the registers of every output element but the position, in rising order (the door counted only the elements without a system value until now); a channel of an export that no element of the target names is left out instead of stopping the shader; a parameter exported by a shader whose list has nothing but the position is left out whole.
+- **Not made, by name:** a parameter past the list's registers; a colour or a position the list does not have; the primitive export.
+- **Still "not yet": the further position slots** (export targets 13 to 15). Which of them carries the clip and cull distances, the point size, the layer or the viewport is set by the chip's setup words for the stage, and where the program's compiler keeps those is not known. The weave's translator refuses them too. The agent had named them to ExCorvus as part of this step; they are not built.
+- **Door test:** four cases, all as expected; every SPIR-V file valid.
+- The port is untouched; the fork's working folder is back on `port-notes`.
+- **Left before the switch:** D6 pixel inputs, D7 pixel outputs (the rest); then W1 to W5 in the weave.
