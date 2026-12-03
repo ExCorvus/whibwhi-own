@@ -1,0 +1,639 @@
+The door's reading beside LLVM's (llvm-mc, gfx1030), one hand-made instruction per opcode number.
+instructions LLVM reads: 1198
+
+== length: 0 ==
+
+== registers: 24 ==
+SOPK 0x001: the door: s5 0x0012 | LLVM: s_version 18
+SOP1 0x01f: the door: s5, s6 | LLVM: s_getpc_b64 s[4:5]
+SOP1 0x020: the door: s5, s6 | LLVM: s_setpc_b64 s[6:7]
+SOP1 0x022: the door: s5, s6 | LLVM: s_rfe_b64 s[6:7]
+VOP3 0x342: the door: v5, v6, v7 | LLVM: v_interp_p1ll_f16 v5, v7, attr6.x high
+VOP3 0x343: the door: v5, v6, v7, v8 | LLVM: v_interp_p1lv_f16 v5, v7, attr6.x, v8 high
+VOP3 0x35a: the door: v5, v6, v7, v8 | LLVM: v_interp_p2_f16 v5, v7, attr6.x, v8 high
+VOP3 0x361: the door: v5, v6, v7, v8 | LLVM: v_writelane_b32 v5, v6/*Invalid register, operand has 'SRegOrLds_32' register class*/, v7/*Invalid register, operand has 'SReg_32' register class*/
+VOP3P 0x001: the door: v5, v6, v7, v8 | LLVM: v_pk_mul_lo_u16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x002: the door: v5, v6, v7, v8 | LLVM: v_pk_add_i16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x003: the door: v5, v6, v7, v8 | LLVM: v_pk_sub_i16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x004: the door: v5, v6, v7, v8 | LLVM: v_pk_lshlrev_b16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x005: the door: v5, v6, v7, v8 | LLVM: v_pk_lshrrev_b16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x006: the door: v5, v6, v7, v8 | LLVM: v_pk_ashrrev_i16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x007: the door: v5, v6, v7, v8 | LLVM: v_pk_max_i16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x008: the door: v5, v6, v7, v8 | LLVM: v_pk_min_i16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x00a: the door: v5, v6, v7, v8 | LLVM: v_pk_add_u16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x00b: the door: v5, v6, v7, v8 | LLVM: v_pk_sub_u16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x00c: the door: v5, v6, v7, v8 | LLVM: v_pk_max_u16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x00d: the door: v5, v6, v7, v8 | LLVM: v_pk_min_u16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x00f: the door: v5, v6, v7, v8 | LLVM: v_pk_add_f16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x010: the door: v5, v6, v7, v8 | LLVM: v_pk_mul_f16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x011: the door: v5, v6, v7, v8 | LLVM: v_pk_min_f16 v5, v6, v7 op_sel_hi:[0,0]
+VOP3P 0x012: the door: v5, v6, v7, v8 | LLVM: v_pk_max_f16 v5, v6, v7 op_sel_hi:[0,0]
+
+== door writes, LLVM has no such instruction: 220 ==
+SOPK 0x015 (21)
+SOP1 0x000 (0)
+SOP1 0x001 (1)
+SOP1 0x002 (2)
+SOPP 0x003 (3)
+SOPP 0x00a (10)
+SOPP 0x013 (19)
+SOPP 0x016 (22)
+SOPP 0x01b (27)
+SOPP 0x01e (30)
+SOPP 0x01f (31)
+SOPP 0x022 (34)
+VOP2 0x01f (31)
+VOP2 0x020 (32)
+VOP2 0x021 (33)
+VOP2 0x02c (44)
+VOP2 0x02d (45)
+VOP1 0x000 (0)
+VOPC 0x040 (64)
+VOPC 0x041 (65)
+VOPC 0x042 (66)
+VOPC 0x043 (67)
+VOPC 0x044 (68)
+VOPC 0x045 (69)
+VOPC 0x046 (70)
+VOPC 0x047 (71)
+VOPC 0x048 (72)
+VOPC 0x049 (73)
+VOPC 0x04a (74)
+VOPC 0x04b (75)
+VOPC 0x04c (76)
+VOPC 0x04d (77)
+VOPC 0x04e (78)
+VOPC 0x04f (79)
+VOPC 0x050 (80)
+VOPC 0x051 (81)
+VOPC 0x052 (82)
+VOPC 0x053 (83)
+VOPC 0x054 (84)
+VOPC 0x055 (85)
+VOPC 0x056 (86)
+VOPC 0x057 (87)
+VOPC 0x058 (88)
+VOPC 0x059 (89)
+VOPC 0x05a (90)
+VOPC 0x05b (91)
+VOPC 0x05c (92)
+VOPC 0x05d (93)
+VOPC 0x05e (94)
+VOPC 0x05f (95)
+VOPC 0x060 (96)
+VOPC 0x061 (97)
+VOPC 0x062 (98)
+VOPC 0x063 (99)
+VOPC 0x064 (100)
+VOPC 0x065 (101)
+VOPC 0x066 (102)
+VOPC 0x067 (103)
+VOPC 0x068 (104)
+VOPC 0x069 (105)
+VOPC 0x06a (106)
+VOPC 0x06b (107)
+VOPC 0x06c (108)
+VOPC 0x06d (109)
+VOPC 0x06e (110)
+VOPC 0x06f (111)
+VOPC 0x070 (112)
+VOPC 0x071 (113)
+VOPC 0x072 (114)
+VOPC 0x073 (115)
+VOPC 0x074 (116)
+VOPC 0x075 (117)
+VOPC 0x076 (118)
+VOPC 0x077 (119)
+VOPC 0x078 (120)
+VOPC 0x079 (121)
+VOPC 0x07a (122)
+VOPC 0x07b (123)
+VOPC 0x07c (124)
+VOPC 0x07d (125)
+VOPC 0x07e (126)
+VOPC 0x07f (127)
+VOPC 0x0af (175)
+VOPC 0x0bf (191)
+VOP3 0x11f (287)
+VOP3 0x120 (288)
+VOP3 0x121 (289)
+VOP3 0x12c (300)
+VOP3 0x12d (301)
+VOP3 0x141 (321)
+VOP3 0x16b (363)
+VOP3 0x180 (384)
+VOP3 0x182 (386)
+VOP3 0x1e5 (485)
+SMEM 0x028 (40)
+SMEM 0x029 (41)
+MUBUF 0x041 (65)
+MUBUF 0x042 (66)
+MUBUF 0x043 (67)
+MUBUF 0x044 (68)
+MUBUF 0x045 (69)
+MUBUF 0x046 (70)
+MUBUF 0x047 (71)
+MUBUF 0x048 (72)
+MUBUF 0x049 (73)
+MUBUF 0x04a (74)
+MUBUF 0x04b (75)
+MUBUF 0x04c (76)
+MUBUF 0x04d (77)
+MUBUF 0x04e (78)
+MUBUF 0x04f (79)
+MUBUF 0x054 (84)
+DS 0x000 (0)
+DS 0x001 (1)
+DS 0x005 (5)
+DS 0x006 (6)
+DS 0x007 (7)
+DS 0x008 (8)
+DS 0x009 (9)
+DS 0x00a (10)
+DS 0x00b (11)
+DS 0x00d (13)
+DS 0x00e (14)
+DS 0x00f (15)
+DS 0x010 (16)
+DS 0x014 (20)
+DS 0x01e (30)
+DS 0x01f (31)
+DS 0x020 (32)
+DS 0x021 (33)
+DS 0x025 (37)
+DS 0x026 (38)
+DS 0x027 (39)
+DS 0x028 (40)
+DS 0x029 (41)
+DS 0x02a (42)
+DS 0x02b (43)
+DS 0x02d (45)
+DS 0x035 (53)
+DS 0x036 (54)
+DS 0x037 (55)
+DS 0x038 (56)
+DS 0x039 (57)
+DS 0x03a (58)
+DS 0x03b (59)
+DS 0x03c (60)
+DS 0x04d (77)
+DS 0x04e (78)
+DS 0x04f (79)
+DS 0x076 (118)
+DS 0x077 (119)
+DS 0x078 (120)
+DS 0x0b3 (179)
+DS 0x0de (222)
+DS 0x0df (223)
+DS 0x0fe (254)
+DS 0x0ff (255)
+MIMG 0x000 (0)
+MIMG 0x001 (1)
+MIMG 0x002 (2)
+MIMG 0x003 (3)
+MIMG 0x004 (4)
+MIMG 0x005 (5)
+MIMG 0x008 (8)
+MIMG 0x009 (9)
+MIMG 0x00a (10)
+MIMG 0x00b (11)
+MIMG 0x00c (12)
+MIMG 0x00d (13)
+MIMG 0x00e (14)
+MIMG 0x00f (15)
+MIMG 0x010 (16)
+MIMG 0x011 (17)
+MIMG 0x012 (18)
+MIMG 0x013 (19)
+MIMG 0x014 (20)
+MIMG 0x015 (21)
+MIMG 0x016 (22)
+MIMG 0x017 (23)
+MIMG 0x018 (24)
+MIMG 0x019 (25)
+MIMG 0x01a (26)
+MIMG 0x01b (27)
+MIMG 0x01c (28)
+MIMG 0x01d (29)
+MIMG 0x01e (30)
+MIMG 0x01f (31)
+MIMG 0x042 (66)
+MIMG 0x043 (67)
+MIMG 0x04a (74)
+MIMG 0x04b (75)
+MIMG 0x052 (82)
+MIMG 0x053 (83)
+MIMG 0x05a (90)
+MIMG 0x05b (91)
+MIMG 0x071 (113)
+MIMG 0x072 (114)
+MIMG 0x080 (128)
+MIMG 0x0a0 (160)
+MIMG 0x0a1 (161)
+MIMG 0x0a4 (164)
+MIMG 0x0a5 (165)
+MIMG 0x0a6 (166)
+MIMG 0x0a7 (167)
+MIMG 0x0a8 (168)
+MIMG 0x0a9 (169)
+MIMG 0x0ac (172)
+MIMG 0x0ad (173)
+MIMG 0x0ae (174)
+MIMG 0x0af (175)
+MIMG 0x0b0 (176)
+MIMG 0x0b1 (177)
+MIMG 0x0b4 (180)
+MIMG 0x0b5 (181)
+MIMG 0x0b6 (182)
+MIMG 0x0b7 (183)
+MIMG 0x0b8 (184)
+MIMG 0x0b9 (185)
+MIMG 0x0e6 (230)
+MIMG 0x0e7 (231)
+
+== LLVM has it, the door's writer does not name it: 385 ==
+SOPK 0x016 (22): s_call_b64
+SOPK 0x01b (27): s_subvector_loop_begin
+SOPK 0x01c (28): s_subvector_loop_end
+SOPK 0x01e (30): s_cmp_le_i32
+SOPK 0x01f (31): s_cbranch_scc1
+SOP1 0x016 (22): s_flbit_i32_b64
+SOP1 0x018 (24): s_flbit_i32_i64
+SOP1 0x020 (32): s_setpc_b64
+SOP1 0x021 (33): s_swappc_b64
+SOP1 0x022 (34): s_rfe_b64
+SOPC 0x000 (0): s_cmp_eq_i32
+SOPC 0x001 (1): s_cmp_lg_i32
+SOPC 0x002 (2): s_cmp_gt_i32
+SOPC 0x003 (3): s_cmp_ge_i32
+SOPC 0x004 (4): s_cmp_lt_i32
+SOPC 0x005 (5): s_cmp_le_i32
+SOPC 0x006 (6): s_cmp_eq_u32
+SOPC 0x007 (7): s_cmp_lg_u32
+SOPC 0x008 (8): s_cmp_gt_u32
+SOPC 0x009 (9): s_cmp_ge_u32
+SOPC 0x00a (10): s_cmp_lt_u32
+SOPC 0x00b (11): s_cmp_le_u32
+SOPP 0x017 (23): s_cbranch_cdbgsys
+SOPP 0x018 (24): s_cbranch_cdbguser
+SOPP 0x019 (25): s_cbranch_cdbgsys_or_user
+SOPP 0x01a (26): s_cbranch_cdbgsys_and_user
+VOP2 0x002 (2): v_dot2c_f32_f16
+VOP2 0x006 (6): v_fmac_legacy_f32_e32
+VOP2 0x00d (13): v_dot4c_i32_i8
+VOP2 0x03b (59): v_ldexp_f16_e32
+VOP2 0x03c (60): v_pk_fmac_f16
+VOP1 0x003 (3): v_cvt_i32_f64_e32
+VOP1 0x004 (4): v_cvt_f64_i32_e32
+VOP1 0x00e (14): v_cvt_off_f32_i4_e32
+VOP1 0x00f (15): v_cvt_f32_f64_e32
+VOP1 0x010 (16): v_cvt_f64_f32_e32
+VOP1 0x015 (21): v_cvt_u32_f64_e32
+VOP1 0x016 (22): v_cvt_f64_u32_e32
+VOP1 0x017 (23): v_trunc_f64_e32
+VOP1 0x018 (24): v_ceil_f64_e32
+VOP1 0x019 (25): v_rndne_f64_e32
+VOP1 0x01a (26): v_floor_f64_e32
+VOP1 0x02f (47): v_rcp_f64_e32
+VOP1 0x031 (49): v_rsq_f64_e32
+VOP1 0x034 (52): v_sqrt_f64_e32
+VOP1 0x03c (60): v_frexp_exp_i32_f64_e32
+VOP1 0x03d (61): v_frexp_mant_f64_e32
+VOP1 0x03e (62): v_fract_f64_e32
+VOP1 0x042 (66): v_movreld_b32_e32
+VOP1 0x043 (67): v_movrels_b32_e32
+VOP1 0x044 (68): v_movrelsd_b32_e32
+VOP1 0x048 (72): v_movrelsd_2_b32_e32
+VOP1 0x059 (89): v_frexp_mant_f16_e32
+VOP1 0x05a (90): v_frexp_exp_i16_f16_e32
+VOP1 0x060 (96): v_sin_f16_e32
+VOP1 0x061 (97): v_cos_f16_e32
+VOP1 0x062 (98): v_sat_pk_u8_i16_e32
+VOP1 0x063 (99): v_cvt_norm_i16_f16_e32
+VOP1 0x064 (100): v_cvt_norm_u16_f16_e32
+VOP1 0x068 (104): v_swaprel_b32
+VOP3 0x007 (7): v_cmp_o_f32_e64
+VOP3 0x008 (8): v_cmp_u_f32_e64
+VOP3 0x009 (9): v_cmp_nge_f32_e64
+VOP3 0x00a (10): v_cmp_nlg_f32_e64
+VOP3 0x00b (11): v_cmp_ngt_f32_e64
+VOP3 0x00c (12): v_cmp_nle_f32_e64
+VOP3 0x00d (13): v_cmp_neq_f32_e64
+VOP3 0x00e (14): v_cmp_nlt_f32_e64
+VOP3 0x00f (15): v_cmp_tru_f32_e64
+VOP3 0x010 (16): v_cmpx_f_f32_e64
+VOP3 0x011 (17): v_cmpx_lt_f32_e64
+VOP3 0x012 (18): v_cmpx_eq_f32_e64
+VOP3 0x013 (19): v_cmpx_le_f32_e64
+VOP3 0x014 (20): v_cmpx_gt_f32_e64
+VOP3 0x015 (21): v_cmpx_lg_f32_e64
+VOP3 0x016 (22): v_cmpx_ge_f32_e64
+VOP3 0x017 (23): v_cmpx_o_f32_e64
+VOP3 0x018 (24): v_cmpx_u_f32_e64
+VOP3 0x019 (25): v_cmpx_nge_f32_e64
+VOP3 0x01a (26): v_cmpx_nlg_f32_e64
+VOP3 0x01b (27): v_cmpx_ngt_f32_e64
+VOP3 0x01c (28): v_cmpx_nle_f32_e64
+VOP3 0x01d (29): v_cmpx_neq_f32_e64
+VOP3 0x01e (30): v_cmpx_nlt_f32_e64
+VOP3 0x01f (31): v_cmpx_tru_f32_e64
+VOP3 0x021 (33): v_cmp_lt_f64_e64
+VOP3 0x023 (35): v_cmp_le_f64_e64
+VOP3 0x024 (36): v_cmp_gt_f64_e64
+VOP3 0x025 (37): v_cmp_lg_f64_e64
+VOP3 0x026 (38): v_cmp_ge_f64_e64
+VOP3 0x027 (39): v_cmp_o_f64_e64
+VOP3 0x028 (40): v_cmp_u_f64_e64
+VOP3 0x029 (41): v_cmp_nge_f64_e64
+VOP3 0x02a (42): v_cmp_nlg_f64_e64
+VOP3 0x02b (43): v_cmp_ngt_f64_e64
+VOP3 0x02c (44): v_cmp_nle_f64_e64
+VOP3 0x02d (45): v_cmp_neq_f64_e64
+VOP3 0x02e (46): v_cmp_nlt_f64_e64
+VOP3 0x02f (47): v_cmp_tru_f64_e64
+VOP3 0x030 (48): v_cmpx_f_f64_e64
+VOP3 0x031 (49): v_cmpx_lt_f64_e64
+VOP3 0x032 (50): v_cmpx_eq_f64_e64
+VOP3 0x033 (51): v_cmpx_le_f64_e64
+VOP3 0x034 (52): v_cmpx_gt_f64_e64
+VOP3 0x035 (53): v_cmpx_lg_f64_e64
+VOP3 0x036 (54): v_cmpx_ge_f64_e64
+VOP3 0x037 (55): v_cmpx_o_f64_e64
+VOP3 0x038 (56): v_cmpx_u_f64_e64
+VOP3 0x039 (57): v_cmpx_nge_f64_e64
+VOP3 0x03a (58): v_cmpx_nlg_f64_e64
+VOP3 0x03b (59): v_cmpx_ngt_f64_e64
+VOP3 0x03c (60): v_cmpx_nle_f64_e64
+VOP3 0x03d (61): v_cmpx_neq_f64_e64
+VOP3 0x03e (62): v_cmpx_nlt_f64_e64
+VOP3 0x03f (63): v_cmpx_tru_f64_e64
+VOP3 0x080 (128): v_cmp_f_i32_e64
+VOP3 0x081 (129): v_cmp_lt_i32_e64
+VOP3 0x082 (130): v_cmp_eq_i32_e64
+VOP3 0x083 (131): v_cmp_le_i32_e64
+VOP3 0x084 (132): v_cmp_gt_i32_e64
+VOP3 0x085 (133): v_cmp_ne_i32_e64
+VOP3 0x086 (134): v_cmp_ge_i32_e64
+VOP3 0x087 (135): v_cmp_t_i32_e64
+VOP3 0x088 (136): v_cmp_class_f32_e64
+VOP3 0x089 (137): v_cmp_lt_i16_e64
+VOP3 0x08a (138): v_cmp_eq_i16_e64
+VOP3 0x08b (139): v_cmp_le_i16_e64
+VOP3 0x08c (140): v_cmp_gt_i16_e64
+VOP3 0x08d (141): v_cmp_ne_i16_e64
+VOP3 0x08e (142): v_cmp_ge_i16_e64
+VOP3 0x08f (143): v_cmp_class_f16_e64
+VOP3 0x090 (144): v_cmpx_f_i32_e64
+VOP3 0x091 (145): v_cmpx_lt_i32_e64
+VOP3 0x092 (146): v_cmpx_eq_i32_e64
+VOP3 0x093 (147): v_cmpx_le_i32_e64
+VOP3 0x094 (148): v_cmpx_gt_i32_e64
+VOP3 0x095 (149): v_cmpx_ne_i32_e64
+VOP3 0x096 (150): v_cmpx_ge_i32_e64
+VOP3 0x097 (151): v_cmpx_t_i32_e64
+VOP3 0x098 (152): v_cmpx_class_f32_e64
+VOP3 0x099 (153): v_cmpx_lt_i16_e64
+VOP3 0x09a (154): v_cmpx_eq_i16_e64
+VOP3 0x09b (155): v_cmpx_le_i16_e64
+VOP3 0x09c (156): v_cmpx_gt_i16_e64
+VOP3 0x09d (157): v_cmpx_ne_i16_e64
+VOP3 0x09e (158): v_cmpx_ge_i16_e64
+VOP3 0x09f (159): v_cmpx_class_f16_e64
+VOP3 0x0a0 (160): v_cmp_f_i64_e64
+VOP3 0x0a1 (161): v_cmp_lt_i64_e64
+VOP3 0x0a2 (162): v_cmp_eq_i64_e64
+VOP3 0x0a3 (163): v_cmp_le_i64_e64
+VOP3 0x0a4 (164): v_cmp_gt_i64_e64
+VOP3 0x0a5 (165): v_cmp_ne_i64_e64
+VOP3 0x0a6 (166): v_cmp_ge_i64_e64
+VOP3 0x0a7 (167): v_cmp_t_i64_e64
+VOP3 0x0a8 (168): v_cmp_class_f64_e64
+VOP3 0x0a9 (169): v_cmp_lt_u16_e64
+VOP3 0x0aa (170): v_cmp_eq_u16_e64
+VOP3 0x0ab (171): v_cmp_le_u16_e64
+VOP3 0x0ac (172): v_cmp_gt_u16_e64
+VOP3 0x0ad (173): v_cmp_ne_u16_e64
+VOP3 0x0ae (174): v_cmp_ge_u16_e64
+VOP3 0x0b0 (176): v_cmpx_f_i64_e64
+VOP3 0x0b1 (177): v_cmpx_lt_i64_e64
+VOP3 0x0b2 (178): v_cmpx_eq_i64_e64
+VOP3 0x0b3 (179): v_cmpx_le_i64_e64
+VOP3 0x0b4 (180): v_cmpx_gt_i64_e64
+VOP3 0x0b5 (181): v_cmpx_ne_i64_e64
+VOP3 0x0b6 (182): v_cmpx_ge_i64_e64
+VOP3 0x0b7 (183): v_cmpx_t_i64_e64
+VOP3 0x0b8 (184): v_cmpx_class_f64_e64
+VOP3 0x0b9 (185): v_cmpx_lt_u16_e64
+VOP3 0x0ba (186): v_cmpx_eq_u16_e64
+VOP3 0x0bb (187): v_cmpx_le_u16_e64
+VOP3 0x0bc (188): v_cmpx_gt_u16_e64
+VOP3 0x0bd (189): v_cmpx_ne_u16_e64
+VOP3 0x0be (190): v_cmpx_ge_u16_e64
+VOP3 0x0c0 (192): v_cmp_f_u32_e64
+VOP3 0x0c1 (193): v_cmp_lt_u32_e64
+VOP3 0x0c2 (194): v_cmp_eq_u32_e64
+VOP3 0x0c3 (195): v_cmp_le_u32_e64
+VOP3 0x0c4 (196): v_cmp_gt_u32_e64
+VOP3 0x0c5 (197): v_cmp_ne_u32_e64
+VOP3 0x0c6 (198): v_cmp_ge_u32_e64
+VOP3 0x0c7 (199): v_cmp_t_u32_e64
+VOP3 0x0c8 (200): v_cmp_f_f16_e64
+VOP3 0x0c9 (201): v_cmp_lt_f16_e64
+VOP3 0x0ca (202): v_cmp_eq_f16_e64
+VOP3 0x0cb (203): v_cmp_le_f16_e64
+VOP3 0x0cc (204): v_cmp_gt_f16_e64
+VOP3 0x0cd (205): v_cmp_lg_f16_e64
+VOP3 0x0ce (206): v_cmp_ge_f16_e64
+VOP3 0x0cf (207): v_cmp_o_f16_e64
+VOP3 0x0d0 (208): v_cmpx_f_u32_e64
+VOP3 0x0d1 (209): v_cmpx_lt_u32_e64
+VOP3 0x0d2 (210): v_cmpx_eq_u32_e64
+VOP3 0x0d3 (211): v_cmpx_le_u32_e64
+VOP3 0x0d4 (212): v_cmpx_gt_u32_e64
+VOP3 0x0d5 (213): v_cmpx_ne_u32_e64
+VOP3 0x0d6 (214): v_cmpx_ge_u32_e64
+VOP3 0x0d7 (215): v_cmpx_t_u32_e64
+VOP3 0x0d8 (216): v_cmpx_f_f16_e64
+VOP3 0x0d9 (217): v_cmpx_lt_f16_e64
+VOP3 0x0da (218): v_cmpx_eq_f16_e64
+VOP3 0x0db (219): v_cmpx_le_f16_e64
+VOP3 0x0dc (220): v_cmpx_gt_f16_e64
+VOP3 0x0dd (221): v_cmpx_lg_f16_e64
+VOP3 0x0de (222): v_cmpx_ge_f16_e64
+VOP3 0x0df (223): v_cmpx_o_f16_e64
+VOP3 0x0e0 (224): v_cmp_f_u64_e64
+VOP3 0x0e1 (225): v_cmp_lt_u64_e64
+VOP3 0x0e2 (226): v_cmp_eq_u64_e64
+VOP3 0x0e3 (227): v_cmp_le_u64_e64
+VOP3 0x0e4 (228): v_cmp_gt_u64_e64
+VOP3 0x0e5 (229): v_cmp_ne_u64_e64
+VOP3 0x0e6 (230): v_cmp_ge_u64_e64
+VOP3 0x0e7 (231): v_cmp_t_u64_e64
+VOP3 0x0e8 (232): v_cmp_u_f16_e64
+VOP3 0x0e9 (233): v_cmp_nge_f16_e64
+VOP3 0x0ea (234): v_cmp_nlg_f16_e64
+VOP3 0x0eb (235): v_cmp_ngt_f16_e64
+VOP3 0x0ec (236): v_cmp_nle_f16_e64
+VOP3 0x0ed (237): v_cmp_neq_f16_e64
+VOP3 0x0ee (238): v_cmp_nlt_f16_e64
+VOP3 0x0ef (239): v_cmp_tru_f16_e64
+VOP3 0x0f0 (240): v_cmpx_f_u64_e64
+VOP3 0x0f1 (241): v_cmpx_lt_u64_e64
+VOP3 0x0f2 (242): v_cmpx_eq_u64_e64
+VOP3 0x0f3 (243): v_cmpx_le_u64_e64
+VOP3 0x0f4 (244): v_cmpx_gt_u64_e64
+VOP3 0x0f5 (245): v_cmpx_ne_u64_e64
+VOP3 0x0f6 (246): v_cmpx_ge_u64_e64
+VOP3 0x0f7 (247): v_cmpx_t_u64_e64
+VOP3 0x0f8 (248): v_cmpx_u_f16_e64
+VOP3 0x0f9 (249): v_cmpx_nge_f16_e64
+VOP3 0x0fa (250): v_cmpx_nlg_f16_e64
+VOP3 0x0fb (251): v_cmpx_ngt_f16_e64
+VOP3 0x0fc (252): v_cmpx_nle_f16_e64
+VOP3 0x0fd (253): v_cmpx_neq_f16_e64
+VOP3 0x0fe (254): v_cmpx_nlt_f16_e64
+VOP3 0x0ff (255): v_cmpx_tru_f16_e64
+VOP3 0x106 (262): v_fmac_legacy_f32_e64
+VOP3 0x13b (315): v_ldexp_f16_e64
+VOP3 0x14c (332): v_fma_f64
+VOP3 0x14d (333): v_lerp_u8
+VOP3 0x15a (346): v_sad_u8
+VOP3 0x15b (347): v_sad_hi_u8
+VOP3 0x15c (348): v_sad_u16
+VOP3 0x160 (352): v_div_fixup_f64
+VOP3 0x164 (356): v_add_f64
+VOP3 0x165 (357): v_mul_f64
+VOP3 0x166 (358): v_min_f64
+VOP3 0x167 (359): v_max_f64
+VOP3 0x168 (360): v_ldexp_f64
+VOP3 0x16e (366): v_div_scale_f64
+VOP3 0x170 (368): v_div_fmas_f64
+VOP3 0x171 (369): v_msad_u8
+VOP3 0x172 (370): v_qsad_pk_u16_u8
+VOP3 0x173 (371): v_mqsad_pk_u16_u8
+VOP3 0x174 (372): v_trig_preop_f64
+VOP3 0x175 (373): v_mqsad_u32_u8
+VOP3 0x183 (387): v_cvt_i32_f64_e64
+VOP3 0x184 (388): v_cvt_f64_i32_e64
+VOP3 0x18e (398): v_cvt_off_f32_i4_e64
+VOP3 0x18f (399): v_cvt_f32_f64_e64
+VOP3 0x190 (400): v_cvt_f64_f32_e64
+VOP3 0x195 (405): v_cvt_u32_f64_e64
+VOP3 0x196 (406): v_cvt_f64_u32_e64
+VOP3 0x197 (407): v_trunc_f64_e64
+VOP3 0x198 (408): v_ceil_f64_e64
+VOP3 0x199 (409): v_rndne_f64_e64
+VOP3 0x19a (410): v_floor_f64_e64
+VOP3 0x1af (431): v_rcp_f64_e64
+VOP3 0x1b1 (433): v_rsq_f64_e64
+VOP3 0x1b4 (436): v_sqrt_f64_e64
+VOP3 0x1bc (444): v_frexp_exp_i32_f64_e64
+VOP3 0x1bd (445): v_frexp_mant_f64_e64
+VOP3 0x1be (446): v_fract_f64_e64
+VOP3 0x1c2 (450): v_movreld_b32_e64
+VOP3 0x1c3 (451): v_movrels_b32_e64
+VOP3 0x1c4 (452): v_movrelsd_b32_e64
+VOP3 0x1c8 (456): v_movrelsd_2_b32_e64
+VOP3 0x1d9 (473): v_frexp_mant_f16_e64
+VOP3 0x1da (474): v_frexp_exp_i16_f16_e64
+VOP3 0x1e0 (480): v_sin_f16_e64
+VOP3 0x1e1 (481): v_cos_f16_e64
+VOP3 0x1e2 (482): v_sat_pk_u8_i16_e64
+VOP3 0x1e3 (483): v_cvt_norm_i16_f16_e64
+VOP3 0x1e4 (484): v_cvt_norm_u16_f16_e64
+VOP3 0x312 (786): v_cvt_pknorm_i16_f16
+VOP3 0x313 (787): v_cvt_pknorm_u16_f16
+VOP3 0x342 (834): v_interp_p1ll_f16
+VOP3 0x343 (835): v_interp_p1lv_f16
+VOP3 0x352 (850): v_min3_i16
+VOP3 0x353 (851): v_min3_u16
+VOP3 0x355 (853): v_max3_i16
+VOP3 0x356 (854): v_max3_u16
+VOP3 0x358 (856): v_med3_i16
+VOP3 0x359 (857): v_med3_u16
+VOP3 0x35a (858): v_interp_p2_f16
+VOP3 0x35e (862): v_mad_i16
+VOP3 0x35f (863): v_div_fixup_f16
+SMEM 0x000 (0): s_load_dword
+SMEM 0x001 (1): s_load_dwordx2
+SMEM 0x002 (2): s_load_dwordx4
+SMEM 0x003 (3): s_load_dwordx8
+SMEM 0x004 (4): s_load_dwordx16
+SMEM 0x01f (31): s_gl1_inv
+SMEM 0x020 (32): s_dcache_inv
+SMEM 0x024 (36): s_memtime
+SMEM 0x025 (37): s_memrealtime
+MUBUF 0x000 (0): buffer_load_format_x
+MUBUF 0x001 (1): buffer_load_format_xy
+MUBUF 0x002 (2): buffer_load_format_xyz
+MUBUF 0x003 (3): buffer_load_format_xyzw
+MTBUF 0x000 (0): tbuffer_load_format_x
+MTBUF 0x001 (1): tbuffer_load_format_xy
+MTBUF 0x002 (2): tbuffer_load_format_xyz
+MTBUF 0x003 (3): tbuffer_load_format_xyzw
+DS 0x02c (44): ds_mskor_rtn_b32
+DS 0x02e (46): ds_wrxchg2_rtn_b32
+DS 0x02f (47): ds_wrxchg2st64_rtn_b32
+DS 0x031 (49): ds_cmpst_rtn_f32
+DS 0x034 (52): ds_wrap_rtn_b32
+DS 0x06c (108): ds_mskor_rtn_b64
+DS 0x06e (110): ds_wrxchg2_rtn_b64
+DS 0x06f (111): ds_wrxchg2st64_rtn_b64
+DS 0x070 (112): ds_cmpst_rtn_b64
+DS 0x071 (113): ds_cmpst_rtn_f64
+FLAT 0x008 (8): flat_load_ubyte
+FLAT 0x009 (9): flat_load_sbyte
+FLAT 0x00a (10): flat_load_ushort
+FLAT 0x00b (11): flat_load_sshort
+FLAT 0x00c (12): flat_load_dword
+FLAT 0x00d (13): flat_load_dwordx2
+FLAT 0x00e (14): flat_load_dwordx4
+FLAT 0x00f (15): flat_load_dwordx3
+FLAT 0x018 (24): flat_store_byte
+FLAT 0x019 (25): flat_store_byte_d16_hi
+FLAT 0x01a (26): flat_store_short
+FLAT 0x01b (27): flat_store_short_d16_hi
+FLAT 0x01c (28): flat_store_dword
+FLAT 0x01d (29): flat_store_dwordx2
+FLAT 0x01e (30): flat_store_dwordx4
+FLAT 0x01f (31): flat_store_dwordx3
+FLAT 0x020 (32): flat_load_ubyte_d16
+FLAT 0x021 (33): flat_load_ubyte_d16_hi
+FLAT 0x022 (34): flat_load_sbyte_d16
+FLAT 0x023 (35): flat_load_sbyte_d16_hi
+FLAT 0x024 (36): flat_load_short_d16
+FLAT 0x025 (37): flat_load_short_d16_hi
+FLAT 0x030 (48): flat_atomic_swap
+FLAT 0x031 (49): flat_atomic_cmpswap
+FLAT 0x032 (50): flat_atomic_add
+FLAT 0x033 (51): flat_atomic_sub
+FLAT 0x035 (53): flat_atomic_smin
+FLAT 0x036 (54): flat_atomic_umin
+FLAT 0x037 (55): flat_atomic_smax
+FLAT 0x038 (56): flat_atomic_umax
+FLAT 0x039 (57): flat_atomic_and
+FLAT 0x03a (58): flat_atomic_or
+FLAT 0x03b (59): flat_atomic_xor
+FLAT 0x03c (60): flat_atomic_inc
+FLAT 0x03d (61): flat_atomic_dec
+FLAT 0x03e (62): flat_atomic_fcmpswap
+FLAT 0x03f (63): flat_atomic_fmin
+FLAT 0x040 (64): flat_atomic_fmax
+FLAT 0x050 (80): flat_atomic_swap_x2
+FLAT 0x051 (81): flat_atomic_cmpswap_x2
+FLAT 0x052 (82): flat_atomic_add_x2
+FLAT 0x053 (83): flat_atomic_sub_x2
+FLAT 0x055 (85): flat_atomic_smin_x2
+FLAT 0x056 (86): flat_atomic_umin_x2
+FLAT 0x057 (87): flat_atomic_smax_x2
+FLAT 0x058 (88): flat_atomic_umax_x2
+FLAT 0x059 (89): flat_atomic_and_x2
+FLAT 0x05a (90): flat_atomic_or_x2
+FLAT 0x05b (91): flat_atomic_xor_x2
+FLAT 0x05c (92): flat_atomic_inc_x2
+FLAT 0x05d (93): flat_atomic_dec_x2
+FLAT 0x05e (94): flat_atomic_fcmpswap_x2
+FLAT 0x05f (95): flat_atomic_fmin_x2
+FLAT 0x060 (96): flat_atomic_fmax_x2
+VINTRP 0x000 (0): v_interp_p1_f32_e32
+VINTRP 0x001 (1): v_interp_p2_f32_e32
