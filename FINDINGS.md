@@ -10818,3 +10818,9 @@ Read on Microsoft Learn (the Microsoft Game Development Kit's pages: "MicrosoftG
 - **Laid beside start 18:44:** of the three differences, the device family is the one Microsoft's pages name as what gives a PC game its identity. The other two (the external location, registration through Windows alone) are not ruled in or out by the pages.
 - **Microsoft's tools are public:** the Microsoft Game Development Kit is published by Microsoft on GitHub (`microsoft/GDK`, release October 2026, `GDK_2610.0.9661.zip`, 1.36 GB). It holds `wdapp`. Not downloaded.
 - **Not built.**
+
+## 2026-12-03 - the package's identity file names the program for the PC device family (built, registered again; ExCorvus: "Set PC family")
+
+- `scripts/register_package.ps1` writes the package's own copy of `MicrosoftGame.Config` (in `C:\whiwhi-alpha\package`, where Windows reads it as the package's place) with `TargetDeviceFamily="PC"` on the executable; the installation's value is `Scarlett`. Only that attribute is changed, and only in that copy. The installation's file and the port folder's copy still say `Scarlett`.
+- Taken away and registered again: `RockstarGamesInc.28872443D20A7_1.0.2.1_x64__k2ss7vbb13xte`, status Ok, its place `C:\whiwhi-alpha\package`.
+- Nothing else changed; the weave is the one of 18:44. Not started yet.
