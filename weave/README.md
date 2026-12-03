@@ -81,7 +81,7 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 - `xgameruntime.h` / `xgameruntime.cpp` → `xgameruntime.dll`. The runtime library the game loads at start:
   its end and the interfaces measured with Windows' own runtime are passed to that runtime unchanged; at its
   start the program's word "this process is a packaged app" goes to Windows' own runtime as given when Windows knows
-  the process as a package (the port registered with `scriptsegister_package.ps1` and started with
+  the process as a package (the port registered with `scripts\register_package.ps1` and started with
   `scripts\start_package.ps1`), and Windows then also answers the title's number and the permanent local storage;
   started through its program file, the process is an ordinary PC program for Windows and the runtime is woken as
   one (woken as a package it would refuse every part that hangs on one);
