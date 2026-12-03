@@ -10495,3 +10495,10 @@ ExCorvus: "Yes, build it". AMD's public instruction guide could not be fetched (
 - **Door test** (f53e2c27): the wave64 shader with v_permlane16 (each group of 16 turned around) in place of its swizzle, made; the same with v_permlanex16 and both bits set, made; spirv-val passes; all as expected.
 - **Graphics library** (vkd3d-xbox e17f2996). d3d12core.dll in the port (built 16:41); the one before in `game\set-aside-before-door-permlane16`. vkd3d's pipeline cache is emptied by the new build.
 - Not started yet.
+## 2026-12-03 - start 16:43: the program falls inside AMD's shader compiler library at 13 s (written first, safety rule 6)
+
+ExCorvus: "Yes, start it"; "it crashed early". d3d12core.dll of vkd3d-xbox e17f2996 (the door that writes a lane permute across 16 lanes, built 16:41) in the port; vkd3d's pipeline cache empty for the new build. Started by the agent at 16:43:23; log `20261203-164323-12008.log`, its last line written 16:43:35.
+
+- Windows' application log, 16:43:36: the program faulted in `amdxc64.dll` (AMD's shader compiler library in the driver, version 32.0.32029.2010), exception 0xc0000409, offset 0x35de0d0. Windows Error Reporting sent it as BEX64 at 16:43:37 and 16:43:39.
+- At 16:43:37-38 Windows Error Reporting also sent about fifty LiveKernelEvent reports (code 141, two of 117, one of a1000001). The system log between 16:43 and 16:45 has no display-driver reset entry; whether those reports belong to this start or were queued from earlier ones is not shown by what was read. The machine kept running.
+- In 16:26 (the door one step before, without the lane permute) there was no fault.
