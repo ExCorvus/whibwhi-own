@@ -10063,3 +10063,12 @@ ExCorvus's measuring start of 11:18:31 with the graphics library of 12a30d0e and
 - **The start register is the one the door's rule expects** (s9 after a table ending at s8 with 9 user registers; s11 with 11), first read by a plain move. The door accepts it only where every read is a move into M0, so at least one read is something else. Where the move goes and whether a second instruction reads it is not in the line.
 - **At the first draws** the door sees one pixel shader stopped at a sampler built in the code, five vertex shaders made, and nine pixel shaders stopped at the start register. The first rectangle request lies there; which of the ten is its own is not said.
 - **In this start a rectangle pipeline was made on the door's road and one rectangle draw passed on,** about twenty lines before the device was lost.
+
+## 2026-12-03 - the start, in the program's order (reading; the first three rules)
+
+ExCorvus: "you analyzed the wrong thing"; "THE PROBLEM IS NOT THE CRASH THE START IS THE ISSUE"; "i want you to put this as the 3 first rules in different mannerisms". AGENTS.md now begins its rules with A, B and C, one rule said three ways. Reading: [docs/readings/2026-12-03-the-start-in-the-programs-order.md](docs/readings/2026-12-03-the-start-in-the-programs-order.md), the log of the start of 11:18 read from its first line forward to the first drawing pipeline request. Nothing was built.
+
+- **The first calls of the start the weave answers itself without understanding what is asked:** device slot 48, four more queues whose descriptions differ only in a third and a fourth number ({2, 0, 1, 0}, {2, 0, 2, 0}, {2, 0, 3, 0}, {2, 0, 0, 1}), "not understood and not applied"; then device slot 73, six command lists whose other three numbers are not understood and not applied. Never read since the first boots.
+- **Next:** the screen surfaces. The two large ones carry the console's flag bits 0xc00000, the two small ones 0x300000; both are dropped, never read.
+- **Also in the start, known:** shared fences answered as ordinary ones; a heap of type 4 unhandled; a command signature of argument type 105 kept as a description only; the page pool larger than the card's largest buffer; root signature flags 0x3000000 ignored.
+- **Not established:** what those numbers and bits ask, and whether any of them is why the picture is missing.
