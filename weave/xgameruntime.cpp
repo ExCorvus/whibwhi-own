@@ -2070,31 +2070,30 @@ long __stdcall InitializeApiImplEx(void* a1, void* a2, void* a3) {
 }
 // The third value is a word of flags. The image sets bit 0x8 in it when its own load step decided that the process
 // is a packaged app (the same decision lets it load the runtime library that stands beside it, which here is this
-// one). That sentence is said to this library and is kept here. Windows' own runtime is woken by this library, in a
-// process Windows does not know as a package: woken with 0x8 it then refuses every part that hangs on a package
-// (package, display mode, speech, permanent storage, network: 0x8924010d each), woken without it it gives four of
-// them and refuses permanent storage with another code, 0x80004005; that part is the weave's own object either way
-// (measured 2026-11-29 with a small test program, each way in a process of its own). So Windows' runtime is woken
-// as what the process is for Windows, an ordinary PC program. When Windows knows the process as a package (the port
-// registered and started through it, windows_knows_the_package), the word is handed on as given.
+// one). That bit is the console's way of saying it, and Windows' runtime on the PC walls at it: woken with 0x8 it
+// refuses every part that hangs on a package (package, display mode, speech, permanent storage, network: 0x8924010d
+// each) - in a process Windows does not know as a package (measured 2026-11-29), and just the same in one it does
+// know as the program's package, registered by Microsoft's own tool and known to Gaming Services as a game (starts of
+// 2026-12-03 18:44, 18:56 and 19:08). Woken without it, it gives those parts. So the weave translates the word into
+// the PC's form, every time: the bit 0x8 is taken out, the rest is handed on as given (ExCorvus, 2026-12-03: "the
+// weave needs to translate this to something that the windows runtime doesn't wall with"; "Yes, build it"). On the
+// PC, whether the process is a package is said by Windows itself (its registration), not by this bit; and where it
+// is one, the parts that hang on a package go to Windows' runtime (windows_knows_the_package, QueryApiImpl).
 long __stdcall InitializeApiImplEx2(void* a1, void* a2, void* a3, void* a4) {
     using F = long(__stdcall*)(void*, void*, void*, void*);
     const auto f = windows_function<F>("InitializeApiImplEx2");
     const std::uintptr_t given = reinterpret_cast<std::uintptr_t>(a3);
-    std::uintptr_t handed = given;
-    const bool as_given = windows_knows_the_package();
-    if ((given & 0x8) && !as_given) {
-        handed = given & ~static_cast<std::uintptr_t>(0x8);
-    }
+    const std::uintptr_t handed = given & ~static_cast<std::uintptr_t>(0x8);
+    const bool package = windows_knows_the_package();
     {
         std::lock_guard<std::mutex> lock(g_log);
         std::fprintf(stderr,
                      "[xgameruntime] InitializeApiImplEx2: the image's flag word is 0x%llx%s; Windows' own runtime is "
-                     "woken with 0x%llx%s\n",
+                     "woken with 0x%llx%s%s\n",
                      static_cast<unsigned long long>(given), (given & 0x8) ? " (it says: a packaged app)" : "",
                      static_cast<unsigned long long>(handed),
-                     handed != given ? " (as an ordinary PC program, which is what the process is for Windows)"
-                                     : (as_given && (given & 0x8)) ? " (as given: Windows knows this process as a package)" : "");
+                     handed != given ? " (the PC's form of the word: the console's packaged bit 0x8 taken out)" : "",
+                     package ? "; Windows knows this process as a package" : "; Windows does not know this process as a package");
         std::fflush(stderr);
     }
     const long result = f ? f(a1, a2, reinterpret_cast<void*>(handed), a4) : kNotImplemented;
