@@ -10150,3 +10150,11 @@ ExCorvus: "is it AMD's framelimiter? not the framegeneration, tho maybe that too
 - The per-frame question the hint switches off asks whether the one named thing that currently holds a single place (claimed with a byte of its own, its number kept at 0x8002ed8 and copied to 0x8002edc once per round) is one of 17 fixed names.
 - What kind of thing it is and what the 17 names are was not found: no text in the functions that set it, and guessed names did not fit the numbers.
 - By shape the hint hands the driver a per-frame decision tied to the two planes, on a new system version; ExCorvus sees the Series S version on the console look like frame generation. Not proven from the file. Nothing built.
+
+## 2026-12-03 - device slot 49 is SetDriverHintX(feature, value), by Microsoft's public page; feature 0x11f is still not known (port starts 12:20, 12:22)
+
+ExCorvus: "it might be this" (a value afmf3dev = 1 in the AMD driver's settings, which she set herself); "i started 3 times. maybe it is something else, vsync or i dunno". Runs: [runs/2026-12-03-1220-port](runs/2026-12-03-1220-port/README.md), [runs/2026-12-03-1222-port](runs/2026-12-03-1222-port/README.md) (two logs are on the PC from after she set the value). Reading: the last part of [docs/readings/2026-12-02-device-slot-49-driver-hint.md](docs/readings/2026-12-02-device-slot-49-driver-hint.md).
+
+- **The name is confirmed in the open:** Microsoft's public page on dynamic power states gives `SetDriverHintX(UINT feature, UINT value)`, 1 on and 0 off. Slot 49's call has that shape.
+- **The feature is not:** the one public feature number (dynamic power, 0xEFF1C1E7) is not 0x11f. What 0x11f switches on is still not known.
+- The two starts with her driver value: the same log as 12:05, nothing different seen; the driver did not fail.
