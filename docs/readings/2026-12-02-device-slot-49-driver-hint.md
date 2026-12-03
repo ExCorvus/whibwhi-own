@@ -78,3 +78,10 @@ Asked after the start of 12:05, in which slot 49 is the first call of the start 
 - The object carries its name-number at +0x5c and its own number at +0x60. The functions that set the claim carry no text. Of the 17 fixed numbers 11 were tried against some sixty guessed names (the engine's usual name hash); none fitted.
 - **So the pool is not named by this reading.** What is read: one named thing at a time holds the place, and the per-frame answer says whether the holder is one of 17 particular ones. That is the shape of "while one of these 17 is in charge, treat the frame differently"; whether the 17 are cuts, screens or something else is not read.
 - Her observation, as she said it: on the console the Series S version looks like frame generation.
+
+## Read 2026-12-03: Microsoft's public page on the same call
+
+- Microsoft's public page "Dynamic Power States" (learn.microsoft.com, Xbox sustainability, developer tools) names the call in the open: `SetDriverHintX(UINT feature, UINT value)`, a feature number and a value, 1 to switch on and 0 to switch off, on the Series consoles. **That is the shape of device slot 49's call (0x11f, 1): the name is confirmed by a public page, no longer only by an index line.**
+- The one feature that page gives is the dynamic power state of the graphics chip (its raw number 0xEFF1C1E7, a named value from the June 2024 kit on): the chip then follows the frame's load with its power state, from frame statistics it keeps itself; the same page says the frame statistics call gained a kind for it.
+- **0x11f is not that number.** It is another feature of the same call, and no public page found gives it. So what 0x11f switches on stays not known: the driver's frame generation (ExCorvus's thought, from what the Series S version looks like on the console), something about the screen's beat, or something else.
+- ExCorvus set a value of her own in the PC driver's settings (afmf3dev = 1) and started twice (runs 2026-12-03-1220-port, -1222-port): nothing different seen, and the weave's log is the same.
