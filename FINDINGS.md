@@ -10104,3 +10104,13 @@ ExCorvus: "HOW FSR DOES IT'S JOB IS NOT YOUR BUSINESS, all you are supposed to d
 - **Read for it:** a public description of the interfaces' methods and of the layout of one matrix kind (the OptiScaler project's header of AMD's driver interfaces). Nothing copied; nothing inside FSR was opened, and what FSR does with the answers was not read.
 - **Tried without the game:** it builds, the weave's 28 tests pass. **Not tried:** FSR itself asks only in a start.
 - **In the port:** `amdxc64.dll` and `d3d12core.dll`; the two from before are kept in `C:\whiwhi-alpha\set-aside-before-fsr-card-answer`. The graphics library is new again: the long first wave.
+
+## 2026-12-03 - FSR is made as 4.1.2 now; the video is still gone; what decides FSR's per-frame work (port start 11:49; reading)
+
+ExCorvus's start of 11:49 (`runs/2026-12-03-1149-port`): "okok, i started an dthe video is still gone. i swear take your job seriously."; "fsr errors are not instructions for you follow, only bugs for you to fix."
+
+- **FSR's start is answered now:** the card's own interface and the shader abilities were given and answered, and the library named itself "4.1.2" (before: "3.1.6"). The log holds no error line of FSR's. No fault, no lost device.
+- **One thing of ours in it, not yet mended:** the driver's list has 15 matrix kinds and FSR had room for 14; 14 were written and one was left out.
+- **The heaps:** every heap the program made is one memory. No stop followed from it in this start.
+- **Read in the program file** ([docs/readings/2026-12-03-what-decides-fsrs-per-frame-work.md](docs/readings/2026-12-03-what-decides-fsrs-per-frame-work.md)): each frame the game calls FSR's per-frame work only while one flag is 0. The flag lies in the record kept at 0x74f8ab8 (byte +0x10 or +0x11, one for each of two threads) and is set by fn 0x27e5980, called by two small functions that are handed over by address (1: fn 0x27e5960; 0: fn 0x27e5920). With the flag set, the game shows FSR's output picture with nothing written into it by FSR.
+- **Not established:** what sets the flag in a start and what it stands for. ExCorvus, while it was read: "watchdog".
