@@ -9,8 +9,10 @@ below it is the dated log, oldest entry first. A later entry overrides an earlie
 **2026-12-03 21:48: the entire intro ran** (ExCorvus, watching the port start of 21:48: "OMH"; "the entire intro
 ran"). Entry "the door follows a copy of the interpolation register". In the port since then:
 
-- d3d12core.dll of vkd3d-xbox bf712256 (sha256 9b6acfe93a45047e...; branch door-drawing; the door dxil-spirv-xbox
-  79ba77ef; the fork takes Windows' video states, 4116a163).
+- d3d12core.dll of vkd3d-xbox d46d5b2a (sha256 f2f4484b8f42cafb...; branch door-drawing; the door dxil-spirv-xbox
+  d7d6ac55, which follows the copy of the interpolation register through the blocks; the fork takes Windows' video
+  states, 4116a163). The build the intro ran with (bf712256, 9b6acfe93a45047e...) is in
+  `game\set-aside-before-door-copy-across-blocks`.
 - d3d12_xs.dll of whiwhi 20f5cd46 (8eb76155125adc70...: slot 133's 0x20000 as the state VIDEO_DECODE_WRITE; slot 49's
   hint 0x11f to AMD's driver as Fluid Motion Frames, which the driver has on for the whole PC).
 - xmem.dll of whiwhi c6dcb5e9 (14002d81488f09ba...: straight into Windows).
@@ -10962,3 +10964,14 @@ Read: the record (`docs/console-libs/xcrdapi-dstorage.md`, with its corrections 
 - **Second form, in the port since 21:48** (d3d12core.dll sha256 9b6acfe93a45047e...; door 4e93ecaf and its test 79ba77ef; vkd3d-xbox bf712256): the copy's value lasts until the copy is written anew; in its block every read before that must move it into M0 (a copy not written anew in its block still needs no other write in the whole program). The door test: through a copy, made; the copy used otherwise, not made; the copy's register used again, made; all of the door test's SPIR-V valid (spirv-val). The one before in `game\set-aside-before-door-copy-into-m0` (d2d796df0ed2321a..., vkd3d-xbox 4116a163).
 - **Start 21:48, started by the agent, watched by ExCorvus:** the six pipelines at 7 s on the card; the first pipeline held is #50452 (in 21:34: #2965). **ExCorvus: "the entire intro ran".** The agent's screenshots, taken between its other work, caught the studio's logo on an even dark screen, then the loading artwork.
 - **Still held in that start:** pixel shaders whose copy (s9 into s2) goes into M0 in its block and whose s2 is written anew in the next block (at 0x150) before its next read (0x15c). Following the copy across blocks (on every way from the copy until it is written anew) is written and tried in the door test (made, and a copy that reaches another read on one way: not made), not built into the port, not committed: it waits for ExCorvus's word.
+
+## 2026-12-03 - port start 21:55: the graphics driver reset at about 144 s (written first, safety rule 6)
+
+- At 144.431 s the weave's log has a fault (exception 0xc0000005, a read at 0xffffffffffffffff, outside the program's image), and before it six "device lost" lines of the graphics library. Windows wrote LiveKernelEvents of code 141 (the graphics driver reset) at 21:57:39. The machine kept running. Not read further (rules A and B). Run: [runs/2026-12-03-2155-port](runs/2026-12-03-2155-port/README.md).
+
+## 2026-12-03 - the door follows the copy of the interpolation register through the blocks (ExCorvus: "Yes, build it")
+
+- **Built in the door** (dxil-spirv-xbox f126d768 and its test d7d6ac55; vkd3d-xbox d46d5b2a): the copy's value is followed on every way from the copy, through the blocks that follow, until the copy is written anew; each read before that must move it into M0. The door test: the copy's register used again in a later block, made; a copy that reaches another read on one way, not made; all of the door test's SPIR-V valid (spirv-val, 64 files).
+- **In the port:** d3d12core.dll (sha256 f2f4484b8f42cafb...); the build the intro ran with (9b6acfe93a45047e...) in `game\set-aside-before-door-copy-across-blocks`.
+- **Start 21:55:12, started and watched by the agent (screenshots every 8 s):** no shader of the whole start stops at the start register any more. Black up to about 70 s; at about 78 s a full painted picture of the intro; at about 86 s a glowing star on the dark screen; from about 94 s the loading screen, changing between its pictures; the desktop at about 130 s.
+- **Still held in that start:** 19 drawing pipelines, the first #50470. The door's stops by reason (each shader once): a descriptor whose words do not come from one table place (MUBUF opcodes 12, 14, 13: 19, 12, 4), a register at the start the setup words do not give (5), a scalar register the door does not carry (3). A state of the start, not a list of tasks (rule 14).
