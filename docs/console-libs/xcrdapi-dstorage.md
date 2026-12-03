@@ -72,8 +72,8 @@ the image's `call [rax+disp]`.
 | slot | called from | arguments seen | identity |
 |------|-------------|----------------|----------|
 | `+0x10` | `0x28cb1e0` | none | **V** `Release` (shutdown path, after a null check) |
-| `+0x20` | `0x28c8be0`, `0x28c9cd0` | path buffer, IID at `0x62fdac8` = `{43704fc6-279f-4a9f-8815-d16527894df4}`, out | **V** `OpenFile`; both call `GetFileAttributesW` first and skip the open when the file is absent |
-| `+0x28` | `0x28c9460` | `1`, name pointer, IID at `0x62fc7e8` = `{8627f744-cd66-52d7-1b3f-adfda6e27090}`, out | **V** `CreateStatusArray(capacity, name, riid, ppv)` — capacity 1 per queue context |
+| `+0x20` | `0x28c8be0`, `0x28c9cd0` | path buffer, IID at `0x62fdac8` = `{43704fc6-279f-4a9f-8815-d16527894df4}` (misread: the program passes `{43704f9f-27c6-4a9f-8815-d16527894df4}`, port start 2026-12-03 20:31), out | **V** `OpenFile`; both call `GetFileAttributesW` first and skip the open when the file is absent |
+| `+0x28` | `0x28c9460` | `1`, name pointer, IID at `0x62fc7e8` = `{8627f744-cd66-52d7-1b3f-adfda6e27090}` (misread: the program passes `{cd66d752-2786-44f7-9070-e2a6fdad3f1b}`, port start 2026-12-03 20:32), out | **V** `CreateStatusArray(capacity, name, riid, ppv)` — capacity 1 per queue context |
 | `+0x40` | `0x1d8e4d0` | `0x2000000` | **V** call, **I** `SetStagingBufferSize` |
 | `+0x50` | `0x28c9460` | descriptor, IID at `0x62fc7f8` = `{3c02cb0c-c050-4195-99a1-a1ce94ba33c5}`, out | **V** `CreateQueue(desc, riid, ppv)` |
 
