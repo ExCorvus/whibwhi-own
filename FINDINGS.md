@@ -10467,3 +10467,13 @@ ExCorvus: "Yes, start it". d3d12core.dll of vkd3d-xbox 19e7cab0 (built 16:10) in
 - On screen: black for the first minute, then dark grey.
 - At about 13 s the door stops at the same place as in 15:51: four shaders of the program stop at "a sampler that comes from no sampler table" (MIMG opcode 36), each with s12 "nothing known, last written by s_movk_i32", s13 by a two-source scalar operation, s14 and s15 by one 64-bit move, all three a short way before the sample (for example at 0x60, 0x64, 0x68 with the sample at 0x94). Device slot 67 at 13.4 s gets the door's "not yet", and the program goes on by its second road (slot 62).
 - So carrying the constants across blocks did not give these four samplers their words. What still keeps them unknown is not in the log: the door's line names the last writer of each register, not whether a way into the sample passes by it without writing it, nor what the 64-bit move and the two-source operation take as sources. Nothing built.
+
+## 2026-12-03 - the door follows a 64-bit move of a literal word (built, in the port)
+
+ExCorvus: "do you still think to do it like that is right?"; "Yes, build it". Read in the door's own code, not in a log: the line "a sampler that comes from no sampler table" is reached only when one of the sampler's four words is not known (every other refusal of a sampler built in the code has its own words), and the door did not follow a 64-bit move whose source is a literal word. The measurement of 2026-11-29 (`workbench/sampler_flow.md`) shows the program's sampler in exactly that form: words 2 and 3 from one 64-bit move of a constant whose top bit is clear, and word 2 carries the filter fields, so it is a literal word, not an inline constant. The door's line "nothing known" names the door's table facts, not the constants; the start of 16:14 read through it.
+
+- **Door** (dxil-spirv-xbox 25769552, branch door-drawing): a 64-bit move of a literal word whose top bit is clear gives the literal as the lower word and 0 as the upper word. A literal with its top bit set stays not followed ("not yet").
+- **Door test** (7a1339af): a sampler with words 2 and 3 from one 64-bit move of 0x08500000, made; the same with the top bit set, not made; all as expected.
+- **Graphics library** (vkd3d-xbox 26ed7ff5). d3d12core.dll in the port (built 16:24); the one before in `game\set-aside-before-door-literal64`. vkd3d's pipeline cache is emptied by the new build.
+- Still open, not built: s13 (word 1) is written by a two-source operation; the door follows add, sub, and, or, xor, andn2, orn2, shifts, bfm, mul and bfe_u32, not min, max or a choice by condition.
+- Not started yet.
