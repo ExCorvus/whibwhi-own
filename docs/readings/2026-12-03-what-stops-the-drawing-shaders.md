@@ -61,3 +61,15 @@ What it does say, about one of the two pixel shaders that stop at a sampler from
 What follows for the stop at s9 and s11: with one table arriving in s8 the register after it is s9, and with root constants up to s10 it is s11. So in those shaders the register read is most likely the very one the rule expects, used in another way than moved into M0 and nothing else. That is reasoned from the layout of one shader, not read from the shaders that stop.
 
 The door's line for a user register already names the instruction that first reads it and where. Its line for the start register does not.
+
+## The measuring start of 11:18, with the door's two lines saying more
+
+`analysis-40276.txt` on the PC: 113,942 visits, 7,241 different shaders. The graphics library began with no cache, so the door saw the whole load wave.
+
+**The sampler from no table is built in the code.** For both pixel shaders read: the sampler's four registers (s24 to s27) hold nothing the door knows, and each was last written by a plain move (s_mov_b32), four moves one after the other right before the sample. The program puts the sampler's four words together in the code. It is not a fixed sampler of the root signature loaded from a table.
+
+**The start register is the one the door's rule expects.** For all ten pixel shaders read: nine read s9, and the door's own count says the register after the table's last is s9 and the shader has 9 user registers; one reads s11, and the register after the table's last is s11 with 11 user registers. The first instruction that reads it is a plain move (s_mov_b32), at byte 0x1c or 0x24 of the code. The door accepts that register only where every read of it is a move into M0. So in these shaders at least one read of it is something else. The line names the first reader's kind, not where the move goes and not whether a second instruction reads the register: that is still not said.
+
+**At the first draws.** The load wave ends at about visit 100,000. The first drawing shaders the door sees after it: one pixel shader stopped at a sampler built in the code (seen before in the load wave), then five vertex shaders made, then the nine pixel shaders stopped at the start register s9. The first rectangle request lies there. Its pixel shader is one of those ten; the notes name shaders, not pipelines.
+
+**Not established:** which of the two stops is the rectangle pipeline's; where the move of the start register goes and what else reads it; what the words of a sampler built in the code say (which filter, which wrap).
