@@ -4,7 +4,22 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-12-03 evening: the start read in the program's order; last port start 16:48)
+## Current state (2026-12-03 night: the entire intro runs; last port start 21:48)
+
+**2026-12-03 21:48: the entire intro ran** (ExCorvus, watching the port start of 21:48: "OMH"; "the entire intro
+ran"). Entry "the door follows a copy of the interpolation register". In the port since then:
+
+- d3d12core.dll of vkd3d-xbox bf712256 (sha256 9b6acfe93a45047e...; branch door-drawing; the door dxil-spirv-xbox
+  79ba77ef; the fork takes Windows' video states, 4116a163).
+- d3d12_xs.dll of whiwhi 20f5cd46 (8eb76155125adc70...: slot 133's 0x20000 as the state VIDEO_DECODE_WRITE; slot 49's
+  hint 0x11f to AMD's driver as Fluid Motion Frames, which the driver has on for the whole PC).
+- xmem.dll of whiwhi c6dcb5e9 (14002d81488f09ba...: straight into Windows).
+- xcrdapi.dll (39d25598c5c904b1...) with Microsoft's DirectStorage for Windows beside it.
+- Every start since 20:32 ends at about two minutes with the graphics driver reset (LiveKernelEvent 141), written
+  first each time, not read further.
+
+The points below are as they stood at 16:48 where nothing above replaces them.
+
 
 Written on ExCorvus's word ("Yes, write it"). Every point names the dated entry it comes from; a reading is marked
 as one.
@@ -10930,3 +10945,20 @@ Read: the record (`docs/console-libs/xcrdapi-dstorage.md`, with its corrections 
 - **Checked outside the game first, read only** (`scripts/fluid_motion_frames_state.cpp`): ADLX 0x100050000007c answered every step; Fluid Motion Frames supported on this card, off.
 - Built: the weave, 28 of 28 tests. **In the port:** d3d12_xs.dll (sha256 8eb76155125adc70...); the former one (0bfd4df01dd6161d...) in `set-aside-before-driver-hint`.
 - **Start 21:34:09, started and watched by the agent:** "hint 0x11f (value 1), Fluid Motion Frames: AMD's driver had it off; switched on, AMD's answer 0". After the run the driver reports it on. Slot 49 is no longer among the start's calls without a full answer; the rest are the same, in the same order. The screen: black, a very dark grey, the loading artwork at full brightness, the desktop. Whether Fluid Motion Frames acts in a game already running when it is switched on is not established; what is on the screen is ExCorvus's to say.
+
+## 2026-12-03 - port start 21:44: the graphics driver reset at about 156 s (written first, safety rule 6)
+
+- At 155.773 s the weave's log has a fault (exception 0xc0000005, a read at 0x2b100000007, outside the program's image), and before it six "device lost" lines of the graphics library. Windows wrote LiveKernelEvents of code 141 (the graphics driver reset) at 21:47:33. The machine kept running. Not read further (rules A and B). Run: [runs/2026-12-03-2144-port](runs/2026-12-03-2144-port/README.md).
+
+## 2026-12-03 - port start 21:48: the graphics driver reset at about 115 s (written first, safety rule 6)
+
+- At 114.714 s the weave's log has a fault (exception 0xc0000005, a read at 0x28, outside the program's image), and before it six "device lost" lines of the graphics library. Windows wrote LiveKernelEvents of code 141 (the graphics driver reset) at 21:50:45. The machine kept running. Not read further (rules A and B). Run: [runs/2026-12-03-2148-port](runs/2026-12-03-2148-port/README.md).
+
+## 2026-12-03 - the door follows a copy of the interpolation register; the entire intro ran (ExCorvus: "Yes, look"; "Yes, build it"; watching 21:48: "OMH", "the entire intro ran")
+
+- **The call:** device slot 86 at about 7 s, six drawing pipelines the PC device answered "no" (0x80004005): the door's reading stopped at their pixel shader, "a drawing shader reads a scalar register at its start beyond its user registers". The register is the one after the table's last (s9 or s11), which holds the chip's interpolation value; the door took it only where it is moved straight into M0 (the PC interpolates itself).
+- **Built in the door** (dxil-spirv-xbox, `bc/module_xbox_ir.cpp`): a plain copy of that register into another scalar register is taken like the direct move when the copy's value goes only into M0. The stop line for a start register now says where a copy goes and lists the instructions that write or read the copy, with where its block ends.
+- **Start 21:44 (first form: no other instruction may write the copy):** the six still held; the new line said the program's shaders copy s11 into s2 at 0x1c, move s2 into M0, and use s2 again later for something else.
+- **Second form, in the port since 21:48** (d3d12core.dll sha256 9b6acfe93a45047e...; door 4e93ecaf and its test 79ba77ef; vkd3d-xbox bf712256): the copy's value lasts until the copy is written anew; in its block every read before that must move it into M0 (a copy not written anew in its block still needs no other write in the whole program). The door test: through a copy, made; the copy used otherwise, not made; the copy's register used again, made; all of the door test's SPIR-V valid (spirv-val). The one before in `game\set-aside-before-door-copy-into-m0` (d2d796df0ed2321a..., vkd3d-xbox 4116a163).
+- **Start 21:48, started by the agent, watched by ExCorvus:** the six pipelines at 7 s on the card; the first pipeline held is #50452 (in 21:34: #2965). **ExCorvus: "the entire intro ran".** The agent's screenshots, taken between its other work, caught the studio's logo on an even dark screen, then the loading artwork.
+- **Still held in that start:** pixel shaders whose copy (s9 into s2) goes into M0 in its block and whose s2 is written anew in the next block (at 0x150) before its next read (0x15c). Following the copy across blocks (on every way from the copy until it is written anew) is written and tried in the door test (made, and a copy that reaches another read on one way: not made), not built into the port, not committed: it waits for ExCorvus's word.
