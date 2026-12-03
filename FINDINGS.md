@@ -9954,3 +9954,14 @@ ExCorvus: "Yes, build it". Piece D10 of the plan of 2026-12-02, brought before t
 - **Not established:** whether the pixels the card runs only for their neighbours' sake count as lanes the way the chip's do.
 - The port is untouched: both working folders are back on `port-notes` and the fork is built from it again.
 - **Left before the switch:** nothing in the door. Then W1 to W5 in the weave (slot 86 hands the stages over unchanged; a pipeline the door cannot read is held, "not yet"). After it: D8 sampling in a pixel shader, D9, D11, and what the door's reasons name.
+
+## 2026-12-03 - the door for the drawing shaders: sampling in a pixel shader (built, tried without the game; not in the port)
+
+ExCorvus, asked whether to switch now or build sampling first: "Sampling first". Piece D8 of the plan of 2026-12-02 (dxil-spirv-xbox 3edcc21c, branch `door-drawing`).
+
+- **Built:** a sample whose level of detail the card works out from the neighbouring pixels (the plain, clamped and biased forms, and the comparing plain and clamped forms) is written in a pixel shader as the PC's own such sample. Outside a pixel shader it stays unread, as before.
+- **Not yet, by name:** a comparing sample with a bias; and, as before, a sample with an offset register, from a cube image, from a multisampled image, or with coordinates in texels.
+- **Taken to be so:** the door's branches are the wave's own, so the pixels of a quad take them together and the card's level of detail is the one the chip would work out.
+- **Door test:** a pixel shader sampling at an interpolated input and exporting the colour, made; the same with a bias, made; the same sample in a calculating shader, not made; all as expected, every SPIR-V file valid.
+- The port is untouched: both working folders are back on `port-notes` and the fork is built from it.
+- **The door now holds, for drawing shaders:** D1 to D8 and D10. **Next: the switch** (W1 to W5 in the weave), the first step that changes the port. After it: D9 (the pieces shared with the calculating shaders), D11, and what the door's reasons name.
