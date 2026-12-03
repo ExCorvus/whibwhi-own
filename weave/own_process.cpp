@@ -52,11 +52,40 @@ long __stdcall game_input_create(void** out) {
     return current ? current(out) : static_cast<long>(0x80004005L);
 }
 
+// FSR (ExCorvus, 2026-12-03: "THEY ARE PC OBJECTS THERE IS NO REASON TO RETRANSLATE IT ONLY TO TELL TO MY FSR
+// THROUGH THE CORRECT INPUTS"): when AMD's Direct3D FSR lies beside the program (amd_fidelityfx_loader_dx12.dll), the
+// program's five FidelityFX calls go to it through the graphics library (d3d12_xs.dll, whiwhi_ffx_*), which hands
+// each call on with the PC objects behind the ones it names and writes nothing down. Otherwise the installation's own
+// loader (amd_fidelityfx_loader_xbox.dll) answers, as Windows connected it.
+void* fidelityfx_answer(const std::string& function) {
+    if (function != "ffxCreateContext" && function != "ffxDestroyContext" && function != "ffxDispatch" &&
+        function != "ffxQuery" && function != "ffxConfigure") {
+        return nullptr;
+    }
+    char program[MAX_PATH] = {};
+    const DWORD n = GetModuleFileNameA(nullptr, program, MAX_PATH);
+    if (!n || n >= MAX_PATH) {
+        return nullptr;
+    }
+    std::string folder(program, n);
+    folder.erase(folder.find_last_of("\\/") + 1);
+    if (GetFileAttributesA((folder + "amd_fidelityfx_loader_dx12.dll").c_str()) == INVALID_FILE_ATTRIBUTES) {
+        return nullptr;
+    }
+    const HMODULE graphics = GetModuleHandleA("d3d12_xs.dll");
+    return graphics ? reinterpret_cast<void*>(GetProcAddress(graphics, ("whiwhi_ffx_" + function).c_str())) : nullptr;
+}
+
 void* answer_for(const std::string& library, const ImportedFunction& fn, void* connected_by_windows) {
     const std::string name = lower(library.c_str());
     if (name == "gameinput.dll" && (fn.by_ordinal ? fn.ordinal == 1 : fn.name == "GameInputCreate")) {
         g_windows_game_input = reinterpret_cast<GameInputCreateFn>(connected_by_windows);
         return reinterpret_cast<void*>(&game_input_create);
+    }
+    if (name == "amd_fidelityfx_loader_xbox.dll" && !fn.by_ordinal) {
+        if (void* redirect = fidelityfx_answer(fn.name)) {
+            return redirect;
+        }
     }
     return weave_answer_in_own_process(library, fn);
 }
