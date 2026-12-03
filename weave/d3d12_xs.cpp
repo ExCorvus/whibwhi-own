@@ -977,11 +977,16 @@ struct Wrap {
     // For a command list: the pipeline last set on it when that one is finished code the weave keeps (see "the
     // first way" below); nullptr otherwise. Draws and dispatches are held while it is set.
     std::atomic<const Wrap*> kept_pipeline{nullptr};
-    // For a command list: whether the pipeline last set on it is a compute shader of the program's handed back
-    // unchanged (see "handed back unchanged" below). Draws, dispatches and indirect executions are held while it is.
+    // For a command list: whether the pipeline last set on it is one of the program's handed back unchanged (see
+    // "handed back unchanged" below). Draws, dispatches and indirect executions are held while it is.
     std::atomic<bool> unchanged_set{false};
-    // For a pipeline: a compute shader of the program's handed back unchanged (device slot 62), nothing behind it.
+    // For a command list, read only while unchanged_set is: whether that pipeline is a drawing pipeline.
+    std::atomic<bool> unchanged_drawing{false};
+    // For a pipeline: a calculating shader (device slot 62) or a drawing pipeline (device slot 86) of the program's
+    // handed back unchanged, nothing behind it.
     bool handed_back = false;
+    // For a handed-back pipeline: a drawing pipeline of the program's (device slot 86), not a calculating shader.
+    bool held_drawing = false;
     // For a pipeline of a calculating shader of the program's own (device slot 62): the door's fingerprint of its
     // container (FNV-1a over its bytes) and its size, to name the frame's calculating jobs (see "the frame's
     // calculating jobs").
@@ -5225,6 +5230,10 @@ void forget(const Wrap* pipeline) {
 
 // ---- handed back unchanged ---------------------------------------------------------------------------------------
 //
+// Since 2026-12-03 the same holds for the program's drawing pipelines (device slot 86): their shader stages go to the
+// PC device as the program gave them, and a pipeline the door cannot read yet is handed back the same way, with a
+// copy of every stage's container; draws with it are held and counted under their own name.
+//
 // The program's own calculating shaders that the door cannot read yet (device slot 62: every container of the
 // program's own goes to the PC device first, whose dxil-spirv reads it through its door; AGENTS.md rule 9). Rule 9
 // withdrew the afternoon decision of 2026-11-30 that they "belong unchanged into the game logic"; until the door reads
@@ -5244,10 +5253,14 @@ std::unordered_map<const Wrap*, Bytes> g_objects;
 // Equal containers are kept once: by a hash of their bytes, the copies still in use.
 std::unordered_map<unsigned long long, std::vector<std::weak_ptr<const std::vector<std::uint8_t>>>> g_same;
 unsigned long long g_handed = 0, g_let_go = 0, g_not_copied = 0;
-std::atomic<unsigned long long> g_held_dispatches{0}, g_held_indirect{0}, g_held_draws{0};
+std::atomic<unsigned long long> g_held_dispatches{0}, g_held_indirect{0}, g_held_draws{0}, g_held_drawing{0};
+// The drawing pipelines handed back (device slot 86): a copy of every stage's container.
+std::unordered_map<const Wrap*, std::vector<Bytes>> g_drawing_objects;
+unsigned long long g_drawing_handed = 0, g_drawing_let_go = 0;
 
-// The object handed back for one container; `n` the number handed back so far.
-Wrap* hand_back(const void* container, unsigned long long bytes, bool& copied, unsigned long long& n) {
+// A copy of one container of the program's, equal ones kept once; `hash` is the door's fingerprint of its bytes
+// (FNV-1a). The program's memory is only read during the call it was handed over in.
+Bytes copy_of(const void* container, unsigned long long bytes, bool& copied, unsigned long long& hash) {
     std::vector<std::uint8_t> copy;
     copied = false;
     if (container && bytes && bytes <= 0x1000000) {
@@ -5257,15 +5270,10 @@ Wrap* hand_back(const void* container, unsigned long long bytes, bool& copied, u
             copy.clear();
         }
     }
-    unsigned long long hash = 1469598103934665603ull;
+    hash = 1469598103934665603ull;
     for (const std::uint8_t b : copy) {
         hash = (hash ^ b) * 1099511628211ull;
     }
-    Wrap* made = wrap_object(nullptr, kPipeline, "pipeline state (a compute shader of the program's, handed back unchanged)",
-                             2, {{7, reinterpret_cast<void*>(&w_get_device)}});
-    made->handed_back = true;
-    made->shader_print = hash;
-    made->shader_bytes = bytes;
     AcquireSRWLockExclusive(&g_lock);
     std::vector<std::weak_ptr<const std::vector<std::uint8_t>>>& same = g_same[hash];
     same.erase(std::remove_if(same.begin(), same.end(), [](const auto& w) { return w.expired(); }), same.end());
@@ -5280,24 +5288,82 @@ Wrap* hand_back(const void* container, unsigned long long bytes, bool& copied, u
         kept = std::make_shared<const std::vector<std::uint8_t>>(std::move(copy));
         same.push_back(kept);
     }
-    g_objects[made] = kept;
+    ReleaseSRWLockExclusive(&g_lock);
+    return kept;
+}
+
+// The object handed back for one container; `n` the number handed back so far.
+Wrap* hand_back(const void* container, unsigned long long bytes, bool& copied, unsigned long long& n) {
+    unsigned long long hash = 0;
+    Bytes kept = copy_of(container, bytes, copied, hash);
+    Wrap* made = wrap_object(nullptr, kPipeline, "pipeline state (a compute shader of the program's, handed back unchanged)",
+                             2, {{7, reinterpret_cast<void*>(&w_get_device)}});
+    made->handed_back = true;
+    made->shader_print = hash;
+    made->shader_bytes = bytes;
+    AcquireSRWLockExclusive(&g_lock);
+    g_objects[made] = std::move(kept);
     n = ++g_handed;
     g_not_copied += copied ? 0 : 1;
     ReleaseSRWLockExclusive(&g_lock);
     return made;
 }
 
+// One shader stage a stream names, as the program gave it.
+struct Stage {
+    const void* container = nullptr;
+    unsigned long long bytes = 0;
+};
+
+// The object handed back for a drawing pipeline of the program's (device slot 86): the same shape, with a copy of
+// every stage's container. `copied` is false when a stage's bytes could not be copied; `n` the number handed back
+// so far. It carries no fingerprint: it is never taken for a calculating shader.
+Wrap* hand_back_drawing(const std::vector<Stage>& stages, bool& copied, unsigned long long& n) {
+    std::vector<Bytes> kept;
+    copied = true;
+    for (const Stage& stage : stages) {
+        bool one = false;
+        unsigned long long hash = 0;
+        kept.push_back(copy_of(stage.container, stage.bytes, one, hash));
+        copied = copied && one;
+    }
+    Wrap* made = wrap_object(nullptr, kPipeline, "pipeline state (a drawing pipeline of the program's, handed back unchanged)",
+                             2, {{7, reinterpret_cast<void*>(&w_get_device)}});
+    made->handed_back = true;
+    made->held_drawing = true;
+    AcquireSRWLockExclusive(&g_lock);
+    g_drawing_objects[made] = std::move(kept);
+    n = ++g_drawing_handed;
+    ReleaseSRWLockExclusive(&g_lock);
+    return made;
+}
+
 void forget(const Wrap* pipeline) {
+    std::vector<Bytes> let_go;  // freed after the lock is given back
     AcquireSRWLockExclusive(&g_lock);
     if (g_objects.erase(pipeline)) {
         ++g_let_go;
+    }
+    if (auto at = g_drawing_objects.find(pipeline); at != g_drawing_objects.end()) {
+        let_go = std::move(at->second);
+        g_drawing_objects.erase(at);
+        ++g_drawing_let_go;
     }
     ReleaseSRWLockExclusive(&g_lock);
 }
 
 // A draw, dispatch or indirect execution on a list with such a pipeline set: held, counted, said at the first and at
 // every power of two.
-void note_held(const char* what) {
+void note_held(const char* what, bool drawing = false) {
+    if (drawing) {
+        const unsigned long long n = ++g_held_drawing;
+        if ((n & (n - 1)) == 0) {
+            logf("command list: %s with a drawing pipeline of the program's that the door cannot read yet (time %llu) "
+                 "- held: nothing drawn\n",
+                 what, n);
+        }
+        return;
+    }
     std::atomic<unsigned long long>& counter = std::strcmp(what, "a dispatch") == 0 ? g_held_dispatches
                                                : std::strcmp(what, "an indirect execution") == 0 ? g_held_indirect
                                                                                                  : g_held_draws;
@@ -5391,11 +5457,17 @@ void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
                                     : nullptr);
     self->compute_set.store(kind_of(state) == kPipeline ? static_cast<const Wrap*>(state) : nullptr);
     if (kind_of(state) == kPipeline && static_cast<const Wrap*>(state)->handed_back) {
-        // A compute shader of the program's handed back unchanged (see "handed back unchanged"): nothing stands
-        // behind it, so nothing is set on the PC list, and what the list is asked to run while it is set is held.
-        want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | held: a compute shader of the program's "
-                               "handed back unchanged - nothing set on the PC list");
-        fsr_shader::heard_on_list(self, state, "FSR sets its pass");
+        // A calculating shader or a drawing pipeline of the program's handed back unchanged (see "handed back
+        // unchanged"): nothing stands behind it, so nothing is set on the PC list, and what the list is asked to run
+        // while it is set is held.
+        const bool drawing = static_cast<const Wrap*>(state)->held_drawing;
+        want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | held: a %s of the program's "
+                               "handed back unchanged - nothing set on the PC list",
+             drawing ? "drawing pipeline" : "compute shader");
+        if (!drawing) {
+            fsr_shader::heard_on_list(self, state, "FSR sets its pass");
+        }
+        self->unchanged_drawing.store(drawing);
         self->pipeline_set.store(false);
         self->pipeline_pc.store(nullptr);
         self->kept_pipeline.store(nullptr);
@@ -5483,6 +5555,12 @@ void __stdcall w_list_topology(Wrap* self, unsigned int number) {
 std::atomic<unsigned long long> g_draws_without_pipeline{0};
 
 bool pipeline_ready(Wrap* self, const char* what, const void* from = nullptr) {
+    if (self->unchanged_set.load() && self->unchanged_drawing.load()) {
+        want(from, "8 drawing | %s | held: a drawing pipeline of the program's handed back unchanged - nothing drawn",
+             what);
+        unchanged::note_held(what, true);
+        return false;
+    }
     if (self->unchanged_set.load()) {
         want(from, "8 drawing | %s | held: a compute shader of the program's handed back unchanged - nothing run", what);
         unchanged::note_held(what);
@@ -5587,7 +5665,10 @@ struct Recipe {
     std::vector<std::uint8_t> stream;  // the PC stream, with its input layout pointing into this recipe
     std::vector<D3D12_INPUT_ELEMENT_DESC> layout;
     std::deque<std::string> names;
-    std::shared_ptr<const void> keep;  // the translated vertex shader the stream points at
+    std::shared_ptr<const void> keep;  // the first way's translated shaders the stream points at
+    // The program's own containers the stream points at (device slot 86), copied: the program's memory is only
+    // read during its call.
+    std::vector<unchanged::Bytes> stages;
     const std::uint8_t* vertex = nullptr;
     std::size_t vertex_bytes = 0;
     std::size_t gs_at = 0;  // where the stream's geometry shader subobject's bytecode is (0: none)
@@ -5612,15 +5693,23 @@ void not_kept(void* pc_state, std::string why) {
 }
 std::atomic<unsigned long long> g_draws{0}, g_held{0}, g_pipelines{0}, g_refused{0};
 
-// At device slot 86, for a pipeline made: keeps the stream so that its rectangle pipeline can be made later.
-// `vertex` is the translated vertex shader the stream points at.
+// For a pipeline made: keeps the stream so that its rectangle pipeline can be made later. From the first way,
+// `vertex` is the translated vertex shader the stream points at, kept alive by `keep`. From device slot 86
+// (`copy_stages`) the stream points at the program's own containers: each is copied and the stream pointed at the
+// copy, and the vertex shader is the copy of the program's.
 void remember(void* pc_state, const std::vector<std::uint8_t>& stream, std::shared_ptr<const void> keep,
-              const std::uint8_t* vertex, std::size_t vertex_bytes) {
+              const std::uint8_t* vertex, std::size_t vertex_bytes, bool copy_stages = false) {
     auto recipe = std::make_shared<Recipe>();
     recipe->stream = stream;
     recipe->keep = std::move(keep);
     recipe->vertex = vertex;
     recipe->vertex_bytes = vertex_bytes;
+    const auto is_stage = [](unsigned type) {
+        return type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS || type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS ||
+               type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DS || type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_HS ||
+               type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_GS || type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_AS ||
+               type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS;
+    };
     for (std::size_t at = 0; at + 4 <= recipe->stream.size();) {
         unsigned type = 0;
         std::memcpy(&type, recipe->stream.data() + at, 4);
@@ -5629,6 +5718,25 @@ void remember(void* pc_state, const std::vector<std::uint8_t>& stream, std::shar
             return not_kept(pc_state, "its stream could not be walked");
         }
         std::uint8_t* payload = recipe->stream.data() + at + payload_at;
+        if (copy_stages && is_stage(type)) {
+            D3D12_SHADER_BYTECODE code;
+            std::memcpy(&code, payload, sizeof(code));
+            if (code.pShaderBytecode && code.BytecodeLength) {
+                bool copied = false;
+                unsigned long long hash = 0;
+                unchanged::Bytes kept = unchanged::copy_of(code.pShaderBytecode, code.BytecodeLength, copied, hash);
+                if (!copied) {
+                    return not_kept(pc_state, "a shader's bytes could not be copied");
+                }
+                code.pShaderBytecode = kept->data();
+                std::memcpy(payload, &code, sizeof(code));
+                if (type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS) {
+                    recipe->vertex = kept->data();
+                    recipe->vertex_bytes = kept->size();
+                }
+                recipe->stages.push_back(std::move(kept));
+            }
+        }
         if (type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_GS) {
             recipe->gs_at = at + payload_at;
         } else if (type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_INPUT_LAYOUT) {
@@ -5682,7 +5790,7 @@ std::shared_ptr<Made> pipeline_for(void* pc_state, ID3D12GraphicsCommandList* li
     auto result = std::make_shared<Made>();
     if (!recipe) {
         result->reason = not_kept_reason.empty()
-                             ? "its pipeline was not made from a stream of vertex and pixel shaders here (device slot 86)"
+                             ? "its pipeline was not made from a stream here (device slot 86)"
                              : "its stream was not kept at device slot 86: " + not_kept_reason;
     } else {
         result->shader = whiwhi::weave::dxbc::rectangle_geometry_shader(recipe->vertex, recipe->vertex_bytes,
@@ -7948,9 +8056,15 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
 // CreatePipelineState (old map; not re-read). Slot 67 is not this call: from the image's
 // call at image+0x24800db its first argument is not a {size, stream} pair (boot b172), so it stays not provided
 // until its shape is read. The stream itself walks by the public
-// subobject shapes (boots b170-b171); its shader stages hold the console's packed programs, which the PC device
-// refuses. So the weave writes each one as a PC shader bound to the weave's layout (shader_pc.hpp), names the
-// weave's one root signature instead of the game's, and hands the rest of the stream on unchanged.
+// subobject shapes (boots b170-b171); its shader stages hold the program's own containers with the GPU's machine
+// code. Since 2026-12-03 (ExCorvus: "The door") they go to the PC device as the program gave them, the same road as
+// its calculating shaders at slot 62: the PC device's dxil-spirv reads the machine code through its door and writes
+// the PC shader (AGENTS.md rule 9). The weave changes two things in its copy of the stream, neither of them a
+// shader: the root signature becomes the PC object of the program's own root signature (made at device slot 16),
+// and the console's rectangle topology type becomes the triangle type. A pipeline the door cannot read yet is
+// handed back as an object with nothing behind it, the answer is success and its draws are held (see "handed back
+// unchanged"); the door's own line names what stopped it. Only a call whose stream or result place cannot be read
+// is answered with a failure.
 template <typename T>
 void stream_shape(std::size_t& payload_at, std::size_t& whole) {
     payload_at = (4 + alignof(T) - 1) / alignof(T) * alignof(T);
@@ -8378,7 +8492,7 @@ void note_pipeline_refusal(const std::string& reason) {
     const std::size_t reasons = g_pipeline_refusals.size();
     ReleaseSRWLockExclusive(&g_pipeline_refusals_lock);
     if (first && reasons <= 64) {
-        logf("device slot 86: a new reason a pipeline was not made: %s\n", reason.c_str());
+        logf("device slot 86: a pipeline is held for a reason not seen before in this start: %s\n", reason.c_str());
     }
 }
 
@@ -8390,9 +8504,9 @@ void log_pipeline_refusals() {
     }
     ReleaseSRWLockShared(&g_pipeline_refusals_lock);
     std::sort(sorted.rbegin(), sorted.rend());
-    logf("device slot 86 (whole run): shader translations %llu written, %llu taken from memory; %zu reason(s) a "
-         "pipeline was not made\n",
-         g_translated_made.load(), g_translated_reused.load(), sorted.size());
+    logf("device slot 86 (whole run): the stages went to the PC device as the program gave them; %zu reason(s) a "
+         "pipeline was held\n",
+         sorted.size());
     for (std::size_t i = 0; i < sorted.size() && i < 40; ++i) {
         logf("device slot 86 (whole run): %llu x  %s\n", sorted[i].first, sorted[i].second.c_str());
     }
@@ -11144,8 +11258,7 @@ void make_pc(Kept& kept) {
 
 HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const GUID* riid, void** out, void*, void*,
                                            void*, void*, void*) {
-    using whiwhi::weave::PcStage;
-    static std::atomic<unsigned long long> asked{0}, made{0}, refused{0};
+    static std::atomic<unsigned long long> asked{0}, made{0}, held{0}, unread{0};
     const unsigned long long n = ++asked;
     const flow::Timer timer;
     lighting_map::note(86, _ReturnAddress());
@@ -11162,6 +11275,7 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
         std::memcpy(&stream, static_cast<const std::uint8_t*>(desc) + 8, 8);
     }
     std::string types;
+    std::string stages;  // the shader stages the stream names, as words
     std::string reason;
     HRESULT hr = 0x80070057L;  // E_INVALIDARG
     std::vector<std::uint8_t> copy;
@@ -11169,9 +11283,12 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
     void* game_signature = nullptr;
     unsigned topology_type = 0xFFFFFFFFu;  // none named
     void* const returns_to = _ReturnAddress();
-    std::vector<std::shared_ptr<const whiwhi::weave::PcShader>> shaders;
-    std::shared_ptr<const whiwhi::weave::PcShader> vertex_shader;
-    if (!out || !stream || size < 8 || size > 0x10000 || !can_read(stream, static_cast<std::size_t>(size))) {
+    // Every shader stage the stream names, as the program gave it: nothing of them is changed or rewritten here.
+    std::vector<unchanged::Stage> named;
+    bool has_vertex = false;
+    const bool readable =
+        out && stream && size >= 8 && size <= 0x10000 && can_read(stream, static_cast<std::size_t>(size));
+    if (!readable) {
         reason = "the stream or the result place cannot be read";
     } else {
         copy.assign(stream, stream + static_cast<std::size_t>(size));
@@ -11191,42 +11308,7 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
                 std::memcpy(&game_signature, payload, 8);
                 break;
             case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS:
-            case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS: {
-                D3D12_SHADER_BYTECODE code;
-                std::memcpy(&code, payload, sizeof(code));
-                if (!code.pShaderBytecode && !code.BytecodeLength) {
-                    break;
-                }
-                const bool vertex = type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS;
-                if (!code.pShaderBytecode || code.BytecodeLength > 0x1000000 ||
-                    !can_read(code.pShaderBytecode, static_cast<std::size_t>(code.BytecodeLength))) {
-                    reason = std::string(vertex ? "vertex" : "pixel") + " shader: its bytes cannot be read";
-                    break;
-                }
-                code_place::count(86, vertex ? "vertex container" : "pixel container", code.pShaderBytecode);
-                if (measuring()) {
-                    shader_named_at.emplace_back(
-                        at + payload_at, flow::hash(code.pShaderBytecode, static_cast<std::size_t>(code.BytecodeLength)));
-                }
-                record_shader_against_signature(game_signature, static_cast<const std::uint8_t*>(code.pShaderBytecode),
-                                                static_cast<std::uint32_t>(code.BytecodeLength), vertex);
-                check_shader_tables(game_signature, static_cast<const std::uint8_t*>(code.pShaderBytecode),
-                                    static_cast<std::uint32_t>(code.BytecodeLength), vertex);
-                auto shader = translated_shader(static_cast<const std::uint8_t*>(code.pShaderBytecode),
-                                                static_cast<std::uint32_t>(code.BytecodeLength),
-                                                vertex ? PcStage::kVertex : PcStage::kPixel);
-                if (!shader->ok) {
-                    reason = std::string(vertex ? "vertex" : "pixel") + " shader: " + shader->reason;
-                    break;
-                }
-                const D3D12_SHADER_BYTECODE pc_code{shader->container.data(), shader->container.size()};
-                std::memcpy(payload, &pc_code, sizeof(pc_code));
-                if (vertex) {
-                    vertex_shader = shader;
-                }
-                shaders.push_back(std::move(shader));
-                break;
-            }
+            case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS:
             case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DS:
             case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_HS:
             case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_GS:
@@ -11235,9 +11317,38 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
             case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS: {
                 D3D12_SHADER_BYTECODE code;
                 std::memcpy(&code, payload, sizeof(code));
-                if (code.pShaderBytecode || code.BytecodeLength) {
-                    reason = "a shader of stage " + std::to_string(type) + " (the pass writes vertex and pixel only)";
+                if (!code.pShaderBytecode && !code.BytecodeLength) {
+                    break;
                 }
+                const bool vertex = type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS;
+                const bool pixel = type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS;
+                const char* const stage = vertex ? "VS" : pixel ? "PS"
+                                          : type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DS ? "DS"
+                                          : type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_HS ? "HS"
+                                          : type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_GS ? "GS"
+                                          : type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_CS ? "CS"
+                                          : type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_AS ? "AS" : "MS";
+                if (!code.pShaderBytecode || code.BytecodeLength > 0x1000000 ||
+                    !can_read(code.pShaderBytecode, static_cast<std::size_t>(code.BytecodeLength))) {
+                    reason = std::string(stage) + " shader: its bytes cannot be read";
+                    break;
+                }
+                if (vertex || pixel) {
+                    code_place::count(86, vertex ? "vertex container" : "pixel container", code.pShaderBytecode);
+                    record_shader_against_signature(game_signature,
+                                                    static_cast<const std::uint8_t*>(code.pShaderBytecode),
+                                                    static_cast<std::uint32_t>(code.BytecodeLength), vertex);
+                    check_shader_tables(game_signature, static_cast<const std::uint8_t*>(code.pShaderBytecode),
+                                        static_cast<std::uint32_t>(code.BytecodeLength), vertex);
+                }
+                if (measuring()) {
+                    shader_named_at.emplace_back(
+                        at + payload_at, flow::hash(code.pShaderBytecode, static_cast<std::size_t>(code.BytecodeLength)));
+                }
+                // The stage stays in the stream as the program gave it: the PC device reads it during its call.
+                named.push_back({code.pShaderBytecode, static_cast<unsigned long long>(code.BytecodeLength)});
+                stages += (stages.empty() ? "" : " ") + std::string(stage);
+                has_vertex = has_vertex || vertex;
                 break;
             }
             case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PRIMITIVE_TOPOLOGY:
@@ -11263,8 +11374,8 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
             }
             at += whole;
         }
-        if (reason.empty() && shaders.empty()) {
-            reason = "the stream names no vertex or pixel shader";
+        if (reason.empty() && named.empty()) {
+            reason = "the stream names no shader";
         }
         if (reason.empty() && signature_at.empty()) {
             reason = "the stream names no root signature";
@@ -11287,13 +11398,8 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
                      key, nth, topology_type);
             }
         }
-        for (const auto& shader : shaders) {
-            if (reason.empty()) {
-                reason = bindings_against_signature(game_signature, *shader);
-            }
-        }
     }
-    if (reason.empty()) {
+    if (readable && reason.empty()) {
         ID3D12Device2* device = nullptr;
         hr = static_cast<IUnknown*>(self->pc)->QueryInterface(__uuidof(ID3D12Device2),
                                                              reinterpret_cast<void**>(&device));
@@ -11315,20 +11421,17 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
             if (hr == 0 && state) {
                 *out = wrap_kind(state, kPipeline);
                 // A triangle pipeline can be drawn with the console's rectangle list: its stream is kept for the
-                // rectangle pipeline (see "rectangles").
+                // rectangle pipeline (see "rectangles"), with a copy of each of the program's containers it names.
                 if ((topology_type != D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE && topology_type != kConsoleRectangleType) ||
-                    !vertex_shader) {
+                    !has_vertex) {
                     rectangles::not_kept(state, "its primitive topology type is " + std::to_string(topology_type) +
-                                                    (vertex_shader ? "" : ", and it has no vertex shader"));
+                                                    (has_vertex ? "" : ", and it has no vertex shader"));
                 } else {
-                    rectangles::remember(state, copy,
-                                         std::make_shared<const std::vector<std::shared_ptr<const whiwhi::weave::PcShader>>>(shaders),
-                                         vertex_shader->container.data(),
-                                         vertex_shader->container.size());
+                    rectangles::remember(state, copy, nullptr, nullptr, 0, true);
                 }
             } else {
-                char text[64];
-                std::snprintf(text, sizeof(text), "the PC device refused the pipeline (0x%08lx)",
+                char text[96];
+                std::snprintf(text, sizeof(text), "the PC device answered 0x%08lx (the door's line says where)",
                               static_cast<unsigned long>(hr));
                 reason = text;
             }
@@ -11341,27 +11444,31 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
             device->Release();
         }
     }
-    if (!reason.empty()) {
+    // A stream that could be read and is not on the graphics card: the program gets an object with nothing behind
+    // it and the answer is success (AGENTS.md rule 2: "not yet", never "no"); its draws are held.
+    bool is_held = false, copied = true;
+    if (readable && !reason.empty()) {
+        unsigned long long so_far = 0;
+        *out = unchanged::hand_back_drawing(named, copied, so_far);
+        is_held = true;
+        hr = 0;
         note_pipeline_refusal(reason);
         if (video_look::on()) {
             // The request by the prints of its shaders (already taken above) and its size: the same request asked
             // again has the same print.
             unsigned long long print = 1469598103934665603ull ^ size;
-            for (const auto& named : shader_named_at) {
-                print = (print ^ named.second) * 1099511628211ull;
-                print = (print ^ named.first) * 1099511628211ull;
+            for (const auto& named_at : shader_named_at) {
+                print = (print ^ named_at.second) * 1099511628211ull;
+                print = (print ^ named_at.first) * 1099511628211ull;
             }
             video_look::refused(print, size, types.c_str(), reason.c_str());
         }
-        if (hr == 0) {
-            hr = 0x80004001L;  // E_NOTIMPL
-        }
     }
-    want(returns_to, "7 pipelines | slot 86, a pipeline from a stream | %s%s", hr == 0 ? "made" : "not made: ",
-         reason.c_str());
-    if (stream && size > 0 && size <= 0x10000 && can_read(stream, static_cast<std::size_t>(size))) {
+    want(returns_to, "7 pipelines | slot 86, a pipeline from a stream | %s%s",
+         is_held ? "not made yet, held: " : hr == 0 ? "made through the door" : "not answered: ", reason.c_str());
+    if (readable) {
         note_ray_census(std::vector<std::uint8_t>(stream, stream + static_cast<std::size_t>(size)),
-                        hr == 0 ? std::string("made") : "not made: " + reason);
+                        reason.empty() ? std::string("made") : "not made: " + reason);
     }
     if (measuring()) {
         // The request by its contents: the stream as the program gave it, each shader named by its bytes.
@@ -11376,14 +11483,34 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
             }
             key = flow::hash(keyed.data(), keyed.size());
         }
-        flow::done(1, timer, key, game_signature, hr, out && *out);
+        if (is_held) {
+            flow::done(1, timer, key, game_signature, 0, true, false);
+        } else {
+            flow::done(1, timer, key, game_signature, hr, out && *out);
+        }
     }
-    const unsigned long long count = hr == 0 ? ++made : ++refused;
-    if (n <= 8 || (count & (count - 1)) == 0) {
-        logf("device slot 86 #%llu: %llu bytes, subobject types %s, %zu shader(s) written -> 0x%08lx%s%s; %llu "
-             "made, %llu not so far (returns to %p)\n",
-             n, size, types.c_str(), shaders.size(), static_cast<unsigned long>(hr), reason.empty() ? "" : ": ",
-             reason.c_str(), made.load(), refused.load(), _ReturnAddress());
+    if (is_held) {
+        const unsigned long long h = ++held;
+        if (h <= 8 || (h & (h - 1)) == 0) {
+            logf("device slot 86 #%llu: a drawing pipeline of the program's (stages %s, %llu bytes, subobject types "
+                 "%s%s) is not on the graphics card: %s - held, the answer given is success; so far %llu on the card, "
+                 "%llu held (returns to %p)\n",
+                 n, stages.empty() ? "none" : stages.c_str(), size, types.c_str(),
+                 copied ? "" : "; a stage's bytes could not be copied", reason.c_str(), made.load(), h, returns_to);
+        }
+    } else if (hr == 0) {
+        const unsigned long long m = ++made;
+        if (m <= 8 || (m & (m - 1)) == 0) {
+            logf("device slot 86 #%llu: a drawing pipeline of the program's (stages %s, %llu bytes) is on the graphics "
+                 "card, its shaders written by the door; so far %llu on the card, %llu held (returns to %p)\n",
+                 n, stages.c_str(), size, m, held.load(), returns_to);
+        }
+    } else {
+        const unsigned long long u = ++unread;
+        if (u <= 8 || (u & (u - 1)) == 0) {
+            logf("device slot 86 #%llu: %s -> 0x%08lx; %llu such calls so far (returns to %p)\n", n, reason.c_str(),
+                 static_cast<unsigned long>(hr), u, returns_to);
+        }
     }
     (void)riid;
     return hr;
