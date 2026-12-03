@@ -10003,3 +10003,13 @@ ExCorvus: "the picture was close and now it is gon... don't stop reasin the exe 
 - **The program file** holds 10 shader containers and not the ones that stop; and the element size of a constant buffer is written by the console's graphics driver, which is not in it. It cannot confirm the 16 bytes.
 - **Not established:** that all 25,795 are constant buffers (the door's line names the size, not the kind); the 16 bytes on the console; which pipelines draw the loading screen and the video.
 - The door's counts are visits, not different shaders.
+
+## 2026-12-03 - the door reads a constant buffer by element number (built, tried without the game, in the port since 10:48)
+
+ExCorvus: "Yes, build it". dxil-spirv-xbox 65d84fb6, vkd3d-xbox 906a51ac (branch `door-drawing`).
+
+- **Built:** a buffer access by element number through a constant buffer's description takes 16 bytes an element; the offset in the instruction picks the words inside it. Everything else of the access is as for the other buffers.
+- **Taken to be so, not measured:** the 16 bytes. The shader's table gives no element size for a constant buffer, and the program file does not hold the driver that writes one. The weave's own translator read these loads the same way, and the picture ExCorvus saw before the switch was drawn by shaders read so.
+- **The door's line** now names the kind of buffer where it still has no element size (a constant buffer, a read-only buffer, a writable buffer; a root buffer).
+- **Door test:** four words and one word of an element of a constant buffer, made; all as expected, every SPIR-V file valid.
+- **In the port:** `d3d12core.dll` of 906a51ac; the library of 896df14a is kept in `C:\whiwhi-alpha\set-aside-d3d12core-896df14a`. The weave is unchanged (72ad11f). Not yet seen in a start.
