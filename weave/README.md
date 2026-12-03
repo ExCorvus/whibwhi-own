@@ -98,14 +98,6 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   program expects, and decodes submitted packets with libopus (loaded from beside it) when libopus reads them as
   exactly the samples asked for.
 - `chad.h` / `chad.cpp` → `chad.dll`. A console audio library: a skeleton that logs and answers failure.
-- `amd_driver_standin.cpp` → `amdxc64.dll`. The weave's stand-in under the name of AMD's Direct3D 12 driver
-  library. AMD's Direct3D FSR looks for a library of that name and asks it one thing; the stand-in hands that
-  question to the driver's own FSR 4 library and lets the graphics device answer the Anti-Lag one. Built and tested
-  (`tests/test_amd_driver_standin.cpp`); in the port only together with AMD's Direct3D FSR.
-- `fsr_upscaler_door.cpp` → `amd_fidelityfx_upscaler_dx12.dll`. The weave's thin file under the name AMD's D3D12 FSR
-  loader opens its upscaler by: the loader's five public FidelityFX calls go to the graphics library
-  (`whiwhi_up_*` in `d3d12_xs.cpp`), which translates them back into the Windows console's terms and hands them to
-  the installation's own upscaler (`amd_fidelityfx_upscaler_xbox.dll`).
 - `xg_xs.h` / `xg_xs.cpp` → `xg_xs.dll`. The texture layout library: for a description in one of AMD's block
   modes, the Windows console's own arrangement from AMD's address library (`whiwhi_addr.dll` beside it): sizes,
   places, the 64 KiB tiles the program asks for, and copies in and out through the arrangement; for rows, the
