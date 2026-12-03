@@ -10283,3 +10283,11 @@ ExCorvus: on the console the intro plays right after A is pressed; "i started a 
 - The same as 13:19: mode 0, 1 at 12.3 s, 2 at 35.4 s and 2 to the end (85.4 s); mode 5 never seen; FSR made at 35.0 s and never asked for a frame; the 1920 x 1080 screen surfaces empty throughout, the large ones coloured from 73.4 s.
 - From line 1 forward the first answer that is not full is again device slot 67 (11.8 s).
 - Whether A was pressed cannot be read from the log. Nothing built.
+
+## 2026-12-03 - the intro's mode can only be entered from mode 0; in the port mode 2 never ends
+
+ExCorvus: "i did press A and the screen was empty. think deeper. claude. the A button promos is probably rendered in the mode 2 and the a button switched to mode 5. and we built something that silences these calls...". Reading: the last part of [docs/readings/2026-12-03-what-switches-a-view-on.md](docs/readings/2026-12-03-what-switches-a-view-on.md).
+
+- fn 0x2754dc0, the one way a loaded record's mode (5 among them) is entered, does nothing while the mode number is not 0 (fn 0x4f862d0). So from mode 2 the way to mode 5 goes through 0.
+- Mode 0 is set only by fn 0x1d5d040, reached from a command of the game's scripts (number 0x21b66612, handed over in fn 0x58a1490), from fn 0x5b2ac00 (flags 0x7453f08 and 0x7453f09), and from fn 0x6ae580 (leaving a record's mode).
+- In the starts of 13:19 and 13:47 mode 2 never ends. Which way should end it is not in the file. Nothing built.
