@@ -10399,3 +10399,11 @@ ExCorvus: "we cannot bypass anything. why are we doing that"; "it's all of them.
 - **No false success.** A drawing pipeline the PC device refuses (device slot 86) now gets the PC device's own answer and no object. Until now the weave gave an object with nothing behind it and "success", and the game's draws with it came to nothing. (The false success was in the weave, not in vkd3d.)
 - **No FSR listeners, border or look in the weave.** Removed from d3d12_xs.cpp: the FidelityFX border that copied and rewrote FSR's calls and wrote them down, the look that copied FSR's pictures, the listeners on the game FSR's shader object and their answers at its slots 6 and 11, the hearing of FSR's calls in every forwarded call, and the way back into the game's upscaler; the video look no longer reads FSR's object. Removed from the weave: the stand-in (amd_driver_standin.cpp) and the thin file under the upscaler's name (fsr_upscaler_door.cpp), with the stand-in's test. The game FSR's shader at device slot 62 takes the same road as every shader.
 - Weave build: 27 of 27 tests. In the port: d3d12_xs.dll and xmem.dll of 977d409; weave_files.txt updated. READ-FIRST changed on her word.
+
+## 2026-12-03 - the game's FSR calls redirected to AMD's Direct3D FSR, nothing written down (built, in the port)
+
+ExCorvus: "when i tell you to redirects FSR's promps i am not telling you to inhale them and rewrite it youriself. you need to redirect them, not WRITE THEM DOWN"; "THEY ARE PC OBJECTS THERE IS NO REASON TO RETRANSLATE IT ONLY TO TELL TO MY FSR THROUGH THE CORRECT INPUTS".
+
+- The program's five FidelityFX calls go to AMD's Direct3D FSR loader (back beside the program) through a plain redirect in the graphics library (weave f4b5e86): each description chain is copied, the weave's objects in it are given as the PC objects behind them and the device description under the public Direct3D 12 number; nothing else changes, nothing is written down, no question of the weave's own is asked. After a dispatch the program's descriptor heaps are set on its list again.
+- The weave's stand-in `amdxc64.dll` is back, writing nothing down; it hands FSR's question to the driver's own FSR 4 library as before.
+- Weave build: 28 of 28 tests. In the port; weave_files.txt and READ-FIRST updated.
