@@ -285,3 +285,37 @@ fn 0x2a8bfc0): not measured.
   entries name, from the place in the first page on into the next (whiwhi_xmem_write_pages); every range the pages
   are mapped into shows them. The other kinds of packing (option bits from the kinds 1 to 7 and 9 to 13) stay
   refused: how they are coded is not known.
+
+## 11. Microsoft's DirectStorage for Windows answers (2026-12-03)
+
+ExCorvus, 2026-12-03: "the console just using directstorage with different destinations. so direct storage has to
+directly inhale it." Since then `weave/xcrdapi.cpp` hands the program's DirectStorage to Microsoft's DirectStorage for
+Windows 1.4.0 (`dstorage.dll` and `dstoragecore.dll` beside the program, Microsoft's NuGet package
+`Microsoft.Direct3D.DirectStorage`), and its own factory, file, status array, queue and I/O ring reads are gone.
+
+- **Checked against the real piece first.** Microsoft's two libraries, its header and its metadata hold none of the
+  program's four names (factory, file, status array, queue); they hold Microsoft's factory name. So the five
+  differences of FINDINGS 2026-12-03 ("the program's DirectStorage beside Microsoft's DirectStorage for Windows, call by
+  call") are real, and they are said in Microsoft's words; nothing else is in between.
+- **Microsoft's own objects:** the files (factory +0x20, the console's drive G: being the installation's folder) and
+  the status arrays (+0x28). The program's EnqueueStatus, Submit and Close, and every other place of the queue after
+  +0x18, go to Microsoft's queue as they are.
+- **Said in Microsoft's words:** the names; factory +0x40 is Microsoft's SetStagingBufferSize (+0x38 there); +0x50
+  (and +0x18) is Microsoft's CreateQueue, with the description's last field, 1, as no device (Microsoft's queue takes
+  none when every destination is memory); queue +0x18 takes the console's 0x40-byte record and gives Microsoft its
+  `DSTORAGE_REQUEST` (104 bytes): the same file, place and size, the destination as memory, the record's +0x38 as the
+  cancellation tag. With option bit 22 the source is memory (+0x20, +0x30 its size), not seen in a run.
+- **Plain bytes** go straight into the program's memory; into pages its entries name, when every entry is filled at
+  the program's EnqueueRequest, straight into the pages (one piece per run of pages that lie side by side in memory).
+- **The console hardware's part** goes through Microsoft's place for a program's own decoding
+  (`IDStorageCustomDecompressionQueue`, format 0x80): Microsoft reads the bytes and hands them over; the library
+  unpacks zlib, then BCPack (whiwhi_bcpack.dll), and writes into the program's memory, or into the pages the entries
+  name when the bytes are there (waiting while the program has not named one yet). Each is answered with what happened:
+  success, a failure, or "not yet" (E_NOTIMPL) for swizzle and a source in physical pages, which are not carried out.
+  Microsoft's status array then tells the program.
+- **Written down:** which file each OpenFile opened (up to 64), the first failure Microsoft reports on a queue, and
+  each kind of failure or "not yet" of the hardware's part (failures up to sixteen times). No line per request.
+- **Test** (`weave/tests/test_xcrdapi.cpp`, against Microsoft's libraries beside it): a plain read and a zlib piece into
+  memory; bytes that are no zlib stream and a swizzle mode leave the destination alone and fail their status; pages
+  named before the request, pages named after it, a page named only after the bytes are there, and a place outside a
+  page.
