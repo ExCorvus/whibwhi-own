@@ -83,3 +83,16 @@ After the start of 14:04, in which the two flags that ask to leave the mode (0x7
 - **By its shape** this is the pair of a timed event with a colour: its end asks the loading mode to be left and starts something with that colour; its begin brings the module back. That is a reading of the shape, not a name found in the file.
 - **What it says:** in the port, the "end" of this event is never reached, or is reached with the object's +0x34 not 0 or with the byte 0x98f84aa not 0. The byte 0x98f84aa is written by fn 0x21b6e20, fn 0x29deb90 and fn 0x5b4c030.
 - **Not read:** which list of events this table serves and who plays it; what writes the event's object. Nothing built.
+
+## Read on: what plays the colour event (ExCorvus: "we need to find what it reacts to"; "Yes, read it")
+
+After the start of 14:16, in which the event's end was never played although its byte 0x98f84aa was 0.
+
+- **The events belong to one object made at start-up.** fn 0x2b1cd90 (handed over at 0x58a33bf, in the program's list of start-up steps, acting in step 2) makes it once and keeps it at 0xa9ec928; fn 0x2b1c610 gives it its table (+0x70), written by fn 0x5ba9480/0x5ba94b0. The table has seven kinds, each a begin (+0x00 + 8 x kind) and an end (+0x38 + 8 x kind). **The colour event is kind 3** (begin fn 0x2b1c950, end fn 0x2b1c9c0).
+- **An event is begun with fn 0x1dc5300 and ended with fn 0x1dc53d0** (the object, the kind, and more). Kind 3 is begun or ended from three places:
+  - fn 0x5bbef50: with its second argument 1 it ends kind 3 (fn 0x1dc53d0, kind 3, the name 0x28dc4bea); with 0 it begins it. It is called from:
+    - fn 0x28bbf90 (with 1, so it ends it), unless the number at 0x98f828c is 12; it also sets the byte 0x9df77c0 to 1. fn 0x28bbf90 is reached from fn 0x27de340 (a choice by number) and fn 0x27de2f0 above it;
+    - fn 0x2afc890 (with 1), in a state machine of its own (its states at +0x70 to +0x7c, 0 to 9), which is handed a name number; it is called from fn 0x1b6b6b0, fn 0x1db2820 (handed over at 0x5ba9460) and fn 0x21b9bd0 (from fn 0x292c820), the last two with the name number 0x31b22b23.
+  - fn 0x3cdee60 begins it and fn 0x3ce15f0 ends it, from fn 0x3cd6350 and fn 0x3cd38f0, which have no caller or reference in the program's code (by their shape, commands the game's scripts call through a list kept in data).
+- **What it says:** the end that asks to leave mode 2 is played either by the game's own state machine for named screens (fn 0x2afc890), by fn 0x28bbf90, or by a command of the game's scripts. In the start of 14:16 none of them ended kind 3.
+- **Not read:** which of the three plays it on the console after the A prompt; the state of fn 0x2afc890's machine in a start; the number at 0x98f828c in a start. Nothing built.
