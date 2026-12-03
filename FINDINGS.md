@@ -9931,3 +9931,13 @@ ExCorvus: "Yes, build it". Piece D7 of the plan of 2026-12-02 (dxil-spirv-xbox, 
 - **Door test:** five cases, all as expected; every SPIR-V file valid; the depth is the card's fragment depth.
 - The port is untouched; the fork's working folder is back on `port-notes`.
 - **Left:** D10 (the lane count in drawing stages; it needs a look at what her driver says about subgroup sizes for those stages, outside the program); then W1 to W5 in the weave; then D8 sampling, D9, D11.
+
+## 2026-12-03 - what the driver says about lane counts for drawing shaders (asked of Vulkan's information tool, outside the program)
+
+ExCorvus: "Yes, run it". vulkaninfo of the Vulkan SDK 1.4.363.0, no game, no start. The card: AMD Radeon RX 9070 XT, AMD's driver 26.11.2.
+
+- Lane work (subgroup operations: ballot, vote, arithmetic, shuffle, quad and the rest) is supported in every stage, vertex and fragment among them.
+- The ordinary lane count is 64; a count from 32 to 64 can be asked.
+- **A lane count can be asked for the fragment, compute, task and mesh stages. Not for the vertex stage.**
+- So: a pixel shader can be given the lane count the program made it for, 32 or 64, as the calculating shaders are. A vertex shader runs with the ordinary 64: one the program made for 64 lanes fits, one made for 32 lanes cannot be given its count.
+- The record of 2026-12-01 has the program's shaders as the 64-lane kind.
