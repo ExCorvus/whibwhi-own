@@ -10,16 +10,20 @@ The reverse-engineering findings, the memory/rendering model, and the porting ap
 
 ## Third-party library used at run time: vkd3d-proton (LGPL-2.1)
 
-The weave can answer the game's D3D12 calls through **vkd3d-proton** (D3D12 implemented on Vulkan), which lets the
-weave import the game's own memory into the GPU zero-copy. vkd3d-proton is copyright its authors (Valve /
-Hans-Kristian Arntzen / contributors) and licensed under the **GNU Lesser General Public License v2.1**; its source
-and license are at <https://github.com/HansKristian-Work/vkd3d-proton> (see its `LICENSE` and `COPYING.LESSER`).
-This project uses a fork of it, <https://github.com/ExCorvus/vkd3d-xbox> (branch `whibwhi-own`), under the same
-licence, whose shader translator dxil-spirv (MIT, copyright its authors) comes from the fork
-<https://github.com/ExCorvus/dxil-spirv-xbox> (branch `whibwhi-own`). It is not vendored into this repository: build it separately (see `docs/BUILD-AND-RUN.md`) and place the built
-`d3d12.dll` (as `d3d12_vk.dll`) and `d3d12core.dll` beside the weave executable. ExCorvus approved reusing it with
-these notices on 2026-11-24. The LGPL requires that users can relink/replace it — that holds here, since it is
-loaded by file name at run time and the system d3d12.dll is the fallback.
+The weave answers the game's Direct3D 12 calls on a PC device made by **vkd3d-proton** (Direct3D 12 implemented on
+Vulkan), which lets the game's own memory be opened on the graphics card without a copy. vkd3d-proton is copyright
+its authors (Valve / Hans-Kristian Arntzen / contributors) and licensed under the **GNU Lesser General Public License
+v2.1**; its source and license are at <https://github.com/HansKristian-Work/vkd3d-proton> (see its `LICENSE` and
+`COPYING.LESSER`).
+This project uses a fork of it, <https://github.com/ExCorvus/vkd3d-xbox>, under the same licence, whose shader
+translator dxil-spirv (MIT, copyright its authors) comes from the fork <https://github.com/ExCorvus/dxil-spirv-xbox>:
+the door, which writes the game's shaders in the graphics card's own words. The port is built from both forks'
+branch `door-drawing` (`whibwhi-own` holds an earlier state); since 2026-12-03 their newest commits stay on the PC
+(AGENTS.md, "Commits"). It is not vendored into this repository: build it separately (see `docs/BUILD-AND-RUN.md`)
+and place the built `d3d12.dll` (as `d3d12_vk.dll`) and `d3d12core.dll` beside the game's program file. ExCorvus
+approved reusing it with these notices on 2026-11-24. The LGPL requires that users can relink/replace it — that
+holds here, since it is loaded by file name at run time, and Windows' own `d3d12.dll` is loaded when no
+`d3d12_vk.dll` lies there.
 
 ## Third-party library used at run time: FFmpeg (LGPL-2.1)
 
@@ -27,8 +31,17 @@ The weave's sound chip (`weave/acp_chip.cpp`) decodes the program's XMA2 audio w
 (libavcodec and libavutil). FFmpeg is copyright its authors and licensed under the **GNU Lesser General Public License
 v2.1 or later** for the parts used here; its source and licence are at <https://ffmpeg.org> (see its `LICENSE.md` and
 `COPYING.LGPLv2.1`). It is not vendored into this repository: `scripts/setup_ffmpeg.ps1` builds only its XMA1/XMA2
-decoders from a source checkout you get yourself, and places `avcodec-*.dll` and `avutil-*.dll` beside the weave.
-They are loaded by file name at run time, so they can be replaced with any compatible build.
+decoders from a source checkout you get yourself, and places `avcodec-*.dll` and `avutil-*.dll` beside the weave's
+libraries. They are loaded by file name at run time, so they can be replaced with any compatible build.
+
+## Third-party library used at run time: libopus (BSD 3-clause)
+
+The weave's stream channel (`weave/xapu.cpp`) decodes the program's streamed sound packets with **libopus**, the Opus
+decoder. It is copyright Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory
+Maxwell, Mark Borgerding and Erik de Castro Lopo, and licensed under the **BSD 3-clause licence**; its source and
+licence are at <https://github.com/xiph/opus> (see its `COPYING`). It is not vendored into this repository:
+`scripts/setup_opus.ps1` builds the library alone from a source checkout you get yourself and places `opus.dll`
+beside the weave's libraries, where it is loaded by file name at run time.
 
 ## Third-party library used at run time: AMD's address library (MIT)
 
@@ -43,20 +56,34 @@ type in a copy of the source, as the library's own comments name it, and leaves 
 
 ## Third-party library used at run time: AMD's FSR (AMD's binary licence)
 
-Since 2026-12-02 evening the port places **AMD's Vulkan FSR** beside the program (docs/BUILD-AND-RUN.md, "The
-upscaler"): the signed `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`, which receive the
-program's upscaler calls (FidelityFX: create, query, dispatch, destroy) from the weave. Before that, and still possible
-in the weave, it placed **AMD's D3D12 FSR loader** (`amd_fidelityfx_loader_dx12.dll`) with an upscaler file of the
-weave's own under the name that loader opens, which handed the calls to the installation's own upscaler; AMD's
-`amd_fidelityfx_upscaler_dx12.dll` is not placed. They come from AMD's FSR SDK
-(<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>, release v2.4.0, `Kits/FidelityFX/signedbin`). They are
-copyright Advanced Micro Devices, Inc. and licensed under AMD's licence for those binaries (`docs/license.md` of the
-SDK): installing, copying and distributing them in binary form is allowed, with AMD's notice and disclaimers kept;
-reverse engineering, decompiling or disassembling them is not. The weave only calls their public functions
-(`weave/d3d12_xs.cpp`, the FidelityFX border). They are not vendored into this repository: get the SDK release
-yourself (see `docs/BUILD-AND-RUN.md`) and place the loader beside the game's program file. The weave's use of AMD's FSR names and structures follows the SDK's
-public headers and its MIT-licensed source (`Kits/FidelityFX/api`); the weave reads nothing inside AMD's binaries and
-calls them only by their public names.
+The game asks for its upscaler through the installation's own `amd_fidelityfx_loader_xbox.dll`. The weave answers
+those imports and redirects the game's FSR calls (create, configure, query, dispatch, destroy), with the PC objects
+behind the ones they name, to **AMD's FSR for Direct3D 12**, which the port places beside the game's program file:
+the signed `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` from AMD's FidelityFX SDK
+(<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>, release v2.4.0, `Kits/FidelityFX/signedbin`). The
+installation's own FSR files stay in their place. Behind AMD's Direct3D FSR answers the FSR 4 library of AMD's
+graphics driver installed on the PC: the weave's own `amdxc64.dll` stands in under the name of the driver library that
+FSR looks for and passes FSR's request on to it (credit for what it was read from in `ATTRIBUTION.md`). Between
+2026-12-02 evening and 2026-12-03 the port placed AMD's Vulkan FSR (`amd_fidelityfx_loader_vk.dll`,
+`amd_fidelityfx_upscaler_vk.dll`) instead.
+
+AMD's binaries are copyright Advanced Micro Devices, Inc. and licensed under AMD's licence for those binaries
+(`docs/license.md` of the SDK): installing, copying and distributing them in binary form is allowed, with AMD's
+notice and disclaimers kept; reverse engineering, decompiling or disassembling them is not. The weave only calls
+their public functions (`weave/d3d12_xs.cpp`, the FSR redirect) and reads nothing inside them; its use of FSR's
+names and structures follows the SDK's public headers and its MIT-licensed source (`Kits/FidelityFX/api`). They are
+not vendored into this repository: get the SDK release yourself (see `docs/BUILD-AND-RUN.md`) and place the loader
+and the upscaler beside the game's program file.
+
+## Third-party library used at run time: Microsoft's DirectStorage for Windows (Microsoft's licence terms)
+
+The program's file reads are answered by **Microsoft's DirectStorage for Windows**: the weave's file-read library
+(`weave/xcrdapi.cpp`) hands the program's requests to Microsoft's own factory, queues and status arrays. Its
+`dstorage.dll` and `dstoragecore.dll` come from Microsoft's NuGet package `Microsoft.Direct3D.DirectStorage`
+(version 1.4.0). They are copyright Microsoft Corporation and licensed under the Microsoft Software License Terms of
+the DirectStorage SDK (`LICENSE.txt` in the package), whose list of distributable files names both of them. They are
+not vendored into this repository: get the package yourself (see `docs/BUILD-AND-RUN.md`, "The program's reads") and
+place both files beside the game's program file.
 
 ## Third-party library used at run time: bcpack-rs (MIT OR Apache-2.0)
 
