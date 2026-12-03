@@ -9994,3 +9994,12 @@ ExCorvus's start of 10:34:39 (`runs/2026-12-03-1034-port`), with `d3d12_xs.dll` 
 - **Draws held:** more than 8,192 with a held drawing pipeline. **No rectangle draw reached a rectangle pipeline** (no line of them in the log).
 - **Not established:** which pipelines drew the picture that was there before the switch, and whether those are held now or are on the card and draw nothing.
 - The port's state before the switch can be put back from what is kept: the weave of 061d39a and the graphics library in `C:\whiwhi-alpha\set-aside-d3d12core-d6fa29a3`.
+
+## 2026-12-03 - why the picture went with the switch (reading)
+
+ExCorvus: "the picture was close and now it is gon... don't stop reasin the exe until you foun dout wha tis up". Reading: [docs/readings/2026-12-03-why-the-picture-went-with-the-switch.md](docs/readings/2026-12-03-why-the-picture-went-with-the-switch.md).
+
+- **What is up:** the weave's own translator read a load by element number from a constant buffer (elements of 16 bytes, inferred; `weave/shader_pc.cpp`, `indexed_constant_load`). The door takes an element size only from the shader's second table, which gives none for a constant buffer, and stops there. 25,795 of the 26,107 stops of the start of 10:34 are at such a load (MUBUF opcode 14, size 0). The switch took the shaders with that load from the translator, which wrote them, to the door, which holds them.
+- **The program file** holds 10 shader containers and not the ones that stop; and the element size of a constant buffer is written by the console's graphics driver, which is not in it. It cannot confirm the 16 bytes.
+- **Not established:** that all 25,795 are constant buffers (the door's line names the size, not the kind); the 16 bytes on the console; which pipelines draw the loading screen and the video.
+- The door's counts are visits, not different shaders.
