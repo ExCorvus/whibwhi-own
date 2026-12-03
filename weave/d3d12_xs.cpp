@@ -20531,6 +20531,28 @@ void look() {
                 ++lines;
             }
         }
+        // The module whose part fn 0x4fd1b20 calls the frame function only in its mode 5 (docs/readings/2026-12-03-
+        // what-switches-a-view-on.md): its mode number (image+0x7453ed0), its on-switch (image+0x7453ee0) and the byte
+        // that keeps it from moving on from mode 1 (image+0x7453ebd), read from beside the program, a line when they
+        // change.
+        {
+            static std::string last_mode;
+            std::int32_t mode = 0;
+            std::uint8_t on_switch = 0, held_in_one = 0;
+            get(image + 0x7453ed0, mode);
+            get(image + 0x7453ee0, on_switch);
+            get(image + 0x7453ebd, held_in_one);
+            char state[200];
+            std::snprintf(state, sizeof(state),
+                          "the module of the third view-drawer: mode %d (it draws a view with FSR in mode 5), on-switch %u, "
+                          "the byte at 0x7453ebd %u",
+                          mode, on_switch, held_in_one);
+            if (last_mode != state) {
+                last_mode = state;
+                logf("[video look] %.1f s: %s\n", now, state);
+                ++lines;
+            }
+        }
         const std::string known = table(image, false);
         if (known != last_table) {
             last_table = known;
