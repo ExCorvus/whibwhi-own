@@ -9909,3 +9909,14 @@ ExCorvus: "Yes, build it". Piece D5 of the plan of 2026-12-02 (dxil-spirv-xbox, 
 - **Door test:** four cases, all as expected; every SPIR-V file valid.
 - The port is untouched; the fork's working folder is back on `port-notes`.
 - **Left before the switch:** D6 pixel inputs, D7 pixel outputs (the rest); then W1 to W5 in the weave.
+
+## 2026-12-03 - the door for the drawing shaders: a pixel shader's inputs (built, tried without the game; not in the port)
+
+ExCorvus: "Yes, build it". Piece D6 of the plan of 2026-12-02 (dxil-spirv-xbox, branch `door-drawing`).
+
+- **Built**, by the weave's translator's readings of the program's pixel shaders: the chip interpolates an attribute's component in two steps into one register, or takes the first vertex's value with the interpolation move. Attribute n is the n-th register of the input elements without a system value; the channel is its component. The PC interpolates itself: the second step, or the move, is the read of the input element. An element read with the move is a flat input; every other keeps the interpolation mode the program's own container gives it.
+- **Not made, by name:** a second step without its first; an attribute or a component the list does not have; a move that takes another value than the first vertex's; one input read both flat and interpolated.
+- **Not read:** the 16-bit forms of the interpolation. **Taken to be so**, as in the weave: the first vertex of the chip's move is the vertex the PC's flat input takes.
+- **Door test:** four cases, all as expected; every SPIR-V file valid; the flat input is flat in the card's shader.
+- The port is untouched; the fork's working folder is back on `port-notes`.
+- **Left before the switch:** D7 pixel outputs, the rest (depth, pixels thrown away, the compressed form); then W1 to W5 in the weave.
