@@ -10889,3 +10889,18 @@ Read: the record (`docs/console-libs/xcrdapi-dstorage.md`, with its corrections 
   - Since then (xcrdapi.dll 39d25598c5c904b1...) at OpenFile, CreateStatusArray and CreateQueue Microsoft is asked with its own name for the thing of that place, and the program's name is written down once. The status array's is **{cd66d752-2786-44f7-9070-e2a6fdad3f1b}** (the record had {8627f744-cd66-52d7-...}, misread too); the queue's is the record's.
   - 20:32: Microsoft's DirectStorage opened every file the program asked (64 written down, all answered); no failure of Microsoft's on a queue until BCPack mode 6 (BC6H) of 669,735 bytes, which whiwhi_bcpack.dll does not unpack yet: "not yet", and Microsoft reported that request's failure (0x80004001). No zlib piece failed, no write into pages failed or waited.
   - The screen (the agent's screenshots): black, then an even dark grey, then the loading artwork at full brightness, then the desktop.
+
+## 2026-12-03 - port start 20:54: the graphics driver reset at about 168 s (written first, safety rule 6)
+
+- At 167.598 s the weave's log has a fault line, and it is the log's last line. Windows wrote two LiveKernelEvents of code 141 (the graphics driver reset) at 20:57:51; the program's crash at 20:57:52 names the module `xmem.dll`. The machine kept running; the desktop came back. Not read further (rules A and B). Run: [runs/2026-12-03-2054-port](runs/2026-12-03-2054-port/README.md).
+
+## 2026-12-03 - the console's flag 0x20000 is given in Windows' form, as the buffer's state (ExCorvus: "0x20000- media creation tool"; "the console is windows"; "the video gets assembled live"; "Yes, build it")
+
+- **The call:** device slot 133, early in the start, makes the program's 174 MiB buffer over its own memory (flags 0x20004). The weave took 0x20000 off as "console-only; not understood and not applied" since the first boots.
+- **What it is, in ExCorvus's words:** the video, assembled live. Windows' Direct3D 12 has the same number: `D3D12_RESOURCE_STATE_VIDEO_DECODE_WRITE` = 0x20000, "the video decoder writes this". The console says it in the buffer's flags when the buffer is made; Windows says it in the buffer's state.
+- **Built:**
+  - `weave/d3d12_xs.cpp`, slot 133's buffer: 0x20000 is taken out of the flags and given as the PC buffer's state VIDEO_DECODE_WRITE when the program names no state of its own (0xffffffff); a state the program names stays the program's. Written once: "the PC device has it in Windows' form".
+  - The fork (vkd3d-xbox 4116a163, `libs/vkd3d/utils.c`): it turned the video states away as "invalid resource states" (it has no video decoder), so the buffer would have been refused. It now takes Windows' six video states as states, the three writing ones as write states, as Windows does. A buffer takes no Vulkan layout from its state, and a barrier names no Vulkan access for them.
+- Built: the weave, 28 of 28 tests; the fork's d3d12core.dll. **In the port:** d3d12_xs.dll (sha256 63fbf3a021c59560...), d3d12core.dll of 4116a163 (d2d796df0ed2321a...); the former two (c11f384b6a16c6ea..., 6183c08af304fbe4...) in `set-aside-before-video-state`.
+- **Start 20:54:57, started and watched by the agent:** the PC device took the buffer with the state 0x20000; the "not understood" line of 0x20000 is no longer in the start. The rest of the start's calls without a full answer are the same as in 20:32, in the same order. The screen: black, the dark grey with the account line, the loading artwork at full brightness, black, the desktop.
+- Who writes the video into this buffer on the PC is not established: the fork has no video decoder.
