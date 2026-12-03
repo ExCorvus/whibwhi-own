@@ -29,6 +29,24 @@ Windows and the weave meet. It was checked against the record by a second reader
 
 "Read once" after a sentence means: read in the executable by one reader, not yet repeatable by a script.
 
+## Where the sequence stands (2026-12-03 evening, start of 16:48)
+
+Read from the run's first line forward (AGENTS.md rules A to C). The same as the Current state block of
+[FINDINGS.md](../FINDINGS.md); the beats below keep the older detail.
+
+| when | strand | the call | mark |
+|---|---|---|---|
+| 0 to about 12 s | R, S, G, P | the libraries, Windows' runtime, the window, the device, the shader database, the user and the saves | as in beats 1 to 5 |
+| about 12.0 s | G | device slot 67, finished code for compute pipelines: the first 32 written by the door and on the card | WHOLE as far as spirv-val and the driver show (1,989 of 1,989 valid) |
+| **about 12.1 s** | **G** | **slot 67's first shader the door does not write: a vector compare, VOPC / VOP3 opcode 143; "not yet", then the second road (slot 62). The first call of the start not answered in full.** | **NO** |
+| later | G | the door's other stops on the second road: 66 of 65,536, among them samplers with MIMG opcode 71 and words from a scalar min, max or choice by condition | NO |
+| about 35 s in earlier starts | G | the program makes FSR; its five calls go by a plain redirect to AMD's Direct3D FSR with the PC objects (the redirect writes nothing down, so the 16:48 log has no line of it) | WHOLE as a redirect; FSR's per-frame work not yet seen asked |
+| to about 3 min | U | black, an even dark grey, a loading picture; the A prompt (15:12) and the game's artworks (16:00) seen in earlier starts; the intro not yet | |
+
+Which effect asks slot 67 is not named by the call (one job worker asks). Its first shaders build pyramids of
+smaller pictures (reading); ExCorvus's reading: GI, whose pyramids the tracing and the denoiser read. FINDINGS
+2026-12-03 "which of the program's effects asks device slot 67", "ExCorvus's reading: slot 67 at 12 s is GI".
+
 ## The strands
 
 | | strand | whose it is |
@@ -321,6 +339,11 @@ Several strands arrive here in the same second, on different threads.
 - **P, O** The program looks at the controller once. With a button held at that look the controller is tied to
   the player; without, it is not. The fault below comes either way. FINDINGS 2026-11-29 evening "the player table".
 - **G** The late kinds of shaders arrive and are refused: NO. With the first way on they are never asked.
+- **G** (since 2026-12-02) Device slot 67, the program's finished code for compute pipelines, asked from its one way
+  to a compute pipeline (fn 0x247fd30, from the effect loader fn 0x1adcc20) by one job worker, at about 12 s. The
+  door writes each shader it reads in full; where it stops, slot 67 gets "not yet" and the program takes its second
+  road, slot 62. Start of 2026-12-03 16:48: the first 32 on the card, the first stop at 12.1 s at opcode 143: NO.
+  FINDINGS 2026-12-03 entries from "the door writes samplers the program builds in its code" to "ExCorvus's reading".
 - **G** A depth texture with six faces that the program also marks "writable by compute" (its shadow target).
   A PC has no such texture: Direct3D 12 refuses the pair, and the graphics driver lists no depth format that
   compute can write. The weave makes it as a depth target and remembers the other mark; a writable view of it
@@ -456,7 +479,10 @@ Several strands arrive here in the same second, on different threads.
 
 Sound (data loaded, nothing started), the video decoder (never asked to open), the upscaler (the installation's own
 loader since 2026-11-30 evening; until then the driver's own library; never called), the builder library's
-pipelines (made, never run).
+pipelines (made, never run). (As of 2026-11-30. Since then: the program's sound and the intro's music were heard
+(2026-11-30 20:15); the video decoder was asked for the video's pictures (2026-11-30 16:50) and a video is reported
+playing in the starts of 2026-12-03; FSR is made at about 35 s through the redirect to AMD's Direct3D FSR, its
+per-frame work not yet asked.)
 
 ## Not known
 
