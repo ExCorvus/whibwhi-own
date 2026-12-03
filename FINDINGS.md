@@ -10862,3 +10862,13 @@ At 159.837 s the program's thread 41328 faulted: exception 0xc0000005 (a read at
 - Unchanged from 18:44: when Windows knows the package, the title's number and the permanent local storage go to Windows' runtime, not to the weave's own answers. Without a package, everything is answered as before 18:44.
 - Weave build: 28 of 28 tests passed. In the port: `xgameruntime.dll` (sha256 a6160f58...); the one before in `game\set-aside-before-word-translation`.
 - Not started yet. What the start will show first: whether Windows' runtime, woken with 0x2 in a process it knows as a registered game, answers the package, the permanent local storage, the network part, display mode and speech.
+
+## 2026-12-03 - start 19:13: with the start word in the PC's form, Windows' runtime answers every part at the start, the storage place included (read from the first line; no build)
+
+- **How it ended:** a fault at 200.2 s, a read at 0x28, the stack words naming Windows' `ntdll.dll` and `winrnr.dll`. Not inside the graphics driver. Not read further (rules A and B).
+- **The start:** Windows knows the process as a package; the word 0xa goes to Windows' runtime as 0x2 and is answered 0x00000000. Then **every part the program asks of Windows' runtime at its start is answered by Windows:** the network part, the package interface, permanent local storage, display mode, speech, the pair {b884675d-...}, the title's number. The storage place is answered by Windows itself for the first time (Windows made the package's own data folder under the user's local application data). Until 18:44 the weave answered storage and the title number; in 18:44 to 19:08 Windows refused all of these.
+- **What made it:** the port registered as a game by Microsoft's own tool (with the PC device family), and the console's packaged bit taken out of the start word. ExCorvus: "it's the only way to tell the game 'yes you can run here'"; "the weave needs to translate this to something that the windows runtime doesn't wall with".
+- **Still the weave's:** the user and the saves (Windows' answer needs an Xbox sign-in, safety rule 3); questions about a server in the network part.
+- **On the screen:** a loading artwork at full brightness at about 1:40, earlier than in any start before; an even dark grey at about 2:20.
+- **Later in the start, unchanged:** device slot 67 at 2,048 asked: 320 on the card, 1,728 by the second road; the door's counts as in 18:44 to 19:08.
+- Filed: `runs/2026-12-03-1913-port`. **Not built further.**
