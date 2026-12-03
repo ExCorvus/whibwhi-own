@@ -47,7 +47,17 @@ if ($Remove) {
 }
 
 New-Item -ItemType Directory -Force -Path $PackageDir | Out-Null
-Copy-Item -LiteralPath $configPath -Destination (Join-Path $PackageDir 'MicrosoftGame.Config') -Force
+# The package's own copy of the identity file names its executables for the PC device family (ExCorvus, 2026-12-03:
+# "Set PC family"). The installation's file names them for the console (TargetDeviceFamily="Scarlett"); Microsoft's
+# documentation (MicrosoftGame.config, Executable element) gives "Launch as a Win32 x64 with identity on PC" for "PC"
+# and says nothing of a console family on a PC. Only this attribute is changed, and only in the copy beside the port;
+# the installation's file and the port folder's copy stay as they are.
+$copy = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8
+$families = [regex]::Matches($copy, 'TargetDeviceFamily="([^"]*)"') | ForEach-Object { $_.Groups[1].Value }
+$copy = [regex]::Replace($copy, 'TargetDeviceFamily="[^"]*"', 'TargetDeviceFamily="PC"')
+[System.IO.File]::WriteAllText((Join-Path $PackageDir 'MicrosoftGame.Config'), $copy,
+                               (New-Object System.Text.UTF8Encoding($true)))
+"the package's identity file: TargetDeviceFamily $(($families | Select-Object -Unique) -join ', ') -> PC"
 $logos = @($visuals.Square150x150Logo, $visuals.Square44x44Logo, $visuals.Square480x480Logo, $visuals.StoreLogo,
            $visuals.SplashScreenImage) | Where-Object { $_ } | Select-Object -Unique
 foreach ($logo in $logos) {
