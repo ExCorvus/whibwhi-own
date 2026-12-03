@@ -49,16 +49,6 @@ string(SUBSTRING "${WHIWHI_TRANSLATOR_HASH}" 0 16 WHIWHI_TRANSLATOR_HASH)
 target_compile_definitions(d3d12_xs PRIVATE WHIWHI_TRANSLATOR_HASH="${WHIWHI_TRANSLATOR_HASH}")
 message(STATUS "shader store: translator ${WHIWHI_TRANSLATOR_HASH}")
 
-# The weave's thin file under the name AMD's D3D12 FSR loader opens its upscaler by: the loader's calls go through the
-# graphics library back into the installation's own upscaler (fsr_upscaler_door.cpp).
-add_library(fsr_upscaler_door SHARED fsr_upscaler_door.cpp)
-set_target_properties(fsr_upscaler_door PROPERTIES OUTPUT_NAME amd_fidelityfx_upscaler_dx12)
-
-# The weave's stand-in under the name of AMD's Direct3D 12 driver library: it answers what AMD's Direct3D FSR asks of
-# that library (amd_driver_standin.cpp). Built here; it is in the port only together with AMD's Direct3D FSR.
-add_library(amd_driver_standin SHARED amd_driver_standin.cpp)
-set_target_properties(amd_driver_standin PROPERTIES OUTPUT_NAME amdxc64)
-
 # The console's texture-computer library and ray-tracing builder library, as honest skeletons.
 add_library(xg_xs SHARED xg_xs.cpp)
 target_compile_definitions(xg_xs PRIVATE WHIWHI_XG_XS_BUILD)
@@ -159,9 +149,6 @@ add_executable(test_hosting tests/test_hosting.cpp)
 target_link_libraries(test_hosting PRIVATE whiwhi_weave)
 add_test(NAME hosting COMMAND test_hosting)
 
-add_executable(test_amd_driver_standin tests/test_amd_driver_standin.cpp)
-add_dependencies(test_amd_driver_standin amd_driver_standin)
-add_test(NAME amd_driver_standin COMMAND test_amd_driver_standin)
 
 add_executable(test_image tests/test_image.cpp)
 target_link_libraries(test_image PRIVATE whiwhi_weave)
