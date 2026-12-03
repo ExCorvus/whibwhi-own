@@ -9702,3 +9702,12 @@ ExCorvus: "all 0". Run: `runs/2026-12-03-0151-port` (whiwhi b5faad6 in the port)
 - **Of 132 pictures shown, 125 are all zero.** The 7 with content are one picture, the colour cube (33 x 33 x 33, format 10), which also changes from 106.5 s on. Every other picture the program's shaders write or draw into in those seconds is zero when copied back from the card.
 - The same finding as on 2026-12-01, now with slot 67 answered through the door: the jobs run on the card, and what they leave is empty.
 - Not shown: what the jobs read. The eye copies what is written, not what a job is given.
+
+## 2026-12-03 - who opens the video: the program's own user-interface movies, after their streamed parts are there (read; nothing built)
+
+ExCorvus: "weave isn't all thin.. it is also meant to imitate the shellcode the executable includes, and it might be that that is what renders the video... that is why it's always empty and expects data it doesn't get... we are supposed to deliver it"; "there is literal shell inside the executable. remember, it is just a windows device"; "read it but careful". The reading: `docs/readings/2026-12-03-who-opens-the-video.md`.
+
+- A video is opened only by a thread of the program's own (fn 0x442fa80, started by the video library's set-up fn 0x15e3c10), when a request of kind 4 lies in its ring of requests.
+- That request is made in one place: the program's walk over its user-interface movies (fn 0x3a1aeb0, fn 0x3a1ac50, fn 0x3a18620; records of 0x940 bytes at image+0x9165b98). **The video is a part of a user-interface movie.**
+- Before it sends the request, the walk asks for the record's own list of streamed things whether each is loaded; where one is not, it sends nothing and comes again at the next walk. Nothing fails and nothing is refused, which is what every start showed at the video library's border.
+- Not read: which movie carries the intro, whether its record exists in a port start, who sets the video object's state, which streamed things it waits for and whether they arrive.
