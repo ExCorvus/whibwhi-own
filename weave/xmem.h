@@ -78,7 +78,8 @@ WHIWHI_XMEM_API void XMemFreeDefault(void* pointer, unsigned long long attribute
 // (ExCorvus, 2026-12-03), mapped against this PC: game limit and game used are the RAM the game can have and the RAM
 // it holds; tools limit and tools used are the card's own memory Windows gives it and what it uses of that. Nothing
 // is written past the four.
-// XMemIsToolsMemAvailable and XMemTransferMemory are answered with the PC's own numbers.
+// XMemIsToolsMemAvailable answers yes only when it is true: Windows gives the process more of the card's own memory
+// (tools limit) than it uses now (tools used). XMemTransferMemory is answered with the PC's own numbers.
 WHIWHI_XMEM_API int XMemGetWorkingSetStatistics(unsigned long flags, void* statistics);
 WHIWHI_XMEM_API int XMemIsToolsMemAvailable(void);
 WHIWHI_XMEM_API int XMemTransferMemory(unsigned long kind, unsigned long long bytes);
