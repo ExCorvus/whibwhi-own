@@ -13,8 +13,9 @@ ExCorvus, 2026-11-30: **"the goal is to port the game with the weave applied and
 did."**
 
 The whole game, installed from the user's own copy, runs and is playable on the PC with the weave applied, and the
-repository holds the weave and what was found on the way. The first thing to see is the intro: "we have witnessed a
-frame of actual game".
+repository holds what was found on the way and how the weave works (its code as it stood on 2026-12-03; since then the
+code stays on the PC, see "Commits" below). The first thing to see is the intro: "we have witnessed a frame of actual
+game".
 
 ## What the weave is
 
@@ -154,19 +155,37 @@ C. **Before anything else, ask: which call of the start did not get its correct 
 ## How work is done
 
 - **A step:** say in a few plain words which call gets attached to which answer and where the weave sits in it;
-  ExCorvus says yes; build it, put it into the port, commit and push; ExCorvus starts the port and sees it. The
+  ExCorvus says yes; build it, put it into the port, commit (the account to GitHub, the code on the PC); ExCorvus
+  starts the port and sees it. The
   planning agent ([`.opencode/agents/planner.md`](.opencode/agents/planner.md)) may write a step
   ([docs/HOW-AGENTS-ARE-USED.md](docs/HOW-AGENTS-ARE-USED.md)).
-- **Commits:** one file per commit; the message says what the file is, in plain words (the repository page shows the
-  last message next to each file). Pushed to GitHub as the work goes. What was done and found goes into
-  [FINDINGS.md](FINDINGS.md) (a dated entry; the Current state block when the state changes) and into
+- **Commits: one commit per step, in documentary form; our code stays on the PC** (ExCorvus, 2026-12-03: "the
+  sturctures of the commits now need to shift to a more documentary form"; "it must contain less of our code, because
+  the structure of the weave will now get too specific"; "One commit per step"; "Code stays on the PC").
+  - **On GitHub** (branch `master`): the account of each step, one commit per step. It holds the documents of the
+    step (FINDINGS.md, the run's folder, readings, the rules) and says in plain words how the change works; it does
+    not hold the changed code. Only how it works, never the numbers of a particular PC (ExCorvus: "only how it
+    works"). Pushed as the work goes.
+  - **On the PC** (branch `pc` of this repository, never pushed): the same step with its code: the weave's sources,
+    tests, tools and scripts. The fork's commits (vkd3d-xbox and the door) also stay on the PC from now on.
+  - **The message** is the step's account, so that the history reads as a chronicle of the work:
+    - the first line: the date and time of the step and what happened, in plain words;
+    - **Asked:** ExCorvus's words that started the step;
+    - **Before:** what the call got until then;
+    - **Built:** what was built and how it works, in words;
+    - **Seen:** what the port start showed, her words first; a driver failure is named;
+    - **Files:** the files of the step.
+
+  Until 2026-12-03 every commit held one file and its message said what the file is, and the code went to GitHub;
+  those commits stay as they are, and the code on GitHub is the code as it stood then. What was done and found goes
+  also into [FINDINGS.md](FINDINGS.md) (a dated entry; the Current state block when the state changes) and into
   [docs/SEQUENCE.md](docs/SEQUENCE.md), the start-up as one sequence with its strands side by side.
 - **Every file the work creates is committed** (ExCorvus, 2026-11-30: "you can commit every file we create, just not
-  the illegal ones"): readings, flows, scripts, results and the files of a run (a port start's log goes into
-  [`runs/`](runs/), one folder per start). Never: what safety rule 2 forbids (game data, disassembly listings, dumps
-  of the game's memory) and the exe map (safety rule 10). The PC account's name in paths is replaced by `<user>`.
-  An agent's own running notes may stay with it, and personal things are not committed (ExCorvus: "personal stuff is
-  irrelevant for the git, but can be included in the essay at the end").
+  the illegal ones"): readings, flows, results and the files of a run (a port start's log goes into
+  [`runs/`](runs/), one folder per start) on GitHub; code on the PC (above). Never: what safety rule 2 forbids (game
+  data, disassembly listings, dumps of the game's memory) and the exe map (safety rule 10). The PC account's name in
+  paths is replaced by `<user>`. An agent's own running notes may stay with it, and personal things are not committed
+  (ExCorvus: "personal stuff is irrelevant for the git, but can be included in the essay at the end").
 - **Runs:** one game run at a time. ExCorvus starts the port; she is the player. An agent starts the program only
   when she says so, with its window on her screen.
 - **Subagents** never start the game, never use the GPU and never push.
