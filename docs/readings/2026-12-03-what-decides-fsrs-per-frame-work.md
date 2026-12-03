@@ -20,3 +20,11 @@ Read with measure/pe_image.py on the port's copy of the program file, read only.
 
 - What sets the flag in a start, when, and what it stands for. ExCorvus's word while this was read: "watchdog". The record has that a watch scope of the watchdog is open during the loading (SEQUENCE, strand T); whether the flag and that scope are the same thing or follow from each other was not read.
 - Whether the flag is set at all in the port's starts; no log shows it.
+
+## Read further: the record the flag lies in
+
+- fn 0x27e5980 (the setter) works on the record's own fields: a byte +0x8 that must be 1, a word of bits +0xc of which it tests bits 2 and 4, and with them the flag. fn 0x27f7e50 copies the flag into the record's byte +0x19, and when the flag is 1 it clears +0x14, calls the setter again with the bits of +0xc, and sets +0x18.
+- The game's per-frame function fn 0x162ddb0 reads the same flag (0x162e6a7) together with three bytes of its own (0x765a1c3, 0xabbe2e0, 0xabbe2e1).
+- So the flag is one state of the game that many parts of it read each frame, kept with a small set of reasons (the bits at +0xc) for why it is set. By its shape it is a "the game stands still" state with several reasons. That is a reading of its shape, not a name found in the file.
+
+Not read: which reason bits are set in a start, by whom, and whether the watchdog's watch scope is one of them.
