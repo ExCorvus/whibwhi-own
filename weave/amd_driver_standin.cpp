@@ -7,8 +7,7 @@
 // (FINDINGS 2026-12-01, "the driver's FSR and the port's device do not meet"; the upstream graphics project's own
 // comment: it "will only crash"). This file is what answers instead.
 //
-// What FSR asks is read in the stand-in others built for the same purpose, not copied from it
-// (docs/readings/2026-12-03-what-fsr-asks-of-the-driver-library.md; credit in ATTRIBUTION.md):
+// Read in the stand-in others built for the same purpose, not copied from it (credit in ATTRIBUTION.md):
 //   - the entry AmdExtD3DCreateInterface(the device, which interface, where to put it);
 //   - for FSR one interface with one method of its own, UpdateFfxApiProvider(a block, its size). The driver answers
 //     it by handing the block to its own FSR 4 library (amdxcffx64.dll) through that library's entry of the same
@@ -69,29 +68,6 @@ IUnknown* device_to_ask(IUnknown* handed_to_factory) {
     return static_cast<IUnknown*>(face);
 }
 
-// Nothing the stand-in hands on is written down (ExCorvus, 2026-12-03: "you need to redirect them, not WRITE THEM
-// DOWN. there is no reason for them to get written into a damn textblock").
-void say(const char*, ...) {}
-
-bool once(std::atomic<bool>& said) {
-    return !said.exchange(true);
-}
-
-std::string number_of(REFIID iid) {
-    char text[64];
-    std::snprintf(text, sizeof(text), "%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x", iid.Data1, iid.Data2,
-                  iid.Data3, iid.Data4[0], iid.Data4[1], iid.Data4[2], iid.Data4[3], iid.Data4[4], iid.Data4[5],
-                  iid.Data4[6], iid.Data4[7]);
-    return text;
-}
-
-HMODULE this_library() {
-    HMODULE self = nullptr;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       reinterpret_cast<LPCWSTR>(&this_library), &self);
-    return self;
-}
-
 // Where the driver's own FSR 4 library lies. A file named by WHIWHI_AMD_FFX_LIBRARY, when that is set (and then only
 // that); else the newest amdxcffx64.dll in the driver's own folders, where Windows keeps a graphics driver's files.
 std::wstring drivers_fsr_library() {
@@ -147,15 +123,11 @@ UpdateProvider drivers_answer() {
     static const UpdateProvider answer = [] {
         const std::wstring file = drivers_fsr_library();
         if (file.empty()) {
-            say("[amd stand-in] the driver's own FSR 4 library (amdxcffx64.dll) was not found among the driver's "
-                "files\n");
             return static_cast<UpdateProvider>(nullptr);
         }
         const HMODULE library = LoadLibraryExW(file.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
         const auto entry =
             library ? reinterpret_cast<UpdateProvider>(GetProcAddress(library, "UpdateFfxApiProvider")) : nullptr;
-        say("[amd stand-in] the driver's own FSR 4 library %ls: %s\n", file.c_str(),
-            !library ? "Windows did not load it" : entry ? "loaded, its entry found" : "loaded, without the entry");
         return entry;
     }();
     return answer;
@@ -201,13 +173,6 @@ ULONG __stdcall ffx_release(FfxApi* self) {
 HRESULT __stdcall ffx_update(FfxApi*, void* block, unsigned int bytes) {
     const UpdateProvider driver = drivers_answer();
     const HRESULT answer = driver ? driver(block, bytes) : E_NOINTERFACE;
-    static std::atomic<bool> said{false};
-    if (once(said)) {
-        say("[amd stand-in] FSR's question to the driver library (a block of %u bytes): %s, 0x%08lx\n", bytes,
-            driver ? "handed to the driver's own FSR 4 library, which answered" : "no driver's library to hand it to; "
-                                                                                 "answered no such interface",
-            static_cast<unsigned long>(answer));
-    }
     return answer;
 }
 
@@ -273,13 +238,7 @@ ULONG __stdcall second_release(SecondUnknown* self) {
     return static_cast<ULONG>(left);
 }
 
-HRESULT __stdcall second_info(SecondUnknown*, void* block) {
-    static std::atomic<bool> said{false};
-    if (once(said)) {
-        say("[amd stand-in] the shader abilities, 'get info' (a block at %p): its layout is in no public description; "
-            "answered not implemented, nothing written into the block\n",
-            block);
-    }
+HRESULT __stdcall second_info(SecondUnknown*, void*) {
     return E_NOTIMPL;
 }
 
@@ -309,23 +268,10 @@ HRESULT __stdcall second_check(SecondUnknown* self, int ability) {
     if (device) {
         device->Release();
     }
-    static std::atomic<int> said{0};
-    if (said.fetch_add(1) < 12) {
-        say("[amd stand-in] the shader abilities, 'check support' for ability 0x%x: %s\n", ability,
-            has ? "the graphics device has it"
-            : asked ? "the graphics device does not have it switched on"
-            : number < 0 ? "the graphics device has no number for it; answered not implemented"
-                         : "the graphics library was not there to ask; answered not implemented");
-    }
     return has ? S_OK : E_NOTIMPL;
 }
 
 HRESULT __stdcall second_enable(SecondUnknown*) {
-    static std::atomic<bool> said{false};
-    if (once(said)) {
-        say("[amd stand-in] the shader abilities, 'enable': the port's graphics library reads these abilities in a "
-            "shader without a switch; answered success, nothing to switch\n");
-    }
     return S_OK;
 }
 
@@ -373,12 +319,6 @@ ULONG __stdcall card_release(CardInterface* self) {
 
 template <int N>
 HRESULT __stdcall card_unused(CardInterface*) {
-    static std::atomic<bool> said{false};
-    if (once(said)) {
-        say("[amd stand-in] the card's interface, method %d of its thirteen that no description names: what it asks "
-            "is not known; answered not implemented\n",
-            N);
-    }
     return E_NOTIMPL;
 }
 
@@ -399,17 +339,6 @@ HRESULT __stdcall card_matrices(CardInterface* self, unsigned long long* count, 
         CardMatrix* const card = new CardMatrix[have]();
         unsigned int got = have;
         answer = kinds(device, &got, card);
-        static std::atomic<bool> listed{false};
-        if (answer == S_OK && once(listed)) {
-            // The driver's list, written once: each kind's three sizes, its four number types and whether the adding
-            // saturates, and whether it found room.
-            for (unsigned int i = 0; i < got; ++i) {
-                say("[amd stand-in] the driver's list, kind %u of %u: %llu x %llu x %llu, types %d %d %d -> %d, saturating "
-                    "%u; %s\n",
-                    i + 1, got, card[i].m, card[i].n, card[i].k, card[i].a_type, card[i].b_type, card[i].c_type,
-                    card[i].result_type, card[i].saturating, i < room ? "written" : "no room for it");
-            }
-        }
         for (unsigned int i = 0; answer == S_OK && i < got && written < room; ++i, ++written) {
             list[written].m = card[i].m;
             list[written].n = card[i].n;
@@ -421,12 +350,6 @@ HRESULT __stdcall card_matrices(CardInterface* self, unsigned long long* count, 
             list[written].saturating = card[i].saturating != 0;
         }
         delete[] card;
-    }
-    static std::atomic<int> said{0};
-    if (said.fetch_add(1) < 4) {
-        say("[amd stand-in] the card's interface, 'which matrices can this card multiply' (room for %llu, a place for "
-            "the list: %s): the graphics library gave the driver's list, %u kind(s), 0x%08lx; %llu written\n",
-            *count, list ? "yes" : "no", have, static_cast<unsigned long>(answer), written);
     }
     if (answer == S_OK) {
         *count = list ? written : have;
@@ -464,12 +387,6 @@ HRESULT __stdcall first_query_with(FirstUnknown*, void* device, REFIID iid, void
         made->methods = &kSecondMethods;
         made->device = static_cast<IUnknown*>(device);
         *out = made;
-        static std::atomic<bool> said{false};
-        if (once(said)) {
-            say("[amd stand-in] the factory was asked for the shader abilities (%s): given; each ability is answered "
-                "by the graphics device's own answer\n",
-                number_of(iid).c_str());
-        }
         return S_OK;
     }
     if (IsEqualGUID(iid, kCardInterface)) {
@@ -477,16 +394,8 @@ HRESULT __stdcall first_query_with(FirstUnknown*, void* device, REFIID iid, void
         made->methods = &kCardMethods;
         made->device = static_cast<IUnknown*>(device);
         *out = made;
-        static std::atomic<bool> said{false};
-        if (once(said)) {
-            say("[amd stand-in] the factory was asked for the card's own interface (%s): given; its question about "
-                "matrices is answered with the driver's list\n",
-                number_of(iid).c_str());
-        }
         return S_OK;
     }
-    say("[amd stand-in] the first interface was asked for one this file does not know (%s): no such interface\n",
-        number_of(iid).c_str());
     return E_NOINTERFACE;
 }
 
@@ -519,11 +428,6 @@ extern "C" __declspec(dllexport) HRESULT __cdecl AmdExtD3DCreateInterface(IUnkno
         auto* made = new FfxApi;
         made->methods = &kFfxMethods;
         *out = made;
-        static std::atomic<bool> said{false};
-        if (once(said)) {
-            say("[amd stand-in] FSR asked the driver library for its interface; given the weave's, which hands FSR's "
-                "question to the driver's own FSR 4 library\n");
-        }
         return S_OK;
     }
     if (IsEqualGUID(iid, kAntiLag)) {
@@ -531,18 +435,7 @@ extern "C" __declspec(dllexport) HRESULT __cdecl AmdExtD3DCreateInterface(IUnkno
     }
     if (IsEqualGUID(iid, kFirstUnknown)) {
         *out = &g_first;
-        static std::atomic<bool> said{false};
-        if (once(said)) {
-            say("[amd stand-in] asked for the factory (%s): given; it hands out the card's own interface and the "
-                "shader abilities\n",
-                number_of(iid).c_str());
-        }
         return S_OK;
-    }
-    static std::atomic<int> said{0};
-    if (said.fetch_add(1) < 8) {
-        say("[amd stand-in] asked for an interface this file does not know (%s): no such interface\n",
-            number_of(iid).c_str());
     }
     return E_NOINTERFACE;
 }
@@ -552,11 +445,6 @@ extern "C" __declspec(dllexport) HMODULE __stdcall AmdGetDxcModuleHandle() {
     return GetModuleHandleW(nullptr);
 }
 
-BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
-    if (reason == DLL_PROCESS_ATTACH) {
-        wchar_t path[MAX_PATH] = {};
-        GetModuleFileNameW(this_library(), path, MAX_PATH);
-        say("[amd stand-in] the weave's stand-in under the driver library's name is in the process (%ls)\n", path);
-    }
+BOOL WINAPI DllMain(HINSTANCE, DWORD, LPVOID) {
     return TRUE;
 }
