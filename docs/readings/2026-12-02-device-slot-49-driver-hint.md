@@ -57,3 +57,15 @@ the puzzle" / (on the open index of Microsoft's NDA topics, names and one-line s
   this is "handled in display hardware".
 - So, by shape and name (not proven): slot 49 is the device's "set a driver hint", hint 0x11f switched on. Which
   function of the console's driver hint 0x11f switches on is not known.
+
+## Read again 2026-12-03: who takes the per-frame answer (ExCorvus: "Yes, read it")
+
+Asked after the start of 12:05, in which slot 49 is the first call of the start not answered in full.
+
+- The two bytes at 0x765a53e lie in a block of per-side frame state (about 0x765a480 to 0x765a640) that the per-frame function fn 0x162ddb0 writes and that fn 0x17bd7f0 reads; fn 0x17bd7f0 is the function from which FSR's per-frame work is called (docs/readings/2026-12-03-what-decides-fsrs-per-frame-work.md). Its neighbours are read there: 0x765a528, 0x765a530, 0x765a480, 0x765a640.
+- **The two bytes themselves are named by one instruction in the whole program, the one that writes them** (0x162de45). No instruction names 0x765a53e or 0x765a53f directly, and no function that takes the address of anything between 0x7658000 and 0x765b000 reaches them from that base with a fixed distance. The byte pair before them (0x765a53c, written from fn 0x6aff40's answer two instructions later) is the same: written, not found read.
+- So as far as the file shows, the answer of the 17 names is kept and nobody takes it. With the hint given the program skips the asking; with or without it, nothing in the program is found to act on the result.
+- fn 0x25f3a60 as before: the current one of a pool of named objects (fn 0x51b4150), its name-number at +0x5c, yes for one of 17 fixed numbers. What the pool is and what the 17 names are: not read.
+- Limits of this reading: only code the program's function table covers is seen; a reader that builds the address in steps (a base in a register kept over calls, or a copy of the whole block) would not be found this way.
+
+**What it says about slot 49's answer:** what hint 0x11f switches on is not in the program file. The program hands the hint over, does not look at the answer, and changes nothing of its own that anything is found to read. The function is the console driver's, and what it is is still not known.
