@@ -1,0 +1,2921 @@
+The door's instruction table beside Mesa's public table (gfx10 column).
+writer: 589 numbers in both, 62 only in the door, 463 only in Mesa's table
+
+== SOP2 (the door's emit_sop2) ==
+BOTH      SOP2 0x000 (0)
+      mesa: s_add_u32  [writes 232,2; reads 232,232]
+      door line 3866: case 0: | r = add(a, b);
+BOTH      SOP2 0x001 (1)
+      mesa: s_sub_u32  [writes 232,2; reads 232,232]
+      door line 3870: case 1: | r = sub(a, b);
+BOTH      SOP2 0x002 (2)
+      mesa: s_add_i32  [writes 232,2; reads 232,232]
+      door line 3874: case 2: | case 3: | {
+BOTH      SOP2 0x003 (3)
+      mesa: s_sub_i32  [writes 232,2; reads 232,232]
+      door line 3875: case 3: | {
+BOTH      SOP2 0x004 (4)
+      mesa: s_addc_u32  [writes 232,2; reads 232,232,2]
+      door line 3884: case 4: | {
+BOTH      SOP2 0x005 (5)
+      mesa: s_subb_u32  [writes 232,2; reads 232,232,2]
+      door line 3892: case 5: | {
+BOTH      SOP2 0x006 (6)
+      mesa: s_min_i32  [writes 232,2; reads 232,232]
+      door line 3900: case 6: { Value *c = icmp(Instruction::ICMP_SLT, a, b); r = sel(c, a, b); set_scc(c); break; }
+BOTH      SOP2 0x007 (7)
+      mesa: s_min_u32  [writes 232,2; reads 232,232]
+      door line 3901: case 7: { Value *c = icmp(Instruction::ICMP_ULT, a, b); r = sel(c, a, b); set_scc(c); break; }
+BOTH      SOP2 0x008 (8)
+      mesa: s_max_i32  [writes 232,2; reads 232,232]
+      door line 3902: case 8: { Value *c = icmp(Instruction::ICMP_SGT, a, b); r = sel(c, a, b); set_scc(c); break; }
+BOTH      SOP2 0x009 (9)
+      mesa: s_max_u32  [writes 232,2; reads 232,232]
+      door line 3903: case 9: { Value *c = icmp(Instruction::ICMP_UGT, a, b); r = sel(c, a, b); set_scc(c); break; }
+BOTH      SOP2 0x00a (10)
+      mesa: s_cselect_b32  [writes 232; reads 232,232,2]
+      door line 3904: case 10: | r = sel(get_scc(), a, b);
+BOTH      SOP2 0x00b (11)
+      mesa: s_cselect_b64  [writes 264; reads 264,264,2]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x00e (14)
+      mesa: s_and_b32  [writes 232,2; reads 232,232]
+      door line 3916: case 14: r = band(a, b); set_scc(nz(r)); break;
+BOTH      SOP2 0x00f (15)
+      mesa: s_and_b64  [writes 264,2; reads 264,264]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x010 (16)
+      mesa: s_or_b32  [writes 232,2; reads 232,232]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x011 (17)
+      mesa: s_or_b64  [writes 264,2; reads 264,264]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x012 (18)
+      mesa: s_xor_b32  [writes 232,2; reads 232,232]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x013 (19)
+      mesa: s_xor_b64  [writes 264,2; reads 264,264]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x014 (20)
+      mesa: s_andn2_b32  [writes 232,2; reads 232,232]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x015 (21)
+      mesa: s_andn2_b64  [writes 264,2; reads 264,264]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x016 (22)
+      mesa: s_orn2_b32  [writes 232,2; reads 232,232]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x017 (23)
+      mesa: s_orn2_b64  [writes 264,2; reads 264,264]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x018 (24)
+      mesa: s_nand_b32  [writes 232,2; reads 232,232]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x019 (25)
+      mesa: s_nand_b64  [writes 264,2; reads 264,264]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x01a (26)
+      mesa: s_nor_b32  [writes 232,2; reads 232,232]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x01b (27)
+      mesa: s_nor_b64  [writes 264,2; reads 264,264]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x01c (28)
+      mesa: s_xnor_b32  [writes 232,2; reads 232,232]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x01d (29)
+      mesa: s_xnor_b64  [writes 264,2; reads 264,264]
+      door line 3789: bool wide_logic = op == 11 || (op >= 15 && op <= 29 && op % 2 == 1);
+BOTH      SOP2 0x01e (30)
+      mesa: s_lshl_b32  [writes 232,2; reads 232,232]
+      door line 3924: case 30: r = shl(a, band(b, c32(31))); set_scc(nz(r)); break;
+BOTH      SOP2 0x01f (31)
+      mesa: s_lshl_b64  [writes 264,2; reads 264,232]
+      door line 3814: if (op == 31 || op == 33 || op == 35 || op == 41 || op == 42 || op == 37)
+BOTH      SOP2 0x020 (32)
+      mesa: s_lshr_b32  [writes 232,2; reads 232,232]
+      door line 3925: case 32: r = lshr(a, band(b, c32(31))); set_scc(nz(r)); break;
+BOTH      SOP2 0x021 (33)
+      mesa: s_lshr_b64  [writes 264,2; reads 264,232]
+      door line 3814: if (op == 31 || op == 33 || op == 35 || op == 41 || op == 42 || op == 37)
+BOTH      SOP2 0x022 (34)
+      mesa: s_ashr_i32  [writes 232,2; reads 232,232]
+      door line 3926: case 34: r = ashr(a, band(b, c32(31))); set_scc(nz(r)); break;
+BOTH      SOP2 0x023 (35)
+      mesa: s_ashr_i64  [writes 364,2; reads 364,232]
+      door line 3814: if (op == 31 || op == 33 || op == 35 || op == 41 || op == 42 || op == 37)
+BOTH      SOP2 0x024 (36)
+      mesa: s_bfm_b32  [writes 232; reads 232,232]
+      door line 3927: case 36: r = shl(sub(shl(c32(1), band(a, c32(31))), c32(1)), band(b, c32(31))); break;
+BOTH      SOP2 0x025 (37)
+      mesa: s_bfm_b64  [writes 264; reads 232,232]
+      door line 3814: if (op == 31 || op == 33 || op == 35 || op == 41 || op == 42 || op == 37)
+BOTH      SOP2 0x026 (38)
+      mesa: s_mul_i32  [writes 232; reads 232,232]
+      door line 3928: case 38: r = mul(a, b); break;
+BOTH      SOP2 0x027 (39)
+      mesa: s_bfe_u32  [writes 232,2; reads 232,232]
+      door line 3929: case 39: | case 40: | {
+BOTH      SOP2 0x028 (40)
+      mesa: s_bfe_i32  [writes 232,2; reads 232,232]
+      door line 3930: case 40: | {
+BOTH      SOP2 0x029 (41)
+      mesa: s_bfe_u64  [writes 264,2; reads 264,232]
+      door line 3814: if (op == 31 || op == 33 || op == 35 || op == 41 || op == 42 || op == 37)
+BOTH      SOP2 0x02a (42)
+      mesa: s_bfe_i64  [writes 364,2; reads 364,232]
+      door line 3814: if (op == 31 || op == 33 || op == 35 || op == 41 || op == 42 || op == 37)
+BOTH      SOP2 0x02c (44)
+      mesa: s_absdiff_i32  [writes 232,2; reads 232,232]
+      door line 3946: case 44: | {
+BOTH      SOP2 0x02e (46)
+      mesa: s_lshl1_add_u32  [writes 232,2; reads 232,232]
+      door line 3954: case 46: case 47: case 48: case 49: | {
+BOTH      SOP2 0x02f (47)
+      mesa: s_lshl2_add_u32  [writes 232,2; reads 232,232]
+      door line 3954: case 46: case 47: case 48: case 49: | {
+BOTH      SOP2 0x030 (48)
+      mesa: s_lshl3_add_u32  [writes 232,2; reads 232,232]
+      door line 3954: case 46: case 47: case 48: case 49: | {
+BOTH      SOP2 0x031 (49)
+      mesa: s_lshl4_add_u32  [writes 232,2; reads 232,232]
+      door line 3954: case 46: case 47: case 48: case 49: | {
+BOTH      SOP2 0x032 (50)
+      mesa: s_pack_ll_b32_b16  [writes 232; reads 232,232]
+      door line 3962: case 50: r = bor(band(a, c32(0xffff)), shl(b, c32(16))); break;
+BOTH      SOP2 0x033 (51)
+      mesa: s_pack_lh_b32_b16  [writes 232; reads 232,232]
+      door line 3963: case 51: r = bor(band(a, c32(0xffff)), band(b, c32(0xffff0000u))); break;
+BOTH      SOP2 0x034 (52)
+      mesa: s_pack_hh_b32_b16  [writes 232; reads 232,232]
+      door line 3964: case 52: r = bor(lshr(a, c32(16)), band(b, c32(0xffff0000u))); break;
+BOTH      SOP2 0x035 (53)
+      mesa: s_mul_hi_u32  [writes 232; reads 232,232]
+      door line 3965: case 53: r = hi32(mul(zext64(a), zext64(b))); break;
+BOTH      SOP2 0x036 (54)
+      mesa: s_mul_hi_i32  [writes 232; reads 232,232]
+      door line 3966: case 54: r = hi32(mul(sext64(a), sext64(b))); break;
+
+== SOP1 (the door's emit_sop1) ==
+DOOR ONLY SOP1 0x000 (0)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 4177: case 0: ne = band(a, exec); break;
+DOOR ONLY SOP1 0x001 (1)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 4178: case 1: ne = bor(a, exec); break;
+DOOR ONLY SOP1 0x002 (2)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 4179: case 2: ne = bxor(a, exec); break;
+BOTH      SOP1 0x003 (3)
+      mesa: s_mov_b32  [writes 232; reads 232]
+      door line 3991: case 3: | {
+BOTH      SOP1 0x004 (4)
+      mesa: s_mov_b64  [writes 264; reads 264]
+      door line 4000: case 4: | {
+BOTH      SOP1 0x005 (5)
+      mesa: s_cmov_b32  [writes 232; reads 232,232,2]
+      door line 4009: case 5: | case 6: | {
+BOTH      SOP1 0x006 (6)
+      mesa: s_cmov_b64  [writes 264; reads 264,264,2]
+      door line 4010: case 6: | {
+BOTH      SOP1 0x007 (7)
+      mesa: s_not_b32  [writes 232,2; reads 232]
+      door line 4028: case 7: { Value *a = src(ins.src[0]); if (!a) return false; Value *r = bnot(a); ws(d, r); set_scc(nz(r)); return true; }
+BOTH      SOP1 0x008 (8)
+      mesa: s_not_b64  [writes 264,2; reads 264]
+      door line 4029: case 8: { Value *a = src64(ins.src[0]); if (!a) return false; Value *r = bnot(a); ws64(d, r); set_scc(nz(r)); return true; }
+BOTH      SOP1 0x009 (9)
+      mesa: s_wqm_b32  [writes 232,2; reads 232]
+      door line 4030: case 9: | case 10: | {
+BOTH      SOP1 0x00a (10)
+      mesa: s_wqm_b64  [writes 264,2; reads 264]
+      door line 4031: case 10: | {
+BOTH      SOP1 0x00b (11)
+      mesa: s_brev_b32  [writes 232; reads 232]
+      door line 4051: case 11: { Value *a = src(ins.src[0]); if (!a) return false; ws(d, dx(DXIL::Op::Bfrev, t_i32(), t_i32(), { a })); return true; }
+BOTH      SOP1 0x00c (12)
+      mesa: s_brev_b64  [writes 264; reads 264]
+      door line 4052: case 12: | {
+BOTH      SOP1 0x00d (13)
+      mesa: s_bcnt0_i32_b32  [writes 232,2; reads 232]
+      door line 4063: case 13: | case 15: | {
+BOTH      SOP1 0x00e (14)
+      mesa: s_bcnt0_i32_b64  [writes 232,2; reads 264]
+      door line 4074: case 14: | case 16: | {
+BOTH      SOP1 0x00f (15)
+      mesa: s_bcnt1_i32_b32  [writes 232,2; reads 232]
+      door line 4064: case 15: | {
+BOTH      SOP1 0x010 (16)
+      mesa: s_bcnt1_i32_b64  [writes 232,2; reads 264]
+      door line 4075: case 16: | {
+BOTH      SOP1 0x011 (17)
+      mesa: s_ff0_i32_b32  [writes 232; reads 232]
+      door line 4088: case 17: | case 19: | {
+BOTH      SOP1 0x012 (18)
+      mesa: s_ff0_i32_b64  [writes 232; reads 264]
+      door line 4097: case 18: | case 20: | {
+BOTH      SOP1 0x013 (19)
+      mesa: s_ff1_i32_b32  [writes 232; reads 232]
+      door line 4089: case 19: | {
+BOTH      SOP1 0x014 (20)
+      mesa: s_ff1_i32_b64  [writes 232; reads 264]
+      door line 4098: case 20: | {
+BOTH      SOP1 0x015 (21)
+      mesa: s_flbit_i32_b32  [writes 232; reads 232]
+      door line 4111: case 21: | {
+MESA ONLY SOP1 0x016 (22)
+      mesa: s_flbit_i32_b64  [writes 232; reads 264]
+BOTH      SOP1 0x017 (23)
+      mesa: s_flbit_i32  [writes 232; reads 232]
+      door line 4120: case 23: | {
+MESA ONLY SOP1 0x018 (24)
+      mesa: s_flbit_i32_i64  [writes 232; reads 364]
+BOTH      SOP1 0x019 (25)
+      mesa: s_sext_i32_i8  [writes 232; reads 232]
+      door line 4128: case 25: { Value *a = src(ins.src[0]); if (!a) return false; ws(d, ashr(shl(a, c32(24)), c32(24))); return true; }
+BOTH      SOP1 0x01a (26)
+      mesa: s_sext_i32_i16  [writes 232; reads 232]
+      door line 4129: case 26: { Value *a = src(ins.src[0]); if (!a) return false; ws(d, ashr(shl(a, c32(16)), c32(16))); return true; }
+BOTH      SOP1 0x01b (27)
+      mesa: s_bitset0_b32  [writes 232; reads 232,232]
+      door line 4130: case 27: | case 29: | {
+BOTH      SOP1 0x01c (28)
+      mesa: s_bitset0_b64  [writes 264; reads 232,264]
+      door line 4141: case 28: | case 30: | {
+BOTH      SOP1 0x01d (29)
+      mesa: s_bitset1_b32  [writes 232; reads 232,232]
+      door line 4131: case 29: | {
+BOTH      SOP1 0x01e (30)
+      mesa: s_bitset1_b64  [writes 264; reads 232,264]
+      door line 4142: case 30: | {
+BOTH      SOP1 0x01f (31)
+      mesa: s_getpc_b64  [writes 264; reads -]
+      door line 4243: case 31: | // s_getpc_b64: the address of the program's own code. Compilers take it for the upper half of the
+MESA ONLY SOP1 0x020 (32)
+      mesa: s_setpc_b64  [writes -; reads 264]
+MESA ONLY SOP1 0x021 (33)
+      mesa: s_swappc_b64  [writes 264; reads 264]
+MESA ONLY SOP1 0x022 (34)
+      mesa: s_rfe_b64  [writes -; reads 264]
+BOTH      SOP1 0x024 (36)
+      mesa: s_and_saveexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4162: case 36: case 37: case 38: case 39: case 40: case 41: case 42: case 43: | case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x025 (37)
+      mesa: s_or_saveexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4162: case 36: case 37: case 38: case 39: case 40: case 41: case 42: case 43: | case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x026 (38)
+      mesa: s_xor_saveexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4162: case 36: case 37: case 38: case 39: case 40: case 41: case 42: case 43: | case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x027 (39)
+      mesa: s_andn2_saveexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4162: case 36: case 37: case 38: case 39: case 40: case 41: case 42: case 43: | case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x028 (40)
+      mesa: s_orn2_saveexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4162: case 36: case 37: case 38: case 39: case 40: case 41: case 42: case 43: | case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x029 (41)
+      mesa: s_nand_saveexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4162: case 36: case 37: case 38: case 39: case 40: case 41: case 42: case 43: | case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x02a (42)
+      mesa: s_nor_saveexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4162: case 36: case 37: case 38: case 39: case 40: case 41: case 42: case 43: | case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x02b (43)
+      mesa: s_xnor_saveexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4162: case 36: case 37: case 38: case 39: case 40: case 41: case 42: case 43: | case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x02c (44)
+      mesa: s_quadmask_b32  [writes 232,2; reads 232]
+      door line 4204: case 44: | case 45: | {
+BOTH      SOP1 0x02d (45)
+      mesa: s_quadmask_b64  [writes 264,2; reads 264]
+      door line 4205: case 45: | {
+BOTH      SOP1 0x02e (46)
+      mesa: s_movrels_b32  [writes 232; reads 232,3]
+      door line 4251: case 46: case 47: case 48: case 49: case 73: | return refuse_at(ins, "a scalar move through M0 (registers chosen at run time)");
+BOTH      SOP1 0x02f (47)
+      mesa: s_movrels_b64  [writes 264; reads 264,3]
+      door line 4251: case 46: case 47: case 48: case 49: case 73: | return refuse_at(ins, "a scalar move through M0 (registers chosen at run time)");
+BOTH      SOP1 0x030 (48)
+      mesa: s_movreld_b32  [writes 232; reads 232,3]
+      door line 4251: case 46: case 47: case 48: case 49: case 73: | return refuse_at(ins, "a scalar move through M0 (registers chosen at run time)");
+BOTH      SOP1 0x031 (49)
+      mesa: s_movreld_b64  [writes 264; reads 264,3]
+      door line 4251: case 46: case 47: case 48: case 49: case 73: | return refuse_at(ins, "a scalar move through M0 (registers chosen at run time)");
+BOTH      SOP1 0x034 (52)
+      mesa: s_abs_i32  [writes 232,2; reads 232]
+      door line 4152: case 52: | {
+MESA ONLY SOP1 0x035 (53)
+      mesa: s_mov_fed_b32  [writes -; reads -]
+BOTH      SOP1 0x037 (55)
+      mesa: s_andn1_saveexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4163: case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x038 (56)
+      mesa: s_orn1_saveexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4163: case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x039 (57)
+      mesa: s_andn1_wrexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4163: case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x03a (58)
+      mesa: s_andn2_wrexec_b64  [writes 264,2,1; reads 264,1]
+      door line 4163: case 55: case 56: case 57: case 58: | case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x03b (59)
+      mesa: s_bitreplicate_b64_b32  [writes 264; reads 232]
+      door line 4227: case 59: | {
+BOTH      SOP1 0x03c (60)
+      mesa: s_and_saveexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4164: case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x03d (61)
+      mesa: s_or_saveexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4164: case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x03e (62)
+      mesa: s_xor_saveexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4164: case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x03f (63)
+      mesa: s_andn2_saveexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4164: case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x040 (64)
+      mesa: s_orn2_saveexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4164: case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x041 (65)
+      mesa: s_nand_saveexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4164: case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x042 (66)
+      mesa: s_nor_saveexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4164: case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x043 (67)
+      mesa: s_xnor_saveexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4164: case 60: case 61: case 62: case 63: case 64: case 65: case 66: case 67: | case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x044 (68)
+      mesa: s_andn1_saveexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4165: case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x045 (69)
+      mesa: s_orn1_saveexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4165: case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x046 (70)
+      mesa: s_andn1_wrexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4165: case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x047 (71)
+      mesa: s_andn2_wrexec_b32  [writes 232,2,1; reads 232,1]
+      door line 4165: case 68: case 69: case 70: case 71: | {
+BOTH      SOP1 0x049 (73)
+      mesa: s_movrelsd_2_b32  [writes 232; reads 232,3]
+      door line 4251: case 46: case 47: case 48: case 49: case 73: | return refuse_at(ins, "a scalar move through M0 (registers chosen at run time)");
+
+== SOPC (the door's emit_sopc) ==
+MESA ONLY SOPC 0x000 (0)
+      mesa: s_cmp_eq_i32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x001 (1)
+      mesa: s_cmp_lg_i32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x002 (2)
+      mesa: s_cmp_gt_i32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x003 (3)
+      mesa: s_cmp_ge_i32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x004 (4)
+      mesa: s_cmp_lt_i32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x005 (5)
+      mesa: s_cmp_le_i32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x006 (6)
+      mesa: s_cmp_eq_u32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x007 (7)
+      mesa: s_cmp_lg_u32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x008 (8)
+      mesa: s_cmp_gt_u32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x009 (9)
+      mesa: s_cmp_ge_u32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x00a (10)
+      mesa: s_cmp_lt_u32  [writes 2; reads 232,232]
+MESA ONLY SOPC 0x00b (11)
+      mesa: s_cmp_le_u32  [writes 2; reads 232,232]
+BOTH      SOPC 0x00c (12)
+      mesa: s_bitcmp0_b32  [writes 2; reads 232,232]
+      door line 4294: if (op == 12 || op == 13)
+BOTH      SOPC 0x00d (13)
+      mesa: s_bitcmp1_b32  [writes 2; reads 232,232]
+      door line 4294: if (op == 12 || op == 13)
+BOTH      SOPC 0x00e (14)
+      mesa: s_bitcmp0_b64  [writes 2; reads 264,232]
+      door line 4261: if (op == 14 || op == 15)
+BOTH      SOPC 0x00f (15)
+      mesa: s_bitcmp1_b64  [writes 2; reads 264,232]
+      door line 4261: if (op == 14 || op == 15)
+BOTH      SOPC 0x012 (18)
+      mesa: s_cmp_eq_u64  [writes 2; reads 264,264]
+      door line 4271: if (op == 18 || op == 19)
+BOTH      SOPC 0x013 (19)
+      mesa: s_cmp_lg_u64  [writes 2; reads 264,264]
+      door line 4271: if (op == 18 || op == 19)
+
+== SOPK (the door's emit_sopk) ==
+BOTH      SOPK 0x000 (0)
+      mesa: s_movk_i32  [writes 232; reads -]
+      door line 4316: case 0: ws(d, c32(simm)); return true;
+BOTH      SOPK 0x001 (1)
+      mesa: s_version  [writes -; reads -]
+      door line 4317: case 1: return true;  // s_version: no effect
+BOTH      SOPK 0x002 (2)
+      mesa: s_cmovk_i32  [writes 232; reads 232,2]
+      door line 4318: case 2: ws(d, sel(get_scc(), c32(simm), rs(d))); return true;
+BOTH      SOPK 0x003 (3)
+      mesa: s_cmpk_eq_i32  [writes 2; reads 232]
+      door line 4319: case 3: case 4: case 5: case 6: case 7: case 8: | set_scc(icmp(preds[op - 3], rs(d), c32(simm)));
+BOTH      SOPK 0x004 (4)
+      mesa: s_cmpk_lg_i32  [writes 2; reads 232]
+      door line 4319: case 3: case 4: case 5: case 6: case 7: case 8: | set_scc(icmp(preds[op - 3], rs(d), c32(simm)));
+BOTH      SOPK 0x005 (5)
+      mesa: s_cmpk_gt_i32  [writes 2; reads 232]
+      door line 4319: case 3: case 4: case 5: case 6: case 7: case 8: | set_scc(icmp(preds[op - 3], rs(d), c32(simm)));
+BOTH      SOPK 0x006 (6)
+      mesa: s_cmpk_ge_i32  [writes 2; reads 232]
+      door line 4319: case 3: case 4: case 5: case 6: case 7: case 8: | set_scc(icmp(preds[op - 3], rs(d), c32(simm)));
+BOTH      SOPK 0x007 (7)
+      mesa: s_cmpk_lt_i32  [writes 2; reads 232]
+      door line 4319: case 3: case 4: case 5: case 6: case 7: case 8: | set_scc(icmp(preds[op - 3], rs(d), c32(simm)));
+BOTH      SOPK 0x008 (8)
+      mesa: s_cmpk_le_i32  [writes 2; reads 232]
+      door line 4319: case 3: case 4: case 5: case 6: case 7: case 8: | set_scc(icmp(preds[op - 3], rs(d), c32(simm)));
+BOTH      SOPK 0x009 (9)
+      mesa: s_cmpk_eq_u32  [writes 2; reads 232]
+      door line 4322: case 9: case 10: case 11: case 12: case 13: case 14: | set_scc(icmp(preds[op - 3], rs(d), c32(uimm)));
+BOTH      SOPK 0x00a (10)
+      mesa: s_cmpk_lg_u32  [writes 2; reads 232]
+      door line 4322: case 9: case 10: case 11: case 12: case 13: case 14: | set_scc(icmp(preds[op - 3], rs(d), c32(uimm)));
+BOTH      SOPK 0x00b (11)
+      mesa: s_cmpk_gt_u32  [writes 2; reads 232]
+      door line 4322: case 9: case 10: case 11: case 12: case 13: case 14: | set_scc(icmp(preds[op - 3], rs(d), c32(uimm)));
+BOTH      SOPK 0x00c (12)
+      mesa: s_cmpk_ge_u32  [writes 2; reads 232]
+      door line 4322: case 9: case 10: case 11: case 12: case 13: case 14: | set_scc(icmp(preds[op - 3], rs(d), c32(uimm)));
+BOTH      SOPK 0x00d (13)
+      mesa: s_cmpk_lt_u32  [writes 2; reads 232]
+      door line 4322: case 9: case 10: case 11: case 12: case 13: case 14: | set_scc(icmp(preds[op - 3], rs(d), c32(uimm)));
+BOTH      SOPK 0x00e (14)
+      mesa: s_cmpk_le_u32  [writes 2; reads 232]
+      door line 4322: case 9: case 10: case 11: case 12: case 13: case 14: | set_scc(icmp(preds[op - 3], rs(d), c32(uimm)));
+BOTH      SOPK 0x00f (15)
+      mesa: s_addk_i32  [writes 232,2; reads 232]
+      door line 4325: case 15: | {
+BOTH      SOPK 0x010 (16)
+      mesa: s_mulk_i32  [writes 232; reads 232]
+      door line 4335: case 16: ws(d, mul(rs(d), c32(simm))); return true;
+BOTH      SOPK 0x012 (18)
+      mesa: s_getreg_b32  [writes 232; reads -]
+      door line 4354: case 18: return refuse_at(ins, "a read of a hardware register");
+BOTH      SOPK 0x013 (19)
+      mesa: s_setreg_b32  [writes -; reads 232]
+      door line 4337: case 19: case 21: | {
+BOTH      SOPK 0x015 (21)
+      mesa: s_setreg_imm32_b32  [writes -; reads 4]
+      door line 4337: case 19: case 21: | {
+MESA ONLY SOPK 0x016 (22)
+      mesa: s_call_b64  [writes 264; reads -]
+BOTH      SOPK 0x017 (23)
+      mesa: s_waitcnt_vscnt  [writes -; reads 232]
+      door line 4336: case 23: case 24: case 25: case 26: return true;  // waits
+BOTH      SOPK 0x018 (24)
+      mesa: s_waitcnt_vmcnt  [writes -; reads 232]
+      door line 4336: case 23: case 24: case 25: case 26: return true;  // waits
+BOTH      SOPK 0x019 (25)
+      mesa: s_waitcnt_expcnt  [writes -; reads 232]
+      door line 4336: case 23: case 24: case 25: case 26: return true;  // waits
+BOTH      SOPK 0x01a (26)
+      mesa: s_waitcnt_lgkmcnt  [writes -; reads 232]
+      door line 4336: case 23: case 24: case 25: case 26: return true;  // waits
+MESA ONLY SOPK 0x01b (27)
+      mesa: s_subvector_loop_begin  [writes -; reads -]
+MESA ONLY SOPK 0x01c (28)
+      mesa: s_subvector_loop_end  [writes -; reads -]
+
+== SOPP (the door's emit_sopp) ==
+BOTH      SOPP 0x000 (0)
+      mesa: s_nop  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x001 (1)
+      mesa: s_endpgm  [writes -; reads -]
+      door line 4366: case 1: case 27: case 30: case 2: case 4: case 5: case 6: case 7: case 8: case 9: | return true;  // the block's end does it
+BOTH      SOPP 0x002 (2)
+      mesa: s_branch  [writes -; reads -]
+      door line 4366: case 1: case 27: case 30: case 2: case 4: case 5: case 6: case 7: case 8: case 9: | return true;  // the block's end does it
+BOTH      SOPP 0x003 (3)
+      mesa: s_wakeup  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x004 (4)
+      mesa: s_cbranch_scc0  [writes -; reads -]
+      door line 4366: case 1: case 27: case 30: case 2: case 4: case 5: case 6: case 7: case 8: case 9: | return true;  // the block's end does it
+BOTH      SOPP 0x005 (5)
+      mesa: s_cbranch_scc1  [writes -; reads -]
+      door line 4366: case 1: case 27: case 30: case 2: case 4: case 5: case 6: case 7: case 8: case 9: | return true;  // the block's end does it
+BOTH      SOPP 0x006 (6)
+      mesa: s_cbranch_vccz  [writes -; reads -]
+      door line 4366: case 1: case 27: case 30: case 2: case 4: case 5: case 6: case 7: case 8: case 9: | return true;  // the block's end does it
+BOTH      SOPP 0x007 (7)
+      mesa: s_cbranch_vccnz  [writes -; reads -]
+      door line 4366: case 1: case 27: case 30: case 2: case 4: case 5: case 6: case 7: case 8: case 9: | return true;  // the block's end does it
+BOTH      SOPP 0x008 (8)
+      mesa: s_cbranch_execz  [writes -; reads -]
+      door line 4366: case 1: case 27: case 30: case 2: case 4: case 5: case 6: case 7: case 8: case 9: | return true;  // the block's end does it
+BOTH      SOPP 0x009 (9)
+      mesa: s_cbranch_execnz  [writes -; reads -]
+      door line 4366: case 1: case 27: case 30: case 2: case 4: case 5: case 6: case 7: case 8: case 9: | return true;  // the block's end does it
+BOTH      SOPP 0x00a (10)
+      mesa: s_barrier  [writes -; reads -]
+      door line 4370: case 10: | // s_barrier: every wave of the group waits here. On the hardware the program's own waits before it make
+BOTH      SOPP 0x00b (11)
+      mesa: s_setkill  [writes -; reads -]
+      door line 4377: case 11: case 13: case 18: return refuse_at(ins, "a stop of the wave (kill, halt or trap)");
+BOTH      SOPP 0x00c (12)
+      mesa: s_waitcnt  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x00d (13)
+      mesa: s_sethalt  [writes -; reads -]
+      door line 4377: case 11: case 13: case 18: return refuse_at(ins, "a stop of the wave (kill, halt or trap)");
+BOTH      SOPP 0x00e (14)
+      mesa: s_sleep  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x00f (15)
+      mesa: s_setprio  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x010 (16)
+      mesa: s_sendmsg  [writes -; reads -]
+      door line 4376: case 16: case 17: return refuse_at(ins, "a message to the hardware (s_sendmsg)");
+BOTH      SOPP 0x011 (17)
+      mesa: s_sendmsghalt  [writes -; reads -]
+      door line 4376: case 16: case 17: return refuse_at(ins, "a message to the hardware (s_sendmsg)");
+BOTH      SOPP 0x012 (18)
+      mesa: s_trap  [writes -; reads -]
+      door line 4377: case 11: case 13: case 18: return refuse_at(ins, "a stop of the wave (kill, halt or trap)");
+BOTH      SOPP 0x013 (19)
+      mesa: s_icache_inv  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x014 (20)
+      mesa: s_incperflevel  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x015 (21)
+      mesa: s_decperflevel  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x016 (22)
+      mesa: s_ttracedata  [writes -; reads 3]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+MESA ONLY SOPP 0x017 (23)
+      mesa: s_cbranch_cdbgsys  [writes -; reads -]
+MESA ONLY SOPP 0x018 (24)
+      mesa: s_cbranch_cdbguser  [writes -; reads -]
+MESA ONLY SOPP 0x019 (25)
+      mesa: s_cbranch_cdbgsys_or_user  [writes -; reads -]
+MESA ONLY SOPP 0x01a (26)
+      mesa: s_cbranch_cdbgsys_and_user  [writes -; reads -]
+BOTH      SOPP 0x01b (27)
+      mesa: s_endpgm_saved  [writes -; reads -]
+      door line 4366: case 1: case 27: case 30: case 2: case 4: case 5: case 6: case 7: case 8: case 9: | return true;  // the block's end does it
+BOTH      SOPP 0x01e (30)
+      mesa: s_endpgm_ordered_ps_done  [writes -; reads -]
+      door line 4366: case 1: case 27: case 30: case 2: case 4: case 5: case 6: case 7: case 8: case 9: | return true;  // the block's end does it
+BOTH      SOPP 0x01f (31)
+      mesa: s_code_end  [writes -; reads -]
+      door line 4368: case 31: | return true;
+BOTH      SOPP 0x020 (32)
+      mesa: s_inst_prefetch  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x021 (33)
+      mesa: s_clause  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x022 (34)
+      mesa: s_wait_idle  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x023 (35)
+      mesa: s_waitcnt_depctr  [writes -; reads -]
+      door line 4363: case 0: case 3: case 12: case 14: case 15: case 19: case 20: case 21: case 22: case 32: case 33: case 34: case 35: | case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x024 (36)
+      mesa: s_round_mode  [writes -; reads -]
+      door line 4364: case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+BOTH      SOPP 0x025 (37)
+      mesa: s_denorm_mode  [writes -; reads -]
+      door line 4364: case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+MESA ONLY SOPP 0x026 (38)
+      mesa: s_ttracedata_imm  [writes -; reads -]
+DOOR ONLY SOPP 0x028 (40)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 4364: case 36: case 37: case 40: | return true;  // waits, hints, priorities and modes: nothing to do on the PC
+
+== SMEM (the door's emit_smem) ==
+MESA ONLY SMEM 0x000 (0)
+      mesa: s_load_dword  [writes -; reads -]
+MESA ONLY SMEM 0x001 (1)
+      mesa: s_load_dwordx2  [writes -; reads -]
+MESA ONLY SMEM 0x002 (2)
+      mesa: s_load_dwordx4  [writes -; reads -]
+MESA ONLY SMEM 0x003 (3)
+      mesa: s_load_dwordx8  [writes -; reads -]
+MESA ONLY SMEM 0x004 (4)
+      mesa: s_load_dwordx16  [writes -; reads -]
+MESA ONLY SMEM 0x005 (5)
+      mesa: s_scratch_load_dword  [writes -; reads -]
+MESA ONLY SMEM 0x006 (6)
+      mesa: s_scratch_load_dwordx2  [writes -; reads -]
+MESA ONLY SMEM 0x007 (7)
+      mesa: s_scratch_load_dwordx4  [writes -; reads -]
+BOTH      SMEM 0x008 (8)
+      mesa: s_buffer_load_dword  [writes -; reads -]
+      door line 4387: bool buffer = op >= 8 && op <= 12;
+BOTH      SMEM 0x009 (9)
+      mesa: s_buffer_load_dwordx2  [writes -; reads -]
+      door line 4387: bool buffer = op >= 8 && op <= 12;
+BOTH      SMEM 0x00a (10)
+      mesa: s_buffer_load_dwordx4  [writes -; reads -]
+      door line 4387: bool buffer = op >= 8 && op <= 12;
+BOTH      SMEM 0x00b (11)
+      mesa: s_buffer_load_dwordx8  [writes -; reads -]
+      door line 4387: bool buffer = op >= 8 && op <= 12;
+BOTH      SMEM 0x00c (12)
+      mesa: s_buffer_load_dwordx16  [writes -; reads -]
+      door line 4387: bool buffer = op >= 8 && op <= 12;
+MESA ONLY SMEM 0x010 (16)
+      mesa: s_store_dword  [writes -; reads -]
+MESA ONLY SMEM 0x011 (17)
+      mesa: s_store_dwordx2  [writes -; reads -]
+MESA ONLY SMEM 0x012 (18)
+      mesa: s_store_dwordx4  [writes -; reads -]
+MESA ONLY SMEM 0x015 (21)
+      mesa: s_scratch_store_dword  [writes -; reads -]
+MESA ONLY SMEM 0x016 (22)
+      mesa: s_scratch_store_dwordx2  [writes -; reads -]
+MESA ONLY SMEM 0x017 (23)
+      mesa: s_scratch_store_dwordx4  [writes -; reads -]
+MESA ONLY SMEM 0x018 (24)
+      mesa: s_buffer_store_dword  [writes -; reads -]
+MESA ONLY SMEM 0x019 (25)
+      mesa: s_buffer_store_dwordx2  [writes -; reads -]
+MESA ONLY SMEM 0x01a (26)
+      mesa: s_buffer_store_dwordx4  [writes -; reads -]
+MESA ONLY SMEM 0x01f (31)
+      mesa: s_gl1_inv  [writes -; reads -]
+MESA ONLY SMEM 0x020 (32)
+      mesa: s_dcache_inv  [writes -; reads -]
+MESA ONLY SMEM 0x021 (33)
+      mesa: s_dcache_wb  [writes -; reads -]
+MESA ONLY SMEM 0x024 (36)
+      mesa: s_memtime  [writes -; reads -]
+MESA ONLY SMEM 0x025 (37)
+      mesa: s_memrealtime  [writes -; reads -]
+BOTH      SMEM 0x026 (38)
+      mesa: s_atc_probe  [writes -; reads -]
+      door line 4390: if (op == 0x28 || op == 0x29 || op == 0x26 || op == 0x27)
+BOTH      SMEM 0x027 (39)
+      mesa: s_atc_probe_buffer  [writes -; reads -]
+      door line 4390: if (op == 0x28 || op == 0x29 || op == 0x26 || op == 0x27)
+BOTH      SMEM 0x028 (40)
+      mesa: s_dcache_discard  [writes -; reads -]
+      door line 4390: if (op == 0x28 || op == 0x29 || op == 0x26 || op == 0x27)
+BOTH      SMEM 0x029 (41)
+      mesa: s_dcache_discard_x2  [writes -; reads -]
+      door line 4390: if (op == 0x28 || op == 0x29 || op == 0x26 || op == 0x27)
+MESA ONLY SMEM 0x02a (42)
+      mesa: s_get_waveid_in_workgroup  [writes -; reads -]
+MESA ONLY SMEM 0x040 (64)
+      mesa: s_buffer_atomic_swap  [writes -; reads -]
+MESA ONLY SMEM 0x041 (65)
+      mesa: s_buffer_atomic_cmpswap  [writes -; reads -]
+MESA ONLY SMEM 0x042 (66)
+      mesa: s_buffer_atomic_add  [writes -; reads -]
+MESA ONLY SMEM 0x043 (67)
+      mesa: s_buffer_atomic_sub  [writes -; reads -]
+MESA ONLY SMEM 0x044 (68)
+      mesa: s_buffer_atomic_smin  [writes -; reads -]
+MESA ONLY SMEM 0x045 (69)
+      mesa: s_buffer_atomic_umin  [writes -; reads -]
+MESA ONLY SMEM 0x046 (70)
+      mesa: s_buffer_atomic_smax  [writes -; reads -]
+MESA ONLY SMEM 0x047 (71)
+      mesa: s_buffer_atomic_umax  [writes -; reads -]
+MESA ONLY SMEM 0x048 (72)
+      mesa: s_buffer_atomic_and  [writes -; reads -]
+MESA ONLY SMEM 0x049 (73)
+      mesa: s_buffer_atomic_or  [writes -; reads -]
+MESA ONLY SMEM 0x04a (74)
+      mesa: s_buffer_atomic_xor  [writes -; reads -]
+MESA ONLY SMEM 0x04b (75)
+      mesa: s_buffer_atomic_inc  [writes -; reads -]
+MESA ONLY SMEM 0x04c (76)
+      mesa: s_buffer_atomic_dec  [writes -; reads -]
+MESA ONLY SMEM 0x060 (96)
+      mesa: s_buffer_atomic_swap_x2  [writes -; reads -]
+MESA ONLY SMEM 0x061 (97)
+      mesa: s_buffer_atomic_cmpswap_x2  [writes -; reads -]
+MESA ONLY SMEM 0x062 (98)
+      mesa: s_buffer_atomic_add_x2  [writes -; reads -]
+MESA ONLY SMEM 0x063 (99)
+      mesa: s_buffer_atomic_sub_x2  [writes -; reads -]
+MESA ONLY SMEM 0x064 (100)
+      mesa: s_buffer_atomic_smin_x2  [writes -; reads -]
+MESA ONLY SMEM 0x065 (101)
+      mesa: s_buffer_atomic_umin_x2  [writes -; reads -]
+MESA ONLY SMEM 0x066 (102)
+      mesa: s_buffer_atomic_smax_x2  [writes -; reads -]
+MESA ONLY SMEM 0x067 (103)
+      mesa: s_buffer_atomic_umax_x2  [writes -; reads -]
+MESA ONLY SMEM 0x068 (104)
+      mesa: s_buffer_atomic_and_x2  [writes -; reads -]
+MESA ONLY SMEM 0x069 (105)
+      mesa: s_buffer_atomic_or_x2  [writes -; reads -]
+MESA ONLY SMEM 0x06a (106)
+      mesa: s_buffer_atomic_xor_x2  [writes -; reads -]
+MESA ONLY SMEM 0x06b (107)
+      mesa: s_buffer_atomic_inc_x2  [writes -; reads -]
+MESA ONLY SMEM 0x06c (108)
+      mesa: s_buffer_atomic_dec_x2  [writes -; reads -]
+MESA ONLY SMEM 0x080 (128)
+      mesa: s_atomic_swap  [writes -; reads -]
+MESA ONLY SMEM 0x081 (129)
+      mesa: s_atomic_cmpswap  [writes -; reads -]
+MESA ONLY SMEM 0x082 (130)
+      mesa: s_atomic_add  [writes -; reads -]
+MESA ONLY SMEM 0x083 (131)
+      mesa: s_atomic_sub  [writes -; reads -]
+MESA ONLY SMEM 0x084 (132)
+      mesa: s_atomic_smin  [writes -; reads -]
+MESA ONLY SMEM 0x085 (133)
+      mesa: s_atomic_umin  [writes -; reads -]
+MESA ONLY SMEM 0x086 (134)
+      mesa: s_atomic_smax  [writes -; reads -]
+MESA ONLY SMEM 0x087 (135)
+      mesa: s_atomic_umax  [writes -; reads -]
+MESA ONLY SMEM 0x088 (136)
+      mesa: s_atomic_and  [writes -; reads -]
+MESA ONLY SMEM 0x089 (137)
+      mesa: s_atomic_or  [writes -; reads -]
+MESA ONLY SMEM 0x08a (138)
+      mesa: s_atomic_xor  [writes -; reads -]
+MESA ONLY SMEM 0x08b (139)
+      mesa: s_atomic_inc  [writes -; reads -]
+MESA ONLY SMEM 0x08c (140)
+      mesa: s_atomic_dec  [writes -; reads -]
+MESA ONLY SMEM 0x0a0 (160)
+      mesa: s_atomic_swap_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0a1 (161)
+      mesa: s_atomic_cmpswap_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0a2 (162)
+      mesa: s_atomic_add_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0a3 (163)
+      mesa: s_atomic_sub_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0a4 (164)
+      mesa: s_atomic_smin_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0a5 (165)
+      mesa: s_atomic_umin_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0a6 (166)
+      mesa: s_atomic_smax_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0a7 (167)
+      mesa: s_atomic_umax_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0a8 (168)
+      mesa: s_atomic_and_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0a9 (169)
+      mesa: s_atomic_or_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0aa (170)
+      mesa: s_atomic_xor_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0ab (171)
+      mesa: s_atomic_inc_x2  [writes -; reads -]
+MESA ONLY SMEM 0x0ac (172)
+      mesa: s_atomic_dec_x2  [writes -; reads -]
+
+== VOP3 (the door's emit_vop) ==
+BOTH      VOP3 0x000 (0)
+      mesa: v_cmp_f_f32  [writes 11; reads 432,432]
+      door line 4910: case 0: return cb(false);
+BOTH      VOP3 0x001 (1)
+      mesa: v_cmp_lt_f32  [writes 11; reads 432,432]
+      door line 4911: case 1: return icmp(is_signed ? Instruction::ICMP_SLT : Instruction::ICMP_ULT, a, b);
+BOTH      VOP3 0x002 (2)
+      mesa: v_cmp_eq_f32  [writes 11; reads 432,432]
+      door line 4912: case 2: return icmp(Instruction::ICMP_EQ, a, b);
+BOTH      VOP3 0x003 (3)
+      mesa: v_cmp_le_f32  [writes 11; reads 432,432]
+      door line 4913: case 3: return icmp(is_signed ? Instruction::ICMP_SLE : Instruction::ICMP_ULE, a, b);
+BOTH      VOP3 0x004 (4)
+      mesa: v_cmp_gt_f32  [writes 11; reads 432,432]
+      door line 4914: case 4: return icmp(is_signed ? Instruction::ICMP_SGT : Instruction::ICMP_UGT, a, b);
+BOTH      VOP3 0x005 (5)
+      mesa: v_cmp_lg_f32  [writes 11; reads 432,432]
+      door line 4915: case 5: return icmp(Instruction::ICMP_NE, a, b);
+BOTH      VOP3 0x006 (6)
+      mesa: v_cmp_ge_f32  [writes 11; reads 432,432]
+      door line 4916: case 6: return icmp(is_signed ? Instruction::ICMP_SGE : Instruction::ICMP_UGE, a, b);
+MESA ONLY VOP3 0x007 (7)
+      mesa: v_cmp_o_f32  [writes 11; reads 432,432]
+MESA ONLY VOP3 0x008 (8)
+      mesa: v_cmp_u_f32  [writes 11; reads 432,432]
+MESA ONLY VOP3 0x009 (9)
+      mesa: v_cmp_nge_f32  [writes 11; reads 432,432]
+MESA ONLY VOP3 0x00a (10)
+      mesa: v_cmp_nlg_f32  [writes 11; reads 432,432]
+MESA ONLY VOP3 0x00b (11)
+      mesa: v_cmp_ngt_f32  [writes 11; reads 432,432]
+MESA ONLY VOP3 0x00c (12)
+      mesa: v_cmp_nle_f32  [writes 11; reads 432,432]
+MESA ONLY VOP3 0x00d (13)
+      mesa: v_cmp_neq_f32  [writes 11; reads 432,432]
+MESA ONLY VOP3 0x00e (14)
+      mesa: v_cmp_nlt_f32  [writes 11; reads 432,432]
+MESA ONLY VOP3 0x00f (15)
+      mesa: v_cmp_tru_f32  [writes 11; reads 432,432]
+MESA ONLY VOP3 0x010 (16)
+      mesa: v_cmpx_f_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x011 (17)
+      mesa: v_cmpx_lt_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x012 (18)
+      mesa: v_cmpx_eq_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x013 (19)
+      mesa: v_cmpx_le_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x014 (20)
+      mesa: v_cmpx_gt_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x015 (21)
+      mesa: v_cmpx_lg_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x016 (22)
+      mesa: v_cmpx_ge_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x017 (23)
+      mesa: v_cmpx_o_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x018 (24)
+      mesa: v_cmpx_u_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x019 (25)
+      mesa: v_cmpx_nge_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x01a (26)
+      mesa: v_cmpx_nlg_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x01b (27)
+      mesa: v_cmpx_ngt_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x01c (28)
+      mesa: v_cmpx_nle_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x01d (29)
+      mesa: v_cmpx_neq_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x01e (30)
+      mesa: v_cmpx_nlt_f32  [writes 1; reads 432,432]
+MESA ONLY VOP3 0x01f (31)
+      mesa: v_cmpx_tru_f32  [writes 1; reads 432,432]
+BOTH      VOP3 0x020 (32)
+      mesa: v_cmp_f_f64  [writes 11; reads 464,464]
+      door line 4528: if (ins.opcode == 0x20)
+MESA ONLY VOP3 0x021 (33)
+      mesa: v_cmp_lt_f64  [writes 11; reads 464,464]
+BOTH      VOP3 0x022 (34)
+      mesa: v_cmp_eq_f64  [writes 11; reads 464,464]
+      door line 4535: wv(d, ins.opcode == 0x22 ? bor(band(old, c32(0xffff)), shl(h, c32(16))) : bor(band(old, c32(0xffff0000u)), h));
+MESA ONLY VOP3 0x023 (35)
+      mesa: v_cmp_le_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x024 (36)
+      mesa: v_cmp_gt_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x025 (37)
+      mesa: v_cmp_lg_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x026 (38)
+      mesa: v_cmp_ge_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x027 (39)
+      mesa: v_cmp_o_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x028 (40)
+      mesa: v_cmp_u_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x029 (41)
+      mesa: v_cmp_nge_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x02a (42)
+      mesa: v_cmp_nlg_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x02b (43)
+      mesa: v_cmp_ngt_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x02c (44)
+      mesa: v_cmp_nle_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x02d (45)
+      mesa: v_cmp_neq_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x02e (46)
+      mesa: v_cmp_nlt_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x02f (47)
+      mesa: v_cmp_tru_f64  [writes 11; reads 464,464]
+MESA ONLY VOP3 0x030 (48)
+      mesa: v_cmpx_f_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x031 (49)
+      mesa: v_cmpx_lt_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x032 (50)
+      mesa: v_cmpx_eq_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x033 (51)
+      mesa: v_cmpx_le_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x034 (52)
+      mesa: v_cmpx_gt_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x035 (53)
+      mesa: v_cmpx_lg_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x036 (54)
+      mesa: v_cmpx_ge_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x037 (55)
+      mesa: v_cmpx_o_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x038 (56)
+      mesa: v_cmpx_u_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x039 (57)
+      mesa: v_cmpx_nge_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x03a (58)
+      mesa: v_cmpx_nlg_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x03b (59)
+      mesa: v_cmpx_ngt_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x03c (60)
+      mesa: v_cmpx_nle_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x03d (61)
+      mesa: v_cmpx_neq_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x03e (62)
+      mesa: v_cmpx_nlt_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x03f (63)
+      mesa: v_cmpx_tru_f64  [writes 1; reads 464,464]
+MESA ONLY VOP3 0x080 (128)
+      mesa: v_cmp_f_i32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x081 (129)
+      mesa: v_cmp_lt_i32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x082 (130)
+      mesa: v_cmp_eq_i32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x083 (131)
+      mesa: v_cmp_le_i32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x084 (132)
+      mesa: v_cmp_gt_i32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x085 (133)
+      mesa: v_cmp_lg_i32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x086 (134)
+      mesa: v_cmp_ge_i32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x087 (135)
+      mesa: v_cmp_tru_i32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x088 (136)
+      mesa: v_cmp_class_f32  [writes 11; reads 432,232]
+MESA ONLY VOP3 0x089 (137)
+      mesa: v_cmp_lt_i16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x08a (138)
+      mesa: v_cmp_eq_i16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x08b (139)
+      mesa: v_cmp_le_i16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x08c (140)
+      mesa: v_cmp_gt_i16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x08d (141)
+      mesa: v_cmp_lg_i16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x08e (142)
+      mesa: v_cmp_ge_i16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x08f (143)
+      mesa: v_cmp_class_f16  [writes 11; reads 416,216]
+MESA ONLY VOP3 0x090 (144)
+      mesa: v_cmpx_f_i32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x091 (145)
+      mesa: v_cmpx_lt_i32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x092 (146)
+      mesa: v_cmpx_eq_i32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x093 (147)
+      mesa: v_cmpx_le_i32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x094 (148)
+      mesa: v_cmpx_gt_i32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x095 (149)
+      mesa: v_cmpx_lg_i32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x096 (150)
+      mesa: v_cmpx_ge_i32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x097 (151)
+      mesa: v_cmpx_tru_i32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x098 (152)
+      mesa: v_cmpx_class_f32  [writes 1; reads 432,232]
+MESA ONLY VOP3 0x099 (153)
+      mesa: v_cmpx_lt_i16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x09a (154)
+      mesa: v_cmpx_eq_i16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x09b (155)
+      mesa: v_cmpx_le_i16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x09c (156)
+      mesa: v_cmpx_gt_i16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x09d (157)
+      mesa: v_cmpx_lg_i16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x09e (158)
+      mesa: v_cmpx_ge_i16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x09f (159)
+      mesa: v_cmpx_class_f16  [writes 1; reads 416,216]
+MESA ONLY VOP3 0x0a0 (160)
+      mesa: v_cmp_f_i64  [writes 11; reads 364,364]
+MESA ONLY VOP3 0x0a1 (161)
+      mesa: v_cmp_lt_i64  [writes 11; reads 364,364]
+MESA ONLY VOP3 0x0a2 (162)
+      mesa: v_cmp_eq_i64  [writes 11; reads 364,364]
+MESA ONLY VOP3 0x0a3 (163)
+      mesa: v_cmp_le_i64  [writes 11; reads 364,364]
+MESA ONLY VOP3 0x0a4 (164)
+      mesa: v_cmp_gt_i64  [writes 11; reads 364,364]
+MESA ONLY VOP3 0x0a5 (165)
+      mesa: v_cmp_lg_i64  [writes 11; reads 364,364]
+MESA ONLY VOP3 0x0a6 (166)
+      mesa: v_cmp_ge_i64  [writes 11; reads 364,364]
+MESA ONLY VOP3 0x0a7 (167)
+      mesa: v_cmp_tru_i64  [writes 11; reads 364,364]
+MESA ONLY VOP3 0x0a8 (168)
+      mesa: v_cmp_class_f64  [writes 11; reads 464,232]
+MESA ONLY VOP3 0x0a9 (169)
+      mesa: v_cmp_lt_u16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x0aa (170)
+      mesa: v_cmp_eq_u16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x0ab (171)
+      mesa: v_cmp_le_u16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x0ac (172)
+      mesa: v_cmp_gt_u16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x0ad (173)
+      mesa: v_cmp_lg_u16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x0ae (174)
+      mesa: v_cmp_ge_u16  [writes 11; reads 216,216]
+MESA ONLY VOP3 0x0b0 (176)
+      mesa: v_cmpx_f_i64  [writes 1; reads 364,364]
+MESA ONLY VOP3 0x0b1 (177)
+      mesa: v_cmpx_lt_i64  [writes 1; reads 364,364]
+MESA ONLY VOP3 0x0b2 (178)
+      mesa: v_cmpx_eq_i64  [writes 1; reads 364,364]
+MESA ONLY VOP3 0x0b3 (179)
+      mesa: v_cmpx_le_i64  [writes 1; reads 364,364]
+MESA ONLY VOP3 0x0b4 (180)
+      mesa: v_cmpx_gt_i64  [writes 1; reads 364,364]
+MESA ONLY VOP3 0x0b5 (181)
+      mesa: v_cmpx_lg_i64  [writes 1; reads 364,364]
+MESA ONLY VOP3 0x0b6 (182)
+      mesa: v_cmpx_ge_i64  [writes 1; reads 364,364]
+MESA ONLY VOP3 0x0b7 (183)
+      mesa: v_cmpx_tru_i64  [writes 1; reads 364,364]
+MESA ONLY VOP3 0x0b8 (184)
+      mesa: v_cmpx_class_f64  [writes 1; reads 464,232]
+MESA ONLY VOP3 0x0b9 (185)
+      mesa: v_cmpx_lt_u16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x0ba (186)
+      mesa: v_cmpx_eq_u16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x0bb (187)
+      mesa: v_cmpx_le_u16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x0bc (188)
+      mesa: v_cmpx_gt_u16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x0bd (189)
+      mesa: v_cmpx_lg_u16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x0be (190)
+      mesa: v_cmpx_ge_u16  [writes 1; reads 216,216]
+MESA ONLY VOP3 0x0c0 (192)
+      mesa: v_cmp_f_u32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x0c1 (193)
+      mesa: v_cmp_lt_u32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x0c2 (194)
+      mesa: v_cmp_eq_u32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x0c3 (195)
+      mesa: v_cmp_le_u32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x0c4 (196)
+      mesa: v_cmp_gt_u32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x0c5 (197)
+      mesa: v_cmp_lg_u32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x0c6 (198)
+      mesa: v_cmp_ge_u32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x0c7 (199)
+      mesa: v_cmp_tru_u32  [writes 11; reads 232,232]
+MESA ONLY VOP3 0x0c8 (200)
+      mesa: v_cmp_f_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0c9 (201)
+      mesa: v_cmp_lt_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0ca (202)
+      mesa: v_cmp_eq_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0cb (203)
+      mesa: v_cmp_le_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0cc (204)
+      mesa: v_cmp_gt_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0cd (205)
+      mesa: v_cmp_lg_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0ce (206)
+      mesa: v_cmp_ge_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0cf (207)
+      mesa: v_cmp_o_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0d0 (208)
+      mesa: v_cmpx_f_u32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x0d1 (209)
+      mesa: v_cmpx_lt_u32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x0d2 (210)
+      mesa: v_cmpx_eq_u32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x0d3 (211)
+      mesa: v_cmpx_le_u32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x0d4 (212)
+      mesa: v_cmpx_gt_u32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x0d5 (213)
+      mesa: v_cmpx_lg_u32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x0d6 (214)
+      mesa: v_cmpx_ge_u32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x0d7 (215)
+      mesa: v_cmpx_tru_u32  [writes 1; reads 232,232]
+MESA ONLY VOP3 0x0d8 (216)
+      mesa: v_cmpx_f_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0d9 (217)
+      mesa: v_cmpx_lt_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0da (218)
+      mesa: v_cmpx_eq_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0db (219)
+      mesa: v_cmpx_le_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0dc (220)
+      mesa: v_cmpx_gt_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0dd (221)
+      mesa: v_cmpx_lg_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0de (222)
+      mesa: v_cmpx_ge_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0df (223)
+      mesa: v_cmpx_o_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0e0 (224)
+      mesa: v_cmp_f_u64  [writes 11; reads 264,264]
+MESA ONLY VOP3 0x0e1 (225)
+      mesa: v_cmp_lt_u64  [writes 11; reads 264,264]
+MESA ONLY VOP3 0x0e2 (226)
+      mesa: v_cmp_eq_u64  [writes 11; reads 264,264]
+MESA ONLY VOP3 0x0e3 (227)
+      mesa: v_cmp_le_u64  [writes 11; reads 264,264]
+MESA ONLY VOP3 0x0e4 (228)
+      mesa: v_cmp_gt_u64  [writes 11; reads 264,264]
+MESA ONLY VOP3 0x0e5 (229)
+      mesa: v_cmp_lg_u64  [writes 11; reads 264,264]
+MESA ONLY VOP3 0x0e6 (230)
+      mesa: v_cmp_ge_u64  [writes 11; reads 264,264]
+MESA ONLY VOP3 0x0e7 (231)
+      mesa: v_cmp_tru_u64  [writes 11; reads 264,264]
+MESA ONLY VOP3 0x0e8 (232)
+      mesa: v_cmp_u_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0e9 (233)
+      mesa: v_cmp_nge_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0ea (234)
+      mesa: v_cmp_nlg_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0eb (235)
+      mesa: v_cmp_ngt_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0ec (236)
+      mesa: v_cmp_nle_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0ed (237)
+      mesa: v_cmp_neq_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0ee (238)
+      mesa: v_cmp_nlt_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0ef (239)
+      mesa: v_cmp_tru_f16  [writes 11; reads 416,416]
+MESA ONLY VOP3 0x0f0 (240)
+      mesa: v_cmpx_f_u64  [writes 1; reads 264,264]
+MESA ONLY VOP3 0x0f1 (241)
+      mesa: v_cmpx_lt_u64  [writes 1; reads 264,264]
+MESA ONLY VOP3 0x0f2 (242)
+      mesa: v_cmpx_eq_u64  [writes 1; reads 264,264]
+MESA ONLY VOP3 0x0f3 (243)
+      mesa: v_cmpx_le_u64  [writes 1; reads 264,264]
+MESA ONLY VOP3 0x0f4 (244)
+      mesa: v_cmpx_gt_u64  [writes 1; reads 264,264]
+MESA ONLY VOP3 0x0f5 (245)
+      mesa: v_cmpx_lg_u64  [writes 1; reads 264,264]
+MESA ONLY VOP3 0x0f6 (246)
+      mesa: v_cmpx_ge_u64  [writes 1; reads 264,264]
+MESA ONLY VOP3 0x0f7 (247)
+      mesa: v_cmpx_tru_u64  [writes 1; reads 264,264]
+MESA ONLY VOP3 0x0f8 (248)
+      mesa: v_cmpx_u_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0f9 (249)
+      mesa: v_cmpx_nge_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0fa (250)
+      mesa: v_cmpx_nlg_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0fb (251)
+      mesa: v_cmpx_ngt_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0fc (252)
+      mesa: v_cmpx_nle_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0fd (253)
+      mesa: v_cmpx_neq_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0fe (254)
+      mesa: v_cmpx_nlt_f16  [writes 1; reads 416,416]
+MESA ONLY VOP3 0x0ff (255)
+      mesa: v_cmpx_tru_f16  [writes 1; reads 416,416]
+BOTH      VOP3 0x101 (257)
+      mesa: v_cndmask_b32  [writes 232; reads 232,232,11]
+      door line 5018: case 0x101: | {
+MESA ONLY VOP3 0x102 (258)
+      mesa: v_dot2c_f32_f16  [writes 432; reads 416,416,432]
+BOTH      VOP3 0x103 (259)
+      mesa: v_add_f32  [writes 432; reads 432,432]
+      door line 5030: case 0x103: return put(fout(fbin(Instruction::FAdd, fsrc(0), fsrc(1))));
+BOTH      VOP3 0x104 (260)
+      mesa: v_sub_f32  [writes 432; reads 432,432]
+      door line 5031: case 0x104: return put(fout(fbin(Instruction::FSub, fsrc(0), fsrc(1))));
+BOTH      VOP3 0x105 (261)
+      mesa: v_subrev_f32  [writes 432; reads 432,432]
+      door line 5032: case 0x105: return put(fout(fbin(Instruction::FSub, fsrc(1), fsrc(0))));
+MESA ONLY VOP3 0x106 (262)
+      mesa: v_fmac_legacy_f32  [writes 432; reads 432,432,432]
+      mesa: v_mac_legacy_f32  [writes 432; reads 432,432,432]
+BOTH      VOP3 0x107 (263)
+      mesa: v_mul_legacy_f32  [writes 432; reads 432,432]
+      door line 5033: case 0x107: | {
+BOTH      VOP3 0x108 (264)
+      mesa: v_mul_f32  [writes 432; reads 432,432]
+      door line 5040: case 0x108: return put(fout(fbin(Instruction::FMul, fsrc(0), fsrc(1))));
+BOTH      VOP3 0x109 (265)
+      mesa: v_mul_i32_i24  [writes 232; reads 232,232]
+      door line 5041: case 0x109: | case 0x10a: | case 0x10b: | case 0x10c: | {
+BOTH      VOP3 0x10a (266)
+      mesa: v_mul_hi_i32_i24  [writes 232; reads 232,232]
+      door line 5042: case 0x10a: | case 0x10b: | case 0x10c: | {
+BOTH      VOP3 0x10b (267)
+      mesa: v_mul_u32_u24  [writes 232; reads 232,232]
+      door line 5043: case 0x10b: | case 0x10c: | {
+BOTH      VOP3 0x10c (268)
+      mesa: v_mul_hi_u32_u24  [writes 232; reads 232,232]
+      door line 5044: case 0x10c: | {
+MESA ONLY VOP3 0x10d (269)
+      mesa: v_dot4c_i32_i8  [writes 232; reads 216,216,232]
+BOTH      VOP3 0x10f (271)
+      mesa: v_min_f32  [writes 432; reads 432,432]
+      door line 5053: case 0x10f: return put(fout(d2(DXIL::Op::FMin, fsrc(0), fsrc(1))));
+BOTH      VOP3 0x110 (272)
+      mesa: v_max_f32  [writes 432; reads 432,432]
+      door line 5054: case 0x110: return put(fout(d2(DXIL::Op::FMax, fsrc(0), fsrc(1))));
+BOTH      VOP3 0x111 (273)
+      mesa: v_min_i32  [writes 232; reads 232,232]
+      door line 5055: case 0x111: return put(i2(DXIL::Op::IMin, s[0], s[1]));
+BOTH      VOP3 0x112 (274)
+      mesa: v_max_i32  [writes 232; reads 232,232]
+      door line 5056: case 0x112: return put(i2(DXIL::Op::IMax, s[0], s[1]));
+BOTH      VOP3 0x113 (275)
+      mesa: v_min_u32  [writes 232; reads 232,232]
+      door line 5057: case 0x113: return put(i2(DXIL::Op::UMin, s[0], s[1]));
+BOTH      VOP3 0x114 (276)
+      mesa: v_max_u32  [writes 232; reads 232,232]
+      door line 5058: case 0x114: return put(i2(DXIL::Op::UMax, s[0], s[1]));
+BOTH      VOP3 0x116 (278)
+      mesa: v_lshrrev_b32  [writes 232; reads 232,232]
+      door line 5059: case 0x116: return put(lshr(s[1], band(s[0], c32(31))));
+BOTH      VOP3 0x118 (280)
+      mesa: v_ashrrev_i32  [writes 232; reads 232,232]
+      door line 5060: case 0x118: return put(ashr(s[1], band(s[0], c32(31))));
+BOTH      VOP3 0x11a (282)
+      mesa: v_lshlrev_b32  [writes 232; reads 232,232]
+      door line 5061: case 0x11a: return put(shl(s[1], band(s[0], c32(31))));
+BOTH      VOP3 0x11b (283)
+      mesa: v_and_b32  [writes 232; reads 232,232]
+      door line 5062: case 0x11b: return put(band(s[0], s[1]));
+BOTH      VOP3 0x11c (284)
+      mesa: v_or_b32  [writes 232; reads 232,232]
+      door line 5063: case 0x11c: return put(bor(s[0], s[1]));
+BOTH      VOP3 0x11d (285)
+      mesa: v_xor_b32  [writes 232; reads 232,232]
+      door line 5064: case 0x11d: return put(bxor(s[0], s[1]));
+BOTH      VOP3 0x11e (286)
+      mesa: v_xnor_b32  [writes 232; reads 232,232]
+      door line 5065: case 0x11e: return put(bnot(bxor(s[0], s[1])));
+BOTH      VOP3 0x11f (287)
+      mesa: v_mac_f32  [writes 432; reads 432,432,432]
+      door line 5066: case 0x11f: | case 0x12b: | {
+BOTH      VOP3 0x120 (288)
+      mesa: v_madmk_f32  [writes 432; reads 432,432,4]
+      door line 5075: case 0x120: | case 0x12c: | {
+BOTH      VOP3 0x121 (289)
+      mesa: v_madak_f32  [writes 432; reads 432,432,4]
+      door line 5084: case 0x121: | case 0x12d: | {
+BOTH      VOP3 0x125 (293)
+      mesa: v_add_u32  [writes 232; reads 232,232]
+      door line 5092: case 0x125: return put(add(s[0], s[1]));
+BOTH      VOP3 0x126 (294)
+      mesa: v_sub_u32  [writes 232; reads 232,232]
+      door line 5093: case 0x126: return put(sub(s[0], s[1]));
+BOTH      VOP3 0x127 (295)
+      mesa: v_subrev_u32  [writes 232; reads 232,232]
+      door line 5094: case 0x127: return put(sub(s[1], s[0]));
+BOTH      VOP3 0x128 (296)
+      mesa: v_addc_co_u32  [writes 232,11; reads 232,232,11]
+      door line 5095: case 0x128: | case 0x129: | case 0x12a: | {
+BOTH      VOP3 0x129 (297)
+      mesa: v_subb_co_u32  [writes 232,11; reads 232,232,11]
+      door line 5096: case 0x129: | case 0x12a: | {
+BOTH      VOP3 0x12a (298)
+      mesa: v_subbrev_co_u32  [writes 232,11; reads 232,232,11]
+      door line 5097: case 0x12a: | {
+BOTH      VOP3 0x12b (299)
+      mesa: v_fmac_f32  [writes 432; reads 432,432,432]
+      door line 5067: case 0x12b: | {
+BOTH      VOP3 0x12c (300)
+      mesa: v_fmamk_f32  [writes 432; reads 432,432,4]
+      door line 5076: case 0x12c: | {
+BOTH      VOP3 0x12d (301)
+      mesa: v_fmaak_f32  [writes 432; reads 432,432,4]
+      door line 5085: case 0x12d: | {
+BOTH      VOP3 0x12f (303)
+      mesa: v_cvt_pkrtz_f16_f32  [writes 416; reads 432,432]
+      door line 5113: case 0x12f: | {
+BOTH      VOP3 0x132 (306)
+      mesa: v_add_f16  [writes 416; reads 416,416]
+      door line 5119: case 0x132: return put16(fout16(fbin(Instruction::FAdd, fsrc16(0), fsrc16(1))));
+BOTH      VOP3 0x133 (307)
+      mesa: v_sub_f16  [writes 416; reads 416,416]
+      door line 5120: case 0x133: return put16(fout16(fbin(Instruction::FSub, fsrc16(0), fsrc16(1))));
+BOTH      VOP3 0x134 (308)
+      mesa: v_subrev_f16  [writes 416; reads 416,416]
+      door line 5121: case 0x134: return put16(fout16(fbin(Instruction::FSub, fsrc16(1), fsrc16(0))));
+BOTH      VOP3 0x135 (309)
+      mesa: v_mul_f16  [writes 416; reads 416,416]
+      door line 5122: case 0x135: return put16(fout16(fbin(Instruction::FMul, fsrc16(0), fsrc16(1))));
+BOTH      VOP3 0x136 (310)
+      mesa: v_fmac_f16  [writes 416; reads 416,416,416]
+      door line 5123: case 0x136: | {
+MESA ONLY VOP3 0x137 (311)
+      mesa: v_fmamk_f16  [writes 416; reads 416,416,4]
+MESA ONLY VOP3 0x138 (312)
+      mesa: v_fmaak_f16  [writes 416; reads 416,416,4]
+BOTH      VOP3 0x139 (313)
+      mesa: v_max_f16  [writes 416; reads 416,416]
+      door line 5128: case 0x139: return put16(fout16(d2(DXIL::Op::FMax, fsrc16(0), fsrc16(1))));
+BOTH      VOP3 0x13a (314)
+      mesa: v_min_f16  [writes 416; reads 416,416]
+      door line 5129: case 0x13a: return put16(fout16(d2(DXIL::Op::FMin, fsrc16(0), fsrc16(1))));
+MESA ONLY VOP3 0x13b (315)
+      mesa: v_ldexp_f16  [writes 416; reads 416,216]
+MESA ONLY VOP3 0x13c (316)
+      mesa: v_pk_fmac_f16  [writes 416; reads 416,416,416]
+BOTH      VOP3 0x140 (320)
+      mesa: v_mad_legacy_f32  [writes 432; reads 432,432,432]
+      mesa: v_fma_legacy_f32  [writes 432; reads 432,432,432]
+      door line 5259: case 0x140: case 0x14b: return put(fout(dx(DXIL::Op::Fma, t_f32(), t_f32(), { fsrc(0), fsrc(1), fsrc(2) })));
+BOTH      VOP3 0x141 (321)
+      mesa: v_mad_f32  [writes 432; reads 432,432,432]
+      door line 5258: case 0x141: return put(fout(fbin(Instruction::FAdd, fbin(Instruction::FMul, fsrc(0), fsrc(1)), fsrc(2))));
+BOTH      VOP3 0x142 (322)
+      mesa: v_mad_i32_i24  [writes 232; reads 232,232,232]
+      door line 5260: case 0x142: | case 0x143: | {
+BOTH      VOP3 0x143 (323)
+      mesa: v_mad_u32_u24  [writes 232; reads 232,232,232]
+      door line 5261: case 0x143: | {
+BOTH      VOP3 0x144 (324)
+      mesa: v_cubeid_f32  [writes 432; reads 432,432,432]
+      door line 5523: case 0x150: case 0x144: case 0x145: case 0x146: case 0x147: | return refuse_at(ins, "a cube-map coordinate instruction");
+BOTH      VOP3 0x145 (325)
+      mesa: v_cubesc_f32  [writes 432; reads 432,432,432]
+      door line 5523: case 0x150: case 0x144: case 0x145: case 0x146: case 0x147: | return refuse_at(ins, "a cube-map coordinate instruction");
+BOTH      VOP3 0x146 (326)
+      mesa: v_cubetc_f32  [writes 432; reads 432,432,432]
+      door line 5523: case 0x150: case 0x144: case 0x145: case 0x146: case 0x147: | return refuse_at(ins, "a cube-map coordinate instruction");
+BOTH      VOP3 0x147 (327)
+      mesa: v_cubema_f32  [writes 432; reads 432,432,432]
+      door line 5523: case 0x150: case 0x144: case 0x145: case 0x146: case 0x147: | return refuse_at(ins, "a cube-map coordinate instruction");
+BOTH      VOP3 0x148 (328)
+      mesa: v_bfe_u32  [writes 232; reads 232,232,232]
+      door line 5267: case 0x148: | case 0x149: | {
+BOTH      VOP3 0x149 (329)
+      mesa: v_bfe_i32  [writes 232; reads 232,232,232]
+      door line 5268: case 0x149: | {
+BOTH      VOP3 0x14a (330)
+      mesa: v_bfi_b32  [writes 232; reads 232,232,232]
+      door line 5279: case 0x14a: return put(bor(band(s[0], s[1]), band(bnot(s[0]), s[2])));
+BOTH      VOP3 0x14b (331)
+      mesa: v_fma_f32  [writes 432; reads 432,432,432]
+      door line 5259: case 0x140: case 0x14b: return put(fout(dx(DXIL::Op::Fma, t_f32(), t_f32(), { fsrc(0), fsrc(1), fsrc(2) })));
+MESA ONLY VOP3 0x14c (332)
+      mesa: v_fma_f64  [writes 464; reads 464,464,464]
+MESA ONLY VOP3 0x14d (333)
+      mesa: v_lerp_u8  [writes 232; reads 232,232,232]
+BOTH      VOP3 0x14e (334)
+      mesa: v_alignbit_b32  [writes 232; reads 232,232,216]
+      door line 5280: case 0x14e: | {
+BOTH      VOP3 0x14f (335)
+      mesa: v_alignbyte_b32  [writes 232; reads 232,232,216]
+      door line 5285: case 0x14f: return put(lo32(lshr(pair64(s[1], s[0]), zext64(mul(band(s[2], c32(3)), c32(8))))));
+BOTH      VOP3 0x150 (336)
+      mesa: v_mullit_f32  [writes 432; reads 432,432,432]
+      door line 5523: case 0x150: case 0x144: case 0x145: case 0x146: case 0x147: | return refuse_at(ins, "a cube-map coordinate instruction");
+BOTH      VOP3 0x151 (337)
+      mesa: v_min3_f32  [writes 432; reads 432,432,432]
+      door line 5286: case 0x151: return put(fout(xbox("xbox.Min3_F32", t_f32(), { fsrc(0), fsrc(1), fsrc(2) })));
+BOTH      VOP3 0x152 (338)
+      mesa: v_min3_i32  [writes 232; reads 232,232,232]
+      door line 5292: case 0x152: return put(i2(DXIL::Op::IMin, i2(DXIL::Op::IMin, s[0], s[1]), s[2]));
+BOTH      VOP3 0x153 (339)
+      mesa: v_min3_u32  [writes 232; reads 232,232,232]
+      door line 5289: case 0x153: return put(xbox("xbox.Min3_U32", t_i32(), { s[0], s[1], s[2] }));
+BOTH      VOP3 0x154 (340)
+      mesa: v_max3_f32  [writes 432; reads 432,432,432]
+      door line 5287: case 0x154: return put(fout(xbox("xbox.Max3_F32", t_f32(), { fsrc(0), fsrc(1), fsrc(2) })));
+BOTH      VOP3 0x155 (341)
+      mesa: v_max3_i32  [writes 232; reads 232,232,232]
+      door line 5293: case 0x155: return put(i2(DXIL::Op::IMax, i2(DXIL::Op::IMax, s[0], s[1]), s[2]));
+BOTH      VOP3 0x156 (342)
+      mesa: v_max3_u32  [writes 232; reads 232,232,232]
+      door line 5290: case 0x156: return put(xbox("xbox.Max3_U32", t_i32(), { s[0], s[1], s[2] }));
+BOTH      VOP3 0x157 (343)
+      mesa: v_med3_f32  [writes 432; reads 432,432,432]
+      door line 5288: case 0x157: return put(fout(xbox("xbox.Med3_F32", t_f32(), { fsrc(0), fsrc(1), fsrc(2) })));
+BOTH      VOP3 0x158 (344)
+      mesa: v_med3_i32  [writes 232; reads 232,232,232]
+      door line 5294: case 0x158: | {
+BOTH      VOP3 0x159 (345)
+      mesa: v_med3_u32  [writes 232; reads 232,232,232]
+      door line 5291: case 0x159: return put(xbox("xbox.Med3_U32", t_i32(), { s[0], s[1], s[2] }));
+MESA ONLY VOP3 0x15a (346)
+      mesa: v_sad_u8  [writes 232; reads 232,232,232]
+MESA ONLY VOP3 0x15b (347)
+      mesa: v_sad_hi_u8  [writes 232; reads 232,232,232]
+MESA ONLY VOP3 0x15c (348)
+      mesa: v_sad_u16  [writes 232; reads 232,232,232]
+BOTH      VOP3 0x15d (349)
+      mesa: v_sad_u32  [writes 232; reads 232,232,232]
+      door line 5299: case 0x15d: | {
+BOTH      VOP3 0x15e (350)
+      mesa: v_cvt_pk_u8_f32  [writes 232; reads 432,232,232]
+      door line 5514: case 0x15e: | {
+BOTH      VOP3 0x15f (351)
+      mesa: v_div_fixup_f32  [writes 432; reads 432,432,432]
+      door line 5305: case 0x15f: return put(fout(fbin(Instruction::FDiv, fsrc(2), fsrc(1))));  // div_fixup: the exact quotient
+MESA ONLY VOP3 0x160 (352)
+      mesa: v_div_fixup_f64  [writes 464; reads 464,464,464]
+MESA ONLY VOP3 0x164 (356)
+      mesa: v_add_f64_e64  [writes 464; reads 464,464]
+MESA ONLY VOP3 0x165 (357)
+      mesa: v_mul_f64_e64  [writes 464; reads 464,464]
+MESA ONLY VOP3 0x166 (358)
+      mesa: v_min_f64_e64  [writes 464; reads 464,464]
+MESA ONLY VOP3 0x167 (359)
+      mesa: v_max_f64_e64  [writes 464; reads 464,464]
+MESA ONLY VOP3 0x168 (360)
+      mesa: v_ldexp_f64  [writes 464; reads 464,232]
+BOTH      VOP3 0x169 (361)
+      mesa: v_mul_lo_u32  [writes 232; reads 232,232]
+      door line 5315: case 0x169: return put(mul(s[0], s[1]));
+BOTH      VOP3 0x16a (362)
+      mesa: v_mul_hi_u32  [writes 232; reads 232,232]
+      door line 5316: case 0x16a: return put(hi32(mul(zext64(s[0]), zext64(s[1]))));
+BOTH      VOP3 0x16b (363)
+      mesa: v_mul_lo_i32  [writes 232; reads 232,232]
+      door line 5317: case 0x16b: return put(mul(s[0], s[1]));
+BOTH      VOP3 0x16c (364)
+      mesa: v_mul_hi_i32  [writes 232; reads 232,232]
+      door line 5318: case 0x16c: return put(hi32(mul(sext64(s[0]), sext64(s[1]))));
+BOTH      VOP3 0x16d (365)
+      mesa: v_div_scale_f32  [writes 432,11; reads 432,432,432]
+      door line 5306: case 0x16d: | {
+MESA ONLY VOP3 0x16e (366)
+      mesa: v_div_scale_f64  [writes 464,11; reads 464,464,464]
+BOTH      VOP3 0x16f (367)
+      mesa: v_div_fmas_f32  [writes 432; reads 432,432,432,11]
+      door line 5314: case 0x16f: return put(fout(dx(DXIL::Op::Fma, t_f32(), t_f32(), { fsrc(0), fsrc(1), fsrc(2) })));
+MESA ONLY VOP3 0x170 (368)
+      mesa: v_div_fmas_f64  [writes 464; reads 464,464,464,11]
+MESA ONLY VOP3 0x171 (369)
+      mesa: v_msad_u8  [writes 232; reads 232,232,232]
+MESA ONLY VOP3 0x172 (370)
+      mesa: v_qsad_pk_u16_u8  [writes 264; reads 264,232,264]
+MESA ONLY VOP3 0x173 (371)
+      mesa: v_mqsad_pk_u16_u8  [writes 264; reads 264,232,264]
+MESA ONLY VOP3 0x174 (372)
+      mesa: v_trig_preop_f64  [writes 464; reads 464,232]
+MESA ONLY VOP3 0x175 (373)
+      mesa: v_mqsad_u32_u8  [writes 232; reads 264,232,232]
+BOTH      VOP3 0x176 (374)
+      mesa: v_mad_u64_u32  [writes 264,11; reads 232,232,264]
+      door line 5319: case 0x176: | case 0x177: | {
+BOTH      VOP3 0x177 (375)
+      mesa: v_mad_i64_i32  [writes 364,11; reads 232,232,364]
+      door line 5320: case 0x177: | {
+BOTH      VOP3 0x178 (376)
+      mesa: v_xor3_b32  [writes 232; reads 232,232,232]
+      door line 5335: case 0x178: return put(bxor(bxor(s[0], s[1]), s[2]));
+BOTH      VOP3 0x180 (384)
+      mesa: v_nop  [writes -; reads -]
+      door line 5132: case 0x180: return true;
+BOTH      VOP3 0x181 (385)
+      mesa: v_mov_b32  [writes 232; reads 232]
+      door line 5133: case 0x181: | if (vop3 && (absm | negm))
+BOTH      VOP3 0x182 (386)
+      mesa: v_readfirstlane_b32  [writes 232; reads 232]
+      door line 5137: case 0x182: | {
+MESA ONLY VOP3 0x183 (387)
+      mesa: v_cvt_i32_f64  [writes 232; reads 464]
+MESA ONLY VOP3 0x184 (388)
+      mesa: v_cvt_f64_i32  [writes 464; reads 232]
+BOTH      VOP3 0x185 (389)
+      mesa: v_cvt_f32_i32  [writes 432; reads 232]
+      door line 5152: case 0x185: return put(fout(conv(Instruction::SIToFP, t_f32(), s[0])));
+BOTH      VOP3 0x186 (390)
+      mesa: v_cvt_f32_u32  [writes 432; reads 232]
+      door line 5153: case 0x186: return put(fout(conv(Instruction::UIToFP, t_f32(), s[0])));
+BOTH      VOP3 0x187 (391)
+      mesa: v_cvt_u32_f32  [writes 232; reads 432]
+      door line 5154: case 0x187: | case 0x188: | {
+BOTH      VOP3 0x188 (392)
+      mesa: v_cvt_i32_f32  [writes 232; reads 432]
+      door line 5155: case 0x188: | {
+BOTH      VOP3 0x18a (394)
+      mesa: v_cvt_f16_f32  [writes 416; reads 432]
+      door line 5169: case 0x18a: return put(bor(band(rv(dst), c32(0xffff0000u)), band(f2h(fsrc(0)), c32(0xffff))));
+BOTH      VOP3 0x18b (395)
+      mesa: v_cvt_f32_f16  [writes 432; reads 416]
+      door line 5170: case 0x18b: | {
+BOTH      VOP3 0x18c (396)
+      mesa: v_cvt_rpi_i32_f32  [writes 232; reads 432]
+      door line 5179: case 0x18c: | {
+BOTH      VOP3 0x18d (397)
+      mesa: v_cvt_flr_i32_f32  [writes 232; reads 432]
+      door line 5184: case 0x18d: return put(conv(Instruction::FPToSI, t_i32(), d1(DXIL::Op::Round_ni, fsrc(0))));
+MESA ONLY VOP3 0x18e (398)
+      mesa: v_cvt_off_f32_i4  [writes 432; reads 232]
+MESA ONLY VOP3 0x18f (399)
+      mesa: v_cvt_f32_f64  [writes 432; reads 464]
+MESA ONLY VOP3 0x190 (400)
+      mesa: v_cvt_f64_f32  [writes 464; reads 432]
+BOTH      VOP3 0x191 (401)
+      mesa: v_cvt_f32_ubyte0  [writes 432; reads 232]
+      door line 5185: case 0x191: case 0x192: case 0x193: case 0x194: | {
+BOTH      VOP3 0x192 (402)
+      mesa: v_cvt_f32_ubyte1  [writes 432; reads 232]
+      door line 5185: case 0x191: case 0x192: case 0x193: case 0x194: | {
+BOTH      VOP3 0x193 (403)
+      mesa: v_cvt_f32_ubyte2  [writes 432; reads 232]
+      door line 5185: case 0x191: case 0x192: case 0x193: case 0x194: | {
+BOTH      VOP3 0x194 (404)
+      mesa: v_cvt_f32_ubyte3  [writes 432; reads 232]
+      door line 5185: case 0x191: case 0x192: case 0x193: case 0x194: | {
+MESA ONLY VOP3 0x195 (405)
+      mesa: v_cvt_u32_f64  [writes 232; reads 464]
+MESA ONLY VOP3 0x196 (406)
+      mesa: v_cvt_f64_u32  [writes 464; reads 232]
+MESA ONLY VOP3 0x197 (407)
+      mesa: v_trunc_f64  [writes 464; reads 464]
+MESA ONLY VOP3 0x198 (408)
+      mesa: v_ceil_f64  [writes 464; reads 464]
+MESA ONLY VOP3 0x199 (409)
+      mesa: v_rndne_f64  [writes 464; reads 464]
+MESA ONLY VOP3 0x19a (410)
+      mesa: v_floor_f64  [writes 464; reads 464]
+MESA ONLY VOP3 0x19b (411)
+      mesa: v_pipeflush  [writes -; reads -]
+BOTH      VOP3 0x1a0 (416)
+      mesa: v_fract_f32  [writes 432; reads 432]
+      door line 5190: case 0x1a0: return put(fout(d1(DXIL::Op::Frc, fsrc(0))));
+BOTH      VOP3 0x1a1 (417)
+      mesa: v_trunc_f32  [writes 432; reads 432]
+      door line 5191: case 0x1a1: return put(fout(d1(DXIL::Op::Round_z, fsrc(0))));
+BOTH      VOP3 0x1a2 (418)
+      mesa: v_ceil_f32  [writes 432; reads 432]
+      door line 5192: case 0x1a2: return put(fout(d1(DXIL::Op::Round_pi, fsrc(0))));
+BOTH      VOP3 0x1a3 (419)
+      mesa: v_rndne_f32  [writes 432; reads 432]
+      door line 5193: case 0x1a3: return put(fout(d1(DXIL::Op::Round_ne, fsrc(0))));
+BOTH      VOP3 0x1a4 (420)
+      mesa: v_floor_f32  [writes 432; reads 432]
+      door line 5194: case 0x1a4: return put(fout(d1(DXIL::Op::Round_ni, fsrc(0))));
+BOTH      VOP3 0x1a5 (421)
+      mesa: v_exp_f32  [writes 432; reads 432]
+      door line 5195: case 0x1a5: return put(fout(d1(DXIL::Op::Exp, fsrc(0))));
+BOTH      VOP3 0x1a7 (423)
+      mesa: v_log_f32  [writes 432; reads 432]
+      door line 5196: case 0x1a7: return put(fout(d1(DXIL::Op::Log, fsrc(0))));
+BOTH      VOP3 0x1aa (426)
+      mesa: v_rcp_f32  [writes 432; reads 432]
+      door line 5197: case 0x1aa: | case 0x1ab: return put(fout(fbin(Instruction::FDiv, cf(1.0f), fsrc(0))));
+BOTH      VOP3 0x1ab (427)
+      mesa: v_rcp_iflag_f32  [writes 432; reads 432]
+      door line 5198: case 0x1ab: return put(fout(fbin(Instruction::FDiv, cf(1.0f), fsrc(0))));
+BOTH      VOP3 0x1ae (430)
+      mesa: v_rsq_f32  [writes 432; reads 432]
+      door line 5199: case 0x1ae: return put(fout(d1(DXIL::Op::Rsqrt, fsrc(0))));
+MESA ONLY VOP3 0x1af (431)
+      mesa: v_rcp_f64  [writes 464; reads 464]
+MESA ONLY VOP3 0x1b1 (433)
+      mesa: v_rsq_f64  [writes 464; reads 464]
+BOTH      VOP3 0x1b3 (435)
+      mesa: v_sqrt_f32  [writes 432; reads 432]
+      door line 5200: case 0x1b3: return put(fout(d1(DXIL::Op::Sqrt, fsrc(0))));
+MESA ONLY VOP3 0x1b4 (436)
+      mesa: v_sqrt_f64  [writes 464; reads 464]
+BOTH      VOP3 0x1b5 (437)
+      mesa: v_sin_f32  [writes 432; reads 432]
+      door line 5201: case 0x1b5: | case 0x1b6: | {
+BOTH      VOP3 0x1b6 (438)
+      mesa: v_cos_f32  [writes 432; reads 432]
+      door line 5202: case 0x1b6: | {
+BOTH      VOP3 0x1b7 (439)
+      mesa: v_not_b32  [writes 232; reads 232]
+      door line 5208: case 0x1b7: return put(bnot(s[0]));
+BOTH      VOP3 0x1b8 (440)
+      mesa: v_bfrev_b32  [writes 232; reads 232]
+      door line 5209: case 0x1b8: return put(dx(DXIL::Op::Bfrev, t_i32(), t_i32(), { s[0] }));
+BOTH      VOP3 0x1b9 (441)
+      mesa: v_ffbh_u32  [writes 232; reads 232]
+      door line 5210: case 0x1b9: return put(dx(DXIL::Op::FirstbitHi, t_i32(), t_i32(), { s[0] }));
+BOTH      VOP3 0x1ba (442)
+      mesa: v_ffbl_b32  [writes 232; reads 232]
+      door line 5211: case 0x1ba: return put(dx(DXIL::Op::FirstbitLo, t_i32(), t_i32(), { s[0] }));
+BOTH      VOP3 0x1bb (443)
+      mesa: v_ffbh_i32  [writes 232; reads 232]
+      door line 5212: case 0x1bb: return put(dx(DXIL::Op::FirstbitSHi, t_i32(), t_i32(), { s[0] }));
+MESA ONLY VOP3 0x1bc (444)
+      mesa: v_frexp_exp_i32_f64  [writes 232; reads 464]
+MESA ONLY VOP3 0x1bd (445)
+      mesa: v_frexp_mant_f64  [writes 464; reads 464]
+MESA ONLY VOP3 0x1be (446)
+      mesa: v_fract_f64  [writes 464; reads 464]
+BOTH      VOP3 0x1bf (447)
+      mesa: v_frexp_exp_i32_f32  [writes 232; reads 432]
+      door line 5213: case 0x1bf: | {
+BOTH      VOP3 0x1c0 (448)
+      mesa: v_frexp_mant_f32  [writes 432; reads 432]
+      door line 5223: case 0x1c0: | {
+MESA ONLY VOP3 0x1c1 (449)
+      mesa: v_clrexcp  [writes -; reads -]
+MESA ONLY VOP3 0x1c2 (450)
+      mesa: v_movreld_b32  [writes 232; reads 232,3]
+MESA ONLY VOP3 0x1c3 (451)
+      mesa: v_movrels_b32  [writes 232; reads 232,3]
+MESA ONLY VOP3 0x1c4 (452)
+      mesa: v_movrelsd_b32  [writes 232; reads 232,3]
+MESA ONLY VOP3 0x1c8 (456)
+      mesa: v_movrelsd_2_b32  [writes 232; reads 232,3]
+BOTH      VOP3 0x1d0 (464)
+      mesa: v_cvt_f16_u16  [writes 416; reads 216]
+      door line 5232: case 0x1d0: return put16(f2h(conv(Instruction::UIToFP, t_f32(), half_lo(s[0], 0))));
+BOTH      VOP3 0x1d1 (465)
+      mesa: v_cvt_f16_i16  [writes 416; reads 216]
+      door line 5233: case 0x1d1: return put16(f2h(conv(Instruction::SIToFP, t_f32(), ashr(shl(half_lo(s[0], 0), c32(16)), c32(16)))));
+BOTH      VOP3 0x1d2 (466)
+      mesa: v_cvt_u16_f16  [writes 216; reads 416]
+      door line 5234: case 0x1d2: return put16(conv(Instruction::FPToUI, t_i32(), d2(DXIL::Op::FMax, fsrc16(0), cf(0.0f))));
+BOTH      VOP3 0x1d3 (467)
+      mesa: v_cvt_i16_f16  [writes 216; reads 416]
+      door line 5235: case 0x1d3: return put16(conv(Instruction::FPToSI, t_i32(), fsrc16(0)));
+BOTH      VOP3 0x1d4 (468)
+      mesa: v_rcp_f16  [writes 416; reads 416]
+      door line 5236: case 0x1d4: return put16(fout16(fbin(Instruction::FDiv, cf(1.0f), fsrc16(0))));
+BOTH      VOP3 0x1d5 (469)
+      mesa: v_sqrt_f16  [writes 416; reads 416]
+      door line 5237: case 0x1d5: return put16(fout16(d1(DXIL::Op::Sqrt, fsrc16(0))));
+BOTH      VOP3 0x1d6 (470)
+      mesa: v_rsq_f16  [writes 416; reads 416]
+      door line 5238: case 0x1d6: return put16(fout16(d1(DXIL::Op::Rsqrt, fsrc16(0))));
+BOTH      VOP3 0x1d7 (471)
+      mesa: v_log_f16  [writes 416; reads 416]
+      door line 5239: case 0x1d7: return put16(fout16(d1(DXIL::Op::Log, fsrc16(0))));
+BOTH      VOP3 0x1d8 (472)
+      mesa: v_exp_f16  [writes 416; reads 416]
+      door line 5240: case 0x1d8: return put16(fout16(d1(DXIL::Op::Exp, fsrc16(0))));
+MESA ONLY VOP3 0x1d9 (473)
+      mesa: v_frexp_mant_f16  [writes 416; reads 416]
+MESA ONLY VOP3 0x1da (474)
+      mesa: v_frexp_exp_i16_f16  [writes 216; reads 416]
+BOTH      VOP3 0x1db (475)
+      mesa: v_floor_f16  [writes 416; reads 416]
+      door line 5241: case 0x1db: return put16(fout16(d1(DXIL::Op::Round_ni, fsrc16(0))));
+BOTH      VOP3 0x1dc (476)
+      mesa: v_ceil_f16  [writes 416; reads 416]
+      door line 5242: case 0x1dc: return put16(fout16(d1(DXIL::Op::Round_pi, fsrc16(0))));
+BOTH      VOP3 0x1dd (477)
+      mesa: v_trunc_f16  [writes 416; reads 416]
+      door line 5243: case 0x1dd: return put16(fout16(d1(DXIL::Op::Round_z, fsrc16(0))));
+BOTH      VOP3 0x1de (478)
+      mesa: v_rndne_f16  [writes 416; reads 416]
+      door line 5244: case 0x1de: return put16(fout16(d1(DXIL::Op::Round_ne, fsrc16(0))));
+BOTH      VOP3 0x1df (479)
+      mesa: v_fract_f16  [writes 416; reads 416]
+      door line 5245: case 0x1df: return put16(fout16(d1(DXIL::Op::Frc, fsrc16(0))));
+MESA ONLY VOP3 0x1e0 (480)
+      mesa: v_sin_f16  [writes 416; reads 416]
+MESA ONLY VOP3 0x1e1 (481)
+      mesa: v_cos_f16  [writes 416; reads 416]
+MESA ONLY VOP3 0x1e2 (482)
+      mesa: v_sat_pk_u8_i16  [writes 216; reads 232]
+MESA ONLY VOP3 0x1e3 (483)
+      mesa: v_cvt_norm_i16_f16  [writes 216; reads 416]
+MESA ONLY VOP3 0x1e4 (484)
+      mesa: v_cvt_norm_u16_f16  [writes 216; reads 416]
+BOTH      VOP3 0x1e5 (485)
+      mesa: v_swap_b32  [writes 232,232; reads 232,232]
+      door line 5246: case 0x1e5: | {
+MESA ONLY VOP3 0x1e8 (488)
+      mesa: v_swaprel_b32  [writes 232,232; reads 232,232,3]
+BOTH      VOP3 0x2ff (767)
+      mesa: v_lshlrev_b64_e64  [writes 264; reads 232,264]
+      door line 5336: case 0x2ff: | case 0x300: | case 0x301: | {
+BOTH      VOP3 0x300 (768)
+      mesa: v_lshrrev_b64  [writes 264; reads 232,264]
+      door line 5337: case 0x300: | case 0x301: | {
+BOTH      VOP3 0x301 (769)
+      mesa: v_ashrrev_i64  [writes 364; reads 232,364]
+      door line 5338: case 0x301: | {
+BOTH      VOP3 0x303 (771)
+      mesa: v_add_u16_e64  [writes 216; reads 216,216]
+      door line 5469: case 0x303: return put16(add(half_lo(s[0], 0), half_lo(s[1], 1)));
+BOTH      VOP3 0x304 (772)
+      mesa: v_sub_u16_e64  [writes 216; reads 216,216]
+      door line 5470: case 0x304: return put16(sub(half_lo(s[0], 0), half_lo(s[1], 1)));
+BOTH      VOP3 0x305 (773)
+      mesa: v_mul_lo_u16_e64  [writes 216; reads 216,216]
+      door line 5471: case 0x305: return put16(mul(half_lo(s[0], 0), half_lo(s[1], 1)));
+BOTH      VOP3 0x307 (775)
+      mesa: v_lshrrev_b16_e64  [writes 216; reads 216,216]
+      door line 5472: case 0x307: return put16(lshr(half_lo(s[1], 1), band(half_lo(s[0], 0), c32(15))));
+BOTH      VOP3 0x308 (776)
+      mesa: v_ashrrev_i16_e64  [writes 216; reads 216,216]
+      door line 5473: case 0x308: return put16(ashr(ashr(shl(half_lo(s[1], 1), c32(16)), c32(16)), band(half_lo(s[0], 0), c32(15))));
+BOTH      VOP3 0x309 (777)
+      mesa: v_max_u16_e64  [writes 216; reads 216,216]
+      door line 5475: case 0x309: return put16(i2(DXIL::Op::UMax, half_lo(s[0], 0), half_lo(s[1], 1)));
+BOTH      VOP3 0x30a (778)
+      mesa: v_max_i16_e64  [writes 216; reads 216,216]
+      door line 5477: case 0x30a: | case 0x30c: | {
+BOTH      VOP3 0x30b (779)
+      mesa: v_min_u16_e64  [writes 216; reads 216,216]
+      door line 5476: case 0x30b: return put16(i2(DXIL::Op::UMin, half_lo(s[0], 0), half_lo(s[1], 1)));
+BOTH      VOP3 0x30c (780)
+      mesa: v_min_i16_e64  [writes 216; reads 216,216]
+      door line 5478: case 0x30c: | {
+BOTH      VOP3 0x30d (781)
+      mesa: v_add_i16  [writes 216; reads 232,232]
+      door line 5483: case 0x30d: return put16(add(half_lo(s[0], 0), half_lo(s[1], 1)));
+BOTH      VOP3 0x30e (782)
+      mesa: v_sub_i16  [writes 216; reads 232,232]
+      door line 5484: case 0x30e: return put16(sub(half_lo(s[0], 0), half_lo(s[1], 1)));
+BOTH      VOP3 0x30f (783)
+      mesa: v_add_co_u32_e64  [writes 232,11; reads 232,232]
+      door line 5347: case 0x30f: | case 0x310: | case 0x319: | {
+BOTH      VOP3 0x310 (784)
+      mesa: v_sub_co_u32_e64  [writes 232,11; reads 232,232]
+      door line 5348: case 0x310: | case 0x319: | {
+BOTH      VOP3 0x311 (785)
+      mesa: v_pack_b32_f16  [writes 416; reads 416,416]
+      door line 5357: case 0x311: | {
+MESA ONLY VOP3 0x312 (786)
+      mesa: v_cvt_pknorm_i16_f16  [writes 216; reads 416,416]
+MESA ONLY VOP3 0x313 (787)
+      mesa: v_cvt_pknorm_u16_f16  [writes 216; reads 416,416]
+BOTH      VOP3 0x314 (788)
+      mesa: v_lshlrev_b16_e64  [writes 216; reads 216,216]
+      door line 5474: case 0x314: return put16(shl(half_lo(s[1], 1), band(half_lo(s[0], 0), c32(15))));
+BOTH      VOP3 0x319 (793)
+      mesa: v_subrev_co_u32_e64  [writes 232,11; reads 232,232]
+      door line 5349: case 0x319: | {
+BOTH      VOP3 0x340 (832)
+      mesa: v_mad_u16  [writes 216; reads 216,216,216]
+      door line 5485: case 0x340: return put16(add(mul(half_lo(s[0], 0), half_lo(s[1], 1)), half_lo(s[2], 2)));
+MESA ONLY VOP3 0x342 (834)
+      mesa: v_interp_p1ll_f16  [writes 432; reads 432,3]
+MESA ONLY VOP3 0x343 (835)
+      mesa: v_interp_p1lv_f16  [writes 432; reads 432,3,416]
+BOTH      VOP3 0x344 (836)
+      mesa: v_perm_b32  [writes 232; reads 232,232,232]
+      door line 5362: case 0x344: | {
+BOTH      VOP3 0x345 (837)
+      mesa: v_xad_u32  [writes 232; reads 232,232,232]
+      door line 5387: case 0x345: return put(add(bxor(s[0], s[1]), s[2]));
+BOTH      VOP3 0x346 (838)
+      mesa: v_lshl_add_u32  [writes 232; reads 232,232,232]
+      door line 5388: case 0x346: return put(add(shl(s[0], band(s[1], c32(31))), s[2]));
+BOTH      VOP3 0x347 (839)
+      mesa: v_add_lshl_u32  [writes 232; reads 232,232,232]
+      door line 5389: case 0x347: return put(shl(add(s[0], s[1]), band(s[2], c32(31))));
+BOTH      VOP3 0x34b (843)
+      mesa: v_fma_f16  [writes 416; reads 416,416,416]
+      door line 5390: case 0x34b: | return put16(fout16(dx(DXIL::Op::Fma, t_f32(), t_f32(), { fsrc16(0), fsrc16(1), fsrc16(2) })));
+BOTH      VOP3 0x351 (849)
+      mesa: v_min3_f16  [writes 416; reads 416,416,416]
+      door line 5486: case 0x351: return put16(fout16(xbox("xbox.Min3_F32", t_f32(), { fsrc16(0), fsrc16(1), fsrc16(2) })));
+MESA ONLY VOP3 0x352 (850)
+      mesa: v_min3_i16  [writes 216; reads 216,216,216]
+MESA ONLY VOP3 0x353 (851)
+      mesa: v_min3_u16  [writes 216; reads 216,216,216]
+BOTH      VOP3 0x354 (852)
+      mesa: v_max3_f16  [writes 416; reads 416,416,416]
+      door line 5487: case 0x354: return put16(fout16(xbox("xbox.Max3_F32", t_f32(), { fsrc16(0), fsrc16(1), fsrc16(2) })));
+MESA ONLY VOP3 0x355 (853)
+      mesa: v_max3_i16  [writes 216; reads 216,216,216]
+MESA ONLY VOP3 0x356 (854)
+      mesa: v_max3_u16  [writes 216; reads 216,216,216]
+BOTH      VOP3 0x357 (855)
+      mesa: v_med3_f16  [writes 416; reads 416,416,416]
+      door line 5488: case 0x357: return put16(fout16(xbox("xbox.Med3_F32", t_f32(), { fsrc16(0), fsrc16(1), fsrc16(2) })));
+MESA ONLY VOP3 0x358 (856)
+      mesa: v_med3_i16  [writes 216; reads 216,216,216]
+MESA ONLY VOP3 0x359 (857)
+      mesa: v_med3_u16  [writes 216; reads 216,216,216]
+MESA ONLY VOP3 0x35a (858)
+      mesa: v_interp_p2_f16  [writes 416; reads 432,3,432]
+      mesa: v_interp_p2_hi_f16  [writes 416; reads 432,3,432]
+MESA ONLY VOP3 0x35e (862)
+      mesa: v_mad_i16  [writes 216; reads 216,216,216]
+MESA ONLY VOP3 0x35f (863)
+      mesa: v_div_fixup_f16  [writes 416; reads 416,416,416]
+BOTH      VOP3 0x360 (864)
+      mesa: v_readlane_b32_e64  [writes 232; reads 232,232]
+      door line 5392: case 0x360: | {
+BOTH      VOP3 0x361 (865)
+      mesa: v_writelane_b32_e64  [writes 232; reads 232,232,232]
+      door line 5399: case 0x361: | {
+BOTH      VOP3 0x362 (866)
+      mesa: v_ldexp_f32  [writes 432; reads 432,232]
+      door line 5407: case 0x362: | {
+BOTH      VOP3 0x363 (867)
+      mesa: v_bfm_b32  [writes 232; reads 232,232]
+      door line 5420: case 0x363: return put(shl(sub(shl(c32(1), band(s[0], c32(31))), c32(1)), band(s[1], c32(31))));
+BOTH      VOP3 0x364 (868)
+      mesa: v_bcnt_u32_b32  [writes 232; reads 232,232]
+      door line 5421: case 0x364: return put(add(dx(DXIL::Op::Countbits, t_i32(), t_i32(), { s[0] }), s[1]));
+BOTH      VOP3 0x365 (869)
+      mesa: v_mbcnt_lo_u32_b32  [writes 232; reads 232,232]
+      door line 5422: case 0x365: | case 0x366: | {
+BOTH      VOP3 0x366 (870)
+      mesa: v_mbcnt_hi_u32_b32_e64  [writes 232; reads 232,232]
+      door line 5423: case 0x366: | {
+BOTH      VOP3 0x368 (872)
+      mesa: v_cvt_pknorm_i16_f32  [writes 216; reads 432,432]
+      door line 5441: case 0x368: | case 0x369: | {
+BOTH      VOP3 0x369 (873)
+      mesa: v_cvt_pknorm_u16_f32  [writes 216; reads 432,432]
+      door line 5442: case 0x369: | {
+BOTH      VOP3 0x36a (874)
+      mesa: v_cvt_pk_u16_u32  [writes 216; reads 232,232]
+      door line 5453: case 0x36a: return put(bor(band(i2(DXIL::Op::UMin, s[0], c32(0xffff)), c32(0xffff)), shl(i2(DXIL::Op::UMin, s[1], c32(0xffff)), c32(16))));
+BOTH      VOP3 0x36b (875)
+      mesa: v_cvt_pk_i16_i32  [writes 216; reads 232,232]
+      door line 5454: case 0x36b: | {
+BOTH      VOP3 0x36d (877)
+      mesa: v_add3_u32  [writes 232; reads 232,232,232]
+      door line 5461: case 0x36d: return put(add(add(s[0], s[1]), s[2]));
+BOTH      VOP3 0x36f (879)
+      mesa: v_lshl_or_b32  [writes 232; reads 232,232,232]
+      door line 5462: case 0x36f: return put(bor(shl(s[0], band(s[1], c32(31))), s[2]));
+BOTH      VOP3 0x371 (881)
+      mesa: v_and_or_b32  [writes 232; reads 232,232,232]
+      door line 5463: case 0x371: return put(bor(band(s[0], s[1]), s[2]));
+BOTH      VOP3 0x372 (882)
+      mesa: v_or3_b32  [writes 232; reads 232,232,232]
+      door line 5464: case 0x372: return put(bor(bor(s[0], s[1]), s[2]));
+BOTH      VOP3 0x373 (883)
+      mesa: v_mad_u32_u16  [writes 232; reads 216,216,232]
+      door line 5465: case 0x373: return put(add(mul(band(s[0], c32(0xffff)), band(s[1], c32(0xffff))), s[2]));
+BOTH      VOP3 0x375 (885)
+      mesa: v_mad_i32_i16  [writes 232; reads 216,216,232]
+      door line 5466: case 0x375: return put(add(mul(ashr(shl(s[0], c32(16)), c32(16)), ashr(shl(s[1], c32(16)), c32(16))), s[2]));
+BOTH      VOP3 0x376 (886)
+      mesa: v_sub_i32  [writes 232; reads 232,232]
+      door line 5467: case 0x376: return put(sub(s[0], s[1]));
+BOTH      VOP3 0x377 (887)
+      mesa: v_permlane16_b32  [writes 232; reads 232,232,232]
+      door line 5489: case 0x377: | case 0x378: | {
+BOTH      VOP3 0x378 (888)
+      mesa: v_permlanex16_b32  [writes 232; reads 232,232,232]
+      door line 5490: case 0x378: | {
+BOTH      VOP3 0x37f (895)
+      mesa: v_add_i32  [writes 232; reads 232,232]
+      door line 5468: case 0x37f: return put(add(s[0], s[1]));
+
+== DS (the door's emit_ds) ==
+BOTH      DS 0x000 (0)
+      mesa: ds_add_u32  [writes -; reads -]
+      door line 5740: case 0x00: case 0x20: bop = AtomicRMWInst::BinOp::Add; break;
+BOTH      DS 0x001 (1)
+      mesa: ds_sub_u32  [writes -; reads -]
+      door line 5741: case 0x01: case 0x21: bop = AtomicRMWInst::BinOp::Sub; break;
+MESA ONLY DS 0x002 (2)
+      mesa: ds_rsub_u32  [writes -; reads -]
+MESA ONLY DS 0x003 (3)
+      mesa: ds_inc_u32  [writes -; reads -]
+MESA ONLY DS 0x004 (4)
+      mesa: ds_dec_u32  [writes -; reads -]
+BOTH      DS 0x005 (5)
+      mesa: ds_min_i32  [writes -; reads -]
+      door line 5742: case 0x05: case 0x25: bop = AtomicRMWInst::BinOp::Min; break;
+BOTH      DS 0x006 (6)
+      mesa: ds_max_i32  [writes -; reads -]
+      door line 5743: case 0x06: case 0x26: bop = AtomicRMWInst::BinOp::Max; break;
+BOTH      DS 0x007 (7)
+      mesa: ds_min_u32  [writes -; reads -]
+      door line 5744: case 0x07: case 0x27: bop = AtomicRMWInst::BinOp::UMin; break;
+BOTH      DS 0x008 (8)
+      mesa: ds_max_u32  [writes -; reads -]
+      door line 5745: case 0x08: case 0x28: bop = AtomicRMWInst::BinOp::UMax; break;
+BOTH      DS 0x009 (9)
+      mesa: ds_and_b32  [writes -; reads -]
+      door line 5746: case 0x09: case 0x29: bop = AtomicRMWInst::BinOp::And; break;
+BOTH      DS 0x00a (10)
+      mesa: ds_or_b32  [writes -; reads -]
+      door line 5747: case 0x0a: case 0x2a: bop = AtomicRMWInst::BinOp::Or; break;
+BOTH      DS 0x00b (11)
+      mesa: ds_xor_b32  [writes -; reads -]
+      door line 5748: case 0x0b: case 0x2b: bop = AtomicRMWInst::BinOp::Xor; break;
+MESA ONLY DS 0x00c (12)
+      mesa: ds_mskor_b32  [writes -; reads -]
+BOTH      DS 0x00d (13)
+      mesa: ds_write_b32  [writes -; reads -]
+      door line 5677: case 0x0d: | case 0x4d: | case 0xde: | case 0xdf: | {
+BOTH      DS 0x00e (14)
+      mesa: ds_write2_b32  [writes -; reads -]
+      door line 5688: case 0x0e: | case 0x0f: | case 0x4e: | case 0x4f: | {
+BOTH      DS 0x00f (15)
+      mesa: ds_write2st64_b32  [writes -; reads -]
+      door line 5689: case 0x0f: | case 0x4e: | case 0x4f: | {
+BOTH      DS 0x010 (16)
+      mesa: ds_cmpst_b32  [writes -; reads -]
+      door line 5750: case 0x10: case 0x30: cmpst = true; break;
+MESA ONLY DS 0x011 (17)
+      mesa: ds_cmpst_f32  [writes -; reads -]
+MESA ONLY DS 0x012 (18)
+      mesa: ds_min_f32  [writes -; reads -]
+MESA ONLY DS 0x013 (19)
+      mesa: ds_max_f32  [writes -; reads -]
+BOTH      DS 0x014 (20)
+      mesa: ds_nop  [writes -; reads -]
+      door line 5566: if (op == 0x14)
+MESA ONLY DS 0x015 (21)
+      mesa: ds_add_f32  [writes -; reads -]
+MESA ONLY DS 0x018 (24)
+      mesa: ds_gws_sema_release_all  [writes -; reads -]
+MESA ONLY DS 0x019 (25)
+      mesa: ds_gws_init  [writes -; reads -]
+MESA ONLY DS 0x01a (26)
+      mesa: ds_gws_sema_v  [writes -; reads -]
+MESA ONLY DS 0x01b (27)
+      mesa: ds_gws_sema_br  [writes -; reads -]
+MESA ONLY DS 0x01c (28)
+      mesa: ds_gws_sema_p  [writes -; reads -]
+MESA ONLY DS 0x01d (29)
+      mesa: ds_gws_barrier  [writes -; reads -]
+BOTH      DS 0x01e (30)
+      mesa: ds_write_b8  [writes -; reads -]
+      door line 5718: if (op == 0x1e || op == 0x1f)
+BOTH      DS 0x01f (31)
+      mesa: ds_write_b16  [writes -; reads -]
+      door line 5718: if (op == 0x1e || op == 0x1f)
+BOTH      DS 0x020 (32)
+      mesa: ds_add_rtn_u32  [writes -; reads -]
+      door line 5740: case 0x00: case 0x20: bop = AtomicRMWInst::BinOp::Add; break;
+BOTH      DS 0x021 (33)
+      mesa: ds_sub_rtn_u32  [writes -; reads -]
+      door line 5741: case 0x01: case 0x21: bop = AtomicRMWInst::BinOp::Sub; break;
+MESA ONLY DS 0x022 (34)
+      mesa: ds_rsub_rtn_u32  [writes -; reads -]
+MESA ONLY DS 0x023 (35)
+      mesa: ds_inc_rtn_u32  [writes -; reads -]
+MESA ONLY DS 0x024 (36)
+      mesa: ds_dec_rtn_u32  [writes -; reads -]
+BOTH      DS 0x025 (37)
+      mesa: ds_min_rtn_i32  [writes -; reads -]
+      door line 5742: case 0x05: case 0x25: bop = AtomicRMWInst::BinOp::Min; break;
+BOTH      DS 0x026 (38)
+      mesa: ds_max_rtn_i32  [writes -; reads -]
+      door line 5743: case 0x06: case 0x26: bop = AtomicRMWInst::BinOp::Max; break;
+BOTH      DS 0x027 (39)
+      mesa: ds_min_rtn_u32  [writes -; reads -]
+      door line 5744: case 0x07: case 0x27: bop = AtomicRMWInst::BinOp::UMin; break;
+BOTH      DS 0x028 (40)
+      mesa: ds_max_rtn_u32  [writes -; reads -]
+      door line 5745: case 0x08: case 0x28: bop = AtomicRMWInst::BinOp::UMax; break;
+BOTH      DS 0x029 (41)
+      mesa: ds_and_rtn_b32  [writes -; reads -]
+      door line 5746: case 0x09: case 0x29: bop = AtomicRMWInst::BinOp::And; break;
+BOTH      DS 0x02a (42)
+      mesa: ds_or_rtn_b32  [writes -; reads -]
+      door line 5747: case 0x0a: case 0x2a: bop = AtomicRMWInst::BinOp::Or; break;
+BOTH      DS 0x02b (43)
+      mesa: ds_xor_rtn_b32  [writes -; reads -]
+      door line 5748: case 0x0b: case 0x2b: bop = AtomicRMWInst::BinOp::Xor; break;
+MESA ONLY DS 0x02c (44)
+      mesa: ds_mskor_rtn_b32  [writes -; reads -]
+BOTH      DS 0x02d (45)
+      mesa: ds_wrxchg_rtn_b32  [writes -; reads -]
+      door line 5749: case 0x2d: bop = AtomicRMWInst::BinOp::Xchg; break;
+MESA ONLY DS 0x02e (46)
+      mesa: ds_wrxchg2_rtn_b32  [writes -; reads -]
+MESA ONLY DS 0x02f (47)
+      mesa: ds_wrxchg2st64_rtn_b32  [writes -; reads -]
+BOTH      DS 0x030 (48)
+      mesa: ds_cmpst_rtn_b32  [writes -; reads -]
+      door line 5750: case 0x10: case 0x30: cmpst = true; break;
+MESA ONLY DS 0x031 (49)
+      mesa: ds_cmpst_rtn_f32  [writes -; reads -]
+MESA ONLY DS 0x032 (50)
+      mesa: ds_min_rtn_f32  [writes -; reads -]
+MESA ONLY DS 0x033 (51)
+      mesa: ds_max_rtn_f32  [writes -; reads -]
+MESA ONLY DS 0x034 (52)
+      mesa: ds_wrap_rtn_b32  [writes -; reads -]
+BOTH      DS 0x035 (53)
+      mesa: ds_swizzle_b32  [writes -; reads -]
+      door line 5570: if (op == 0x35 || op == 0xb3)
+BOTH      DS 0x036 (54)
+      mesa: ds_read_b32  [writes -; reads -]
+      door line 5610: case 0x36: | case 0x76: | case 0xfe: | case 0xff: | {
+BOTH      DS 0x037 (55)
+      mesa: ds_read2_b32  [writes -; reads -]
+      door line 5624: case 0x37: | case 0x38: | case 0x77: | case 0x78: | {
+BOTH      DS 0x038 (56)
+      mesa: ds_read2st64_b32  [writes -; reads -]
+      door line 5625: case 0x38: | case 0x77: | case 0x78: | {
+BOTH      DS 0x039 (57)
+      mesa: ds_read_i8  [writes -; reads -]
+      door line 5644: case 0x39: | case 0x3a: | case 0x3b: | case 0x3c: | {
+BOTH      DS 0x03a (58)
+      mesa: ds_read_u8  [writes -; reads -]
+      door line 5645: case 0x3a: | case 0x3b: | case 0x3c: | {
+BOTH      DS 0x03b (59)
+      mesa: ds_read_i16  [writes -; reads -]
+      door line 5646: case 0x3b: | case 0x3c: | {
+BOTH      DS 0x03c (60)
+      mesa: ds_read_u16  [writes -; reads -]
+      door line 5647: case 0x3c: | {
+MESA ONLY DS 0x03d (61)
+      mesa: ds_consume  [writes -; reads -]
+MESA ONLY DS 0x03e (62)
+      mesa: ds_append  [writes -; reads -]
+MESA ONLY DS 0x03f (63)
+      mesa: ds_ordered_count  [writes -; reads -]
+MESA ONLY DS 0x040 (64)
+      mesa: ds_add_u64  [writes -; reads -]
+MESA ONLY DS 0x041 (65)
+      mesa: ds_sub_u64  [writes -; reads -]
+MESA ONLY DS 0x042 (66)
+      mesa: ds_rsub_u64  [writes -; reads -]
+MESA ONLY DS 0x043 (67)
+      mesa: ds_inc_u64  [writes -; reads -]
+MESA ONLY DS 0x044 (68)
+      mesa: ds_dec_u64  [writes -; reads -]
+MESA ONLY DS 0x045 (69)
+      mesa: ds_min_i64  [writes -; reads -]
+MESA ONLY DS 0x046 (70)
+      mesa: ds_max_i64  [writes -; reads -]
+MESA ONLY DS 0x047 (71)
+      mesa: ds_min_u64  [writes -; reads -]
+MESA ONLY DS 0x048 (72)
+      mesa: ds_max_u64  [writes -; reads -]
+MESA ONLY DS 0x049 (73)
+      mesa: ds_and_b64  [writes -; reads -]
+MESA ONLY DS 0x04a (74)
+      mesa: ds_or_b64  [writes -; reads -]
+MESA ONLY DS 0x04b (75)
+      mesa: ds_xor_b64  [writes -; reads -]
+MESA ONLY DS 0x04c (76)
+      mesa: ds_mskor_b64  [writes -; reads -]
+BOTH      DS 0x04d (77)
+      mesa: ds_write_b64  [writes -; reads -]
+      door line 5678: case 0x4d: | case 0xde: | case 0xdf: | {
+BOTH      DS 0x04e (78)
+      mesa: ds_write2_b64  [writes -; reads -]
+      door line 5690: case 0x4e: | case 0x4f: | {
+BOTH      DS 0x04f (79)
+      mesa: ds_write2st64_b64  [writes -; reads -]
+      door line 5691: case 0x4f: | {
+MESA ONLY DS 0x050 (80)
+      mesa: ds_cmpst_b64  [writes -; reads -]
+MESA ONLY DS 0x051 (81)
+      mesa: ds_cmpst_f64  [writes -; reads -]
+MESA ONLY DS 0x052 (82)
+      mesa: ds_min_f64  [writes -; reads -]
+MESA ONLY DS 0x053 (83)
+      mesa: ds_max_f64  [writes -; reads -]
+MESA ONLY DS 0x055 (85)
+      mesa: ds_add_rtn_f32  [writes -; reads -]
+MESA ONLY DS 0x060 (96)
+      mesa: ds_add_rtn_u64  [writes -; reads -]
+MESA ONLY DS 0x061 (97)
+      mesa: ds_sub_rtn_u64  [writes -; reads -]
+MESA ONLY DS 0x062 (98)
+      mesa: ds_rsub_rtn_u64  [writes -; reads -]
+MESA ONLY DS 0x063 (99)
+      mesa: ds_inc_rtn_u64  [writes -; reads -]
+MESA ONLY DS 0x064 (100)
+      mesa: ds_dec_rtn_u64  [writes -; reads -]
+MESA ONLY DS 0x065 (101)
+      mesa: ds_min_rtn_i64  [writes -; reads -]
+MESA ONLY DS 0x066 (102)
+      mesa: ds_max_rtn_i64  [writes -; reads -]
+MESA ONLY DS 0x067 (103)
+      mesa: ds_min_rtn_u64  [writes -; reads -]
+MESA ONLY DS 0x068 (104)
+      mesa: ds_max_rtn_u64  [writes -; reads -]
+MESA ONLY DS 0x069 (105)
+      mesa: ds_and_rtn_b64  [writes -; reads -]
+MESA ONLY DS 0x06a (106)
+      mesa: ds_or_rtn_b64  [writes -; reads -]
+MESA ONLY DS 0x06b (107)
+      mesa: ds_xor_rtn_b64  [writes -; reads -]
+MESA ONLY DS 0x06c (108)
+      mesa: ds_mskor_rtn_b64  [writes -; reads -]
+MESA ONLY DS 0x06d (109)
+      mesa: ds_wrxchg_rtn_b64  [writes -; reads -]
+MESA ONLY DS 0x06e (110)
+      mesa: ds_wrxchg2_rtn_b64  [writes -; reads -]
+MESA ONLY DS 0x06f (111)
+      mesa: ds_wrxchg2st64_rtn_b64  [writes -; reads -]
+MESA ONLY DS 0x070 (112)
+      mesa: ds_cmpst_rtn_b64  [writes -; reads -]
+MESA ONLY DS 0x071 (113)
+      mesa: ds_cmpst_rtn_f64  [writes -; reads -]
+MESA ONLY DS 0x072 (114)
+      mesa: ds_min_rtn_f64  [writes -; reads -]
+MESA ONLY DS 0x073 (115)
+      mesa: ds_max_rtn_f64  [writes -; reads -]
+BOTH      DS 0x076 (118)
+      mesa: ds_read_b64  [writes -; reads -]
+      door line 5611: case 0x76: | case 0xfe: | case 0xff: | {
+BOTH      DS 0x077 (119)
+      mesa: ds_read2_b64  [writes -; reads -]
+      door line 5626: case 0x77: | case 0x78: | {
+BOTH      DS 0x078 (120)
+      mesa: ds_read2st64_b64  [writes -; reads -]
+      door line 5627: case 0x78: | {
+MESA ONLY DS 0x07e (126)
+      mesa: ds_condxchg32_rtn_b64  [writes -; reads -]
+MESA ONLY DS 0x080 (128)
+      mesa: ds_add_src2_u32  [writes -; reads -]
+MESA ONLY DS 0x081 (129)
+      mesa: ds_sub_src2_u32  [writes -; reads -]
+MESA ONLY DS 0x082 (130)
+      mesa: ds_rsub_src2_u32  [writes -; reads -]
+MESA ONLY DS 0x083 (131)
+      mesa: ds_inc_src2_u32  [writes -; reads -]
+MESA ONLY DS 0x084 (132)
+      mesa: ds_dec_src2_u32  [writes -; reads -]
+MESA ONLY DS 0x085 (133)
+      mesa: ds_min_src2_i32  [writes -; reads -]
+MESA ONLY DS 0x086 (134)
+      mesa: ds_max_src2_i32  [writes -; reads -]
+MESA ONLY DS 0x087 (135)
+      mesa: ds_min_src2_u32  [writes -; reads -]
+MESA ONLY DS 0x088 (136)
+      mesa: ds_max_src2_u32  [writes -; reads -]
+MESA ONLY DS 0x089 (137)
+      mesa: ds_and_src2_b32  [writes -; reads -]
+MESA ONLY DS 0x08a (138)
+      mesa: ds_or_src2_b32  [writes -; reads -]
+MESA ONLY DS 0x08b (139)
+      mesa: ds_xor_src2_b32  [writes -; reads -]
+MESA ONLY DS 0x08d (141)
+      mesa: ds_write_src2_b32  [writes -; reads -]
+MESA ONLY DS 0x092 (146)
+      mesa: ds_min_src2_f32  [writes -; reads -]
+MESA ONLY DS 0x093 (147)
+      mesa: ds_max_src2_f32  [writes -; reads -]
+MESA ONLY DS 0x095 (149)
+      mesa: ds_add_src2_f32  [writes -; reads -]
+MESA ONLY DS 0x0a0 (160)
+      mesa: ds_write_b8_d16_hi  [writes -; reads -]
+MESA ONLY DS 0x0a1 (161)
+      mesa: ds_write_b16_d16_hi  [writes -; reads -]
+MESA ONLY DS 0x0a2 (162)
+      mesa: ds_read_u8_d16  [writes -; reads -]
+MESA ONLY DS 0x0a3 (163)
+      mesa: ds_read_u8_d16_hi  [writes -; reads -]
+MESA ONLY DS 0x0a4 (164)
+      mesa: ds_read_i8_d16  [writes -; reads -]
+MESA ONLY DS 0x0a5 (165)
+      mesa: ds_read_i8_d16_hi  [writes -; reads -]
+MESA ONLY DS 0x0a6 (166)
+      mesa: ds_read_u16_d16  [writes -; reads -]
+MESA ONLY DS 0x0a7 (167)
+      mesa: ds_read_u16_d16_hi  [writes -; reads -]
+MESA ONLY DS 0x0b0 (176)
+      mesa: ds_write_addtid_b32  [writes -; reads -]
+MESA ONLY DS 0x0b1 (177)
+      mesa: ds_read_addtid_b32  [writes -; reads -]
+MESA ONLY DS 0x0b2 (178)
+      mesa: ds_permute_b32  [writes -; reads -]
+BOTH      DS 0x0b3 (179)
+      mesa: ds_bpermute_b32  [writes -; reads -]
+      door line 5570: if (op == 0x35 || op == 0xb3)
+MESA ONLY DS 0x0c0 (192)
+      mesa: ds_add_src2_u64  [writes -; reads -]
+MESA ONLY DS 0x0c1 (193)
+      mesa: ds_sub_src2_u64  [writes -; reads -]
+MESA ONLY DS 0x0c2 (194)
+      mesa: ds_rsub_src2_u64  [writes -; reads -]
+MESA ONLY DS 0x0c3 (195)
+      mesa: ds_inc_src2_u64  [writes -; reads -]
+MESA ONLY DS 0x0c4 (196)
+      mesa: ds_dec_src2_u64  [writes -; reads -]
+MESA ONLY DS 0x0c5 (197)
+      mesa: ds_min_src2_i64  [writes -; reads -]
+MESA ONLY DS 0x0c6 (198)
+      mesa: ds_max_src2_i64  [writes -; reads -]
+MESA ONLY DS 0x0c7 (199)
+      mesa: ds_min_src2_u64  [writes -; reads -]
+MESA ONLY DS 0x0c8 (200)
+      mesa: ds_max_src2_u64  [writes -; reads -]
+MESA ONLY DS 0x0c9 (201)
+      mesa: ds_and_src2_b64  [writes -; reads -]
+MESA ONLY DS 0x0ca (202)
+      mesa: ds_or_src2_b64  [writes -; reads -]
+MESA ONLY DS 0x0cb (203)
+      mesa: ds_xor_src2_b64  [writes -; reads -]
+MESA ONLY DS 0x0cd (205)
+      mesa: ds_write_src2_b64  [writes -; reads -]
+MESA ONLY DS 0x0d2 (210)
+      mesa: ds_min_src2_f64  [writes -; reads -]
+MESA ONLY DS 0x0d3 (211)
+      mesa: ds_max_src2_f64  [writes -; reads -]
+BOTH      DS 0x0de (222)
+      mesa: ds_write_b96  [writes -; reads -]
+      door line 5679: case 0xde: | case 0xdf: | {
+BOTH      DS 0x0df (223)
+      mesa: ds_write_b128  [writes -; reads -]
+      door line 5680: case 0xdf: | {
+BOTH      DS 0x0fe (254)
+      mesa: ds_read_b96  [writes -; reads -]
+      door line 5612: case 0xfe: | case 0xff: | {
+BOTH      DS 0x0ff (255)
+      mesa: ds_read_b128  [writes -; reads -]
+      door line 5613: case 0xff: | {
+
+== MUBUF (the door's emit_mubuf) ==
+MESA ONLY MUBUF 0x000 (0)
+      mesa: buffer_load_format_x  [writes -; reads -]
+MESA ONLY MUBUF 0x001 (1)
+      mesa: buffer_load_format_xy  [writes -; reads -]
+MESA ONLY MUBUF 0x002 (2)
+      mesa: buffer_load_format_xyz  [writes -; reads -]
+MESA ONLY MUBUF 0x003 (3)
+      mesa: buffer_load_format_xyzw  [writes -; reads -]
+BOTH      MUBUF 0x004 (4)
+      mesa: buffer_store_format_x  [writes -; reads -]
+      door line 5832: const bool is_store = typed_format ? (op >= 4 && op <= 7) : (op >= 0x18 && op <= 0x1f);
+BOTH      MUBUF 0x005 (5)
+      mesa: buffer_store_format_xy  [writes -; reads -]
+      door line 5832: const bool is_store = typed_format ? (op >= 4 && op <= 7) : (op >= 0x18 && op <= 0x1f);
+BOTH      MUBUF 0x006 (6)
+      mesa: buffer_store_format_xyz  [writes -; reads -]
+      door line 5832: const bool is_store = typed_format ? (op >= 4 && op <= 7) : (op >= 0x18 && op <= 0x1f);
+BOTH      MUBUF 0x007 (7)
+      mesa: buffer_store_format_xyzw  [writes -; reads -]
+      door line 5832: const bool is_store = typed_format ? (op >= 4 && op <= 7) : (op >= 0x18 && op <= 0x1f);
+BOTH      MUBUF 0x008 (8)
+      mesa: buffer_load_ubyte  [writes -; reads -]
+      door line 5932: if (op >= 0x08 && op <= 0x0b)
+BOTH      MUBUF 0x009 (9)
+      mesa: buffer_load_sbyte  [writes -; reads -]
+      door line 5932: if (op >= 0x08 && op <= 0x0b)
+BOTH      MUBUF 0x00a (10)
+      mesa: buffer_load_ushort  [writes -; reads -]
+      door line 5932: if (op >= 0x08 && op <= 0x0b)
+BOTH      MUBUF 0x00b (11)
+      mesa: buffer_load_sshort  [writes -; reads -]
+      door line 5932: if (op >= 0x08 && op <= 0x0b)
+BOTH      MUBUF 0x00c (12)
+      mesa: buffer_load_dword  [writes -; reads -]
+      door line 5948: const unsigned n = op == 0x0c ? 1 : op == 0x0d ? 2 : op == 0x0e ? 4 : op == 0x0f ? 3 : 0;
+BOTH      MUBUF 0x00d (13)
+      mesa: buffer_load_dwordx2  [writes -; reads -]
+      door line 5948: const unsigned n = op == 0x0c ? 1 : op == 0x0d ? 2 : op == 0x0e ? 4 : op == 0x0f ? 3 : 0;
+BOTH      MUBUF 0x00e (14)
+      mesa: buffer_load_dwordx4  [writes -; reads -]
+      door line 5948: const unsigned n = op == 0x0c ? 1 : op == 0x0d ? 2 : op == 0x0e ? 4 : op == 0x0f ? 3 : 0;
+BOTH      MUBUF 0x00f (15)
+      mesa: buffer_load_dwordx3  [writes -; reads -]
+      door line 5948: const unsigned n = op == 0x0c ? 1 : op == 0x0d ? 2 : op == 0x0e ? 4 : op == 0x0f ? 3 : 0;
+BOTH      MUBUF 0x018 (24)
+      mesa: buffer_store_byte  [writes -; reads -]
+      door line 5832: const bool is_store = typed_format ? (op >= 4 && op <= 7) : (op >= 0x18 && op <= 0x1f);
+BOTH      MUBUF 0x019 (25)
+      mesa: buffer_store_byte_d16_hi  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x01a (26)
+      mesa: buffer_store_short  [writes -; reads -]
+      door line 5832: const bool is_store = typed_format ? (op >= 4 && op <= 7) : (op >= 0x18 && op <= 0x1f);
+BOTH      MUBUF 0x01b (27)
+      mesa: buffer_store_short_d16_hi  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x01c (28)
+      mesa: buffer_store_dword  [writes -; reads -]
+      door line 5832: const bool is_store = typed_format ? (op >= 4 && op <= 7) : (op >= 0x18 && op <= 0x1f);
+BOTH      MUBUF 0x01d (29)
+      mesa: buffer_store_dwordx2  [writes -; reads -]
+      door line 5832: const bool is_store = typed_format ? (op >= 4 && op <= 7) : (op >= 0x18 && op <= 0x1f);
+BOTH      MUBUF 0x01e (30)
+      mesa: buffer_store_dwordx4  [writes -; reads -]
+      door line 5832: const bool is_store = typed_format ? (op >= 4 && op <= 7) : (op >= 0x18 && op <= 0x1f);
+BOTH      MUBUF 0x01f (31)
+      mesa: buffer_store_dwordx3  [writes -; reads -]
+      door line 5832: const bool is_store = typed_format ? (op >= 4 && op <= 7) : (op >= 0x18 && op <= 0x1f);
+BOTH      MUBUF 0x020 (32)
+      mesa: buffer_load_ubyte_d16  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x021 (33)
+      mesa: buffer_load_ubyte_d16_hi  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x022 (34)
+      mesa: buffer_load_sbyte_d16  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x023 (35)
+      mesa: buffer_load_sbyte_d16_hi  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x024 (36)
+      mesa: buffer_load_short_d16  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x025 (37)
+      mesa: buffer_load_short_d16_hi  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x026 (38)
+      mesa: buffer_load_format_d16_hi_x  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x027 (39)
+      mesa: buffer_store_format_d16_hi_x  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x030 (48)
+      mesa: buffer_atomic_swap  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x031 (49)
+      mesa: buffer_atomic_cmpswap  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x032 (50)
+      mesa: buffer_atomic_add  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x033 (51)
+      mesa: buffer_atomic_sub  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x034 (52)
+      mesa: buffer_atomic_csub  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x035 (53)
+      mesa: buffer_atomic_smin  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x036 (54)
+      mesa: buffer_atomic_umin  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x037 (55)
+      mesa: buffer_atomic_smax  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x038 (56)
+      mesa: buffer_atomic_umax  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x039 (57)
+      mesa: buffer_atomic_and  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x03a (58)
+      mesa: buffer_atomic_or  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x03b (59)
+      mesa: buffer_atomic_xor  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x03c (60)
+      mesa: buffer_atomic_inc  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x03d (61)
+      mesa: buffer_atomic_dec  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x03e (62)
+      mesa: buffer_atomic_fcmpswap  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x03f (63)
+      mesa: buffer_atomic_fmin  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x040 (64)
+      mesa: buffer_atomic_fmax  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x041 (65)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x042 (66)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x043 (67)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x044 (68)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x045 (69)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x046 (70)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x047 (71)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x048 (72)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x049 (73)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x04a (74)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x04b (75)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x04c (76)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x04d (77)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x04e (78)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x04f (79)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x050 (80)
+      mesa: buffer_atomic_swap_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x051 (81)
+      mesa: buffer_atomic_cmpswap_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x052 (82)
+      mesa: buffer_atomic_add_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x053 (83)
+      mesa: buffer_atomic_sub_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+DOOR ONLY MUBUF 0x054 (84)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x055 (85)
+      mesa: buffer_atomic_smin_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x056 (86)
+      mesa: buffer_atomic_umin_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x057 (87)
+      mesa: buffer_atomic_smax_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x058 (88)
+      mesa: buffer_atomic_umax_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x059 (89)
+      mesa: buffer_atomic_and_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x05a (90)
+      mesa: buffer_atomic_or_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x05b (91)
+      mesa: buffer_atomic_xor_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x05c (92)
+      mesa: buffer_atomic_inc_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x05d (93)
+      mesa: buffer_atomic_dec_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x05e (94)
+      mesa: buffer_atomic_fcmpswap_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x05f (95)
+      mesa: buffer_atomic_fmin_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x060 (96)
+      mesa: buffer_atomic_fmax_x2  [writes -; reads -]
+      door line 5833: const bool is_atomic = !mtbuf && op >= 0x30 && op <= 0x60;
+BOTH      MUBUF 0x071 (113)
+      mesa: buffer_gl0_inv  [writes -; reads -]
+      door line 5798: if (op == 0x71 || op == 0x72)
+BOTH      MUBUF 0x072 (114)
+      mesa: buffer_gl1_inv  [writes -; reads -]
+      door line 5798: if (op == 0x71 || op == 0x72)
+BOTH      MUBUF 0x080 (128)
+      mesa: buffer_load_format_d16_x  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x081 (129)
+      mesa: buffer_load_format_d16_xy  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x082 (130)
+      mesa: buffer_load_format_d16_xyz  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x083 (131)
+      mesa: buffer_load_format_d16_xyzw  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x084 (132)
+      mesa: buffer_store_format_d16_x  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x085 (133)
+      mesa: buffer_store_format_d16_xy  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x086 (134)
+      mesa: buffer_store_format_d16_xyz  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+BOTH      MUBUF 0x087 (135)
+      mesa: buffer_store_format_d16_xyzw  [writes -; reads -]
+      door line 5815: if (mtbuf ? op >= 8 : ((op >= 0x80 && op <= 0x87) || op == 0x19 || op == 0x1b || (op >= 0x20 && op <= 0x27)))
+
+== MIMG (the door's emit_mimg) ==
+BOTH      MIMG 0x000 (0)
+      mesa: image_load  [writes -; reads -]
+      door line 6113: const bool load = op == 0x00 || op == 0x01;
+BOTH      MIMG 0x001 (1)
+      mesa: image_load_mip  [writes -; reads -]
+      door line 6113: const bool load = op == 0x00 || op == 0x01;
+BOTH      MIMG 0x002 (2)
+      mesa: image_load_pck  [writes -; reads -]
+      door line 6334: case 2: channel = 1; break;
+BOTH      MIMG 0x003 (3)
+      mesa: image_load_pck_sgn  [writes -; reads -]
+      door line 6653: if (op == 0x00 || op == 0x01 || (op >= 0x02 && op <= 0x05))
+BOTH      MIMG 0x004 (4)
+      mesa: image_load_mip_pck  [writes -; reads -]
+      door line 6335: case 4: channel = 2; break;
+BOTH      MIMG 0x005 (5)
+      mesa: image_load_mip_pck_sgn  [writes -; reads -]
+      door line 6653: if (op == 0x00 || op == 0x01 || (op >= 0x02 && op <= 0x05))
+BOTH      MIMG 0x008 (8)
+      mesa: image_store  [writes -; reads -]
+      door line 6114: const bool store = op == 0x08;
+BOTH      MIMG 0x009 (9)
+      mesa: image_store_mip  [writes -; reads -]
+      door line 6581: role = op >= 8 && op <= 12 ? "the descriptor of a scalar buffer load" : "the address of a scalar load";
+BOTH      MIMG 0x00a (10)
+      mesa: image_store_pck  [writes -; reads -]
+      door line 6581: role = op >= 8 && op <= 12 ? "the descriptor of a scalar buffer load" : "the address of a scalar load";
+BOTH      MIMG 0x00b (11)
+      mesa: image_store_mip_pck  [writes -; reads -]
+      door line 6581: role = op >= 8 && op <= 12 ? "the descriptor of a scalar buffer load" : "the address of a scalar load";
+DOOR ONLY MIMG 0x00c (12)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6581: role = op >= 8 && op <= 12 ? "the descriptor of a scalar buffer load" : "the address of a scalar load";
+DOOR ONLY MIMG 0x00d (13)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6702: else if (op >= 0x08 && op <= 0x0f)
+BOTH      MIMG 0x00e (14)
+      mesa: image_get_resinfo  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x00f (15)
+      mesa: image_atomic_swap  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x010 (16)
+      mesa: image_atomic_cmpswap  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x011 (17)
+      mesa: image_atomic_add  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x012 (18)
+      mesa: image_atomic_sub  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+DOOR ONLY MIMG 0x013 (19)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x014 (20)
+      mesa: image_atomic_smin  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x015 (21)
+      mesa: image_atomic_umin  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x016 (22)
+      mesa: image_atomic_smax  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x017 (23)
+      mesa: image_atomic_umax  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x018 (24)
+      mesa: image_atomic_and  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x019 (25)
+      mesa: image_atomic_or  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x01a (26)
+      mesa: image_atomic_xor  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x01b (27)
+      mesa: image_atomic_inc  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x01c (28)
+      mesa: image_atomic_dec  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x01d (29)
+      mesa: image_atomic_fcmpswap  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x01e (30)
+      mesa: image_atomic_fmin  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x01f (31)
+      mesa: image_atomic_fmax  [writes -; reads -]
+      door line 6015: if (m.d16 && (op == 0x0e || (op >= 0x0f && op <= 0x1f)))
+BOTH      MIMG 0x020 (32)
+      mesa: image_sample  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x021 (33)
+      mesa: image_sample_cl  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x022 (34)
+      mesa: image_sample_d  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x023 (35)
+      mesa: image_sample_d_cl  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x024 (36)
+      mesa: image_sample_l  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x025 (37)
+      mesa: image_sample_b  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x026 (38)
+      mesa: image_sample_b_cl  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x027 (39)
+      mesa: image_sample_lz  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x028 (40)
+      mesa: image_sample_c  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x029 (41)
+      mesa: image_sample_c_cl  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x02a (42)
+      mesa: image_sample_c_d  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x02b (43)
+      mesa: image_sample_c_d_cl  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x02c (44)
+      mesa: image_sample_c_l  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x02d (45)
+      mesa: image_sample_c_b  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x02e (46)
+      mesa: image_sample_c_b_cl  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x02f (47)
+      mesa: image_sample_c_lz  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x030 (48)
+      mesa: image_sample_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x031 (49)
+      mesa: image_sample_cl_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x032 (50)
+      mesa: image_sample_d_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x033 (51)
+      mesa: image_sample_d_cl_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x034 (52)
+      mesa: image_sample_l_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x035 (53)
+      mesa: image_sample_b_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x036 (54)
+      mesa: image_sample_b_cl_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x037 (55)
+      mesa: image_sample_lz_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x038 (56)
+      mesa: image_sample_c_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x039 (57)
+      mesa: image_sample_c_cl_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x03a (58)
+      mesa: image_sample_c_d_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x03b (59)
+      mesa: image_sample_c_d_cl_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x03c (60)
+      mesa: image_sample_c_l_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x03d (61)
+      mesa: image_sample_c_b_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x03e (62)
+      mesa: image_sample_c_b_cl_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x03f (63)
+      mesa: image_sample_c_lz_o  [writes -; reads -]
+      door line 6228: if (op >= 0x20 && op <= 0x3f)
+BOTH      MIMG 0x040 (64)
+      mesa: image_gather4  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x041 (65)
+      mesa: image_gather4_cl  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+DOOR ONLY MIMG 0x042 (66)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+DOOR ONLY MIMG 0x043 (67)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x044 (68)
+      mesa: image_gather4_l  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x045 (69)
+      mesa: image_gather4_b  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x046 (70)
+      mesa: image_gather4_b_cl  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x047 (71)
+      mesa: image_gather4_lz  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x048 (72)
+      mesa: image_gather4_c  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x049 (73)
+      mesa: image_gather4_c_cl  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+DOOR ONLY MIMG 0x04a (74)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+DOOR ONLY MIMG 0x04b (75)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x04c (76)
+      mesa: image_gather4_c_l  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x04d (77)
+      mesa: image_gather4_c_b  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x04e (78)
+      mesa: image_gather4_c_b_cl  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x04f (79)
+      mesa: image_gather4_c_lz  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x050 (80)
+      mesa: image_gather4_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x051 (81)
+      mesa: image_gather4_cl_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+DOOR ONLY MIMG 0x052 (82)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+DOOR ONLY MIMG 0x053 (83)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x054 (84)
+      mesa: image_gather4_l_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x055 (85)
+      mesa: image_gather4_b_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x056 (86)
+      mesa: image_gather4_b_cl_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x057 (87)
+      mesa: image_gather4_lz_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x058 (88)
+      mesa: image_gather4_c_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x059 (89)
+      mesa: image_gather4_c_cl_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+DOOR ONLY MIMG 0x05a (90)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+DOOR ONLY MIMG 0x05b (91)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x05c (92)
+      mesa: image_gather4_c_l_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x05d (93)
+      mesa: image_gather4_c_b_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x05e (94)
+      mesa: image_gather4_c_b_cl_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x05f (95)
+      mesa: image_gather4_c_lz_o  [writes -; reads -]
+      door line 6318: if (op >= 0x40 && op <= 0x5f)
+BOTH      MIMG 0x060 (96)
+      mesa: image_get_lod  [writes -; reads -]
+      door line 6367: case 0x60: return refuse_at(ins, "a level-of-detail query");
+DOOR ONLY MIMG 0x061 (97)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6677: else if (op >= 0x40 && op <= 0x61)
+BOTH      MIMG 0x068 (104)
+      mesa: image_sample_cd  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x069 (105)
+      mesa: image_sample_cd_cl  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x06a (106)
+      mesa: image_sample_c_cd  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x06b (107)
+      mesa: image_sample_c_cd_cl  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x06c (108)
+      mesa: image_sample_cd_o  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x06d (109)
+      mesa: image_sample_cd_cl_o  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x06e (110)
+      mesa: image_sample_c_cd_o  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x06f (111)
+      mesa: image_sample_c_cd_cl_o  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x071 (113)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6642: if (ins.format == WalkFormat::kMubuf && (op == 0x71 || op == 0x72))
+DOOR ONLY MIMG 0x072 (114)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6642: if (ins.format == WalkFormat::kMubuf && (op == 0x71 || op == 0x72))
+BOTH      MIMG 0x080 (128)
+      mesa: image_msaa_load  [writes -; reads -]
+      door line 6368: case 0x80: return refuse_at(ins, "a load of one sample of each fragment (msaa_load)");
+DOOR ONLY MIMG 0x0a0 (160)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0a1 (161)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x0a2 (162)
+      mesa: image_sample_d_g16  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x0a3 (163)
+      mesa: image_sample_d_cl_g16  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0a4 (164)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0a5 (165)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0a6 (166)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0a7 (167)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0a8 (168)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0a9 (169)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x0aa (170)
+      mesa: image_sample_c_d_g16  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x0ab (171)
+      mesa: image_sample_c_d_cl_g16  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0ac (172)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0ad (173)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0ae (174)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0af (175)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0b0 (176)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0b1 (177)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x0b2 (178)
+      mesa: image_sample_d_o_g16  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x0b3 (179)
+      mesa: image_sample_d_cl_o_g16  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0b4 (180)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0b5 (181)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0b6 (182)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0b7 (183)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0b8 (184)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+DOOR ONLY MIMG 0x0b9 (185)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x0ba (186)
+      mesa: image_sample_c_d_o_g16  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x0bb (187)
+      mesa: image_sample_c_d_cl_o_g16  [writes -; reads -]
+      door line 6661: else if ((op >= 0x20 && op <= 0x3f) || (op >= 0x68 && op <= 0x6f) || (op >= 0xa0 && op <= 0xbb) ||
+BOTH      MIMG 0x0e6 (230)
+      mesa: image_bvh_intersect_ray  [writes -; reads -]
+      door line 6369: case 0xe6: | case 0xe7: return refuse_at(ins, "a ray intersection test");
+BOTH      MIMG 0x0e7 (231)
+      mesa: image_bvh64_intersect_ray  [writes -; reads -]
+      door line 6370: case 0xe7: return refuse_at(ins, "a ray intersection test");
+DOOR ONLY MIMG 0x0e8 (232)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6662: (op >= 0xe8 && op <= 0xef))
+DOOR ONLY MIMG 0x0e9 (233)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6662: (op >= 0xe8 && op <= 0xef))
+DOOR ONLY MIMG 0x0ea (234)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6662: (op >= 0xe8 && op <= 0xef))
+DOOR ONLY MIMG 0x0eb (235)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6662: (op >= 0xe8 && op <= 0xef))
+DOOR ONLY MIMG 0x0ec (236)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6662: (op >= 0xe8 && op <= 0xef))
+DOOR ONLY MIMG 0x0ed (237)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6662: (op >= 0xe8 && op <= 0xef))
+DOOR ONLY MIMG 0x0ee (238)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6662: (op >= 0xe8 && op <= 0xef))
+DOOR ONLY MIMG 0x0ef (239)
+      mesa: (Mesa's table lists no instruction with this number on this generation)
+      door line 6662: (op >= 0xe8 && op <= 0xef))
+
+== the door's reader, opcode numbers by format ==
+DS: the reader reads 102 opcode numbers Mesa's table does not list on this generation
+FLAT: the reader reads 71 opcode numbers Mesa's table does not list on this generation
+MIMG: the reader reads 153 opcode numbers Mesa's table does not list on this generation
+MUBUF: the reader reads 61 opcode numbers Mesa's table does not list on this generation
+SMEM: the reader reads 172 opcode numbers Mesa's table does not list on this generation
+SOP1: the reader reads 190 opcode numbers Mesa's table does not list on this generation
+SOP2: the reader reads 45 opcode numbers Mesa's table does not list on this generation
+SOPC: the reader reads 110 opcode numbers Mesa's table does not list on this generation
+SOPK: the reader reads 5 opcode numbers Mesa's table does not list on this generation
+SOPP: the reader reads 91 opcode numbers Mesa's table does not list on this generation
+VOP1: the reader reads 175 opcode numbers Mesa's table does not list on this generation
+VOP2: the reader reads 12 opcode numbers Mesa's table does not list on this generation
+VOP3: the reader reads 587 opcode numbers Mesa's table does not list on this generation
+VOP3P: the reader reads 128 opcode numbers Mesa's table does not list on this generation
+VOPC: the reader reads 66 opcode numbers Mesa's table does not list on this generation
