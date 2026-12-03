@@ -9920,3 +9920,14 @@ ExCorvus: "Yes, build it". Piece D6 of the plan of 2026-12-02 (dxil-spirv-xbox, 
 - **Door test:** four cases, all as expected; every SPIR-V file valid; the flat input is flat in the card's shader.
 - The port is untouched; the fork's working folder is back on `port-notes`.
 - **Left before the switch:** D7 pixel outputs, the rest (depth, pixels thrown away, the compressed form); then W1 to W5 in the weave.
+
+## 2026-12-03 - the door for the drawing shaders: a pixel shader's outputs, the rest; and what the lane count holds back (built, tried without the game; not in the port)
+
+ExCorvus: "Yes, build it". Piece D7 of the plan of 2026-12-02 (dxil-spirv-xbox, branch `door-drawing`).
+
+- **Built:** a colour exported in the compressed form (two 16-bit floats in each register; the weave's translator's reading) is made floats and stored; the depth export's first channel is stored into the list's depth element; an export that names the valid mask throws the pixel away where its lane is not live.
+- **Not yet, by name:** stencil, sample mask or coverage beside the depth; a colour or depth output that is not float; the compressed form outside a pixel shader's colours.
+- **Found by its test: the throwing away is not reached.** A drawing shader that changes its lane mask counts on its wave's lane count, and the door cannot tell the PC the lane count for a vertex or pixel stage yet (piece D10 of the plan). Such a shader is "not yet" before its exports are looked at. The compiler writes a changed lane mask for every branch a shader takes for some pixels and not for others, so this holds back far more than the shaders that throw pixels away. **D10 belongs before the switch, not after it:** with D1 to D7 alone, only drawing shaders without such branches would be made.
+- **Door test:** five cases, all as expected; every SPIR-V file valid; the depth is the card's fragment depth.
+- The port is untouched; the fork's working folder is back on `port-notes`.
+- **Left:** D10 (the lane count in drawing stages; it needs a look at what her driver says about subgroup sizes for those stages, outside the program); then W1 to W5 in the weave; then D8 sampling, D9, D11.
