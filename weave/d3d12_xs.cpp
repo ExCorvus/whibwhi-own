@@ -20557,15 +20557,36 @@ void look() {
             std::uint8_t event_held = 0, event_asked = 0;
             get(image + 0x98f84aa, event_held);
             get(image + 0x7bd5688, event_asked);
-            char state[520];
+            // What can play that event's end (the reading's part "what plays the colour event"): the game's state
+            // machine for named screens (fn 0x2afc890; its object kept at image+0xaae3b70: the name number at +0x40,
+            // +0x48, and its four state numbers +0x70, +0x74, +0x78, +0x7c), and fn 0x28bbf90, which ends the event
+            // unless the number at image+0x98f828c is 12 (it sets the byte image+0x9df77c0 when it does).
+            std::uintptr_t screens = 0;
+            std::uint32_t screen_name = 0, screen_48 = 0, screen_states[4] = {}, choice = 0;
+            std::uint8_t ended_by_choice = 0;
+            get(image + 0xaae3b70, screens);
+            if (screens) {
+                get(screens + 0x40, screen_name);
+                get(screens + 0x48, screen_48);
+                for (int k = 0; k < 4; ++k) {
+                    get(screens + 0x70 + 4 * k, screen_states[k]);
+                }
+            }
+            get(image + 0x98f828c, choice);
+            get(image + 0x9df77c0, ended_by_choice);
+            char state[760];
             std::snprintf(state, sizeof(state),
                           "the module of the third view-drawer: mode %d (it draws a view with FSR in mode 5), on-switch %u, "
                           "the byte at 0x7453ebd %u; leaving the mode asked: 0x7453f08 %u, 0x7453f09 %u; the words that must "
                           "be 0 to leave it: 0x%llx 0x%llx; the words that must be 0 to enter a record's mode: 0x%llx 0x%llx; "
-                          "the event's end: the byte at 0x98f84aa %u (it asks only at 0), it has asked %u",
+                          "the event's end: the byte at 0x98f84aa %u (it asks only at 0), it has asked %u; the named "
+                          "screens' machine %s: name 0x%x, +0x48 0x%x, states %u %u %u %u; the number at 0x98f828c %u "
+                          "(fn 0x28bbf90 ends the event unless it is 12), the byte at 0x9df77c0 %u",
                           mode, on_switch, held_in_one, asked_a, asked_b, static_cast<unsigned long long>(leave_a),
                           static_cast<unsigned long long>(leave_b), static_cast<unsigned long long>(enter_a),
-                          static_cast<unsigned long long>(enter_b), event_held, event_asked);
+                          static_cast<unsigned long long>(enter_b), event_held, event_asked,
+                          screens ? "there" : "not there", screen_name, screen_48, screen_states[0], screen_states[1],
+                          screen_states[2], screen_states[3], choice, ended_by_choice);
             if (last_mode != state) {
                 last_mode = state;
                 logf("[video look] %.1f s: %s\n", now, state);
