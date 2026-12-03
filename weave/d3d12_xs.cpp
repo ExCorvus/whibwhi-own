@@ -15,7 +15,7 @@
 //   structure-returning methods (device 25, 26, 43; descriptor heap 8, 9, 10; queue 18): forwarded with the
 //                                          first two arguments swapped, see struct_return_thunk
 //   device slot 73   the console's command-list creating call: a real PC command list, wrapped
-//   device slot 74   pool registration     the pool's own memory is opened as a heap on the PC device (no copy)
+//   device slot 74   pool registration     the pool's own memory is opened as heaps of at most 2 GiB on the PC device (no copy)
 //   device slot 76   a committed resource  (asked by the installation's upscaler) the PC device's CreateCommittedResource
 //   device slots 78, 79, 80  the frame clock (interval, event offsets, waiting for a frame event): the frames
 //                                          begin at the screen's refreshes as Windows gives them
@@ -12075,12 +12075,68 @@ HRESULT __stdcall w_wait_frame_event(Wrap*, void* type_arg, void* timeout_arg, v
 //
 // Arguments read off the call: (pool address, pool size in 64 KiB pages, a place for a result the image never
 // reads again). The PC work is to make that memory readable by the GPU where it lies: the PC device opens the
-// pool's own memory as a heap (ID3D12Device13::OpenExistingHeapFromAddress1; vkd3d-proton does this with a Vulkan
-// host-memory import, nothing is copied). The heap is kept here; nothing is written to the third argument because
+// pool's own memory as heaps (ID3D12Device13::OpenExistingHeapFromAddress1; vkd3d-proton does this with a Vulkan
+// host-memory import, nothing is copied). The heaps are kept here; nothing is written to the third argument because
 // what the console writes there is not known.
+//
+// In pieces (ExCorvus, 2026-12-03: "Yes, build it"): the graphics library lays one buffer over each heap, and the
+// driver takes at most 2 GiB in one buffer (the RX 9070 XT's maxBufferSize; until then every start said "Buffer size
+// 4170186752 exceeds maxBufferSize of 2147483648" for the pool of 3,977 MiB). So the pool is opened as heaps of at
+// most 2 GiB, one after the other from its start, none overlapping (the driver does not take the same memory over
+// twice). The program's addresses stay as they are; each place in the pool lies in exactly one piece. Bytes that
+// would lie across the border of two pieces cannot be placed on one heap, and that is said where it happens.
 void* g_pool_address = nullptr;
 unsigned long long g_pool_bytes = 0;
-ID3D12Heap* g_pool_heap = nullptr;
+
+constexpr unsigned long long kPoolPieceBytes = 2ull << 30;
+constexpr unsigned kPoolPiecesMax = 64;
+struct PoolPiece {
+    unsigned long long offset = 0;  // from the pool's start
+    unsigned long long bytes = 0;
+    ID3D12Heap* heap = nullptr;
+};
+PoolPiece g_pool_pieces[kPoolPiecesMax];
+std::atomic<unsigned> g_pool_piece_count{0};
+
+bool pool_open() {
+    return g_pool_piece_count.load(std::memory_order_acquire) != 0;
+}
+
+// The piece of the pool on the card that holds [offset, offset + bytes) of the pool, and where in it they begin;
+// null when they lie across the border of two pieces or outside the pool.
+ID3D12Heap* pool_piece(unsigned long long offset, unsigned long long bytes, unsigned long long& in_piece) {
+    const unsigned count = g_pool_piece_count.load(std::memory_order_acquire);
+    const unsigned long long span = bytes ? bytes : 1;
+    for (unsigned i = 0; i < count; ++i) {
+        const PoolPiece& p = g_pool_pieces[i];
+        if (offset >= p.offset && offset - p.offset < p.bytes) {
+            if (span > p.bytes - (offset - p.offset)) {
+                return nullptr;
+            }
+            in_piece = offset - p.offset;
+            return p.heap;
+        }
+    }
+    return nullptr;
+}
+
+// The piece that holds the 64 KiB pool page `page`, and that page's number inside the piece.
+ID3D12Heap* pool_piece_of_page(unsigned page, unsigned& page_in_piece) {
+    unsigned long long in_piece = 0;
+    ID3D12Heap* heap = pool_piece(static_cast<unsigned long long>(page) << 16, 0x10000ull, in_piece);
+    page_in_piece = static_cast<unsigned>(in_piece >> 16);
+    return heap;
+}
+
+bool is_pool_piece(const ID3D12Heap* heap) {
+    const unsigned count = g_pool_piece_count.load(std::memory_order_acquire);
+    for (unsigned i = 0; heap && i < count; ++i) {
+        if (g_pool_pieces[i].heap == heap) {
+            return true;
+        }
+    }
+    return false;
+}
 
 HRESULT __stdcall w_device_slot74(Wrap* self, void* pool_address, void* pages, void* result_place, void*, void*,
                                   void*, void*, void*) {
@@ -12101,22 +12157,49 @@ HRESULT __stdcall w_device_slot74(Wrap* self, void* pool_address, void* pages, v
              static_cast<unsigned long>(hr));
         return hr ? hr : 0x80004002L;
     }
-    ID3D12Heap* heap = nullptr;
-    hr = device13->OpenExistingHeapFromAddress1(pool_address, bytes, __uuidof(ID3D12Heap),
-                                                reinterpret_cast<void**>(&heap));
+    const unsigned long long wanted = (bytes + kPoolPieceBytes - 1) / kPoolPieceBytes;
+    if (wanted > kPoolPiecesMax) {
+        device13->Release();
+        logf("device slot 74: the pool of %llu MiB would take %llu pieces of at most 2 GiB, more than the %u kept "
+             "here - answered that the arguments are not valid\n",
+             bytes >> 20, wanted, kPoolPiecesMax);
+        return 0x80070057L;
+    }
+    PoolPiece opened[kPoolPiecesMax];
+    unsigned count = 0;
+    for (unsigned long long at = 0; at < bytes; at += kPoolPieceBytes) {
+        PoolPiece& piece = opened[count];
+        piece.offset = at;
+        piece.bytes = (std::min)(kPoolPieceBytes, bytes - at);
+        hr = device13->OpenExistingHeapFromAddress1(static_cast<std::uint8_t*>(pool_address) + at, piece.bytes,
+                                                    __uuidof(ID3D12Heap), reinterpret_cast<void**>(&piece.heap));
+        if (hr != 0 || !piece.heap) {
+            logf("device slot 74: opening piece %u of the pool's memory (%llu bytes from pool byte %llu) as a heap "
+                 "failed (0x%lx) - answered that failure\n",
+                 count + 1, piece.bytes, at, static_cast<unsigned long>(hr));
+            for (unsigned i = 0; i < count; ++i) {
+                opened[i].heap->Release();
+            }
+            device13->Release();
+            return hr ? hr : 0x80004005L;
+        }
+        ++count;
+    }
     device13->Release();
-    if (hr != 0 || !heap) {
-        logf("device slot 74: opening the pool's memory as a heap failed (0x%lx) - answered that failure\n",
-             static_cast<unsigned long>(hr));
-        return hr ? hr : 0x80004005L;
+    const unsigned before = g_pool_piece_count.exchange(0, std::memory_order_acq_rel);
+    for (unsigned i = 0; i < before; ++i) {
+        g_pool_pieces[i].heap->Release();
+        g_pool_pieces[i] = PoolPiece{};
     }
-    if (g_pool_heap) {
-        g_pool_heap->Release();
+    for (unsigned i = 0; i < count; ++i) {
+        g_pool_pieces[i] = opened[i];
     }
-    g_pool_heap = heap;
     g_pool_address = pool_address;
     g_pool_bytes = bytes;
-    logf("device slot 74: the pool's own memory is open as a heap on the PC device (no copy)\n");
+    g_pool_piece_count.store(count, std::memory_order_release);
+    logf("device slot 74: the pool's own memory is open on the PC device as %u heap(s) of at most 2 GiB, one after the "
+         "other (no copy)\n",
+         count);
     return 0;
 }
 
@@ -12230,7 +12313,7 @@ void say(unsigned long long address, unsigned long long bytes, unsigned long lon
 
 // A heap over the image's memory that covers [address, address + bytes), and where in it the address lies. Bytes
 // named in the view for the graphics side only are the pool's own bytes that the page record names (record_road):
-// they are answered with the pool heap, and no other memory is opened for them.
+// they are answered with the piece of the pool heap that holds them, and no other memory is opened for them.
 ID3D12Heap* span_heap(Wrap* device, unsigned long long address, unsigned long long bytes,
                       unsigned long long& offset, HRESULT& hr) {
     hr = 0;
@@ -12244,8 +12327,13 @@ ID3D12Heap* span_heap(Wrap* device, unsigned long long address, unsigned long lo
             return nullptr;
         }
         if (road == record_road::Road::kOnPool) {
-            offset = pool_address - reinterpret_cast<std::uintptr_t>(g_pool_address);
-            return g_pool_heap;
+            // place() has seen that the bytes lie inside one piece of the pool.
+            ID3D12Heap* piece =
+                pool_piece(pool_address - reinterpret_cast<std::uintptr_t>(g_pool_address), bytes, offset);
+            if (!piece) {
+                hr = 0x80070057L;  // E_INVALIDARG
+            }
+            return piece;
         }
     }
     AcquireSRWLockExclusive(&g_spans_lock);
@@ -12257,10 +12345,20 @@ ID3D12Heap* span_heap(Wrap* device, unsigned long long address, unsigned long lo
         }
     }
     ReleaseSRWLockExclusive(&g_spans_lock);
-    if (g_pool_heap && address >= reinterpret_cast<std::uintptr_t>(g_pool_address) &&
+    if (pool_open() && address >= reinterpret_cast<std::uintptr_t>(g_pool_address) &&
         address + bytes <= reinterpret_cast<std::uintptr_t>(g_pool_address) + g_pool_bytes) {
-        offset = address - reinterpret_cast<std::uintptr_t>(g_pool_address);
-        return g_pool_heap;
+        const unsigned long long in_pool = address - reinterpret_cast<std::uintptr_t>(g_pool_address);
+        if (ID3D12Heap* piece = pool_piece(in_pool, bytes, offset)) {
+            return piece;
+        }
+        static std::atomic<bool> said{false};
+        if (!said.exchange(true)) {
+            logf("[pool] %llu bytes at 0x%llx (pool byte %llu) lie across the border of two pieces of the pool on the "
+                 "card: not placed on one heap; the call that asked answers that (said once)\n",
+                 bytes, address, in_pool);
+        }
+        hr = 0x80070057L;  // E_INVALIDARG
+        return nullptr;
     }
     ID3D12Device13* device13 = pc_device13(device);
     if (!device13) {
@@ -12350,7 +12448,7 @@ const char* address_kind(unsigned long long address, unsigned long long bytes) {
     if (opened) {
         return "in the program's memory, a part already open on the PC device";
     }
-    if (g_pool_heap && address >= reinterpret_cast<std::uintptr_t>(g_pool_address) &&
+    if (pool_open() && address >= reinterpret_cast<std::uintptr_t>(g_pool_address) &&
         address + bytes <= reinterpret_cast<std::uintptr_t>(g_pool_address) + g_pool_bytes) {
         return "in the program's page pool, open on the PC device";
     }
@@ -12392,7 +12490,7 @@ unsigned long long pc_address_of(Wrap* device, unsigned long long address, unsig
     if (!heap) {
         return 0;
     }
-    if (heap == g_pool_heap) {
+    if (is_pool_piece(heap)) {
         unsigned long long delta = 0;
         ID3D12Resource* buffer = view_buffer(device, address, bytes, delta, hr);
         return buffer ? buffer->GetGPUVirtualAddress() + delta : 0;
@@ -12841,9 +12939,21 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
             return core ? reinterpret_cast<OnHeap>(GetProcAddress(core, "vkd3d_xbox_texture_on_heap")) : nullptr;
         }();
         const unsigned long long pool_offset = pool_address - reinterpret_cast<std::uintptr_t>(g_pool_address);
+        unsigned long long in_piece = 0;
+        ID3D12Heap* const piece = pool_piece(pool_offset, bytes, in_piece);
+        if (!piece) {
+            if (first_for_format("across two pieces of the pool", static_cast<unsigned>(rows.Format))) {
+                logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d) would lie across the border of two "
+                     "pieces of the pool on the card (pool page %llu) - a PC texture of its own instead (said once for "
+                     "this format)\n",
+                     address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
+                     pool_offset >> 16);
+            }
+            return S_FALSE;
+        }
         if (on_heap) {
             ID3D12Resource* on_pool = nullptr;
-            const HRESULT made = on_heap(static_cast<ID3D12Device*>(self->pc), &rows, g_pool_heap, pool_offset, state,
+            const HRESULT made = on_heap(static_cast<ID3D12Device*>(self->pc), &rows, piece, in_piece, state,
                                          __uuidof(ID3D12Resource), reinterpret_cast<void**>(&on_pool));
             if (made != 0 || !on_pool) {
                 // Not the old road: the driver would only be offered the empty address range again.
@@ -16884,7 +16994,13 @@ ID3D12Resource* display_surface_on_block(Wrap* self, unsigned long long block, u
             return nullptr;
         }
         const unsigned long long offset = pool_address - reinterpret_cast<std::uintptr_t>(g_pool_address);
-        made = on_heap(static_cast<ID3D12Device*>(self->pc), &rows, g_pool_heap, offset, state,
+        unsigned long long in_piece = 0;
+        ID3D12Heap* const piece = pool_piece(offset, bytes, in_piece);
+        if (!piece) {
+            why = "its block is the pool's, across the border of two pieces of the pool on the card";
+            return nullptr;
+        }
+        made = on_heap(static_cast<ID3D12Device*>(self->pc), &rows, piece, in_piece, state,
                        __uuidof(ID3D12Resource), reinterpret_cast<void**>(&surface));
         if (made == 0 && surface) {
             record_road::mark(block, bytes);
@@ -17257,8 +17373,9 @@ std::atomic<unsigned long long> g_view_removed{0};  // pages no longer shown, co
 // constants of slot 17, a buffer placed by slot 133, list slot 48 - all of them through span_heap). The record says,
 // page by page, which pool page each page of the view shows. When it names EVERY 64 KiB page of the range, and their
 // pool pages follow each other, the bytes are the pool's own at (first pool page x 64 KiB + the address's place in
-// its page); the pool is open on the PC device as one heap (device slot 74), so the PC buffer is placed there: one
-// memory, nothing copied. When the record names only some of the pages, or pool pages that do not follow each other,
+// its page); the pool is open on the PC device in pieces of at most 2 GiB (device slot 74), so the PC buffer is
+// placed in the piece that holds the bytes: one memory, nothing copied. When the record names only some of the pages,
+// or pool pages that do not follow each other, or bytes across the border of two pieces,
 // nothing is opened for the range and that is said; the call that asked answers its own failure. Measured 2026-11-30
 // (run 07:04): two buffer views of the program's at slot 70 named such addresses; until then the weave asked the
 // driver to take the empty reserved range of the view over, the driver refused, and vkd3d used memory of its own.
@@ -17338,10 +17455,12 @@ Road place(unsigned long long address, unsigned long long bytes, unsigned long l
             why = "the page record names only some of its 64 KiB pages";
         } else if (!in_a_row) {
             why = "the pool pages the page record names for it do not follow each other";
-        } else if (!g_pool_heap || !g_pool_address) {
+        } else if (!pool_open() || !g_pool_address) {
             why = "the program's page pool is not open on the PC device";
         } else if (span > g_pool_bytes || offset > g_pool_bytes - span) {
             why = "it would run past the end of the program's page pool";
+        } else if (unsigned long long in_piece = 0; !pool_piece(offset, span, in_piece)) {
+            why = "it would lie across the border of two pieces of the pool on the card (one piece takes at most 2 GiB)";
         } else {
             road = Road::kOnPool;
             if (marking) {
@@ -17538,7 +17657,7 @@ HRESULT apply_page_mappings(unsigned batch_count, const WhiwhiPageBatch* batches
 // reserves two views of one size through the memory library: the one for the processor gets its pages there, the one
 // for the graphics side only gets them only through queue slot 31. That view is made on the PC device as reserved
 // buffers with no memory of their own, so its addresses hold from the start, as on the console; each queue slot 31
-// call is handed to the PC queue as the public UpdateTileMappings onto the pool heap (device slot 74; Microsoft: a
+// call is handed to the PC queue as the public UpdateTileMappings onto the pool's heaps (device slot 74; Microsoft: a
 // heap opened from an address "can be used for placed and reserved resources, as orthogonally as other heaps"), and
 // the driver writes the same pages into the card's table, in the queue's order. One buffer takes at most 2 GiB (the
 // RX 9070 XT's maxBufferSize), so a view is laid as buffers of 2 GiB starting 1 GiB apart: a range of up to 1 GiB lies
@@ -17673,20 +17792,32 @@ void make_views_for(const WhiwhiPageBatch* batches, unsigned count) {
 
 // Hands one page-table call to the PC queue: each page shown or no longer shown, in every buffer it lies in.
 void tell(Wrap* queue, const WhiwhiPageBatch* batches, unsigned count) {
-    if (!queue || !queue->pc || !g_pool_heap || !batches) {
+    if (!queue || !queue->pc || !pool_open() || !batches) {
         return;
     }
     make_views_for(batches, count);
-    struct Pages {
-        std::vector<D3D12_TILED_RESOURCE_COORDINATE> where;
-        std::vector<D3D12_TILE_RANGE_FLAGS> flags;
-        std::vector<UINT> pool_pages;
+    // Each page in the order the call names it, with the piece of the pool its pool page lies in (device slot 74) and
+    // its place in that piece. A page no longer shown has no piece of its own; it goes with the pages around it.
+    struct Page {
+        D3D12_TILED_RESOURCE_COORDINATE where{};
+        D3D12_TILE_RANGE_FLAGS flag = D3D12_TILE_RANGE_FLAG_NONE;
+        ID3D12Heap* piece = nullptr;
+        UINT page_in_piece = 0;
     };
-    std::map<ID3D12Resource*, Pages> by_buffer;
-    unsigned long long shown = 0, removed = 0;
+    std::map<ID3D12Resource*, std::vector<Page>> by_buffer;
+    unsigned long long shown = 0, removed = 0, outside = 0;
     AcquireSRWLockShared(&g_lock);
     const auto note = [&](unsigned long long page, bool show, unsigned pool_page) {
         const unsigned long long at = page << 16;
+        Page entry;
+        entry.flag = show ? D3D12_TILE_RANGE_FLAG_NONE : D3D12_TILE_RANGE_FLAG_NULL;
+        if (show) {
+            entry.piece = pool_piece_of_page(pool_page, entry.page_in_piece);
+            if (!entry.piece) {
+                ++outside;  // a pool page past the pool's end lies in no piece; it is not shown
+                return;
+            }
+        }
         for (const View& v : g_views) {
             if (at < v.base || at >= v.base + v.bytes) {
                 continue;
@@ -17695,12 +17826,8 @@ void tell(Wrap* queue, const WhiwhiPageBatch* batches, unsigned count) {
                 if (!w.buffer || at < w.base || at >= w.base + w.bytes) {
                     continue;
                 }
-                Pages& p = by_buffer[w.buffer];
-                D3D12_TILED_RESOURCE_COORDINATE c{};
-                c.X = static_cast<UINT>((at - w.base) / kTile);
-                p.where.push_back(c);
-                p.flags.push_back(show ? D3D12_TILE_RANGE_FLAG_NONE : D3D12_TILE_RANGE_FLAG_NULL);
-                p.pool_pages.push_back(show ? pool_page : 0);
+                entry.where.X = static_cast<UINT>((at - w.base) / kTile);
+                by_buffer[w.buffer].push_back(entry);
             }
             break;
         }
@@ -17724,22 +17851,45 @@ void tell(Wrap* queue, const WhiwhiPageBatch* batches, unsigned count) {
     }
     ReleaseSRWLockShared(&g_lock);
     auto* pc = static_cast<ID3D12CommandQueue*>(queue->pc);
-    for (auto& [buffer, p] : by_buffer) {
-        const UINT n = static_cast<UINT>(p.where.size());
-        std::vector<D3D12_TILE_REGION_SIZE> sizes(n);
-        std::vector<UINT> ones(n, 1);
-        for (D3D12_TILE_REGION_SIZE& s : sizes) {
-            s.NumTiles = 1;
+    ID3D12Heap* const first_piece = g_pool_pieces[0].heap;
+    // One UpdateTileMappings takes one heap: the pages of a buffer go in runs that keep the call's order, a new run
+    // where the next shown page lies in another piece of the pool.
+    for (auto& [buffer, pages] : by_buffer) {
+        std::size_t from = 0;
+        while (from < pages.size()) {
+            ID3D12Heap* piece = nullptr;
+            std::size_t to = from;
+            for (; to < pages.size(); ++to) {
+                if (pages[to].piece && piece && pages[to].piece != piece) {
+                    break;
+                }
+                if (pages[to].piece) {
+                    piece = pages[to].piece;
+                }
+            }
+            const UINT n = static_cast<UINT>(to - from);
+            std::vector<D3D12_TILED_RESOURCE_COORDINATE> where(n);
+            std::vector<D3D12_TILE_REGION_SIZE> sizes(n);
+            std::vector<D3D12_TILE_RANGE_FLAGS> flags(n);
+            std::vector<UINT> places(n);
+            std::vector<UINT> ones(n, 1);
+            for (UINT i = 0; i < n; ++i) {
+                where[i] = pages[from + i].where;
+                sizes[i].NumTiles = 1;
+                flags[i] = pages[from + i].flag;
+                places[i] = pages[from + i].page_in_piece;
+            }
+            pc->UpdateTileMappings(buffer, n, where.data(), sizes.data(), piece ? piece : first_piece, n, flags.data(),
+                                   places.data(), ones.data(), D3D12_TILE_MAPPING_FLAG_NONE);
+            from = to;
         }
-        pc->UpdateTileMappings(buffer, n, p.where.data(), sizes.data(), g_pool_heap, n, p.flags.data(),
-                               p.pool_pages.data(), ones.data(), D3D12_TILE_MAPPING_FLAG_NONE);
     }
     static std::atomic<unsigned long long> calls{0};
     const unsigned long long c = ++calls;
     if (c <= 4 || (c & (c - 1)) == 0) {
         logf("[view on card] page-table call %llu handed to the PC queue: %llu page(s) shown, %llu no longer shown, "
-             "in %zu reserved buffer(s)\n",
-             c, shown, removed, by_buffer.size());
+             "in %zu reserved buffer(s)%s\n",
+             c, shown, removed, by_buffer.size(), outside ? " (some pool pages lie past the pool's end)" : "");
     }
 }
 
@@ -17800,7 +17950,7 @@ HRESULT __stdcall w_queue_slot31(Wrap* self, void* batch_count, void* batches, v
              "Read for the textures found by it and the buffers named in the view; views from raw descriptor words "
              "and translated shaders do not read it yet\n",
              whiwhi_d3d12_view_pages_shown(),
-             g_pool_heap ? "" : " (the pool is NOT open on the PC device, so the record has nothing behind it)");
+             pool_open() ? "" : " (the pool is NOT open on the PC device, so the record has nothing behind it)");
     }
     return hr;
 }
