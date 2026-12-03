@@ -10158,3 +10158,11 @@ ExCorvus: "it might be this" (a value afmf3dev = 1 in the AMD driver's settings,
 - **The name is confirmed in the open:** Microsoft's public page on dynamic power states gives `SetDriverHintX(UINT feature, UINT value)`, 1 on and 0 off. Slot 49's call has that shape.
 - **The feature is not:** the one public feature number (dynamic power, 0xEFF1C1E7) is not 0x11f. What 0x11f switches on is still not known.
 - The two starts with her driver value: the same log as 12:05, nothing different seen; the driver did not fail.
+
+## 2026-12-03 - device slot 81 read again for the power kind: the program reads only the present and display times
+
+ExCorvus: "okok, so we need to make the weave tell if the DPS is set or not?"; "Yes, read it". Read: fn 0x24826a0, the program's one use of the frame statistics, and the weave's answer (weave/d3d12_xs.cpp, w_device_slot81; its comment already holds the earlier reading).
+
+- The program asks three kinds at once (0x100, 0x1000, 0x10000) with room for 6. Of what comes back it reads two kinds only: 0x1000 and 0x10000, each one's time at +0x18 when its byte +8 is 0, kept as stages 9 and 10 of its frame record. **A record of kind 0x100 is asked for and never read here.**
+- The weave answers 0x1000 and 0x10000 with the times Windows measured. Nothing the program reads is missing.
+- So nothing in this call tells the program about a power state, and the weave has nothing to tell about DPS: the program never gives the DPS feature number to device slot 49 either. Whether kind 0x100 is the power kind of Microsoft's page is not known and changes nothing the program does. Nothing built.
