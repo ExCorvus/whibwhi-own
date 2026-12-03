@@ -9609,3 +9609,13 @@ ExCorvus: "the game itself is DX12, it only becomes vulkan after it passed vkd3d
 - **What others already do about exactly this** (web, 2026-12-03; second-hand accounts, not checked in source): vkd3d-proton, the project our graphics library is a fork of, supports FSR 4 since its version 3.0 of November 2025. As described there, AMD's Direct3D FSR library loads amdxc64.dll and asks it for one interface; on that road a stand-in of that name answers the question from the graphics library itself, and the driver's own FSR 4 piece (amdxcffx64.dll) is then loaded. OptiScaler sits on the same road.
 - **Looked at on this PC:** our fork carries the same kind of answer for one other AMD interface (Anti-Lag) and none for FSR. The driver's FSR 4 piece is on this PC, in the driver's own folder. Windows' amdxc64.dll is the real driver's.
 - So the correct one is known and has a road others have walked; the port does not have it. Nothing is built and nothing is changed; AMD's Vulkan FSR is still what is beside the program.
+
+## 2026-12-03 - what AMD's Direct3D FSR asks of the driver library (read in the stand-in others built; nothing built)
+
+ExCorvus: "do step 1". Written out in [docs/readings/2026-12-03-what-fsr-asks-of-the-driver-library.md](docs/readings/2026-12-03-what-fsr-asks-of-the-driver-library.md); credit in ATTRIBUTION.md.
+
+- FSR looks for a library named `amdxc64.dll` in the process and calls its entry `AmdExtD3DCreateInterface`, asking for one interface with one method, `UpdateFfxApiProvider(a block, its size)`. The driver answers by passing the block to its own FSR 4 library, `amdxcffx64.dll`, through that library's entry of the same name.
+- The stand-in in Valve's Wine does exactly that and little else: it offers the driver library's two entries, passes the FSR question on, lets the graphics device answer the Anti-Lag one, and gives empty answers to two more interfaces it knows only by number.
+- On this PC the names match: Windows' `amdxc64.dll` has those two entries; the driver's `amdxcffx64.dll` (in the driver's folder) has `UpdateFfxApiProvider` and one more with "Ex".
+- Upstream's own comment in our fork says the real driver library "will only crash" with a device that is not AMD's: the stop of 2026-12-01 in our record. The fork loads a stand-in only under Wine, never on plain Windows.
+- Not known from it: which library FSR 4 itself then comes from; whether the real driver library is in the port's process before a stand-in could take its name.
