@@ -9790,3 +9790,4 @@ ExCorvus: "IT WORKED now remove the thing that captures it away from my card x3"
 - So three of the four places hold. Left is place 4: whether the program's draw with those views lands in the presented picture.
 - **Done on her word:** the look's switch is taken off, so nothing is copied off the card in the next start. The look's code is still in the library.
 - Open, hers to say: whether she saw the intro in the lens's window or on the game's own screen.
+- **Her eyes (ExCorvus, asked afterwards): "In the lens window".** She saw the intro in the lens's window, as the card holds it; the game's own screen stayed without it. So the first real picture of the intro has been seen, and what is missing is only its way from the layers to the presented picture (place 4).
