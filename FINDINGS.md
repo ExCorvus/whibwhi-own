@@ -10459,3 +10459,11 @@ ExCorvus: "what is your idea how we can improve it?"; "Yes, build it". The first
 - **Door test** (ccc98b3c): a sampler put together before a branch and sampled where both ways meet, made; the same with one way writing another value, not made with its line; all as expected.
 - **Graphics library** (vkd3d-xbox 19e7cab0, the door at ee992ae7). d3d12core.dll in the port; the one before in `game\set-aside-before-door-blocks`. vkd3d's pipeline cache is emptied by the new build, so the next start begins with an empty cache.
 - Not started yet.
+
+## 2026-12-03 - start 16:14 with the door that carries samplers across blocks: the first stops at 13 s are unchanged
+
+ExCorvus: "Yes, start it". d3d12core.dll of vkd3d-xbox 19e7cab0 (built 16:10) in the port; vkd3d's pipeline cache empty for the new build. Started by the agent at 16:14:15; log `20261203-161415-11612.log`. Stopped by ExCorvus after about 2:30.
+
+- On screen: black for the first minute, then dark grey.
+- At about 13 s the door stops at the same place as in 15:51: four shaders of the program stop at "a sampler that comes from no sampler table" (MIMG opcode 36), each with s12 "nothing known, last written by s_movk_i32", s13 by a two-source scalar operation, s14 and s15 by one 64-bit move, all three a short way before the sample (for example at 0x60, 0x64, 0x68 with the sample at 0x94). Device slot 67 at 13.4 s gets the door's "not yet", and the program goes on by its second road (slot 62).
+- So carrying the constants across blocks did not give these four samplers their words. What still keeps them unknown is not in the log: the door's line names the last writer of each register, not whether a way into the sample passes by it without writing it, nor what the 64-bit move and the two-source operation take as sources. Nothing built.
