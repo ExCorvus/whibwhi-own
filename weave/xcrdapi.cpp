@@ -64,10 +64,12 @@ void logf(const char* format, ...) {
     std::fflush(stderr);
 }
 
-// The program's names (measured at its call sites; docs/console-libs/xcrdapi-dstorage.md, sections 1 and 3).
+// The program's names. The factory's was measured at its call site, and DStorageGetFactory tells it from any other.
+// At OpenFile, CreateStatusArray and CreateQueue Microsoft is asked with its own name for the thing of that place,
+// and the name the program passed there is written down once (say_name): the record's names were read from the
+// program file, and the file's was misread there ({43704fc6-279f-...}; the program passes {43704f9f-27c6-4a9f-8815-
+// d16527894df4}, port start 2026-12-03 20:31).
 const GUID kConsoleFactoryIid = {0x62959d11, 0xd45f, 0x4884, {0xa0, 0xa3, 0xf7, 0x86, 0x2e, 0xa2, 0x43, 0xae}};
-const GUID kConsoleFileIid = {0x43704fc6, 0x279f, 0x4a9f, {0x88, 0x15, 0xd1, 0x65, 0x27, 0x89, 0x4d, 0xf4}};
-const GUID kConsoleStatusArrayIid = {0x8627f744, 0xcd66, 0x52d7, {0x1b, 0x3f, 0xad, 0xfd, 0xa6, 0xe2, 0x70, 0x90}};
 const GUID kConsoleQueueIid = {0x3c02cb0c, 0xc050, 0x4195, {0x99, 0xa1, 0xa1, 0xce, 0x94, 0xba, 0x33, 0xc5}};
 // Microsoft's names for the same things (dstorage.h of Microsoft.Direct3D.DirectStorage 1.4.0).
 const GUID kPcFactoryIid = {0x6924ea0c, 0xc3cd, 0x4826, {0xb1, 0x0a, 0xf6, 0x4f, 0x4e, 0xd9, 0x27, 0xc1}};
@@ -81,22 +83,18 @@ bool same_iid(const GUID* a, const GUID* b) {
     return a && b && IsEqualGUID(*a, *b) != FALSE;
 }
 
-// The console's name of a thing, said as Microsoft's; any other name goes on as it is.
-const GUID* in_microsofts_words(const GUID* riid) {
-    if (same_iid(riid, &kConsoleFileIid)) {
-        return &kPcFileIid;
+// A name as text, for a line that says which name was asked.
+std::string iid_text(const GUID* g) {
+    if (!g) {
+        return "(no name)";
     }
-    if (same_iid(riid, &kConsoleStatusArrayIid)) {
-        return &kPcStatusArrayIid;
-    }
-    if (same_iid(riid, &kConsoleQueueIid)) {
-        return &kPcQueueIid;
-    }
-    if (same_iid(riid, &kConsoleFactoryIid)) {
-        return &kPcFactoryIid;
-    }
-    return riid;
+    char text[64];
+    std::snprintf(text, sizeof(text), "{%08lx-%04hx-%04hx-%02x%02x-%02x%02x%02x%02x%02x%02x}",
+                  static_cast<unsigned long>(g->Data1), g->Data2, g->Data3, g->Data4[0], g->Data4[1], g->Data4[2],
+                  g->Data4[3], g->Data4[4], g->Data4[5], g->Data4[6], g->Data4[7]);
+    return text;
 }
+
 
 constexpr long kPending = static_cast<long>(0x8000000AL);   // E_PENDING: not yet
 constexpr long kNotYet = static_cast<long>(0x80004001L);    // what a status says for a part not carried out yet
@@ -587,6 +585,13 @@ unsigned long __stdcall f_release(Factory* self) {
 
 void** queue_vtable();
 
+// The name the program passed at a place, written down once per place.
+void say_name(const char* place, const GUID* riid) {
+    char kind[48];
+    std::snprintf(kind, sizeof(kind), "name at %s", place);
+    say_once(kind, "%s: the program's name %s; Microsoft is asked with its own", place, iid_text(riid).c_str());
+}
+
 // +0x50 (and +0x18, where Microsoft's own CreateQueue is): the console's description has Microsoft's shape; its last
 // field, 1, names no device, which is what Microsoft's queue takes when every destination is memory.
 long __stdcall f_createqueue(Factory* self, const unsigned char* desc, const GUID* riid, void** out) {
@@ -604,11 +609,12 @@ long __stdcall f_createqueue(Factory* self, const unsigned char* desc, const GUI
     d.name = reinterpret_cast<const char*>(rd64(desc + 0x10));
     d.device = nullptr;
     void* ms = nullptr;
-    const long hr = call<long>(self->ms, kFactoryCreateQueue, static_cast<const void*>(&d), in_microsofts_words(riid ? riid : &kConsoleQueueIid), &ms);
+    say_name("CreateQueue", riid);
+    const long hr = call<long>(self->ms, kFactoryCreateQueue, static_cast<const void*>(&d), &kPcQueueIid, &ms);
     if (hr < 0 || !ms) {
-        say_once("failed: CreateQueue", "CreateQueue (source type %llu, capacity %u, priority %d): Microsoft's DirectStorage "
-                                        "answered 0x%08lx",
-                 d.source_type, d.capacity, d.priority, hr);
+        say_once("failed: CreateQueue", "CreateQueue (source type %llu, capacity %u, priority %d, name %s): Microsoft's "
+                                        "DirectStorage answered 0x%08lx",
+                 d.source_type, d.capacity, d.priority, iid_text(riid).c_str(), hr);
         return hr < 0 ? hr : kFail;
     }
     auto* q = new Queue{};
@@ -632,18 +638,26 @@ long __stdcall f_openfile(Factory* self, const wchar_t* path, const GUID* riid, 
     }
     bool existed = false;
     const std::wstring mapped = map_path(path, existed);
-    const long hr = call<long>(self->ms, kFactoryOpenFile, mapped.c_str(), in_microsofts_words(riid ? riid : &kConsoleFileIid), out);
+    say_name("OpenFile", riid);
+    const long hr = call<long>(self->ms, kFactoryOpenFile, mapped.c_str(), &kPcFileIid, out);
     // Every file the program opens is named (up to 64).
     static std::atomic<int> shown{0};
     if (shown.fetch_add(1) < 64 || hr < 0) {
-        logf("OpenFile: \"%ls\" -> \"%ls\" (%s): Microsoft's DirectStorage answered 0x%08lx\n", path, mapped.c_str(),
-             existed ? "found" : "NOT found", hr);
+        logf("OpenFile: \"%ls\" -> \"%ls\" (%s), name %s: Microsoft's DirectStorage answered 0x%08lx\n", path,
+             mapped.c_str(), existed ? "found" : "NOT found", iid_text(riid).c_str(), hr);
     }
     return hr;
 }
 
 long __stdcall f_createstatusarray(Factory* self, unsigned long capacity, const char* name, const GUID* riid, void** out) {
-    return call<long>(self->ms, kFactoryCreateStatusArray, capacity, name, in_microsofts_words(riid ? riid : &kConsoleStatusArrayIid), out);
+    say_name("CreateStatusArray", riid);
+    const long hr = call<long>(self->ms, kFactoryCreateStatusArray, capacity, name, &kPcStatusArrayIid, out);
+    if (hr < 0) {
+        say_once("failed: CreateStatusArray", "CreateStatusArray (capacity %lu, name %s): Microsoft's DirectStorage answered "
+                                              "0x%08lx",
+                 capacity, iid_text(riid).c_str(), hr);
+    }
+    return hr;
 }
 
 long __stdcall f_setdebugflags(Factory* self, unsigned long flags) {
