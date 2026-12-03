@@ -9731,3 +9731,14 @@ ExCorvus: "Yes, build it". whiwhi dd3a502, `weave/d3d12_xs.cpp`, `namespace vide
 - **When:** only while the switch `%LOCALAPPDATA%\whiwhi\video-look` exists, and only in a process whose program holds the two instructions the reading was made on (the set-up's write of the switch at image+0x577f9a7 and the walk's test at image+0x3a1aeb9); otherwise it says so and reads nothing. It starts when the device is made.
 - The switch is set for the next start. The lens's switch (`lens-written`) is taken off again: its question is answered, and its copies off the card cost the program time.
 - 28 sample tests pass. It is taken out of the code again when it has answered.
+
+## 2026-12-03 02:22 - the intro video is asked for, opened and played to its end; only its picture does not come (ExCorvus's start)
+
+ExCorvus: "i started it and let it run for the duration the video should play in". Run: `runs/2026-12-03-0222-port` (whiwhi dd3a502 in the port, the look at the video manager on). No fault, no lost device; the log ends at about 97 s.
+
+- **Every link of the chain holds in a port start.** The set-up runs by 14.5 s. At 16.5 s the table of known videos holds one, `common:/movies/Stinger/RSG_STINGER.bk2`. By 35.5 s it has been asked for and prepared (state 3). From 72.5 s to about 88 s its object is in state 9, playing; at 89.5 s its record is empty again. A sound stream opens when it starts.
+- **Between 35.5 s and 71.5 s the video waits, 36 seconds, for one thing asked of the streaming** (the handle at record+0x578, not loaded until then).
+- So the record's "the video library is set up and never asked to open a video" (2026-11-28, boot-tool runs) does not hold for a port start: the program opens its intro and plays it through. What is missing is the picture on the screen while it plays.
+- Later in the same start 57 more videos are asked for (`common:/movies/FFX/...`), all standing in state 6.
+- Not shown: whether the video library was asked for frames while the video played, where their pictures went, and when ExCorvus pressed A.
+- The look's switch is taken off again; its code is still in the library.
