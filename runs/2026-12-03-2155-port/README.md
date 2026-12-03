@@ -8,6 +8,7 @@ dxil-spirv-xbox d7d6ac55): the copy is followed on every way through the blocks 
 Windows wrote LiveKernelEvents of code 141 (the graphics driver reset) at 21:57:39. The machine kept running. Not read
 further (rules A and B).
 
+- **ExCorvus, watching: "the intro ran again".**
 - **The start register:** no shader of the whole start stops at "a drawing shader reads a scalar register at its start
   beyond its user registers" any more.
 - **Still held:** 19 drawing pipelines, the first #50470 (in 21:48: #50452). The door's stops in this start by reason
