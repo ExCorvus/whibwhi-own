@@ -9762,3 +9762,12 @@ ExCorvus: "Yes, build it". whiwhi 688897c, `weave/d3d12_xs.cpp`, `namespace vide
 - **In the program's line, said plainly:** the noting of a layer and the two counters stand inside the program's calls, a few comparisons each, and only while the switch `video-look` is set. Everything else is read from the look's own thread.
 - Places 2 and 4 are not looked at by this.
 - The switch is set for the next start. 28 sample tests pass.
+
+## 2026-12-03 02:35 - the video's frames arrive in the layers: place 1 holds (ExCorvus's start)
+
+ExCorvus: "it takes pretty long to load, so these times are not exactly correct, but that is ok. i am done with the run". Run: `runs/2026-12-03-0235-port` (whiwhi 688897c in the port). No fault, no lost device.
+
+- **The video library writes real frames into the layers.** At 70.4 s all nine layers are zero. From 73.4 s every byte looked at in every layer is not zero, and each layer's content differs at every look, once a second, to the end of the log. The large layers span nearly the whole range of values, the small ones lie around the middle: brightness and colour of a picture.
+- So of the four places between the video library and the screen, the first holds: the decoded intro lies in the pool pages the program got from Map, frame after frame.
+- **Place 3 is not answered, by the agent's own gap:** the counter of views stands only at device slot 70 (a view asked by address) and counted 0. A view asked by the texture itself goes through device slot 18, which the weave passes on without a line. "None by address" is all that can be said.
+- Places 2 and 4 are not looked at yet. The look's switch is off again.
