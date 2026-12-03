@@ -10085,3 +10085,11 @@ ExCorvus: "i think you are doing FSR's job again, you are sorting heaps"; "remov
 - **Tried without the game:** the door test (the heap's first picture only read: made; all as expected, every SPIR-V file valid) and the weave's 28 tests. **Not tried:** the heaps themselves; they exist only in a start.
 - **In the port:** both libraries; the two from before are kept in `C:\whiwhi-alpha\set-aside-before-heaps-unsorted`. The graphics library is new, so its cache starts empty: the long first wave.
 - **Wording:** ExCorvus, the same hour: the words for the program's compute work are to be used only for the in-game GI and raytracing.
+
+## 2026-12-03 - FSR's own start (reading)
+
+ExCorvus: "create the video correctly it is rendered by FSR." (ten times). Reading: [docs/readings/2026-12-03-fsrs-own-start.md](docs/readings/2026-12-03-fsrs-own-start.md). Nothing was built.
+
+- **The first call of FSR's start not answered in full:** FSR asks the driver library's factory for the card's own interface (f714e11a-..., which matrices the card can multiply) and the weave's stand-in answers "no such interface"; the factory and the interface for the shader abilities are objects that do nothing. Then FSR makes the older upscaler, "3.1.6".
+- **In every start read today** FSR is made once and asked once (32.9 s, 112.9 s, 34.2 s, 127.2 s) and not dispatched while the intro runs; the one dispatch seen is at 268.8 s.
+- **Not established:** the layout FSR expects in the answer; that 3.1.6 follows from the refusal; why the game does not dispatch FSR during the intro.
