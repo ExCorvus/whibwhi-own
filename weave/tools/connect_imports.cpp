@@ -161,21 +161,6 @@ int main(int argc, char** argv) {
     std::printf("not provided: %zu functions in %zu libraries that do not load here, %zu functions missing from "
                 "libraries that do\n",
                 functions_in_absent, libraries_absent, functions_missing);
-    // Libraries the image ships run their own start-up code when Windows loads them; show what that asked of
-    // the memory library.
-    if (const HMODULE memory = GetModuleHandleA("xmem.dll")) {
-        const auto statistics =
-            reinterpret_cast<void (*)(WhiwhiXmemStatistics*)>(GetProcAddress(memory, "whiwhi_xmem_statistics"));
-        if (statistics) {
-            WhiwhiXmemStatistics s{};
-            statistics(&s);
-            std::printf("memory library while loading: %llu calls answered, %llu refused, %llu bytes committed, "
-                        "%llu physical pages handed out\n",
-                        s.calls_virtual_alloc + s.calls_allocate_pages + s.calls_free_pages + s.calls_map +
-                            s.calls_map_scatter + s.calls_alloc + s.calls_free + s.calls_virtual_free,
-                        s.refused, s.bytes_committed, s.pages_allocated);
-        }
-    }
     unload_image(loaded);
     return 0;
 }
