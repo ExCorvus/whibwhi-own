@@ -68,14 +68,14 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   fences, the frame clock, descriptor heaps, buffers over the game's own memory, textures, display surfaces,
   presentation to the game's window), and every other one logs its arguments once and answers "not
   implemented". Draws are held while no pipeline state exists.
-- `xcrdapi.h` / `xcrdapi.cpp` → `XCRDAPI.dll`. The console's file-read library: our own factory, file, status
-  array and queue. The queue holds its requests and status writes until the program's go (Submit, or past half its
-  capacity, as Microsoft documents the console's queue); then it hands the reads to Windows' own I/O ring and returns
-  without waiting. When the program next asks a status or enqueues, the bytes Windows has read go to their place: the
-  address the game names, or the physical pages its page-table entries name (a read whose entry is still empty waits
-  until the program names its page). A packed piece is unpacked as the console's hardware does it: zlib, then BCPack
-  (through `whiwhi_bcpack.dll`). Each status is written when every entry before it is finished; a tally of the whole
-  start counts every request by file, kind and reason.
+- `xcrdapi.h` / `xcrdapi.cpp` → `XCRDAPI.dll`. The console's file-read library, answered by Microsoft's DirectStorage
+  for Windows (`dstorage.dll` and `dstoragecore.dll` beside the program). The program's files and status arrays are
+  Microsoft's objects; its factory and queues are Microsoft's, seen through a thin table that says the console's
+  differences in Microsoft's words (the interface names, the factory's +0x40 and +0x50, the queue description's last
+  field, the 0x40-byte request record). Plain bytes go straight into the program's memory, or into the physical pages
+  its page-table entries name. The console hardware's part is done in Microsoft's place for a program's own decoding:
+  zlib, then BCPack (through `whiwhi_bcpack.dll`), and writes into pages whose entries the program fills later (waiting
+  until it names them). Microsoft's status arrays tell the program what happened.
 - `inflate.hpp` / `inflate.cpp` — our own zlib decoder (written from the public format description), built into
   `XCRDAPI.dll`.
 - `xgameruntime.h` / `xgameruntime.cpp` → `xgameruntime.dll`. The runtime library the game loads at start:
