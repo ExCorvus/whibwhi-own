@@ -510,8 +510,9 @@ static void test_many_pages() {
     CHECK(state_of(range) == MEM_FREE);
 }
 
-// Game limit, game used, tools limit, tools used: four 64-bit counts against this PC, nothing written past them;
-// pages the program holds count as used.
+// Game limit, game used, tools limit, tools used: four 64-bit counts against this PC, nothing written past them. The
+// game pair is RAM (pages the program holds count as used); the tools pair is the card's own memory as Windows gives
+// it (the test machine has a graphics card).
 static void test_working_set() {
     unsigned long long block[8];
     for (unsigned long long& q : block) {
@@ -519,7 +520,7 @@ static void test_working_set() {
     }
     CHECK(XMemGetWorkingSetStatistics(0xFFFFFFFFul, block) == 1);
     CHECK(block[1] > 0 && block[0] >= block[1]);
-    CHECK(block[2] == 0 && block[3] == 0);
+    CHECK(block[2] > 0 && block[2] != 0xABABABABABABABABull && block[3] != 0xABABABABABABABABull);
     for (int i = 4; i < 8; ++i) {
         CHECK(block[i] == 0xABABABABABABABABull);
     }
@@ -528,7 +529,7 @@ static void test_working_set() {
     CHECK(XMemAllocatePhysicalPages(0x380, &count, entries.data()) == 1);
     unsigned long long after[4] = {};
     CHECK(XMemGetWorkingSetStatistics(1, after) == 1);
-    CHECK(after[0] >= after[1] && after[1] > 0);
+    CHECK(after[0] >= after[1] && after[1] >= block[1] + count * WHIWHI_XMEM_PAGE_BYTES);
     CHECK(XMemFreePhysicalPages(entries.size(), entries.data()) == 1);
     CHECK(XMemGetWorkingSetStatistics(1, nullptr) == 0);
 }
