@@ -162,10 +162,12 @@ C. **Before anything else, ask: which call of the start did not get its correct 
 - **Commits: one commit per step, in documentary form; our code stays on the PC** (ExCorvus, 2026-12-03: "the
   sturctures of the commits now need to shift to a more documentary form"; "it must contain less of our code, because
   the structure of the weave will now get too specific"; "One commit per step"; "Code stays on the PC").
-  - **On GitHub** (branch `master`): the account of each step, one commit per step. It holds the documents of the
-    step (FINDINGS.md, the run's folder, readings, the rules) and says in plain words how the change works; it does
-    not hold the changed code. Only how it works, never the numbers of a particular PC (ExCorvus: "only how it
-    works"). Pushed as the work goes.
+  - **On GitHub** (branch `master`): the account of each step, one commit per step. **FINDINGS.md is in every
+    one** (ExCorvus, 2026-12-04: "findings is the thing we always commit"): the step's dated entry. What else goes
+    up is decided with the step ("we will decide on the fly"): the run's folder, a reading, the rules, and the
+    measurement scripts in `measure/` (ExCorvus: "if we create measurement scripts and all that those go up too").
+    The commit says in plain words how the change works; it does not hold the weave's own code. Only how it works,
+    never the numbers of a particular PC (ExCorvus: "only how it works"). Pushed as the work goes.
   - **On the PC** (branch `pc` of this repository, never pushed): the same step with its code: the weave's sources,
     tests, tools and scripts. The fork's commits (vkd3d-xbox and the door) also stay on the PC from now on.
   - **The message** is the step's account, so that the history reads as a chronicle of the work:
@@ -184,8 +186,9 @@ C. **Before anything else, ask: which call of the start did not get its correct 
   block when the state changes) and into [docs/SEQUENCE.md](docs/SEQUENCE.md), the start-up as one sequence with its
   strands side by side.
 - **Every file the work creates is committed** (ExCorvus, 2026-11-30: "you can commit every file we create, just not
-  the illegal ones"): readings, flows, results and the files of a run (a port start's log goes into
-  [`runs/`](runs/), one folder per start) on GitHub; code on the PC (above). Never: what safety rule 2 forbids (game
+  the illegal ones"): FINDINGS.md with every step; readings, flows, results, measurement scripts and the files of a
+  run (a port start's log goes into [`runs/`](runs/), one folder per start) on GitHub as decided with each step
+  (ExCorvus, 2026-12-04: "we will decide on the fly"); code on the PC (above). Never: what safety rule 2 forbids (game
   data, disassembly listings, dumps of the game's memory) and the exe map (safety rule 10). The PC account's name in
   paths is replaced by `<user>`. An agent's own running notes may stay with it, and personal things are not committed
   (ExCorvus: "personal stuff is irrelevant for the git, but can be included in the essay at the end").

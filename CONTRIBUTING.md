@@ -37,4 +37,6 @@ required when the work is reused.
   change works in words; the code stays on the PC (branch `pc`, never pushed). Written out in
   [AGENTS.md](AGENTS.md), "How work is done". Until 2026-12-03 every commit held one file and the code went up too.
 - There is no pull-request workflow; commits go straight to the GitHub repository.
-- Record what was done and found in [FINDINGS.md](FINDINGS.md).
+- Record what was done and found in [FINDINGS.md](FINDINGS.md). It is in every commit (ExCorvus, 2026-12-04:
+  "findings is the thing we always commit"); what else goes up, measurement scripts included, is decided with each
+  step. No releases since "weaving towers".
