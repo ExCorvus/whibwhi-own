@@ -9800,3 +9800,12 @@ ExCorvus: "Yes, read it". The reading: `docs/readings/2026-12-03-the-video-draw.
 - The logs count draws into pictures of that size but do not tell one pipeline from another: they do not show the video's draw and do not show that there is none.
 - **From the record and the logs together:** the program asks again for a drawing pipeline that was answered "no" (FINDINGS 2026-12-02), the count of "no" at device slot 86 doubles through the start (8,192 by 68 s, about 49,500 made), and no line says a draw was asked without a pipeline. So the program leaves out a draw whose pipeline it was refused. If the video's pipeline is among the refused, its draw is never asked: nothing fails, and the filled layers wait for a draw that does not come.
 - Not shown: which pipeline the video's draw uses, and which refused requests come again while the video plays.
+
+## 2026-12-03 - the video look writes the drawing pipelines answered "no"; the copy off the card behind a switch of its own (in the port, not yet seen)
+
+ExCorvus: "Yes, build it"; before it: "now remove the thing that captures it away from my card".
+
+- whiwhi f1c2fd8, `weave/d3d12_xs.cpp`. While the look's switch is set, each drawing pipeline answered "no" at device slot 86 is kept by a print of its shaders and its size, with its subobject types and its reason. The look's thread writes each different request when it is first seen, and once a second which requests came in that second and how often. A request that comes in every frame while the intro plays, and stops when it ends, is the draw the program wants then and leaves out.
+- In the program's line: the noting at device slot 86, one small table under a lock, only while the switch is set.
+- **The copy off the card:** now only with a second switch, `video-look-card`, which is not set. With `video-look` alone nothing is copied off the card and no lens window opens; the look reads memory only.
+- The switch `video-look` is set for the next start. 28 sample tests pass.
