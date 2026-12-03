@@ -10308,3 +10308,12 @@ ExCorvus: "read it". Reading: the last part of [docs/readings/2026-12-03-what-sw
 - The flags that ask to leave the mode are set only by fn 0x1cd70a0, called only from fn 0x2b1cbb0, which is the work of a begin/end pair (fn 0x2b1c950 / fn 0x2b1c9c0) in a table of such pairs written at 0x5ba94c0.
 - The end asks to leave the mode when its object's +0x34 is 0 and the byte 0x98f84aa is 0 (first time only, byte 0x7bd5688), and starts something with a colour (fn 0x1d87eb0). The begin puts the module back into a mode (3) and can set a colour from its description.
 - In the port that end is not reached in a way that asks to leave. Not read: who plays these events, and the value of 0x98f84aa in a start. Nothing built.
+
+## 2026-12-03 - the event whose end leaves mode 2 is never played (port start 14:16)
+
+ExCorvus: "i started. we need to find what it reacts to". Run: [runs/2026-12-03-1416-port](runs/2026-12-03-1416-port/README.md). Whiwhi b8428c4.
+
+- The byte 0x98f84aa is 0 for the whole start, so the event's end would be free to ask to leave the mode; the byte that says it has asked (0x7bd5688) stays 0. So the end of the event (fn 0x2b1c9c0 -> fn 0x2b1cbb0 with 0) is never played.
+- Mode 2 from 93.4 s to the end (195.6 s); FSR made at 95.7 s and never asked for a frame. This start was slower than the earlier ones of the day; not looked into.
+- The first answer that is not full is again device slot 67 (11.9 s).
+- Next, not read: what plays these begin/end events (the table written at 0x5ba94c0). Nothing built.
