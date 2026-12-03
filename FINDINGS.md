@@ -9711,3 +9711,13 @@ ExCorvus: "weave isn't all thin.. it is also meant to imitate the shellcode the 
 - That request is made in one place: the program's walk over its user-interface movies (fn 0x3a1aeb0, fn 0x3a1ac50, fn 0x3a18620; records of 0x940 bytes at image+0x9165b98). **The video is a part of a user-interface movie.**
 - Before it sends the request, the walk asks for the record's own list of streamed things whether each is loaded; where one is not, it sends nothing and comes again at the next walk. Nothing fails and nothing is refused, which is what every start showed at the video library's border.
 - Not read: which movie carries the intro, whether its record exists in a port start, who sets the video object's state, which streamed things it waits for and whether they arrive.
+
+## 2026-12-03 - the video manager read whole; a correction: the records are the videos, not user-interface movies (read; nothing built)
+
+ExCorvus: "find it out, it needs to be perfect. and write it down". The reading: `docs/readings/2026-12-03-the-video-manager-whole.md`.
+
+- **Correction of the entry before this one:** "the video is a part of a user-interface movie" was wrong, taken from the nearness of addresses. The records (58 of 0x940 bytes at image+0x9165b98) are the video manager's own, one per video asked for, prepared by the same set-up (fn 0x577f500) that sets the video library up and starts the worker thread.
+- **The chain, each link read from the instructions:** (1) the set-up runs and writes the manager's switch (image+0x91874b2); (2) a table of known videos (image+0x9165910) is filled by two call-backs that carry 'movies/' and '.bk2'; (3) a video is asked for through one door (fn 0x18501e0, nine callers), and where the table does not know the name nothing is made; (4) the walk moves the video's object through its states (twelve places write the state, all listed), and a video in several parts waits for each part from the streaming; (5) a request reaches the worker, which calls the video library. BinkOpenWithOptions is reached in three ways and no other, all beginning with a record.
+- The reading before left a "second way into the ring" open: it is a request of kind 3, which opens nothing.
+- **What the executable cannot say:** which of the links 1 to 4 is the first that does not hold in a port start. It lies in the program's memory at fixed places (the switch, the count of records, the table's size, each record's name, state and handles, the ring's count).
+- Not read: who calls the two call-backs that fill the table of known videos; which part of the program each of the nine askers is.
