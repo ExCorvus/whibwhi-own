@@ -9981,3 +9981,16 @@ ExCorvus: "Yes, build it". W1 to W5 of the plan of 2026-12-02 (`workbench/FLOW-D
 - **Not tried:** anything of this in a start. What the log will state after one: "device slot 86 ... is on the graphics card, its shaders written by the door" and "... held" with their counts, the door's own summary line, "rectangles: ...", "command list: ... with a drawing pipeline of the program's ... held".
 - **Said before the start:** vkd3d's pipeline cache has none of these pipelines, so the first wave of pipelines takes longer; pipelines the door cannot read yet draw nothing, so parts of the picture that were there can be missing; vkd3d checks the program's own input and output lists for the first time and may answer a mismatch with a failure, which is held like the others.
 - **In the port since 10:40:** after her start of 10:30 had ended (filed as `runs/2026-12-03-1030-port`: the libraries of 03:31, nothing of the switch in it), `d3d12_xs.dll` of 72ad11f and `d3d12core.dll` of 896df14a were put into the port; the graphics library of d6fa29a3 is kept in `C:\whiwhi-alpha\set-aside-d3d12core-d6fa29a3`. Not yet seen in a start.
+
+## 2026-12-03 - the first start with the switch: "picture is completly gone" (port start 10:34)
+
+ExCorvus's start of 10:34:39 (`runs/2026-12-03-1034-port`), with `d3d12_xs.dll` of 72ad11f and `d3d12core.dll` of 896df14a. (The entry above says "in the port since 10:40"; the libraries were in the port before this start, its log has the switch's lines.)
+
+- **What she saw:** "picture is completly gone".
+- **How it ended:** no fault line, no lost device; more than 2,048 frames presented.
+- **Device slot 86, at request 54,582:** 21,812 answered with a pipeline on the graphics card, 32,768 held.
+- **The door, at 65,536 shaders seen:** 39,429 written for the card, 26,107 where the reading stops. Of those, 25,795 stop at one place: a buffer access by element number whose element size the shader's table does not give in whole words (MUBUF opcode 14). The rest: 229 at a sampler that comes from no sampler table (MIMG opcodes 32, 36, 71), 78 at a scalar register read at the start beyond the user registers, 5 at a register the setup words do not give.
+- **The graphics library's own refusal, 2,930 times:** "Cannot deduce pipeline type from shader stages", for the stage sets 0x40 and 0x50; held like the others.
+- **Draws held:** more than 8,192 with a held drawing pipeline. **No rectangle draw reached a rectangle pipeline** (no line of them in the log).
+- **Not established:** which pipelines drew the picture that was there before the switch, and whether those are held now or are on the card and draw nothing.
+- The port's state before the switch can be put back from what is kept: the weave of 061d39a and the graphics library in `C:\whiwhi-alpha\set-aside-d3d12core-d6fa29a3`.
