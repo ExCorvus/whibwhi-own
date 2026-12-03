@@ -10175,3 +10175,11 @@ ExCorvus: "Yes, read it". Reading: [docs/readings/2026-12-03-device-slot-48-the-
 - The card mask (0 or 1) means the one card either way: not applying it changes nothing here.
 - The flags 1, 2, 3 are the console's; the program never reads them back and treats all five queues with the same code (an object per queue, numbered 0 to 4, work put on a queue by its number). What the console's driver does by them is not in the file.
 - Not read: which work goes to which queue number. Nothing built.
+
+## 2026-12-03 - device slot 48 read on: the four queues are lanes taken in turn; nothing in the program gives the flags a meaning
+
+ExCorvus: "Yes, read it". Reading: the last part of [docs/readings/2026-12-03-device-slot-48-the-four-queues.md](docs/readings/2026-12-03-device-slot-48-the-four-queues.md).
+
+- Work reaches one of the five queue objects by its number. The number is not fixed by the kind of work: a thing that already carries a number keeps it, a new one gets the number unused longest (fn 0x4fdffd0).
+- Nothing was found that sends one kind of work to the queue of flags 1 and another to 2 or 3. What the console's driver does with the flags is not in the file. Nothing built; the weave's four PC queues stay as they are.
+- Not read: how many numbers the list holds, and what the things put on the lanes are.
