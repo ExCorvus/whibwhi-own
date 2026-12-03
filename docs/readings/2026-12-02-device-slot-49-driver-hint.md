@@ -69,3 +69,12 @@ Asked after the start of 12:05, in which slot 49 is the first call of the start 
 - Limits of this reading: only code the program's function table covers is seen; a reader that builds the address in steps (a base in a register kept over calls, or a copy of the whole block) would not be found this way.
 
 **What it says about slot 49's answer:** what hint 0x11f switches on is not in the program file. The program hands the hint over, does not look at the answer, and changes nothing of its own that anything is found to read. The function is the console driver's, and what it is is still not known.
+
+## Read 2026-12-03: what "the current one" is (ExCorvus: "is it AMD's framelimiter? not the framegeneration, tho maybe that too"; "my gf plays the game on the console atm, and the series S version does eem pretty framegeneration-y. read it")
+
+- "The current one" is a single number kept at 0x8002edc (read by the small piece at 0x4da3590; fn 0x51b4150 checks it and turns it into its object through fn 0x4eda870).
+- **It is one object that has claimed a place only one can hold.** The piece at 0x24a970 (called from fn 0x24ae30, fn 0x4c61b60 and fn 0x50f89c0) sets or clears an object's byte +0x45c. Setting: the object's number (+0x60) is written into 0x8002ed8 only if no number is there (the piece at 0x3145be0), and a byte of the object kept at 0xab5cdb8 (+0xe10) is set. Clearing: 0x8002ed8 is emptied only if it holds this object's number. A third number of the same kind lies at 0x8002ee0.
+- Once per round the piece at 0x122a800 copies 0x8002ed8 into 0x8002edc: the claim made in one round is "the current one" of the next. fn 0x7e1070 empties them.
+- The object carries its name-number at +0x5c and its own number at +0x60. The functions that set the claim carry no text. Of the 17 fixed numbers 11 were tried against some sixty guessed names (the engine's usual name hash); none fitted.
+- **So the pool is not named by this reading.** What is read: one named thing at a time holds the place, and the per-frame answer says whether the holder is one of 17 particular ones. That is the shape of "while one of these 17 is in charge, treat the frame differently"; whether the 17 are cuts, screens or something else is not read.
+- Her observation, as she said it: on the console the Series S version looks like frame generation.
