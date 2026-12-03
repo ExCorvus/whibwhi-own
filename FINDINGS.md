@@ -10429,3 +10429,15 @@ ExCorvus: "the inputs need to be rearranged. NOT TRANSLATED. they have a differe
 - Started by the agent at 15:51:37 (standing OK), weave f4b5e86, AMD's loader as `amd_fidelityfx_loader_dx12.dll`, the game's own FSR files in their place. Log `20261203-155137-27268.log`, last line at 13.3 s.
 - Windows: APPCRASH 15:51:50, faulting module amdvlk64.dll 32.0.32029.2010, exception 0xc0000005, offset 0x114d7a9. The PC went on working.
 - The same kind of end as 15:30, 15:36 and 15:38, before the second at which the program makes FSR (35 s); so this start says nothing yet about the redirected FSR. Not read further (rule B).
+
+## 2026-12-03 - the start of 15:51 read from line 1: the faults at 12 to 13 s follow vkd3d's pipeline cache written by the 15:23 start
+
+ExCorvus: "Yes, read it". Read from line 1 forward, the weave's lines compared with the start of 15:23 (the last that ran its minute).
+
+- The first answer that is not full is the same in both: device slot 67 at 12.0 s (the door stops at a sampler built in the code). The weave's lines run alike up to there.
+- What differs at the start is vkd3d's pipeline cache on disk (`%LOCALAPPDATA%\whiwhi\vkd3d-cache`, one file, last written 15:24:05 by the start of 15:23):
+  - 15:12 and 15:23, each the first start with a newly built d3d12core: the cache was empty (parsed in 0.01 ms). Both ran through (15:12 drew the A prompt).
+  - 15:17: a cache written by 15:12 (the first door-sampler build), loaded; it ran through.
+  - 15:30, 15:36, 15:38, 15:41 and 15:51: each loaded the cache written by 15:23 (the second door-sampler build, c72630ff), with "Sliced stream cache entry detected. Ignoring rest of archive"; each ended with a fault inside amdvlk64.dll (12 to 13 s; 35 s in the measuring start). Whichever weave and FSR files were in the port.
+- In the fork (`libs/vkd3d/state.c`): when a pipeline's shader comes from the cache, vkd3d may make it from the shader's module identifier alone, with no SPIR-V (line 3409), and its late compile (line 3615 on) builds the module after the stage was set up. The door's samplers are found by reading the stage's SPIR-V (`vkd3d_door_stage_mapping_info`, line 3057); with no SPIR-V at setup there is no sampler mapping, so such a shader reaches the card without the samplers the door gave it.
+- So the start question of the faults is most likely this: a shader the door gave fixed samplers, taken from the cache without its sampler list. Weave b5d777a is not what they follow. Not explained by it: 15:17 loaded a cache and ran through (whether that cache held SPIR-V or identifiers is not in the log). Nothing built.
