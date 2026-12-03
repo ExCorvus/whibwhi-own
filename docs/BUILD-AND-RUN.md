@@ -60,9 +60,9 @@ the tools.
 ctest --test-dir weave\build --output-on-failure
 ```
 
-28 tests, no GPU and no game files needed (all inputs are made up; the storage test needs Microsoft's DirectStorage
+19 tests, no GPU and no game files needed (all inputs are made up; the storage test needs Microsoft's DirectStorage
 libraries beside it, see below). They check pieces and are a build check
-only; they are not proof that the weave works with the game (AGENTS.md rule 11). That is the game test:
+only; they are not proof that the weave works with the game (AGENTS.md, "Build"). That is the game test:
 
 ## The game test (the real game, from your copy)
 
@@ -243,36 +243,39 @@ The script builds only the XMA1/XMA2 decoders (no programs, no network, no assem
 `weave\build.cmd`: the build takes FFmpeg's headers from there. Without FFmpeg the weave still builds, and its sound
 chip answers "not implemented".
 
-## The upscaler: the game talks to AMD's Vulkan FSR on the PC (since 2026-12-02 evening)
-
-Since the evening of 2026-12-02 the port places AMD's Vulkan FSR beside the game's program file:
-`amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll` from the same SDK release as below
-(`Kits/FidelityFX/signedbin`, AMD's binary licence, see `NOTICE.md`). The program's three FSR calls (make, ask,
-dispatch) go through the weave's FidelityFX border to it, with the Vulkan objects that stand behind vkd3d's D3D12
-ones; the installation's own upscaler is not called (ExCorvus: "we replaced the fsr with ours and we need to make the
-game talk to our fsr"; "our weave needs to tell our fsr the word's the game expects of it's fsr"). The D3D12 loader and
-the weave's thin file described in the next section are not in the port; that section is kept as the record of the
-set-up before it.
-
-## Before that: AMD's D3D12 loader in front of the game's own FSR
+## The upscaler: AMD's FSR for Direct3D 12
 
 The program makes and runs FSR where it believes it runs on a Series S (Windows' value `ConsoleMode` 0x60 under
 `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OEM`; 0x64 is the Series X, which uses the program's own upscaler).
-The port places one file of AMD's beside the game's program file: `amd_fidelityfx_loader_dx12.dll` from AMD's FSR SDK
-release v2.4.0 (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0>,
-`Kits/FidelityFX/signedbin`, AMD's binary licence, see `NOTICE.md`), the loader, which holds no FSR itself. Beside it
-lies the weave's own `amd_fidelityfx_upscaler_dx12.dll` (built from `weave/fsr_upscaler_door.cpp`), under the name the
-loader opens its upscaler by; AMD's file of that name is not placed. The way of a call: the program's FSR call goes
-through the weave's FidelityFX border to the loader in the PC's D3D12 terms, the loader opens the weave's thin file, and
-the weave hands the call, translated back into the Windows console's terms, to the installation's own upscaler
-(`amd_fidelityfx_upscaler_xbox.dll`), which does the work (ExCorvus: "our weave needs to translate from our loader into
-the game's fsr"; "think of it as their agent").
+The game speaks Direct3D 12 to FSR, so on the PC its calls go to AMD's FSR for Direct3D 12 (since 2026-12-03).
 
-The other roads stay in the weave: without the D3D12 loader, AMD's Vulkan FSR (`amd_fidelityfx_loader_vk.dll` and
-`amd_fidelityfx_upscaler_vk.dll` of the same kit) is taken when it lies beside the program; without either, the
-installation's own loader (`amd_fidelityfx_loader_xbox.dll`) answers as Windows connects it. AMD's own D3D12 upscaler
-asks AMD's own D3D12 driver (amdxc64.dll) about the device, and the port's device is vkd3d's (FINDINGS 2026-12-02,
-"AMD's D3D12 FSR of the SDK meets the same wall as the driver's").
+Place beside the game's program file:
+
+- `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` from AMD's FidelityFX SDK release v2.4.0
+  (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0>, `Kits/FidelityFX/signedbin`,
+  AMD's binary licence, see `NOTICE.md`), as AMD signed them;
+- the weave's own `amdxc64.dll`, which `weave\build.cmd` builds from `weave/amd_driver_standin.cpp`.
+
+Leave the installation's own `amd_fidelityfx_loader_xbox.dll` and `amd_fidelityfx_upscaler_xbox.dll` in their place.
+
+The way of a call: the program imports its FSR functions from the installation's `amd_fidelityfx_loader_xbox.dll`.
+When `amd_fidelityfx_loader_dx12.dll` lies beside the program, the weave writes those entries of the program's import
+table to the graphics library's redirect (`weave/own_process.cpp`, `weave/d3d12_xs.cpp`), and the redirect hands each
+of the five calls (create, configure, query, dispatch, destroy) to AMD's loader: with a copy of the program's
+description in which the weave's objects are the PC objects behind them and the device description carries the public
+Direct3D 12 number. Nothing else in it changes and nothing is written down. After a dispatch, the descriptor heaps the
+program last set on its command list are set on it again, since FSR sets its own there. AMD's loader opens AMD's
+upscaler beside it, and the upscaler asks for AMD's Direct3D 12 driver library in the process: the weave's stand-in
+of that name answers it (the memory library loads it first). It hands FSR's request on to the FSR 4 library of AMD's
+graphics driver installed on the PC, asks the graphics library, and through it the Vulkan driver, which matrices the
+card can multiply, and answers the shader abilities with the graphics device's own answers. Without
+`amd_fidelityfx_loader_dx12.dll` beside the program, the installation's own loader answers the program's calls, as
+Windows connects it.
+
+Before 2026-12-03 the port placed other roads to FSR, which are no longer in the weave: from the evening of
+2026-12-02 AMD's Vulkan FSR (`amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`), and before that
+AMD's Direct3D loader with a thin upscaler file of the weave's own that handed the calls back to the installation's
+own upscaler. FINDINGS.md holds both.
 
 ## The program's reads: Microsoft's DirectStorage for Windows
 
