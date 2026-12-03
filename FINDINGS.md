@@ -10647,3 +10647,14 @@ d3d12core.dll of vkd3d-xbox d99f7b51 (built 17:21) in the port; vkd3d's pipeline
 - At 2,048 asked: 298 on the card, 1,750 by the second road (the same as 17:13).
 - **The door's stops in this start by reason** (each shader once): a packed 16-bit vector operation 18; a register at the start the setup words do not give 15; a descriptor whose words do not come from one table place 11; a drawing shader that reads a scalar register beyond its user registers 10; a sampler from no sampler table 3; a buffer access with 16-bit data 3; others 4.
 - **The screen** (about 45 s, 1:50, 2:40, 3:20): black, then from before 1:50 one of the game's loading artworks, still on screen at about 3:00; the desktop at about 3:50 after the fault.
+
+## 2026-12-03 - the start-register stop of slot 67 at 37.6 s, read (no run; ExCorvus: "yes read it")
+
+Read: the door's own code (`check_inputs`, `find_inputs`, `register_use`, `read_setup_words`), the door's older notes on this PC (`%LOCALAPPDATA%\whiwhi\door\`), AMD's public layout of the compute setup word. No start.
+
+- **What the door's line says, exactly.** s12 lies past this shader's user registers; it is none of the registers the setup word turns on (the group number's x, y, z, the wave count and place, the scratch offset, filled in that order after the user registers); and on no way through the code does an instruction the door counts as a writer set s12 before the read at 0xe8.
+- **This shader's setup word is not in the record.** The stop line does not state it, and the door's older notes do not hold this shader. Its analysis note (start of 11:22) says: 72 instructions, 256 x 1 x 1 threads, group memory used, one picture read and one written, 2 table places and 19 fixed samplers.
+- **What the older notes show (219 shaders with their setup words and start reads).** Where a shader reads a register past everything its setup word gives, the register sits at no fixed distance from the setup's last one: s32 and s33, s40, s48, s56, s82 and s97, each with ordinary setup words (0x98a, 0x138a, 0x92, 0x8092, 0x1898e). AMD's public layout has nothing more that the chip lays ready after those five.
+- **What follows from it (a reading, not shown).** These are most likely no start registers at all. Two things would give the same line: an instruction that writes the register and that the door does not count as writing it, or words in the code that the door reads as instructions and that are none. Which of the two, and for which shader, the door's line cannot say today.
+- **The same stop in start 17:22, 15 shaders:** s12 (this one); s8 first read by a scalar load, 9 shaders of about 5 KB; s8 by a buffer read, 1; s82 and s97, 2; s18 s27 s40 s56, 2.
+- **Not built.** What the line lacks to answer it beside the flow: the shader's setup word, and whether any instruction of the program writes the register at all (its kind and place), in words, no code.
