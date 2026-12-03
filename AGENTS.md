@@ -27,6 +27,21 @@ What works today, and where a run currently stops, is in the **Current state** b
 
 ## The rules for the work
 
+The first three rules are one rule said three ways (ExCorvus, 2026-12-03: "THE PROBLEM IS NOT THE CRASH THE START IS
+THE ISSUE"; "i want you to put this as the 3 first rules in different mannerisms"). They stand before all the others.
+They carry letters so that the numbers of the rules below, which the code and the record name, stay as they are.
+
+A. **The problem is not the crash. The start is the issue.** Whatever a run ends in (a crash, a lost device, a black
+   screen, a held draw), that end is not what is wrong. What is wrong happened at the start, and that is what is
+   read and what is worked on.
+B. **Never read, analyse or fix the place where it fails.** Not the crash, not the last lines of a log, not the
+   shader or the draw where something stops. When ExCorvus says "read what the problem is", she means the start
+   (ExCorvus, 2026-12-03: "you analyzed the wrong thing"; "don't apply the fix where the issue is they belong to the
+   start").
+C. **Before anything else, ask: which call of the start did not get its correct answer?** Read a run from its first
+   line forward, in the order the program asks, and stop at the first call that is not answered in full. That call is
+   the work. Everything later in the run waits for it.
+
 1. **Attach every call to its correct answer.** Each call of the program is answered by whoever answers it on the
    Windows console, in its PC form:
    - what Windows has, Windows answers (ExCorvus: "every library Windows has goes to Windows");
