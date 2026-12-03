@@ -10348,3 +10348,11 @@ Started by the agent at ExCorvus's word and watched with screenshots. Run: [runs
 - The screen: black to about 50 s; an even dark grey at about 75 s while the game has the intro video playing (from 72.4 s); the loading pictures from about 83 s, when the named screens' machine takes the name 0x5b5eeffe. ExCorvus: "do you see the gap? the a button prompt nothing and then the loading."
 - So the prompt and the intro are played to a screen that stays grey, and the game goes on to loading; the loading pictures reach the screen.
 - Mode 0 at 168.6 s with the colour event's end asked, as at 14:32; mode 5 not seen.
+
+## 2026-12-03 - in mode 2 the third view-drawer clears black; an even colour over everything fits the colour event's cover
+
+ExCorvus: "yes, read it. maybe it is switching between modes there". Reading: the last part of [docs/readings/2026-12-03-what-switches-a-view-on.md](docs/readings/2026-12-03-what-switches-a-view-on.md).
+
+- In modes 2 to 5 the module only keeps the time; the third view-drawer clears opaque black (0x6520df0) in mode 2. Black, not the grey seen.
+- The colour event's begin makes a full-opacity colour from three numbers (kept at 0x7bd568c, handed to fn 0x3ddc2b0); its end hands it to fn 0x1d87eb0 with 2 and asks to leave mode 2. The even grey fits that cover, held until the end, which came only at 160.5 s / 168.6 s. Not measured: the colour's value in a start.
+- The look reads once a second: a begin and end inside one second would not be seen; an end alone is (0x7bd5688 stays 1). Nothing built.
