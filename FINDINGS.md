@@ -9742,3 +9742,4 @@ ExCorvus: "i started it and let it run for the duration the video should play in
 - Later in the same start 57 more videos are asked for (`common:/movies/FFX/...`), all standing in state 6.
 - Not shown: whether the video library was asked for frames while the video played, where their pictures went, and when ExCorvus pressed A.
 - The look's switch is taken off again; its code is still in the library.
+- **Her eyes and ears on this start (ExCorvus, asked afterwards): "Black, with sound".** So the intro's sound plays while the video manager holds it as playing, and the screen stays black: the video runs, its picture does not reach the screen.
