@@ -9809,3 +9809,13 @@ ExCorvus: "Yes, build it"; before it: "now remove the thing that captures it awa
 - In the program's line: the noting at device slot 86, one small table under a lock, only while the switch is set.
 - **The copy off the card:** now only with a second switch, `video-look-card`, which is not set. With `video-look` alone nothing is copied off the card and no lens window opens; the look reads memory only.
 - The switch `video-look` is set for the next start. 28 sample tests pass.
+
+## 2026-12-03 03:04 - no drawing pipeline is answered "no" while the intro plays: the explanation of the reading does not hold (ExCorvus's start)
+
+ExCorvus: "started until the crash but the crash is not of matter. we are working on the video, check the thing we are meant to check". Run: `runs/2026-12-03-0304-port` (whiwhi f1c2fd8 in the port).
+
+- **How it ended, written first:** the program faulted itself at 210.4 s, a write at address 0 at image+0x23cf683 (unwind +0x2215c35, +0x2215eca). No device lost, no driver failure. Not worked on, on her word.
+- **The check:** the intro is held as playing from 67.4 s. Device slot 86 answers "no" in bursts (12 to 13 s, 33 s, 65 to 66 s, 116 to 120 s) and **not once between 66.4 s and 106.4 s**. So the program does not ask again, frame after frame, for a refused pipeline while the intro plays. The reading's explanation ("a refused pipeline would explain all of it") is withdrawn in that form.
+- **The look's gap (the agent's):** it wrote every refusal under one request, because the print that was to tell requests apart is built from details not present at that place. Times and counts hold; which request is which does not.
+- Left open: a pipeline refused once just before the intro (6,249 answers "no" at 65.4 and 66.4 s) and never asked again cannot be told from one that was made.
+- The look's switch is off again.
