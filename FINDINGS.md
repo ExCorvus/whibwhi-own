@@ -4,7 +4,59 @@ What has been measured about the game and about the shell. The **Current state**
 below it is the dated log, oldest entry first. A later entry overrides an earlier one. Addresses written as
 `fn 0x...` or `image+0x...` are offsets inside the game's executable.
 
-## Current state (2026-11-30 evening: the rules rewritten, the weave attached, the textures streamed in tiles answered, the program's sound heard, the first start without a stop; game test 18:26 / 18:28; port starts 15:03 to 22:30)
+## Current state (2026-12-03 evening: the start read in the program's order; last port start 16:48)
+
+Written on ExCorvus's word ("Yes, write it"). Every point names the dated entry it comes from; a reading is marked
+as one.
+
+**What is in the port** (`C:\whiwhi-alpha\game`, the installation's own program file, unchanged):
+
+- The weave: d3d12_xs.dll and xmem.dll of whiwhi f4b5e86. A pipeline the PC device refuses gets the device's own
+  answer, no false success (entry "nothing bypassed").
+- The graphics library: d3d12core.dll of vkd3d-xbox e17f2996 (branch door-drawing), with the door dxil-spirv-xbox
+  b751bcec: samplers built in the code, also across blocks and from a 64-bit literal move, the lane permute across 16
+  lanes. The one before in `game\set-aside-before-door-permlane16`.
+- FSR: the program's five FidelityFX calls go through a plain redirect to AMD's Direct3D FSR loader
+  (`amd_fidelityfx_loader_dx12.dll`) with the PC objects; the installation's own `amd_fidelityfx_*_xbox.dll` in their
+  place; the weave's `amdxc64.dll`, writing nothing down (entries "the game's FSR calls redirected" and "FSR's inputs
+  are already in the PC's layout").
+- vkd3d's pipeline cache: written anew by the start of 16:48 (the one before set aside in
+  `%LOCALAPPDATA%\whiwhi\set-aside-vkd3d-cache-20261203-1650`). A stage with the door's samplers is never taken from
+  the cache without its SPIR-V (entry "start 16:00").
+
+**The start, in the program's order** (start of 16:48, read from its first line):
+
+1. 0 to about 12 s: the libraries, Windows' runtime, the window, the device and the shader database. Answered.
+2. About 12.0 s: device slot 67, finished code for compute pipelines, from the program's one way to a compute
+   pipeline (fn 0x247fd30, reached from the effect loader fn 0x1adcc20, by one job worker). Its first 32 shaders are
+   written by the door and on the graphics card; every shader that reached the driver is valid SPIR-V (1,989 of
+   1,989).
+3. **About 12.1 s: the first call not answered in full.** Slot 67's first shader the door does not write: "a vector
+   compare this door does not read" (VOPC and VOP3 opcode 143). Slot 67 gets "not yet"; from there the program takes
+   its second road (slot 62): at the last count 2,048 asked, 273 on the card, 1,775 by the second road.
+4. Later, the door's other stops: 66 of 65,536 shaders seen (16:26: 95), among them samplers with MIMG opcode 71
+   (6 lines) and words written by a scalar min, max or choice by condition, which the door does not follow yet
+   (entry "the door follows a 64-bit move of a literal word").
+5. The screen: black at about 25 s and 55 s, an even dark grey at about 1:55, a loading picture of the game at about
+   3 min. The start ended at 210.5 s with a fault in Windows' ntdll.dll (not read, rule B).
+
+**Which effect asks slot 67** (entries "which of the program's effects asks device slot 67" and "ExCorvus's
+reading: slot 67 at 12 s is GI"): not named by the call. The first ~64 shaders are 8 x 8 threads, one sample, 1 to 4
+smaller pictures written; the next ~16 are 16 x 16 threads, one gather, 2 to 6 written, and the three opcode-143 stops
+are among them; the first ray test is entry 1,126. Reading, not established: pyramids of a picture. ExCorvus's
+reading: GI, ray tracing and normal lighting together, whose pyramids the tracing and the denoiser read.
+
+**Seen on screen so far:** the A prompt (start 15:12), the game's own full-screen artworks (start 16:00), the
+loading pictures; the intro not yet: where it plays, the screen is black or grey (entries of 14:39 and 14:50).
+
+**Open, in the order of the start:** slot 67's 16 x 16 shaders (opcode 143); what the job of the asking worker
+carries, which names the effect; then the second road's stops (MIMG 71, scalar min, max and choice).
+
+## The state of 2026-11-30 evening (replaced by the block above, kept as it stood)
+
+The heading it had: "Current state (2026-11-30 evening: the rules rewritten, the weave attached, the textures
+streamed in tiles answered, the program's sound heard, the first start without a stop; game test 18:26 / 18:28; port
+starts 15:03 to 22:30)".
 
 Read [docs/SEQUENCE.md](docs/SEQUENCE.md) first: the same state as one start-up sequence, strand by strand. Look
 things up in [docs/INDEX.md](docs/INDEX.md), sorted by topic.
@@ -10524,3 +10576,18 @@ ExCorvus: "you are missing a piece. the game runs on because the shader errors a
   - the first shader with a ray test is entry 1,126 (85 such in the file of 12,354 entries).
 - **Reading, not established:** one picture read once and written again as 1 to 6 smaller pictures, with the lanes exchanging values between the levels, is the shape of a pyramid of ever smaller copies of a picture (its levels of detail). By their counts, the shaders the program asks first at slot 67 are not tracing shaders (no ray test) and are not shaped like the program's tracing. Whether they belong to sr_denoising, to the program's own picture pyramid or to another effect is not shown by counts.
 - Not read: what the job the worker carries names (the 2026-11-28 entry's open point), which would tell the effect.
+
+## 2026-12-03 - start 16:48 ended with a fault at 210.5 s, inside Windows' ntdll.dll (written first, safety rule 6)
+
+The entry "start 16:48 with the shader check" was written while the start still ran ("no fault ... still running"); that holds up to about 3 min, not to its end.
+
+- The weave's log `20261203-164804-22888.log` ends with "[fault] at 210.472 s of the process, on thread 14524:" and nothing after it; no crash note of the program was written.
+- Windows' application log, 16:51:39: game_scarlett_master.exe (process 0x5968 = 22888) faulted in `ntdll.dll` 10.0.26100.9974, exception 0xc0000005, offset 0x16aad7. Not inside AMD's driver libraries this time. The PC went on working.
+- On screen before it: one of the game's own loading pictures at about 3 min. Not read further (rule B).
+
+## 2026-12-03 - ExCorvus's reading: slot 67 at 12 s is GI
+
+ExCorvus: "they are probably GI, because it is raytracing and normal illumination together". Her reading, not established by the call (the requests come from one job worker).
+
+- It fits the record: slot 67's list goes on to shaders with ray tests (from entry 1,126), and sr_tracing and sr_denoising load through the same way to a compute pipeline (fn 0x247fd30; 2026-11-28).
+- With the shapes of the previous entry: the first ~80 shaders (no ray test, one picture read and written again as 1 to 6 smaller ones) would be GI's preparation, the pyramids the tracing and the denoiser read; the 16 x 16 ones that stop at 12.1 s (opcode 143) among them.
