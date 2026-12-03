@@ -8,5 +8,11 @@ set "NJ=C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\IDE
 if errorlevel 1 exit /b 1
 "%CM%\cmake.exe" --build "%~dp0build"
 if errorlevel 1 exit /b 1
+rem Microsoft's DirectStorage for Windows (NuGet package Microsoft.Direct3D.DirectStorage 1.4.0), which the storage
+rem library hands the program's reads to: its two libraries go beside the tests. WHIWHI_DSTORAGE_DIR names their
+rem folder; by default the package unpacked beside the project (..\..\dstorage-ref).
+if not defined WHIWHI_DSTORAGE_DIR set "WHIWHI_DSTORAGE_DIR=%~dp0..\..\dstorage-ref\pkg\native\bin\x64"
+copy /y "%WHIWHI_DSTORAGE_DIR%\dstorage.dll" "%~dp0build\" >nul
+copy /y "%WHIWHI_DSTORAGE_DIR%\dstoragecore.dll" "%~dp0build\" >nul
 "%CM%\ctest.exe" --test-dir "%~dp0build" --output-on-failure
 endlocal
