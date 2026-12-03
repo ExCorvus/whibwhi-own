@@ -10356,3 +10356,11 @@ ExCorvus: "yes, read it. maybe it is switching between modes there". Reading: th
 - In modes 2 to 5 the module only keeps the time; the third view-drawer clears opaque black (0x6520df0) in mode 2. Black, not the grey seen.
 - The colour event's begin makes a full-opacity colour from three numbers (kept at 0x7bd568c, handed to fn 0x3ddc2b0); its end hands it to fn 0x1d87eb0 with 2 and asks to leave mode 2. The even grey fits that cover, held until the end, which came only at 160.5 s / 168.6 s. Not measured: the colour's value in a start.
 - The look reads once a second: a begin and end inside one second would not be seen; an end alone is (0x7bd5688 stays 1). Nothing built.
+
+## 2026-12-03 - the grey is not a colour of the game's code; one refused drawing pipeline is asked thousands of times right before the intro (port start 14:50, watched)
+
+ExCorvus: "read into the exe what it is, this is annoying". Run: [runs/2026-12-03-1450-port](runs/2026-12-03-1450-port/README.md). Whiwhi 9616e14.
+
+- Read in the program file: the grey 17 of 255 is not in it as a colour (no three floats 17/255, no 0xff111111 or 0x111111ff). The colour event's colour is white, then opaque black at 89.3 s: not the grey. The mode never switches, not even for a few milliseconds.
+- In the log: the one drawing pipeline the PC device refuses (device slot 86, print 14650fb0739d0133; its shader made by the door) is first asked at 12.3 s and is **answered "success" while it is not on the card**. The program asks it again 1,213 times in one second at 34.3 s and 2,621, 132, 373, 2,426 and 650 times a second from 67.3 s to 71.3 s, right before the intro video plays at 72 s. A draw with a pipeline that is not there draws nothing; what the screen shows then is what lay under it.
+- What the PC device's refusal is about is in the door's and the graphics library's lines; not read here. Nothing built.
