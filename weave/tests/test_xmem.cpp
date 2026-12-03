@@ -524,6 +524,8 @@ static void test_working_set() {
     for (int i = 4; i < 8; ++i) {
         CHECK(block[i] == 0xABABABABABABABABull);
     }
+    // The tools memory is there exactly when the card gives more than is used: yes is true.
+    CHECK(block[2] > block[3] && XMemIsToolsMemAvailable() == 1);
     unsigned long long count = 64;
     std::vector<unsigned long long> entries(count);
     CHECK(XMemAllocatePhysicalPages(0x380, &count, entries.data()) == 1);
