@@ -10134,3 +10134,11 @@ ExCorvus: "set the switch"; "i started, let the intro ply a bit. remmeber the fa
 - **The driver's list:** 15 kinds, FSR had room for 14; the one without room is the last, types 12 12 -> 1. Kinds 12 to 15 are the pairs of the two 8-bit float types, which the graphics library numbers 11 and 12 by its own choice.
 - **The calls of the start not answered in full, in the program's order:** device slot 49's hint 0x11f (about 2 s, the first call after the device is made; kept, its function not built); the third and fourth numbers of slot 48's and slot 73's descriptions; the lists' own memory (list slots 131, 132); the surface flag bits 0x20000, 0xc00000, 0x300000; eleven resource heaps shaders do not see, held twice; command signature type 105; then at about 12 s the door's stops (slot 67 E_PENDING), device slot 57 and list slots 71, 72, 146, 74, 126, 75, 142, 70 answered "not implemented".
 - **The video, as the look read it:** playing from 72.4 s; its picture layer holds changing bytes from 79.4 s; the screen surfaces hold a colour from 73.4 s that stays the same from 79.4 s on. What was on the screen is ExCorvus's to say.
+
+## 2026-12-03 - device slot 49 read again: nothing in the program is found to take the per-frame answer the hint switches off
+
+ExCorvus: "Yes, read it". Reading: the last part of [docs/readings/2026-12-02-device-slot-49-driver-hint.md](docs/readings/2026-12-02-device-slot-49-driver-hint.md).
+
+- The two bytes the per-frame function keeps the answer in (0x765a53e) lie in the per-side frame state that fn 0x17bd7f0 reads, the function FSR's per-frame work is called from; their neighbours are read there.
+- **The two bytes are named only by the instruction that writes them.** No direct reader, and none from a base nearby. As far as the file shows, the answer is kept and nobody takes it.
+- So the program file does not say what hint 0x11f switches on in the console's driver. The weave's answer stays as it is: taken and kept. Nothing built.
