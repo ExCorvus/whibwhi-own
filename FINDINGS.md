@@ -9780,3 +9780,13 @@ ExCorvus: "Yes, build it". whiwhi cb83cb1, `weave/d3d12_xs.cpp`.
 - **Place 2:** while the video look's switch is set and the lens's own is not, the lens's eye watches only the video's layers. About every two seconds, after the program handed lists to a queue, it copies up to six of them back from the card (the large ones first) on a list of the weave's own, and the helper's window shows each one that is new or changed, with the caption "a layer of the video, as the card holds it"; the helper's numbers say how much of each is not zero. At most thirty rounds. The pictures the program's shaders write are not watched in this mode.
 - The copy takes a layer as held in the common state. The layers are textures on imported memory, which the eye has not copied before: if the driver or the device fails in that start, it is written down here first.
 - The switch `video-look` is set for the next start. 28 sample tests pass.
+
+## 2026-12-03 02:44 - the card holds the intro's frames; each layer is asked one view: places 2 and 3 hold (ExCorvus's start)
+
+ExCorvus: "IT WORKED now remove the thing that captures it away from my card x3". Run: `runs/2026-12-03-0244-port` (whiwhi cb83cb1 in the port). No fault, no lost device.
+
+- **Place 2 holds:** copied back from the card, every one of the nine layers is all zero until 70.7 s and 100% not zero from 72.8 s on, new at every round while the video plays. The card's textures on the pool's own pages show what the video library writes.
+- **Place 3:** each layer was asked a view once, by the texture itself (device slot 18); none by address.
+- So three of the four places hold. Left is place 4: whether the program's draw with those views lands in the presented picture.
+- **Done on her word:** the look's switch is taken off, so nothing is copied off the card in the next start. The look's code is still in the library.
+- Open, hers to say: whether she saw the intro in the lens's window or on the game's own screen.
