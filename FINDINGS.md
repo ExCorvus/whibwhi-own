@@ -10733,3 +10733,17 @@ No build of the port and no start. No game data was read.
 - **What this comparison cannot see, and that is where today's two misreadings were:** it compares which number means which instruction. It does not compare how an instruction's fields are read (the SDWA word, the lane patterns, constants against registers), how registers are counted at the start, or anything about memory, tables and branches. The lane read counted as a vector write and the SDWA constant taken for a register would both have passed this comparison.
 - **So:** the door's table of instructions is not the flaw. If shaders are misread without a stop, it is in the fields and in the structure around the instructions. For those, the second reading has to be a disassembler that prints every field (LLVM's `llvm-mc` in a build that includes AMD's chip), or running a written shader beside a known one.
 - **Not built.**
+
+## 2026-12-03 - the door's reading beside LLVM's own disassembler, instruction by instruction (made outside the game; ExCorvus: "you can just download it if you find it")
+
+No build of the port and no start. No game data was read.
+
+- **The second reading.** MSYS2's build of LLVM 23.1.6 includes AMD's graphics chip (its build recipe names AMDGPU). Fetched from MSYS2's mirror into `E:\llvm-ref\msys` (13 package files, about 125 MB, their sha256 in `pkg\sha256.txt`); only `llvm-mc.exe`, `llvm-objdump.exe` and the libraries they load were unpacked. First check: it reads the hand-made lane-read word of this afternoon's test as `v_readlane_b32 s14, v1, 0`, the reading the door has since 17:53.
+- **The comparison** (`workbench/shaders/door_compare_llvm_run.py` and `door_compare_llvm.py`, result in `workbench/shaders/door-compare-llvm-report.txt`): each of the 3,410 hand-made instructions of `door_compare.cpp` is read by llvm-mc on its own (`-mcpu=gfx1030`) and laid beside the door's reader.
+- **Result, for the plain form of every instruction** (registers in every field, no constants, no extra words): LLVM reads 1,198 of the 3,410 as an instruction. For all 1,198 the door reads the same number of words. For the scalar and vector formats the door names the same registers in the same order as LLVM, scalar against vector included; the 24 lines left in the report are print differences (the reader lists a third source field for a two-source packed instruction, the interpolation instructions, three scalar jumps). The compares that write EXEC are written to EXEC by the door's writer, as LLVM reads them.
+- **Not compared, and said plainly:**
+  1. The buffer, typed buffer and flat memory instructions: LLVM read none of the hand-made words of these formats, so the fields chosen for them in `door_compare.cpp` are not well-formed. Image and group memory instructions were read by LLVM only in part. Their fields are not compared yet.
+  2. Instructions with constants in a source field, with a literal word, with an SDWA or DPP word. This afternoon's "code 131" is of this kind.
+  3. What the door's writer does with a field after the reader has read it, and how registers are counted at the start. This afternoon's lane read was of this kind.
+- **So far:** the door's table (entry above) and the door's reading of plain instructions both agree with the public readings. Nothing found here explains a wrongly painted picture. The places not compared are exactly the kinds where this afternoon's two misreadings were.
+- **Not built.**
