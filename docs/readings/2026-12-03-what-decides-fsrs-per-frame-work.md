@@ -28,3 +28,14 @@ Read with measure/pe_image.py on the port's copy of the program file, read only.
 - So the flag is one state of the game that many parts of it read each frame, kept with a small set of reasons (the bits at +0xc) for why it is set. By its shape it is a "the game stands still" state with several reasons. That is a reading of its shape, not a name found in the file.
 
 Not read: which reason bits are set in a start, by whom, and whether the watchdog's watch scope is one of them.
+
+## The watchdog, read (ExCorvus: "read into it, the watchdog is important, but consider that the new information changes things")
+
+- The watchdog's state (from the record, FINDINGS 2026-11-28): pause 0x71b6330, kick 0x71b6331, open watch scopes 0x71b6334, stop 0x71b6340. Its scope is opened by fn 0xb5b6b0 and closed by fn 0xb5b6f0.
+- **No function that touches the watchdog's state touches the flag's record, and none that opens or closes a scope calls a setter of the flag.** In the code the two are not joined directly. Whether they move together in a start cannot be read from the file.
+- Eleven functions open a scope, nine close one. Two open one and do not close it themselves:
+  - fn 0x2474500, in the graphics part, called from fn 0x4e9b660: it sets a byte (0x75e7620), opens a scope, and then, when another byte (0xa943999) is 1, asks the device (its slot 50) for something with two functions of its own to call back, calls a list's slot 132, and after that stops the program at a breakpoint of its own (0x2474606). By its shape it is the graphics part's own way out when something has gone wrong with the card, under the watchdog's long allowance.
+  - fn 0x50070f0, handed over by address: it opens a scope, calls a function kept at 0x71b8da0, and closes the scope.
+- **What the new information changes:** since today FSR is made as the ML upscaler, and the first wave of pipelines stands in the program's line for a long time on a new graphics library. Both happen while the loading scope is open. What the frames' flag and the scope count do during that time is not known; no start has read them.
+
+Built for that, off unless its switch is set: the video look (from beside the program, once a second, a line when something changes) also reads the flag's record, the active upscaler's object and the watchdog's four values.
