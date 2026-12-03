@@ -10336,3 +10336,15 @@ ExCorvus: "i started". Run: [runs/2026-12-03-1432-port](runs/2026-12-03-1432-por
 - The named screens' machine is there from 13.3 s (states 3 3 7 7); it is given the name 0x5b5eeffe at 86.4 s and moves through its states to 2 3 4 7 (113.5 s). The number at 0x98f828c goes 0, 1, 3, 13, 0; never 12.
 - **At 160.5 s the module is in mode 0: the colour event's end has asked** (0x7bd5688 is 1). The first start of the day in which mode 2 ends. Mode 5 is not seen before the fault 1.3 s later.
 - Whether A was pressed, and when, is not in the log. Which of the three ways ended the event is not in the look (0x9df77c0 stayed 0, so not fn 0x28bbf90).
+
+## 2026-12-03 - port start 14:39: a fault inside AMD's Vulkan driver library at 172.4 s, then the device lost (written first, safety rule 6)
+
+- A write at 0xffffffff00000021 on thread 36168, at 172.351 s, inside AMD's Vulkan driver library (amdvlk64.dll by the stack words); then "Failed to submit queue(s), vr -4". ExCorvus: "it just crashed, because the world wasn't able to load completely yet". The PC went on working. Not read further (rule B).
+
+## 2026-12-03 - the gap seen: grey where the A prompt and the intro should be, then the loading pictures (port start 14:39, watched)
+
+Started by the agent at ExCorvus's word and watched with screenshots. Run: [runs/2026-12-03-1439-port](runs/2026-12-03-1439-port/README.md).
+
+- The screen: black to about 50 s; an even dark grey at about 75 s while the game has the intro video playing (from 72.4 s); the loading pictures from about 83 s, when the named screens' machine takes the name 0x5b5eeffe. ExCorvus: "do you see the gap? the a button prompt nothing and then the loading."
+- So the prompt and the intro are played to a screen that stays grey, and the game goes on to loading; the loading pictures reach the screen.
+- Mode 0 at 168.6 s with the colour event's end asked, as at 14:32; mode 5 not seen.
