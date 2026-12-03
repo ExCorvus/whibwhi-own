@@ -9680,3 +9680,12 @@ ExCorvus: "the ending still ends in a lost device because the start is where the
 - **What the record already says about "press-A, then black"** (FINDINGS 2026-12-01, "what the frames run is complete"): each frame in the black is complete for what the program does, three calculating jobs and one rectangle over the whole picture, all three jobs on the card, nothing refused, nothing held; and the picture is black. So the shaders the door turns away are not what the loading's frames wait for. The agent was about to say they are; the record says otherwise.
 - **Where the record stopped:** the pictures those jobs write were found empty (about 70 copied off the card, 2 with anything in them); the order of the two display layers and HDR were tried and the intro stayed empty; then the work moved to the stop at the end of the loading and stayed there for two days.
 - **Set for one start:** the lens's eye on what the program's shaders write (the switch `%LOCALAPPDATA%\whiwhi\lens-written`, which also turns on the rectangle look). Nothing is built. ExCorvus presses A, waits about 30 seconds in the black, and closes.
+
+## 2026-12-03 01:38 - the lens did not open: the eye is not told of jobs run with slot 67's pipelines (ExCorvus's start)
+
+ExCorvus: "i started but the lens didn't start. i think it triggers too late or so". Run: `runs/2026-12-03-0138-port`. No fault, no lost device; the log ends at about 101 s.
+
+- The eye was on and the rectangle look wrote its lines. The eye took no round: no helper window, no numbers file.
+- **Why (read in `weave/d3d12_xs.cpp`):** the eye takes a round after a command list ran a calculating job of the program's. It hears of a job through the pipeline's fingerprint. Device slot 62 sets it; device slot 67, answered through the door since 2026-12-02, does not. So a job run with a slot-67 pipeline is not heard and no round starts. On 2026-12-01, when the eye worked, slot 67 still answered "not yet" and every pipeline came from slot 62.
+- It is the weave's own instrument that is blind here; nothing the program is answered depends on it.
+- Not shown: which pipelines the black frames' jobs use (that count is written only in a measuring run).
