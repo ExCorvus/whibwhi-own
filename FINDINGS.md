@@ -9840,3 +9840,12 @@ ExCorvus: "it's still black. i think you are not putting the layers correctly. y
 - So "drawn with transparency 0" is not what happens to the large plane. What the pictures are, and what reached the window, the log does not say.
 - The weave lays plane 1 at the bottom, opaque, and plane 0 over it with its own transparency (built 2026-12-01). With these readings that laying would show plane 1; she saw black. Where the two part is not known.
 - Her word for what comes next: the layers are not put correctly; work from inside out.
+
+## 2026-12-03 - the present's planes laid from inside out: plane 0 at the bottom, plane 1 over it (in the port, not yet seen)
+
+ExCorvus, after the start of 03:17: "i think you are not putting the layers correctly. you need to work from inside out"; asked which layers: "The two planes".
+
+- **Built** (weave/d3d12_xs.cpp, PresentX): the planes are handed to the laying pass as the program names them. Plane 0 (the scene, 1920 x 1080) lies at the bottom, opaque; plane 1 (3840 x 2160: menus, loading art, the intro) is laid over it with its own transparency. Nothing else in the pass is changed.
+- This takes back the order of 2026-12-01 16:10 (plane 1 at the bottom, plane 0 over it). That order was decided while the intro was empty; the starts of this night showed the intro was not playing then.
+- Not explained by the order alone: in the start of 03:17 plane 0 read as transparency 0 everywhere and plane 1 as solid, which the old order would also have shown. The video look stays on for the next start, so its lines stand beside what she sees.
+- 28 sample tests pass. The switch `video-look` is set; `video-look-card` is not.
