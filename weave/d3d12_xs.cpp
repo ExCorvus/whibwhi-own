@@ -89,6 +89,12 @@
 
 #pragma comment(lib, "d3d12.lib")
 
+// The look at the program's video manager (defined near the end of this file, outside the unnamed namespace); started
+// once, when the device is made.
+namespace video_look {
+void start();
+}
+
 namespace {
 
 std::mutex g_log;
@@ -18948,6 +18954,7 @@ HMODULE pc_d3d12() {
             // "fault" (ExCorvus, 2026-12-02: "do it"): after a lost device vkd3d asks the driver what failed
             // (VK_KHR_device_fault: the kind of failure, the card's address, the driver's own words) and writes it;
             // the device lost at the port start of 2026-12-02 01:41 came with no word of where. Only a report.
+            video_look::start();
             if (GetEnvironmentVariableA("VKD3D_CONFIG", nullptr, 0) == 0) {
                 SetEnvironmentVariableA("VKD3D_CONFIG", "no_default_heap_robustness,fault");
                 logf("vkd3d's configuration: no_default_heap_robustness (the slots of a heap start at its memory), fault "
@@ -19717,6 +19724,250 @@ extern "C" __declspec(dllexport) unsigned int whiwhi_ffx_ffxDestroyContext(void*
     ffx_border::note("destroy", ffx_border::g_destroy, nullptr, nullptr, r);
     return r;
 }
+
+// The look at the program's video manager (ExCorvus, 2026-12-03: "find it out, it needs to be perfect"; "Yes, build
+// it"). The reading docs/readings/2026-12-03-the-video-manager-whole.md names a chain of five links between the
+// program's set-up and the video library's "open", and says the executable cannot tell which link is the first that
+// does not hold in a start: that lies in the program's memory at fixed places. This reads those places, once a second,
+// on a thread of the weave's own, and writes a line when something has changed. It only reads; no call of the
+// program's is touched and nothing it is answered changes (AGENTS.md rule 13). On only while the switch
+// %LOCALAPPDATA%\whiwhi\video-look exists, and only in a process whose program is the one the reading was made on
+// (two instructions are compared first). It is taken out again when it has answered.
+namespace video_look {
+
+const std::uintptr_t kSwitch = 0x91874b2, kRecords = 0x9165b98, kCount = 0x9187418, kRecordBytes = 0x940,
+                     kTableGroups = 0x9165908, kTableOther = 0x916590c, kTable = 0x9165910, kRingWaiting = 0x9dd6e80;
+const int kMostRecords = 58;
+
+bool on() {
+    static const bool value = [] {
+        char base[MAX_PATH] = {};
+        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+        if (!n || n >= MAX_PATH) {
+            return false;
+        }
+        const std::string file = std::string(base) + "\\whiwhi\\video-look";
+        return GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES;
+    }();
+    return value;
+}
+
+template <typename T>
+bool get(std::uintptr_t address, T& value) {
+    value = T{};
+    return address > 0x10000 && texture_proof::guarded_copy(&value, reinterpret_cast<const void*>(address), sizeof(T));
+}
+
+// A text of the program's as it may be written into a log: printable characters only, cut at `most`.
+std::string plain(const char* raw, std::size_t most) {
+    std::string out;
+    for (std::size_t i = 0; i < most && raw[i]; ++i) {
+        const unsigned char c = static_cast<unsigned char>(raw[i]);
+        out += (c >= 0x20 && c < 0x7f) ? static_cast<char>(c) : '?';
+    }
+    return out;
+}
+
+std::string text_at(std::uintptr_t address, std::size_t most) {
+    char raw[96] = {};
+    if (most > sizeof(raw) - 1) {
+        most = sizeof(raw) - 1;
+    }
+    if (address <= 0x10000 || !texture_proof::guarded_copy(raw, reinterpret_cast<const void*>(address), most)) {
+        return "(not readable)";
+    }
+    return plain(raw, most);
+}
+
+// One of the two texts of a table entry: 16 bytes that hold the text itself when the last byte's top bit is set,
+// else the address of the text (read from fn 0x1a3f700).
+std::string entry_text(std::uintptr_t address) {
+    unsigned char raw[16] = {};
+    if (!texture_proof::guarded_copy(raw, reinterpret_cast<const void*>(address), sizeof(raw))) {
+        return "(not readable)";
+    }
+    if (raw[15] & 0x80) {
+        return plain(reinterpret_cast<const char*>(raw), 15);
+    }
+    std::uintptr_t pointer = 0;
+    std::memcpy(&pointer, raw, sizeof(pointer));
+    return pointer ? text_at(pointer, 80) : std::string();
+}
+
+const char* state_word(unsigned state) {
+    static const char* const words[] = {"fresh",
+                                        "asked for",
+                                        "a request of kind 2 lies in the ring",
+                                        "prepared",
+                                        "a request to open lies in the ring",
+                                        "the opener has come back",
+                                        "ready for its pictures",
+                                        "the second opener has run",
+                                        "state 8",
+                                        "playing",
+                                        "being closed",
+                                        "failed or ended"};
+    return state < 12 ? words[state] : "a state the reading does not know";
+}
+
+// The table of known videos: how many entries are in use, and the first few by their texts.
+std::string table(std::uintptr_t image, bool with_names) {
+    std::uint32_t groups = 0, other = 0;
+    std::uintptr_t at = 0;
+    get(image + kTableGroups, groups);
+    get(image + kTableOther, other);
+    get(image + kTable, at);
+    char head[160];
+    if (!groups || !at || groups > 4096) {
+        std::snprintf(head, sizeof(head), "the table of known videos: not made (its size %u, its address 0x%llx)", groups,
+                      static_cast<unsigned long long>(at));
+        return head;
+    }
+    unsigned used = 0;
+    std::string names;
+    for (std::uint32_t g = 0; g < groups; ++g) {
+        unsigned char control[16] = {};
+        const std::uintptr_t group = at + static_cast<std::uintptr_t>(g) * 0x290;
+        if (!texture_proof::guarded_copy(control, reinterpret_cast<const void*>(group), sizeof(control))) {
+            return "the table of known videos: its memory cannot be read";
+        }
+        for (unsigned k = 0; k < 16; ++k) {
+            if (control[k] & 0x80) {
+                continue;
+            }
+            ++used;
+            if (with_names && used <= 24) {
+                std::uint32_t hash = 0;
+                const std::uintptr_t slot = group + 0x10 + k * 0x28;
+                get(slot, hash);
+                char one[260];
+                std::snprintf(one, sizeof(one), "%s%08x \"%s\" \"%s\"", names.empty() ? "" : "; ", hash,
+                              entry_text(slot + 0x08).c_str(), entry_text(slot + 0x18).c_str());
+                names += one;
+            }
+        }
+    }
+    std::snprintf(head, sizeof(head), "the table of known videos: %u in use (%u groups of 16; the number beside it %u)",
+                  used, groups, other);
+    return std::string(head) + (names.empty() ? "" : std::string(" - the first: ") + names);
+}
+
+std::string record(std::uintptr_t image, int index) {
+    const std::uintptr_t r = image + kRecords + static_cast<std::uintptr_t>(index) * kRecordBytes;
+    std::uintptr_t object = 0;
+    get(r + 8, object);
+    if (!object) {
+        return std::string();
+    }
+    std::uint32_t number = 0, hash = 0, users = 0;
+    std::int32_t part = 0;
+    std::uint16_t kind = 0;
+    std::uint8_t set_up = 0, parts_flag = 0, f50e = 0, at_once = 0, f5f0 = 0, f5f1 = 0, own_source = 0, state = 0xff,
+                 opened = 0, f23e = 0;
+    get(r + 0x4c8, number);
+    get(r + 0x4cc, hash);
+    get(r + 0x4fc, users);
+    get(r + 0x5f4, part);
+    get(r + 0x520, kind);
+    get(r + 0x694, set_up);
+    get(r + 0x50d, parts_flag);
+    get(r + 0x50e, f50e);
+    get(r + 0x5c0, at_once);
+    get(r + 0x5f0, f5f0);
+    get(r + 0x5f1, f5f1);
+    get(r + 0x5f2, own_source);
+    const bool object_read = get(object + 0x1c4, state);
+    get(object + 0x23d, opened);
+    get(object + 0x23e, f23e);
+    std::string handles;
+    for (std::uintptr_t h = 0x570; h <= 0x598; h += 8) {
+        std::uint32_t value = 0;
+        get(r + h, value);
+        char one[64];
+        std::snprintf(one, sizeof(one), " +0x%llx=%08x%s", static_cast<unsigned long long>(h), value,
+                      !(value & 0x10000000) ? "" : (value & 0x40000000) ? "(loaded)" : "(asked, not loaded)");
+        handles += one;
+    }
+    char line[900];
+    std::snprintf(line, sizeof(line),
+                  "record %d: \"%s\" / \"%s\", number 0x%x, name hash %08x, kind 0x%x, %u user(s), set up %u; its object: %s%s "
+                  "(state %u), opener's answer %u, +0x23e %u; in parts %u, +0x50e %u, at once %u, +0x5f0 %u, +0x5f1 %u, own "
+                  "source %u, part now %d; handles:%s",
+                  index, text_at(r + 0x698, 80).c_str(), text_at(r + 0x798, 80).c_str(), number, hash, kind, users, set_up,
+                  object_read ? "" : "(not readable) ", object_read ? state_word(state) : "", state, opened, f23e, parts_flag,
+                  f50e, at_once, f5f0, f5f1, own_source, part, handles.c_str());
+    return line;
+}
+
+void look() {
+    const std::uintptr_t image = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+    // The reading was made on one program file. Two of its instructions, as read: the set-up's write of the switch
+    // and the walk's test of it.
+    static const unsigned char kSetUp[] = {0xC6, 0x05, 0x04, 0x7B, 0xA0, 0x03, 0x01};
+    static const unsigned char kWalk[] = {0x80, 0x3D, 0xF2, 0xC5, 0x76, 0x05, 0x01};
+    unsigned char a[7] = {}, b[7] = {};
+    if (!image || !texture_proof::guarded_copy(a, reinterpret_cast<const void*>(image + 0x577f9a7), sizeof(a)) ||
+        !texture_proof::guarded_copy(b, reinterpret_cast<const void*>(image + 0x3a1aeb9), sizeof(b)) ||
+        std::memcmp(a, kSetUp, sizeof(a)) != 0 || std::memcmp(b, kWalk, sizeof(b)) != 0) {
+        logf("[video look] this process's program is not the one the reading was made on (the two instructions compared "
+             "are not there): the look reads nothing\n");
+        return;
+    }
+    logf("[video look] on: once a second, from beside the program, the video manager's switch, its table of known "
+         "videos, its records and its ring are read; a line is written when something has changed\n");
+    std::string last_head, last_table;
+    std::vector<std::string> last_records(kMostRecords);
+    int lines = 0;
+    for (unsigned tick = 0; lines < 600; ++tick) {
+        std::uint8_t the_switch = 0;
+        std::int32_t count = 0, waiting = 0;
+        get(image + kSwitch, the_switch);
+        get(image + kCount, count);
+        get(image + kRingWaiting, waiting);
+        const double now = flow::run_seconds();
+        char head[200];
+        std::snprintf(head, sizeof(head), "the manager's switch is %u, %d record(s) counted, %d request(s) wait in the ring",
+                      the_switch, count, waiting);
+        if (last_head != head) {
+            last_head = head;
+            logf("[video look] %.1f s: %s\n", now, head);
+            ++lines;
+        }
+        const std::string known = table(image, false);
+        if (known != last_table) {
+            last_table = known;
+            logf("[video look] %.1f s: %s\n", now, table(image, true).c_str());
+            ++lines;
+        }
+        const int n = count < 0 ? 0 : count > kMostRecords ? kMostRecords : count;
+        for (int i = 0; i < n; ++i) {
+            const std::string one = record(image, i);
+            if (one != last_records[i]) {
+                last_records[i] = one;
+                logf("[video look] %.1f s: %s\n", now, one.empty() ? ("record " + std::to_string(i) + ": empty").c_str()
+                                                                  : one.c_str());
+                ++lines;
+            }
+        }
+        if (tick && tick % 30 == 0) {
+            logf("[video look] %.1f s: as before (%s)\n", now, head);
+            ++lines;
+        }
+        Sleep(1000);
+    }
+    logf("[video look] 600 lines written: the look ends here\n");
+}
+
+void start() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        if (on()) {
+            std::thread(look).detach();
+        }
+    });
+}
+
+}  // namespace video_look
 
 // The look at what the game hands FSR (ExCorvus, 2026-12-03: "everything is still dark. how can it be seen?" / "Yes,
 // build it"). A measuring run of its own: only while the switch folder %LOCALAPPDATA%\\whiwhi\\fsr-look exists, and only
