@@ -9791,3 +9791,12 @@ ExCorvus: "IT WORKED now remove the thing that captures it away from my card x3"
 - **Done on her word:** the look's switch is taken off, so nothing is copied off the card in the next start. The look's code is still in the library.
 - Open, hers to say: whether she saw the intro in the lens's window or on the game's own screen.
 - **Her eyes (ExCorvus, asked afterwards): "In the lens window".** She saw the intro in the lens's window, as the card holds it; the game's own screen stayed without it. So the first real picture of the intro has been seen, and what is missing is only its way from the layers to the presented picture (place 4).
+
+## 2026-12-03 - the draw that would put the video on the screen: the logs do not show it; a refused pipeline would explain all of it (read; nothing built)
+
+ExCorvus: "Yes, read it". The reading: `docs/readings/2026-12-03-the-video-draw.md`.
+
+- The video's picture has to be drawn into one of the program's two 3840 x 2160 screen surfaces (plane 1 of the present), which the weave lays over the scene.
+- The logs count draws into pictures of that size but do not tell one pipeline from another: they do not show the video's draw and do not show that there is none.
+- **From the record and the logs together:** the program asks again for a drawing pipeline that was answered "no" (FINDINGS 2026-12-02), the count of "no" at device slot 86 doubles through the start (8,192 by 68 s, about 49,500 made), and no line says a draw was asked without a pipeline. So the program leaves out a draw whose pipeline it was refused. If the video's pipeline is among the refused, its draw is never asked: nothing fails, and the filled layers wait for a draw that does not come.
+- Not shown: which pipeline the video's draw uses, and which refused requests come again while the video plays.
