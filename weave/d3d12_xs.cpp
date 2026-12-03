@@ -98,6 +98,8 @@ void layer(const void* pc, unsigned long long address, unsigned long long pool_a
            int format);
 void view_asked(unsigned long long address);
 void view_named(const void* pc);
+void view_by_texture(const void* pc);
+bool on();
 }
 
 namespace {
@@ -3214,6 +3216,9 @@ void tell_shown_resource(void* program_resource, const void* view) {
 template <int Slot, int First, int Second>
 void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6) {
     void* a[7] = {nullptr, to_pc(a1), to_pc(a2), to_pc(a3), to_pc(a4), to_pc(a5), to_pc(a6)};
+    if (Slot == 18) {
+        video_look::view_by_texture(a[1]);  // counts only while the video look's switch is set
+    }
     if (Slot == 19 && a1 && is_wrap(a1) && static_cast<const Wrap*>(a1)->wanted_writable) {
         // A writable view of a shadow picture (a depth texture the program also marked 'writable by compute', device
         // slot 133): it is a view of the picture's numbers face. Only a depth format with a stencil part has no
@@ -15768,6 +15773,7 @@ struct Watched {
     Held held = Held::kCommon;
     bool gone = false;
     bool content = false;  // a copy of it held a byte that is not zero: it is looked at again in every round
+    bool layer = false;    // a layer of the video (the video look): written by the video library, not by a shader
     int copies = 0, sent = 0;
     std::uint64_t print = 0;
 };
@@ -15787,6 +15793,7 @@ struct Piece {
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT place{};
     UINT rows = 0;
     bool ok = false;
+    bool layer = false;
     int copy = 0;
 };
 
@@ -15826,7 +15833,7 @@ std::vector<Piece> g_pieces;
 UINT64 g_round_value = 0;
 double g_round_seconds = 0;
 
-bool on() {
+bool lens_switch() {
     static const bool value = [] {
         if (lens::on()) {
             return true;
@@ -15846,8 +15853,21 @@ bool on() {
     return value;
 }
 
+// With the video look's switch and without the lens's own, the eye copies only the video's layers back from the card
+// (docs/readings/2026-12-03-the-video-picture-path.md, place 2): the pictures the program's shaders write are then
+// not watched.
+bool on() {
+    static const bool value = lens_switch() || video_look::on();
+    return value;
+}
+
+bool only_layers() {
+    static const bool value = video_look::on() && !lens_switch();
+    return value;
+}
+
 void watch(ID3D12Resource* pc, unsigned long long address, const D3D12_RESOURCE_DESC1& d, unsigned layout) {
-    if (!on() || !pc) {
+    if (!on() || !pc || only_layers()) {
         return;
     }
     const unsigned flags = static_cast<unsigned>(d.Flags);
@@ -15864,6 +15884,25 @@ void watch(ID3D12Resource* pc, unsigned long long address, const D3D12_RESOURCE_
         w.address = address;
         std::memcpy(&w.desc, &d, sizeof(D3D12_RESOURCE_DESC));
         w.held = held_of_layout(layout);
+        g_index[pc] = g_watched.size();
+        g_watched.push_back(w);
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// A layer of the video: watched whatever it may be used for, taken as held in the common state.
+void watch_layer(ID3D12Resource* pc, unsigned long long address) {
+    if (!on() || !pc) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    if (!g_off && g_watched.size() < 512 && !g_index.count(pc)) {
+        Watched w;
+        w.pc = pc;
+        w.address = address;
+        w.desc = pc->GetDesc();
+        w.held = Held::kCommon;
+        w.layer = true;
         g_index[pc] = g_watched.size();
         g_watched.push_back(w);
     }
@@ -15965,9 +16004,15 @@ bool picture(const Piece& p, const std::uint8_t* base, double at, lens::Item& it
         if (step > 1) {
             std::snprintf(every, sizeof(every), ", every %u. pixel", step);
         }
-        std::snprintf(who, sizeof(who), "what the program's shaders %s, copied back from the card: %u x %u%s (copy %d, %.1f s)",
-                      (p.desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET) ? "draw into" : "write into", w, h, every,
-                      p.copy, at);
+        if (p.layer) {
+            std::snprintf(who, sizeof(who), "a layer of the video, as the card holds it: %u x %u%s (copy %d, %.1f s)", w, h,
+                          every, p.copy, at);
+        } else {
+            std::snprintf(who, sizeof(who),
+                          "what the program's shaders %s, copied back from the card: %u x %u%s (copy %d, %.1f s)",
+                          (p.desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET) ? "draw into" : "write into", w, h, every,
+                          p.copy, at);
+        }
         item.width = wide;
         item.height = high;
     }
@@ -16233,6 +16278,7 @@ void after_execute(ID3D12CommandQueue* queue, unsigned count, void* const* lists
         ran = ran || it->second.ran_job;
         g_notes.erase(it);
     }
+    ran = ran || only_layers();  // the video's layers are written by the video library: no job of the program's is waited for
     const double now = flow::run_seconds();
     if (ran && !g_off && !g_in_flight && g_rounds < kMostRounds && (g_last < 0 || now - g_last >= 2.0)) {
         // Pictures with content first, in every round; then never copied, then the fewest copies; volumes before flat
@@ -16247,6 +16293,9 @@ void after_execute(ID3D12CommandQueue* queue, unsigned count, void* const* lists
         std::stable_sort(order.begin(), order.end(), [](std::size_t a, std::size_t b) {
             const Watched& x = g_watched[a];
             const Watched& y = g_watched[b];
+            if (x.layer && y.layer && x.desc.Width != y.desc.Width) {
+                return x.desc.Width > y.desc.Width;  // of the video's layers the large ones (brightness) first
+            }
             if (x.content != y.content) {
                 return x.content;
             }
@@ -16268,6 +16317,7 @@ void after_execute(ID3D12CommandQueue* queue, unsigned count, void* const* lists
             p.desc = w.desc;
             p.address = w.address;
             p.held = w.held;
+            p.layer = w.layer;
             p.copy = ++w.copies;
             p.pc->AddRef();
             pieces.push_back(p);
@@ -19919,7 +19969,7 @@ struct Layer {
     const void* pc = nullptr;
     unsigned long long address = 0, pool = 0;
     unsigned width = 0, height = 0;
-    std::atomic<unsigned long long> asked{0}, named{0};
+    std::atomic<unsigned long long> asked{0}, named{0}, direct{0};
     std::string last;
 };
 const int kMostLayers = 24;
@@ -19943,6 +19993,8 @@ void layer(const void* pc, unsigned long long address, unsigned long long pool_a
     g_layers[n].width = width;
     g_layers[n].height = height;
     g_layer_count.store(n + 1);
+    // Place 2: the lens's eye copies this layer back from the card while the look is on, and shows it.
+    written_eye::watch_layer(static_cast<ID3D12Resource*>(const_cast<void*>(pc)), address);
 }
 
 void view_asked(unsigned long long address) {
@@ -19970,6 +20022,19 @@ void view_named(const void* pc) {
     }
 }
 
+// The other road for a view: asked by the texture itself (device slot 18).
+void view_by_texture(const void* pc) {
+    if (!on() || !pc) {
+        return;
+    }
+    const int n = g_layer_count.load();
+    for (int i = 0; i < n; ++i) {
+        if (g_layers[i].pc == pc) {
+            ++g_layers[i].direct;
+        }
+    }
+}
+
 // A sample of one layer's bytes where the video library writes them: every eighth row, every seventh byte of it.
 std::string layer_line(int index) {
     Layer& l = g_layers[index];
@@ -19992,7 +20057,7 @@ std::string layer_line(int index) {
             largest = v > largest ? v : largest;
         }
     }
-    char line[420];
+    char line[560];
     if (!readable) {
         std::snprintf(line, sizeof(line),
                       "layer %d (%u x %u, the program's 0x%llx, pool pages at 0x%llx): its bytes cannot be read; views asked "
@@ -20002,9 +20067,9 @@ std::string layer_line(int index) {
         std::snprintf(line, sizeof(line),
                       "layer %d (%u x %u, the program's 0x%llx, pool pages at 0x%llx): of %llu bytes looked at %llu are not "
                       "zero, smallest %u, largest %u, their print %016llx; views asked at its address %llu, of them naming "
-                      "its texture %llu",
+                      "its texture %llu; views asked by the texture itself %llu",
                       index, l.width, l.height, l.address, l.pool, looked, not_zero, looked ? smallest : 0u, largest, sum,
-                      l.asked.load(), l.named.load());
+                      l.asked.load(), l.named.load(), l.direct.load());
     }
     return line;
 }
