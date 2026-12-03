@@ -18435,8 +18435,9 @@ void note_present_fields(const unsigned char* planes, unsigned int plane_count, 
 // As a Series S the program presents two planes at every present: plane 0 (1920 x 1080) and plane 1 (3840 x 2160, its
 // menus and loading screens are seen there). Until 2026-12-01 13:50 the weave showed only plane 0: black. Then until
 // 16:10 it laid plane 1 over plane 0, as the public descriptions below assume (none of them measured the order; in
-// Microsoft's public sample a second plane is the copy for game recording); since then plane 1 lies at the bottom and
-// plane 0 over it (ExCorvus: "we should make them be swapped from the get go").
+// Microsoft's public sample a second plane is the copy for game recording); then until 2026-12-03 plane 1 lay at the
+// bottom and plane 0 over it (ExCorvus: "we should make them be swapped from the get go"); since 2026-12-03 plane 0
+// lies at the bottom again and plane 1 over it (ExCorvus: "you need to work from inside out").
 // A plane record (0x48 bytes, the public D3D12XBOX_PRESENT_PLANE_PARAMETERS in its order): +0x00 token, +0x08 count of
 // resources, +0x10 the resources, +0x18 a source rectangle in the plane's pixels (D3D12_RECT, or none: all of it),
 // +0x20 a placement on the screen in parts of it (four floats left, top, right, bottom, or none: all of it), +0x28 a
@@ -18782,14 +18783,15 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
                      static_cast<unsigned>(p.desc.Format), p.source[0], p.source[1], p.source[2], p.source[3],
                      p.place[0], p.place[1], p.place[2], p.place[3], p.colour_space, p.scale_filter, p.flags);
             }
-            logf("PresentX: %u planes laid into a picture of %llu x %u: the last at the bottom, plane 0 over it\n",
+            logf("PresentX: %u planes laid into a picture of %llu x %u: plane 0 at the bottom, each further one over it\n",
                  laid_count, static_cast<unsigned long long>(shown_desc.Width), shown_desc.Height);
         }
-        // The order (ExCorvus, 2026-12-01, the intro empty: "the order iss off, and it gets 'projected' behind the screen
-        // it is supposed to be shown in"; "we should make them be swapped from the get go"): the last plane lies at the
-        // bottom and plane 0 is laid over it, with its own transparency. The pass lays its first entry opaque and each
-        // further one over it, so the planes are handed to it from the last to plane 0.
-        std::reverse(laid, laid + laid_count);
+        // The order, from inside out (ExCorvus, 2026-12-03, the intro playing and the window black: "i think you are
+        // not putting the layers correctly. you need to work from inside out"; "The two planes"): plane 0, the scene,
+        // is the innermost and lies at the bottom; each further plane is laid over it with its own transparency. The
+        // pass lays its first entry opaque and each further one over it, so the planes are handed to it as they come.
+        // From 2026-12-01 16:10 to this day they were handed the other way round (plane 1 at the bottom), decided when
+        // the intro was empty; the start of 03:17 on 2026-12-03 showed it had not been playing then.
         shown_desc.Format = desc.Format;
     }
     if (measuring()) {
