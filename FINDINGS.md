@@ -10166,3 +10166,12 @@ ExCorvus: "okok, so we need to make the weave tell if the DPS is set or not?"; "
 - The program asks three kinds at once (0x100, 0x1000, 0x10000) with room for 6. Of what comes back it reads two kinds only: 0x1000 and 0x10000, each one's time at +0x18 when its byte +8 is 0, kept as stages 9 and 10 of its frame record. **A record of kind 0x100 is asked for and never read here.**
 - The weave answers 0x1000 and 0x10000 with the times Windows measured. Nothing the program reads is missing.
 - So nothing in this call tells the program about a power state, and the weave has nothing to tell about DPS: the program never gives the DPS feature number to device slot 49 either. Whether kind 0x100 is the power kind of Microsoft's page is not known and changes nothing the program does. Nothing built.
+
+## 2026-12-03 - device slot 48 read: the third number is the queue's flags, the fourth its card mask
+
+ExCorvus: "Yes, read it". Reading: [docs/readings/2026-12-03-device-slot-48-the-four-queues.md](docs/readings/2026-12-03-device-slot-48-the-four-queues.md).
+
+- The main queue is made the PC way from {0, 0, 0, 1}; the four of slot 48 from {2, 0, 1, 0}, {2, 0, 2, 0}, {2, 0, 3, 0}, {2, 0, 0, 1}. The last is the main queue's description with another type, so the numbers stand in the PC's order: type, priority, **flags, card mask**.
+- The card mask (0 or 1) means the one card either way: not applying it changes nothing here.
+- The flags 1, 2, 3 are the console's; the program never reads them back and treats all five queues with the same code (an object per queue, numbered 0 to 4, work put on a queue by its number). What the console's driver does by them is not in the file.
+- Not read: which work goes to which queue number. Nothing built.
