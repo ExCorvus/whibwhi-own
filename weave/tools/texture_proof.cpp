@@ -541,7 +541,13 @@ void lens(const LensHeader& h, const std::vector<std::uint8_t>& memory, unsigned
         std::snprintf(second, sizeof(second), "%u x %u, format %u: %zu%% of its bytes not zero%s", h.width, h.height, f,
                       all ? not_zero * 100 / all : 0, range);
     }
-    say("lens %u: %s | %s | at 0x%llx\n", number, who.c_str(), second, static_cast<unsigned long long>(h.address));
+    // A print of the bytes as they came (FNV-1a), so that the same picture is known again in another start.
+    std::uint64_t print = 1469598103934665603ull;
+    for (std::size_t i = 0; i < have; ++i) {
+        print = (print ^ rows[i]) * 1099511628211ull;
+    }
+    say("lens %u: %s | %s | at 0x%llx | print %016llx\n", number, who.c_str(), second,
+        static_cast<unsigned long long>(h.address), static_cast<unsigned long long>(print));
 
     Tile tile;
     tile.first = who;
@@ -550,7 +556,7 @@ void lens(const LensHeader& h, const std::vector<std::uint8_t>& memory, unsigned
     keep(tile, std::move(full), picture_wide, picture_high);
     {
         std::lock_guard<std::mutex> hold(g_lock);
-        if (g_tiles.size() >= 400) {  // as many as the weave sends in one run at most
+        if (g_tiles.size() >= 1000) {  // as many as the weave sends in one run at most
             ++g_tiles_left_out;
             return;
         }
