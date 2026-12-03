@@ -20428,6 +20428,50 @@ void look() {
             logf("[video look] %.1f s: %s\n", now, head);
             ++lines;
         }
+        // The state the program's frames take FSR's per-frame work from, and the watchdog's own state, read from
+        // beside the program and written when they change (docs/readings/2026-12-03-what-decides-fsrs-per-frame-
+        // work.md): the record kept at image+0x74f8ab8 (its byte +0x8, its reason bits +0xc, the flag for each of the
+        // two threads +0x10 and +0x11, and +0x14, +0x18, +0x19), the active upscaler's object (image+0x7b98478, its
+        // byte +0x98 and its picture +0x150), and the watchdog's pause, kick, open scopes and stop.
+        {
+            static std::string last_state;
+            std::uintptr_t record = 0, upscaler = 0, picture = 0;
+            std::uint8_t made = 0, flag_a = 0, flag_b = 0, held = 0, copied = 0, ready = 0, pause = 0, kick = 0, stop = 0;
+            std::uint32_t reasons = 0, counted = 0;
+            std::int32_t scopes = 0;
+            get(image + 0x74f8ab8, record);
+            if (record) {
+                get(record + 0x8, made);
+                get(record + 0xc, reasons);
+                get(record + 0x10, flag_a);
+                get(record + 0x11, flag_b);
+                get(record + 0x14, counted);
+                get(record + 0x18, held);
+                get(record + 0x19, copied);
+            }
+            get(image + 0x7b98478, upscaler);
+            if (upscaler) {
+                get(upscaler + 0x98, ready);
+                get(upscaler + 0x150, picture);
+            }
+            get(image + 0x71b6330, pause);
+            get(image + 0x71b6331, kick);
+            get(image + 0x71b6334, scopes);
+            get(image + 0x71b6340, stop);
+            char state[400];
+            std::snprintf(state, sizeof(state),
+                          "the record of the frames' flag is %s: byte +0x8 %u, reason bits 0x%x, the flag %u and %u, +0x14 %u, "
+                          "+0x18 %u, +0x19 %u; the active upscaler is %s, its byte +0x98 %u, its picture %s; the watchdog: "
+                          "pause %u, kick %u, %d scope(s) open, stop %u",
+                          record ? "there" : "not there", made, reasons, flag_a, flag_b, counted, held, copied,
+                          upscaler ? "there" : "not there", ready, picture ? "there" : "not there", pause, kick, scopes,
+                          stop);
+            if (last_state != state) {
+                last_state = state;
+                logf("[video look] %.1f s: %s\n", now, state);
+                ++lines;
+            }
+        }
         const std::string known = table(image, false);
         if (known != last_table) {
             last_table = known;
