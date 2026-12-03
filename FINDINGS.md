@@ -10622,3 +10622,12 @@ ExCorvus: "Yes, read it". Read in the door's code, the weave's code and the log 
 - **The weave** (d3d12_xs.cpp, device slot 67) writes "the door's reading stopped (the PC device answered 0x80004005; the door's own line says where)" for any failure of the PC device's CreateComputePipelineState with the door's container: its wording takes the door's stop for granted.
 - **Nothing else in the log answers it:** between the door's last count and 36.5 s there is no error or warning line of vkd3d's own. So the door's reading stopping is the likeliest cause, not shown: which instruction it stops at is in no file of this start.
 - In 16:48 the 24 lines were not used up this way: there the opcode-143 lines of slot 67 were among them.
+
+## 2026-12-03 - the door's stop line once for each shader (built, in the port)
+
+ExCorvus: "Yes, build it". So that one shader asked again and again does not take the lines of the others (start 17:13: all 24 went to drawing shader 078c2d5f4b0270d4, and slot 67's stops from 36.5 s had none).
+
+- **Door** (dxil-spirv-xbox 4b1246c3, branch door-drawing; `note_door_result`): "the reading stops at: ..." is written once for each shader of the program (by the door's name of it, its fingerprint first), for the first 64 different shaders, instead of for the first 24 requests. A cap stays so the log cannot fill with them; the first stops in the start's order are the ones the work needs (AGENTS.md rule C). What the door reads and writes is unchanged; its counts are unchanged.
+- **Door test:** all as expected.
+- **Graphics library** (vkd3d-xbox d99f7b51). d3d12core.dll in the port (built 17:21); the one before (8bb0adbb) in `game\set-aside-before-door-stop-lines`. vkd3d's pipeline cache is emptied by the new build.
+- Not started yet.
