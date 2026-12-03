@@ -9642,3 +9642,15 @@ ExCorvus: "ok nexr" (pieces 3 and 4 of "the correct FSR is the Direct3D one").
 - docs/BUILD-AND-RUN.md and NOTICE.md still describe the Vulkan FSR; they are changed only if this holds.
 
 Checked without the game: it builds, 28 of 28 sample tests pass.
+
+## 2026-12-03 01:18 - the Direct3D FSR's "make" comes back; it makes 3.1.6, not FSR 4 (ExCorvus's start)
+
+ExCorvus: "ok started". The log ends at about 89 s in the loading; no fault, no lost device.
+
+- **The wall of 2026-12-01 is gone.** With the weave's stand-in in the process first (no library of that name was there before it), the game's "make FSR" on AMD's Direct3D FSR came back at 34.4 s with success, and so did the game's question after it. On 2026-12-01 and 2026-12-02 that call went into AMD's real driver library and never came back.
+- **What FSR asked the stand-in:** its interface, and through it its one question, a block of 96 bytes, which the driver's own FSR 4 library (found among the driver's files, loaded) answered with success. Then the first interface known only by its number, and through that, twice, an interface nobody has described: f714e11a-b54e-4e0f-abc5-df58b18133d1. The stand-in answered that one "no such interface". It is not in the stand-in others built as read on 2026-12-03, and a search of the web for its number finds nothing.
+- **Which FSR:** asked which one it is, the library named itself "3.1.6". The Vulkan library had named itself "4.1.2". So on this road FSR runs, and it is the older upscaler.
+- **What is not known:** why it chose 3.1.6. The refused interface comes directly before, and may be what FSR 4 needs on Direct3D; that is one reading and not shown. Others are possible: what the driver's library answered in its block, or something FSR 4 asks of the graphics device.
+- Not seen in this start: a dispatch (the log ends before the first one), and whether AMD's other libraries met the stand-in (nothing in the log says they asked it anything).
+
+Files: `runs/2026-12-03-0118-port/`.
