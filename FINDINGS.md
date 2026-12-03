@@ -10203,9 +10203,10 @@ ExCorvus: "let's get the textureproof textures down before starting another thin
 
 ## 2026-12-03 - ExCorvus's capture of the intro, as it looks on the console
 
-ExCorvus gave a capture of the intro from her PC (a file of her own, 1920 x 1080, 60 pictures a second, 16 s; not committed, nothing of it is in the repository): "here is a capture of the intro. mind that this is just what it looks like, it is not just a video".
+ExCorvus gave a capture of the intro, a file on her PC (1920 x 1080, 60 pictures a second, 16 s; it carries a channel's mark in its upper right corner; not committed, nothing of it is in the repository): "here is a capture of the intro. mind that this is just what it looks like, it is not just a video".
 
 - **What it shows, in words:** half a second of black; then a dark blue-grey ground (red 27, green 28, blue 40 of 255, in almost every pixel) with a small row of six stars; from about 2.5 s to 11 s the moving painted pictures, every pixel coloured, the brightest values 205 to 255 throughout; from about 11.5 s the same dark blue-grey ground again in about three quarters of the picture with the small mark in the middle, standing still from 13.5 s.
 - **Her point:** what is seen is not the video alone; the program makes this picture.
 - **Beside it, the port's start of 12:05 as the look read it:** the video's record plays from 72.4 s and its first picture layer holds changing bytes from 79.4 s; the two 3840 x 2160 screen surfaces have a colour in every pixel looked at from 73.4 s with a brightest value of 249, then 44 at 78.4 s, then 17 from 79.4 s, the same from look to look. In the start of 12:22 the video is still "playing" at 173.5 s with the surfaces unchanged, more than ten times the intro's length.
 - Not known from the look: which colour the surfaces hold (it writes only the brightest value), so whether it is the capture's ground cannot be said.
+- **ExCorvus, after it:** "the \"eye\" is in the background of the start in the video." Looked at for it: the black first half second and the dark ground with the stars, with their dark values stretched, hold nothing but the channel's mark; at about 2.5 s the ground bursts into a large star, blurred outward from its middle, with the eagle in the middle of it. The record has no picture called "the eye" before this; which picture she means is hers to say.
