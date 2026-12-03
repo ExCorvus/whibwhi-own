@@ -1998,13 +1998,8 @@ void* allocate(void*, std::uint64_t bytes, std::uint32_t type, std::uint32_t fla
     void* at = alloc ? alloc(bytes, kDescriptorHeapAttributes) : nullptr;
     t_given = at;
     t_given_bytes = bytes;
-    static std::atomic<int> shown{0};
-    if (shown.fetch_add(1) < 8) {
-        logf("descriptor heap memory: the graphics library asked the memory library for %llu bytes (heap type %u, "
-             "flags 0x%x) and got 0x%llx\n",
-             static_cast<unsigned long long>(bytes), type, flags,
-             static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(at)));
-    }
+    (void)type;
+    (void)flags;
     return at;
 }
 
@@ -3051,10 +3046,6 @@ void measure_view_in_image_heap(unsigned long long address) {
     } else {
         g_image_heap_views_empty.fetch_add(1);
     }
-    static std::atomic<int> shown{0};
-    if (shown.fetch_add(1) < 4) {
-        logf("view written into the image's heap memory: %s\n", filled ? "yes" : "no");
-    }
 }
 
 // Device slot 61 (old map; not re-read): the program's only way to make a sampler, (description,
@@ -3106,14 +3097,6 @@ void __stdcall w_device_slot61(Wrap* self, const void* description, void* destin
     using Fn = void(__stdcall*)(void*, const D3D12_SAMPLER_DESC*, unsigned long long);
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][22])(self->pc, &d, pc);
     speak_slots(reinterpret_cast<unsigned long long>(destination), 1, 61);
-    static std::atomic<int> said{0};
-    if (said.fetch_add(1) < 64) {
-        logf("device slot 61: Windows' sampler written at %s: filter 0x%x, address %u %u %u, LOD %g..%g bias %g, "
-             "anisotropy %u, comparison %u\n",
-             handle_place(reinterpret_cast<unsigned long long>(destination)).c_str(), static_cast<unsigned>(d.Filter),
-             static_cast<unsigned>(d.AddressU), static_cast<unsigned>(d.AddressV), static_cast<unsigned>(d.AddressW),
-             d.MinLOD, d.MaxLOD, d.MipLODBias, d.MaxAnisotropy, static_cast<unsigned>(d.ComparisonFunc));
-    }
 }
 
 // What the constant-buffer call leaves behind (measuring run with the first way on; nothing the program gets
@@ -3629,16 +3612,12 @@ void set_sampler_heap_tables(Wrap* self) {
         list->SetComputeRootDescriptorTable(compute, D3D12_GPU_DESCRIPTOR_HANDLE{gpu});
         set.fetch_add(1);
     }
-    const unsigned long long n = set.load();
-    if (n && (n & (n - 1)) == 0 && n >= 1) {
-        logf("sampler heap: its table set to the start of the list's sampler heap %llu time(s)\n", n);
-    }
 }
 
 // Console list slot 32: SetDescriptorHeaps(count, heaps). A PC list takes at most one heap of each of the two
 // kinds shaders see.
 void __stdcall w_list_set_heaps(Wrap* self, unsigned int count, void* const* heaps) {
-    static std::atomic<int> shown{0}, refused{0};
+    static std::atomic<int> refused{0};
     trail::note("list %p slot 32, descriptor heaps: %u", static_cast<void*>(self), count);
     ID3D12DescriptorHeap* pc[2] = {};
     bool ok = count >= 1 && count <= 2 && can_read(heaps, count * sizeof(void*));
@@ -3655,9 +3634,6 @@ void __stdcall w_list_set_heaps(Wrap* self, unsigned int count, void* const* hea
                  count, static_cast<const void*>(heaps));
         }
         return;
-    }
-    if (few(shown)) {
-        logf("command list slot 32: %u descriptor heap(s) set on the PC list\n", count);
     }
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     list->SetDescriptorHeaps(count, pc);
@@ -6339,10 +6315,6 @@ HRESULT __stdcall w_device_slot41(Wrap* self, const D3D12_COMMAND_SIGNATURE_DESC
             return hr ? hr : static_cast<HRESULT>(0x80004005L);
         }
         *out = wrap_kind(signature, kCommandSignature);
-        logf("device slot 41: a real PC command signature (stride %u, %u arguments, first type %u) was created and "
-             "wrapped\n",
-             desc->ByteStride, desc->NumArgumentDescs,
-             desc->NumArgumentDescs && desc->pArgumentDescs ? static_cast<unsigned>(desc->pArgumentDescs[0].Type) : 0u);
         return 0;
     }
     auto kept = std::make_unique<ConsoleSignature>();
@@ -6936,10 +6908,8 @@ HRESULT __stdcall create_thunk(Wrap* self, void* a1, void* a2, void* a3, void* a
         a[IdArg] = const_cast<GUID*>(pc_identifier(Kind));
         hr = fn(self->pc, a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
     }
-    static std::once_flag once;
     if (hr == 0 && out && *out) {
         *out = wrap_kind(*out, Kind);
-        std::call_once(once, [] { logf("device slot %d: a real PC %s was created and wrapped\n", Slot, kind_name(Kind)); });
     } else if (hr != 0) {
         logf("device slot %d: the PC device could not create the %s (0x%lx)\n", Slot, kind_name(Kind),
              static_cast<unsigned long>(hr));
@@ -11245,33 +11215,6 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
     return hr;
 }
 
-// A measurement: which kind of memory a heap's address lies in - what Windows reports for the page (private,
-// mapped) and which of the memory library's regions hold it. Whether Windows can report writes to that memory
-// depends on it.
-void log_heap_memory_kind(unsigned long long address, unsigned long long bytes) {
-    MEMORY_BASIC_INFORMATION info{};
-    const bool known = VirtualQuery(reinterpret_cast<void*>(address), &info, sizeof(info)) != 0;
-    std::string held;
-    using Regions = unsigned long long (*)(WhiwhiXmemRegion*, unsigned long long);
-    if (const auto regions = reinterpret_cast<Regions>(xmem_function("whiwhi_xmem_regions"))) {
-        std::vector<WhiwhiXmemRegion> list(static_cast<std::size_t>(regions(nullptr, 0)) + 256);
-        const unsigned long long count = regions(list.data(), list.size());
-        for (unsigned long long i = 0; i < count && i < list.size(); ++i) {
-            const auto base = reinterpret_cast<unsigned long long>(list[i].base);
-            if (address >= base && address + bytes <= base + list[i].bytes) {
-                char item[160];
-                std::snprintf(item, sizeof(item), " [kind %lu, 0x%llx bytes from 0x%llx, type 0x%lx, attributes 0x%llx]",
-                              list[i].kind, list[i].bytes, base, list[i].type, list[i].attributes);
-                held += item;
-            }
-        }
-    }
-    logf("device slot 14: the heap's address 0x%llx is Windows memory type 0x%lx (private 0x20000, mapped 0x40000), "
-         "state 0x%lx, protect 0x%lx; held by the memory library in%s\n",
-         address, known ? info.Type : 0ul, known ? info.State : 0ul, known ? info.Protect : 0ul,
-         held.empty() ? " no region" : held.c_str());
-}
-
 // Device slot 14, CreateDescriptorHeap(description, identifier, out). The description is the public 16-byte one
 // (type, count, flags, node mask; measured at the image's call). See "descriptor heaps" above for the address
 // the image sees. Heap type 4 exists only on the console and is refused.
@@ -11320,10 +11263,6 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
             logf("device slot 14: heap type %u: the memory library gave 0x%llx but the PC heap starts at 0x%llx\n",
                  static_cast<unsigned>(desc->Type), range.title, range.pc_cpu);
         }
-    } else if (one_memory) {
-        logf("device slot 14: heap type %u was not made on the memory library's memory (the graphics library asked "
-             "for none) - held twice\n",
-             static_cast<unsigned>(desc->Type));
     }
     if (range.title) {
         // already the heap's own memory
@@ -11347,14 +11286,6 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
     want(_ReturnAddress(), "4 device | slot 14, descriptor heap type %u, %u descriptors, flags 0x%x | made: the PC "
                            "heap and the program's memory for it, %u bytes a descriptor",
          static_cast<unsigned>(desc->Type), desc->NumDescriptors, static_cast<unsigned>(desc->Flags), step);
-    static std::atomic<int> shown{0};
-    if (shown.fetch_add(1) < 8) {
-        logf("device slot 14: descriptor heap type %u, %u descriptors of %u bytes, flags 0x%x - the image sees it at "
-             "0x%llx (from the memory library), the PC heap is at 0x%llx\n",
-             static_cast<unsigned>(desc->Type), desc->NumDescriptors, step, static_cast<unsigned>(desc->Flags),
-             range.title, range.pc_cpu);
-        log_heap_memory_kind(range.title, range.bytes);
-    }
     *out = wrapped;
     return 0;
 }
@@ -11423,9 +11354,6 @@ HRESULT __stdcall w_device_slot48(Wrap* self, const unsigned int* desc, void* ri
         return hr != 0 ? hr : 0x80004005L;
     }
     *pp = wrap_kind(pc_queue, kQueue);
-    logf("device slot 48: description {%u, %u, %u, %u} -> a PC queue of type %u, priority %u, wrapped (the third "
-         "and fourth numbers are not understood and not applied)\n",
-         desc[0], desc[1], desc[2], desc[3], desc[0], desc[1]);
     return 0;
 }
 
@@ -11469,12 +11397,6 @@ HRESULT __stdcall w_device_slot73(Wrap* self, const unsigned int* desc, void* al
     *out = wrap_kind(pc_list, kList);
     if (kind_of(allocator) == kAllocator) {
         static_cast<Wrap*>(*out)->list_allocator.store(static_cast<Wrap*>(allocator));
-    }
-    static std::atomic<int> shown{0};
-    if (shown.fetch_add(1) < 6) {
-        logf("device slot 73: description {%u, %u, %u, %u} -> a PC command list of type %u, wrapped (the other three "
-             "numbers are not understood and not applied)\n",
-             desc[0], desc[1], desc[2], desc[3], desc[0]);
     }
     return 0;
 }
@@ -12439,7 +12361,7 @@ unsigned long long pc_address_of(Wrap* device, unsigned long long address, unsig
 void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC* description,
                                unsigned long long destination) {
     const span_asker::Scope asker("device slot 17", _ReturnAddress());
-    static std::atomic<unsigned long long> made{0}, unchanged{0}, refused{0};
+    static std::atomic<unsigned long long> refused{0};
     D3D12_CONSTANT_BUFFER_VIEW_DESC pc{};
     const D3D12_CONSTANT_BUFFER_VIEW_DESC* given = nullptr;
     char why[200] = {};
@@ -12523,12 +12445,6 @@ void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC
     speak_slots(destination, 1, 17);
     if (writers::on()) {
         constants_measure::note(description, destination);
-    }
-    const unsigned long long n = translated ? ++made : ++unchanged;
-    if (n <= 2 || (n & (n - 1)) == 0) {
-        logf("device slot 17: a constant-buffer view %s (time %llu): %u bytes, written at %s\n",
-             translated ? "made on the PC's address of the same bytes of the program's memory" : "handed on as given",
-             n, pc.SizeInBytes, handle_place(destination).c_str());
     }
 }
 
@@ -16907,18 +16823,6 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
     if (!properties || !desc || !out) {
         return 0x80004003L;  // E_POINTER
     }
-    static std::atomic<int> shown{0};
-    const bool show = shown.fetch_add(1) < 12;
-    if (show) {
-        logf("device slot 127: committed resource - heap type %d, heap flags 0x%x; dimension %d, %llu x %u x %u, "
-             "mips %u, format %d, samples %u, layout order %d, flags 0x%x; initial layout 0x%x, clear value %p, "
-             "then %p %u %p, identifier {%08lx-...}\n",
-             static_cast<int>(properties->Type), heap_flags, static_cast<int>(desc->Dimension),
-             static_cast<unsigned long long>(desc->Width), desc->Height, static_cast<unsigned>(desc->DepthOrArraySize),
-             static_cast<unsigned>(desc->MipLevels), static_cast<int>(desc->Format), desc->SampleDesc.Count,
-             static_cast<int>(desc->Layout), static_cast<unsigned>(desc->Flags), layout, clear, session,
-             castable_count, castable, riid ? static_cast<unsigned long>(riid->Data1) : 0ul);
-    }
     if (session || castable_count || castable) {
         logf("device slot 127: a protected session or castable formats were given; not provided, answered not "
              "implemented\n");
@@ -17031,8 +16935,6 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
                      why.c_str());
             }
         }
-    } else if (show) {
-        logf("device slot 127: a real PC resource was created and wrapped\n");
     }
     return 0;
 }
@@ -17051,8 +16953,6 @@ HRESULT __stdcall w_device_slot76(Wrap* self, const D3D12_HEAP_PROPERTIES* prope
     if (out) {
         *out = nullptr;
     }
-    static std::atomic<int> shown{0};
-    const bool show = shown.fetch_add(1) < 12;
     const auto not_yet = [](const char* why) -> HRESULT {
         logf("device slot 76: committed resource answered \"not yet\" (E_PENDING): %s\n", why);
         return static_cast<HRESULT>(0x8000000AL);  // E_PENDING
@@ -17071,16 +16971,6 @@ HRESULT __stdcall w_device_slot76(Wrap* self, const D3D12_HEAP_PROPERTIES* prope
     }
     if (clear && !can_read(clear, sizeof(D3D12_CLEAR_VALUE))) {
         return not_yet("the clear value cannot be read");
-    }
-    if (show) {
-        logf("device slot 76: committed resource - heap type %d, heap flags 0x%x; dimension %d, %llu x %u x %u, mips "
-             "%u, format %d, samples %u, layout order 0x%x, flags 0x%x; initial state 0x%x, clear value %p, identifier "
-             "{%08lx-...}\n",
-             static_cast<int>(properties->Type), heap_flags, static_cast<int>(desc->Dimension),
-             static_cast<unsigned long long>(desc->Width), desc->Height, static_cast<unsigned>(desc->DepthOrArraySize),
-             static_cast<unsigned>(desc->MipLevels), static_cast<int>(desc->Format), desc->SampleDesc.Count,
-             static_cast<unsigned>(desc->Layout), static_cast<unsigned>(desc->Flags), state, clear,
-             static_cast<unsigned long>(riid->Data1));
     }
     const int type = static_cast<int>(properties->Type);
     if (type < D3D12_HEAP_TYPE_DEFAULT || type > D3D12_HEAP_TYPE_GPU_UPLOAD) {
@@ -17110,9 +17000,6 @@ HRESULT __stdcall w_device_slot76(Wrap* self, const D3D12_HEAP_PROPERTIES* prope
         return hr ? hr : 0x80004005L;
     }
     *out = wrap_kind(resource, kResource);
-    if (show) {
-        logf("device slot 76: a real PC resource was created and wrapped\n");
-    }
     return 0;
 }
 
@@ -19767,9 +19654,6 @@ std::string layer_line(int index) {
     return line;
 }
 
-// Filled by the readings between two looks (the end of look()), said in the next look's mode line.
-unsigned g_modes_seen = 0, g_mode_readings = 0, g_asked_changes = 0;
-
 void look() {
     const std::uintptr_t image = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     // The reading was made on one program file. Two of its instructions, as read: the set-up's write of the switch
@@ -19842,84 +19726,6 @@ void look() {
                 ++lines;
             }
         }
-        // The module whose part fn 0x4fd1b20 calls the frame function only in its mode 5 (docs/readings/2026-12-03-
-        // what-switches-a-view-on.md): its mode number (image+0x7453ed0), its on-switch (image+0x7453ee0) and the byte
-        // that keeps it from moving on from mode 1 (image+0x7453ebd), read from beside the program, a line when they
-        // change. With them what leaving mode 2 and entering a record's mode wait for (the same reading, its last part):
-        // the two request flags at image+0x7453f08 and +0x7453f09 (set together by fn 0x1cd70a0, cleared when the mode
-        // is left by fn 0x5b2ac00), the two words fn 0x5b2ac50 needs at 0 (image+0x7455640, +0x7455650), and the two
-        // words fn 0x2754dc0 needs at 0 before it enters a record's mode (image+0xa210d60, +0xa210d70).
-        {
-            static std::string last_mode;
-            std::int32_t mode = 0;
-            std::uint8_t on_switch = 0, held_in_one = 0, asked_a = 0, asked_b = 0;
-            std::uint64_t leave_a = 0, leave_b = 0, enter_a = 0, enter_b = 0;
-            get(image + 0x7453ed0, mode);
-            get(image + 0x7453ee0, on_switch);
-            get(image + 0x7453ebd, held_in_one);
-            get(image + 0x7453f08, asked_a);
-            get(image + 0x7453f09, asked_b);
-            get(image + 0x7455640, leave_a);
-            get(image + 0x7455650, leave_b);
-            get(image + 0xa210d60, enter_a);
-            get(image + 0xa210d70, enter_b);
-            // The event whose end asks to leave the mode (fn 0x2b1cbb0 with 0) asks only while the byte at
-            // image+0x98f84aa is 0, and only once (the byte at image+0x7bd5688, set when it has asked).
-            std::uint8_t event_held = 0, event_asked = 0;
-            get(image + 0x98f84aa, event_held);
-            get(image + 0x7bd5688, event_asked);
-            // What can play that event's end (the reading's part "what plays the colour event"): the game's state
-            // machine for named screens (fn 0x2afc890; its object kept at image+0xaae3b70: the name number at +0x40,
-            // +0x48, and its four state numbers +0x70, +0x74, +0x78, +0x7c), and fn 0x28bbf90, which ends the event
-            // unless the number at image+0x98f828c is 12 (it sets the byte image+0x9df77c0 when it does).
-            std::uintptr_t screens = 0;
-            std::uint32_t screen_name = 0, screen_48 = 0, screen_states[4] = {}, choice = 0;
-            std::uint8_t ended_by_choice = 0;
-            get(image + 0xaae3b70, screens);
-            if (screens) {
-                get(screens + 0x40, screen_name);
-                get(screens + 0x48, screen_48);
-                for (int k = 0; k < 4; ++k) {
-                    get(screens + 0x70 + 4 * k, screen_states[k]);
-                }
-            }
-            get(image + 0x98f828c, choice);
-            get(image + 0x9df77c0, ended_by_choice);
-            // The colour the event keeps (image+0x7bd568c: made by its begin from three numbers, full opacity), and
-            // what the readings between the last two looks saw.
-            std::uint32_t event_colour = 0;
-            get(image + 0x7bd568c, event_colour);
-            std::string modes;
-            for (int k = 0; k < 32; ++k) {
-                if (g_modes_seen & (1u << k)) {
-                    modes += (modes.empty() ? "" : ",") + std::to_string(k);
-                }
-            }
-            char between[200];
-            std::snprintf(between, sizeof(between),
-                          "; the event's colour 0x%08x; between the last two looks (read every few milliseconds) modes %s, "
-                          "\"has asked\" changed %u time(s)",
-                          event_colour, modes.empty() ? "-" : modes.c_str(), g_asked_changes);
-            char state[1000];
-            std::snprintf(state, sizeof(state),
-                          "the module of the third view-drawer: mode %d (it draws a view with FSR in mode 5), on-switch %u, "
-                          "the byte at 0x7453ebd %u; leaving the mode asked: 0x7453f08 %u, 0x7453f09 %u; the words that must "
-                          "be 0 to leave it: 0x%llx 0x%llx; the words that must be 0 to enter a record's mode: 0x%llx 0x%llx; "
-                          "the event's end: the byte at 0x98f84aa %u (it asks only at 0), it has asked %u; the named "
-                          "screens' machine %s: name 0x%x, +0x48 0x%x, states %u %u %u %u; the number at 0x98f828c %u "
-                          "(fn 0x28bbf90 ends the event unless it is 12), the byte at 0x9df77c0 %u",
-                          mode, on_switch, held_in_one, asked_a, asked_b, static_cast<unsigned long long>(leave_a),
-                          static_cast<unsigned long long>(leave_b), static_cast<unsigned long long>(enter_a),
-                          static_cast<unsigned long long>(enter_b), event_held, event_asked,
-                          screens ? "there" : "not there", screen_name, screen_48, screen_states[0], screen_states[1],
-                          screen_states[2], screen_states[3], choice, ended_by_choice);
-            std::strncat(state, between, sizeof(state) - std::strlen(state) - 1);
-            if (last_mode != state) {
-                last_mode = state;
-                logf("[video look] %.1f s: %s\n", now, state);
-                ++lines;
-            }
-        }
         const std::string known = table(image, false);
         if (known != last_table) {
             last_table = known;
@@ -19971,33 +19777,7 @@ void look() {
             logf("[video look] %.1f s: as before (%s)\n", now, head);
             ++lines;
         }
-        // Between two looks the mode number and the event's "has asked" byte are read again and again from beside
-        // the program (ExCorvus, 2026-12-03: "maybe the entire video is drawn by FSR switching modes?"): the modes seen
-        // and how often "has asked" changed in that second are said in the next look's line, so that a mode held
-        // for less than a second is not missed. Only two of the program's bytes are read; nothing is called.
-        {
-            const DWORD until = GetTickCount() + 1000;
-            unsigned seen = 0, readings = 0, changes = 0;
-            std::uint8_t asked_before = 0xff;
-            while (static_cast<LONG>(until - GetTickCount()) > 0) {
-                std::int32_t m = -1;
-                std::uint8_t asked = 0;
-                get(image + 0x7453ed0, m);
-                get(image + 0x7bd5688, asked);
-                if (m >= 0 && m < 32) {
-                    seen |= 1u << m;
-                }
-                if (asked_before != 0xff && asked != asked_before) {
-                    ++changes;
-                }
-                asked_before = asked;
-                ++readings;
-                Sleep(2);
-            }
-            g_modes_seen = seen;
-            g_mode_readings = readings;
-            g_asked_changes = changes;
-        }
+        Sleep(1000);  // one look a second
     }
     logf("[video look] 6000 lines written: the look ends here\n");
 }
