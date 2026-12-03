@@ -10227,3 +10227,13 @@ ExCorvus: "you need to find them specifically, we can still compare them against
 - **Where it stands in the flow:** as the lens did before: a copy of rows the weave already has, taken in a measuring start only; one thread of its own sends. No picture is written to disk; the numbers file stays on the PC. Nothing the program gets is changed, and an ordinary start is as it was.
 - **In the port:** d3d12_xs.dll and texture_proof.exe of bb24157; the previous two in `set-aside-before-lens-list`. A start script on the PC (her own hand) sets the three values for one start; its numbers go to `%LOCALAPPDATA%\whiwhi	exture-proofrranged-list.txt`.
 - The 28 sample tests pass. Not seen yet: a start with it.
+
+## 2026-12-03 - the texture proof's textures are there; what the program's shaders write is all zero (port start 12:55, measuring)
+
+ExCorvus: "ok, they are there, i think what is missing is the color". Run: [runs/2026-12-03-1255-port](runs/2026-12-03-1255-port/README.md). Whiwhi bb24157.
+
+- **The list works:** 663 textures of the texture proof's kind, each with its number, time, size, format, slices, levels and a print; 752 pictures in the window, none left out. She finds the normals and masks there.
+- **Around the intro's video** (it plays from 142.2 s to 159.2 s in this start, 17 s) 103 such textures are asked, from the archives, with bytes: stacks in BC3, BC5 and BC7, large single ones in BC1 and BC7, and small 8-bit ones.
+- **What the program's shaders write, copied back from the card in the same start: 85 of 86 pictures are all zero.** Only the 33 x 33 x 33 volume has bytes. These are the volumes and targets the program marks writable by shaders.
+- So, as the start states it: what goes in (the normals, masks and the other archive textures) is there; what the program's own shaders make from it on the card is empty. Her word for what is missing: the colour.
+- In this start the video stops after 17 s; in the ordinary start of 12:22 it was still playing at 173 s. Not looked into.
