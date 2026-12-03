@@ -10291,3 +10291,12 @@ ExCorvus: "i did press A and the screen was empty. think deeper. claude. the A b
 - fn 0x2754dc0, the one way a loaded record's mode (5 among them) is entered, does nothing while the mode number is not 0 (fn 0x4f862d0). So from mode 2 the way to mode 5 goes through 0.
 - Mode 0 is set only by fn 0x1d5d040, reached from a command of the game's scripts (number 0x21b66612, handed over in fn 0x58a1490), from fn 0x5b2ac00 (flags 0x7453f08 and 0x7453f09), and from fn 0x6ae580 (leaving a record's mode).
 - In the starts of 13:19 and 13:47 mode 2 never ends. Which way should end it is not in the file. Nothing built.
+
+## 2026-12-03 - nothing asks to leave mode 2 (port start 14:04)
+
+ExCorvus: "i started and let the intro play". Run: [runs/2026-12-03-1404-port](runs/2026-12-03-1404-port/README.md). Whiwhi 6c51ae6.
+
+- The flags that ask to leave the mode (0x7453f08, 0x7453f09; set together only by fn 0x1cd70a0) stay 0 for the whole start. The two words that must be 0 to leave it are 0. So nothing in the start asks the module to leave mode 2: neither fn 0x1cd70a0 nor the scripts' command that leaves it (fn 0x1d5d040 directly) is reached.
+- 0xa210d60 holds image+0x4fd1ad0 while the module runs (from 13.8 s): the module's own part, handed over at its start. It is the reason a record's mode cannot be entered while the module is in a mode, as the reading says.
+- The first answer that is not full is again device slot 67 (12.4 s). From about 91 s the graphics library writes 22,547 lines "Cannot deduce pipeline type from shader" (not read line by line).
+- Not read: who calls fn 0x1cd70a0 on the console (in the file, fn 0x2b1cbb0) and when the scripts call their leave command. Nothing built.
