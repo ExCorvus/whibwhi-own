@@ -692,19 +692,6 @@ int main(int argc, char** argv) {
         end_of_run_report();
     }
 
-    if (const HMODULE memory = GetModuleHandleA("xmem.dll")) {
-        const auto statistics =
-            reinterpret_cast<void (*)(WhiwhiXmemStatistics*)>(GetProcAddress(memory, "whiwhi_xmem_statistics"));
-        if (statistics) {
-            WhiwhiXmemStatistics s{};
-            statistics(&s);
-            std::printf("memory library during the boot: %llu calls answered, %llu refused, %llu bytes committed, "
-                        "%llu physical pages handed out, %llu regions\n",
-                        s.calls_virtual_alloc + s.calls_allocate_pages + s.calls_free_pages + s.calls_map +
-                            s.calls_map_scatter + s.calls_alloc + s.calls_free + s.calls_virtual_free,
-                        s.refused, s.bytes_committed, s.pages_allocated, s.regions);
-        }
-    }
     unload_image(loaded);
     return 0;
 }
