@@ -9819,3 +9819,13 @@ ExCorvus: "started until the crash but the crash is not of matter. we are workin
 - **The look's gap (the agent's):** it wrote every refusal under one request, because the print that was to tell requests apart is built from details not present at that place. Times and counts hold; which request is which does not.
 - Left open: a pipeline refused once just before the intro (6,249 answers "no" at 65.4 and 66.4 s) and never asked again cannot be told from one that was made.
 - The look's switch is off again.
+
+## 2026-12-03 - the video look reads the program's screen surfaces from their memory (in the port, not yet seen)
+
+ExCorvus: "Yes, build it".
+
+- `weave/d3d12_xs.cpp`, `namespace video_look`: each screen surface the program makes on a memory block of its own (device slot 127) is noted, and the look's thread reads a sample of its pixels from that memory (every sixteenth row, every thirteenth pixel): how many have a colour, the brightest value, how the transparency values lie (0, 255, between), and whether the content changed since the last look. A line when a surface's state is new, at every look while a video is held as playing, otherwise at every tenth look.
+- Nothing is copied off the card: the surfaces are one memory with the card's pictures, as the video's layers are.
+- It tells three cases apart for the large plane while the intro plays: nothing is drawn there; a picture is drawn with transparency 0; a picture is drawn and solid, and is lost after that.
+- A check on the look itself: at the press-A screen the large surfaces hold the background the program draws there. If the look reads them as empty then, it does not see what the card draws, and its lines about the intro mean nothing.
+- The switch `video-look` is set for the next start; `video-look-card` is not. 28 sample tests pass.
