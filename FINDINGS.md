@@ -10045,3 +10045,12 @@ ExCorvus: "Yes, build it". dxil-spirv-xbox 8f36bf43, vkd3d-xbox 12a30d0e (branch
 - **Nothing the door makes is changed.** The words go where the reason already goes: into the notes of a measuring start, and into the first lines of the log.
 - **Door test:** a pixel shader with a sampler built in the code and one reading another start register, both not made, with the new words; all as expected, every SPIR-V file valid.
 - **In the port:** `d3d12core.dll` of 12a30d0e; the library of 906a51ac is kept in `C:\whiwhi-alpha\set-aside-d3d12core-906a51ac`. The weave is unchanged (72ad11f). A new graphics library begins with no cache, so the first start with it has the long first wave.
+
+## 2026-12-03 - the graphics driver failed in the measuring start of 11:18 (written first, safety rule 6)
+
+ExCorvus's measuring start of 11:18:31 with the graphics library of 12a30d0e and the weave of 72ad11f, which she let run all the way ("i let it run all the way through").
+
+- **What happened:** at about 269.4 s of the process the graphics library's first line "Failed to submit command buffer, vr -4" (the device is lost); Windows wrote LiveKernelEvent 141 at 11:23:05. The process went on without presents until she closed it (the log's last time is 289.2 s). The machine did not fail.
+- **Where:** directly after dispatches of the installation's ray-tracing library in the Windows console's form (list slot 80), the place READ-FIRST section 4 names for every loading start since 2026-12-02.
+- **New in that neighbourhood, not shown to be the cause:** about twenty lines before the first failure the log holds the first rectangle pipeline made on the door's road and the first rectangle draw passed on through it ("draw 1 (plain, 12 and 1 as numbers)"). Before the switch hundreds of rectangle draws went through without a lost device; this is the first one whose vertex shader the door wrote. Nearness in the log is not a cause.
+- **The banned Vulkan path** (sparse buffers with the capture-replay bit) is not used by anything built today.
