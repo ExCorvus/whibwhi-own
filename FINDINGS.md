@@ -9721,3 +9721,13 @@ ExCorvus: "find it out, it needs to be perfect. and write it down". The reading:
 - The reading before left a "second way into the ring" open: it is a request of kind 3, which opens nothing.
 - **What the executable cannot say:** which of the links 1 to 4 is the first that does not hold in a port start. It lies in the program's memory at fixed places (the switch, the count of records, the table's size, each record's name, state and handles, the ring's count).
 - Not read: who calls the two call-backs that fill the table of known videos; which part of the program each of the nine askers is.
+
+## 2026-12-03 - a look at the program's video manager, from beside the program (in the port, not yet seen)
+
+ExCorvus: "Yes, build it". whiwhi dd3a502, `weave/d3d12_xs.cpp`, `namespace video_look`.
+
+- **What it is:** a thread of the weave's own that reads, once a second, the fixed places the reading of the video manager named: the manager's switch, the table of known videos (how many, the first 24 by their texts), each record in use (its name, kind, flags, the video object's state, the handles of what it asked of the streaming and whether each is loaded) and how many requests wait in the worker's ring. A line is written when something has changed, at most 600 lines.
+- **What it does not do:** it touches no call of the program's and changes nothing the program is answered (rule 13). Program memory is read only through a guarded copy.
+- **When:** only while the switch `%LOCALAPPDATA%\whiwhi\video-look` exists, and only in a process whose program holds the two instructions the reading was made on (the set-up's write of the switch at image+0x577f9a7 and the walk's test at image+0x3a1aeb9); otherwise it says so and reads nothing. It starts when the device is made.
+- The switch is set for the next start. The lens's switch (`lens-written`) is taken off again: its question is answered, and its copies off the card cost the program time.
+- 28 sample tests pass. It is taken out of the code again when it has answered.
