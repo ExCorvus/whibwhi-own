@@ -9849,3 +9849,12 @@ ExCorvus, after the start of 03:17: "i think you are not putting the layers corr
 - This takes back the order of 2026-12-01 16:10 (plane 1 at the bottom, plane 0 over it). That order was decided while the intro was empty; the starts of this night showed the intro was not playing then.
 - Not explained by the order alone: in the start of 03:17 plane 0 read as transparency 0 everywhere and plane 1 as solid, which the old order would also have shown. The video look stays on for the next start, so its lines stand beside what she sees.
 - 28 sample tests pass. The switch `video-look` is set; `video-look-card` is not.
+
+## 2026-12-03 03:27 - the black is what the large plane holds: solid, brightest value 17 of 255 (ExCorvus's start)
+
+ExCorvus, with the planes laid from inside out: "it's stil black. could it be that your look is stealing th ebytes before they can reach my card?" The start is filed as `runs/2026-12-03-0327-port`. No fault, no device lost; the log ends at 80.7 s.
+
+- From 68.7 s, one look after the intro's object is first held as playing, the two 3840 x 2160 surfaces (plane 1) are full and solid with a brightest value of 17 of 255, and stand still. The two 1920 x 1080 surfaces (plane 0) are empty.
+- So the laying shows what plane 1 holds, and that is nearly black. The order of the planes was not what kept the intro away.
+- The intro's layers hold values up to 255 in those seconds. The bright picture is in the layers and not in the plane: between them lies the program's draw of the layers into the plane. That draw has not been read or seen.
+- The look copies bytes out of memory and writes nothing; the window was black with sound at 02:22, before the look read layers or surfaces. Not shown to her eyes yet: a start with the switch off.
