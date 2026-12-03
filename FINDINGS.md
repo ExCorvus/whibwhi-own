@@ -10125,3 +10125,12 @@ ExCorvus: "read into it, the watchdog is important, but consider that the new in
 - **Not known, and not readable from the file:** what the flag and the scope count do in a start, now that FSR is the ML upscaler and the first wave is long.
 - **Built:** the video look, only while its switch is set, also reads the flag's record, the active upscaler's object and the watchdog's pause, kick, open scopes and stop, from beside the program, and writes a line when they change. The stand-in writes the driver's list of matrix kinds once (which of the 15 found no room in FSR's 14 was not known).
 - The switch is not set. Nothing the program gets is changed.
+
+## 2026-12-03 - the frames' flag is not set in a start; the start's calls not answered in full, in order (port start 12:05)
+
+ExCorvus: "set the switch"; "i started, let the intro ply a bit. remmeber the fault is in the start". Run: [runs/2026-12-03-1205-port](runs/2026-12-03-1205-port/README.md). Whiwhi 7fbaddf.
+
+- **The flag that would stop FSR's per-frame work is 0 for both threads all the start**, its reason bits 0; its record appears at 34.4 s. The active upscaler is there from 35.4 s with its picture. The watchdog has one scope open from about 4 s to about 32 s; pause, kick and stop are 0 at every look. So neither the flag nor the watchdog is what keeps FSR's per-frame work away in the intro. No dispatch of FSR's in about 90 s.
+- **The driver's list:** 15 kinds, FSR had room for 14; the one without room is the last, types 12 12 -> 1. Kinds 12 to 15 are the pairs of the two 8-bit float types, which the graphics library numbers 11 and 12 by its own choice.
+- **The calls of the start not answered in full, in the program's order:** device slot 49's hint 0x11f (about 2 s, the first call after the device is made; kept, its function not built); the third and fourth numbers of slot 48's and slot 73's descriptions; the lists' own memory (list slots 131, 132); the surface flag bits 0x20000, 0xc00000, 0x300000; eleven resource heaps shaders do not see, held twice; command signature type 105; then at about 12 s the door's stops (slot 67 E_PENDING), device slot 57 and list slots 71, 72, 146, 74, 126, 75, 142, 70 answered "not implemented".
+- **The video, as the look read it:** playing from 72.4 s; its picture layer holds changing bytes from 79.4 s; the screen surfaces hold a colour from 73.4 s that stays the same from 79.4 s on. What was on the screen is ExCorvus's to say.
