@@ -9654,3 +9654,19 @@ ExCorvus: "ok started". The log ends at about 89 s in the loading; no fault, no 
 - Not seen in this start: a dispatch (the log ends before the first one), and whether AMD's other libraries met the stand-in (nothing in the log says they asked it anything).
 
 Files: `runs/2026-12-03-0118-port/`.
+
+## 2026-12-03 - the interface nobody had described: FSR asks the card for its ML ability (read; nothing built)
+
+ExCorvus, on the interface the stand-in refused in the start of 01:18: "the interface is probably the GPU, it asks if it has ML capability".
+
+She is right. Read in the public source of the OptiScaler project (https://github.com/optiscaler/OptiScaler, GNU GPL 3; the file that describes AMD's driver interfaces, which says of itself "Based on the PDBs provided with FFX 2.1.0", that is, on the debugging files AMD ships with its own kit). Read for what it describes; nothing of it is copied here. Its names for the three numbers the port's log shows:
+
+- 014937ec-...: a **factory**. It has one method of its own, "create an interface", with the device, a number and a place. This is the "first interface known only by its number".
+- **f714e11a-b54e-4e0f-abc5-df58b18133d1**, the one the stand-in refused: an interface **of the device**. Thirteen methods the source marks "not used", and one that FSR uses: "get wave matrix properties". It returns a list of the kinds of matrix the card can multiply: three sizes and the number types of the two inputs, of what is added to, and of the result (16-bit and 32-bit floats, 8-bit integers, an 8-bit float), and whether the adding saturates. Multiplying such matrices is how a neural network is run on a card.
+- ba019d53-...: the **shader intrinsics**: "get info", "check support" for one of a numbered list of abilities (the list has "wave matrix" and "8-bit float conversion" among them), and "enable". This is the "second interface known only by its number", whose three methods the stand-in gives as doing nothing.
+
+So what FSR asked at 34 s and got "no such interface" for was: which matrices can this card multiply. Without an answer it made the older upscaler, 3.1.6.
+
+**What is on our side already** (read in our fork, libs/vkd3d): the graphics library asks the Vulkan driver exactly this (its cooperative-matrix properties: 16-bit float matrices of 16 x 16 x 16 into 32-bit floats, the 8-bit kinds, the 8-bit float) and decides from it whether it can offer that ability; and it has a question of its own on its device, "does this device support this AMD ability", with two entries for the matrix ability with 8-bit floats. So the card's answer exists in the port's graphics library. Nothing carries it to the place where FSR asks.
+
+Not known: exactly what FSR expects in the list, entry by entry, and what it then asks of "check support" and "enable".
