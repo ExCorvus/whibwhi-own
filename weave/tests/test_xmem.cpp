@@ -43,16 +43,17 @@ static bool readable(void* p) {
            (info.Protect == PAGE_READWRITE || info.Protect == PAGE_READONLY);
 }
 
-static WhiwhiXmemStatistics stats() {
-    WhiwhiXmemStatistics s{};
-    whiwhi_xmem_statistics(&s);
-    return s;
+static SIZE_T region_size(void* p) {
+    MEMORY_BASIC_INFORMATION info{};
+    return VirtualQuery(p, &info, sizeof(info)) ? info.RegionSize : 0;
 }
 
-static bool find_region(void* base, WhiwhiXmemRegion& found) {
-    std::vector<WhiwhiXmemRegion> all(static_cast<std::size_t>(whiwhi_xmem_regions(nullptr, 0)));
-    whiwhi_xmem_regions(all.data(), all.size());
-    for (const WhiwhiXmemRegion& r : all) {
+// The library keeps a record only of its ranges for pages (with the protection the program named); everything
+// else is Windows' own.
+static bool find_range(void* base, WhiwhiXmemPageRange& found) {
+    std::vector<WhiwhiXmemPageRange> all(static_cast<std::size_t>(whiwhi_xmem_page_ranges(nullptr, 0)));
+    whiwhi_xmem_page_ranges(all.data(), all.size());
+    for (const WhiwhiXmemPageRange& r : all) {
         if (r.base == base) {
             found = r;
             return true;
@@ -62,15 +63,18 @@ static bool find_region(void* base, WhiwhiXmemRegion& found) {
 }
 
 static void test_pages() {
-    const WhiwhiXmemStatistics before = stats();
     void* range = XMemVirtualAlloc(nullptr, 8 * kPage, kReservePages, 0x21, PAGE_READWRITE);
     CHECK(range != nullptr);
     CHECK((reinterpret_cast<std::uintptr_t>(range) & (kPage - 1)) == 0);
     CHECK(state_of(range) == MEM_RESERVE);
-    WhiwhiXmemRegion record{};
-    CHECK(find_region(range, record));
-    CHECK(record.kind == WHIWHI_XMEM_PAGES && record.bytes == 8 * kPage && record.attributes == 0x21);
-    CHECK(record.type == kReservePages && record.protect == PAGE_READWRITE && record.mapped_pages == 0);
+    WhiwhiXmemPageRange record{};
+    CHECK(find_range(range, record));
+    CHECK(record.bytes == 8 * kPage && record.protect == PAGE_READWRITE);
+    // The query is Windows' own.
+    MEMORY_BASIC_INFORMATION asked{}, windows{};
+    CHECK(XMemVirtualQuery(range, &asked, sizeof(asked)) == sizeof(asked));
+    CHECK(VirtualQuery(range, &windows, sizeof(windows)) == sizeof(windows));
+    CHECK(std::memcmp(&asked, &windows, sizeof(asked)) == 0);
 
     unsigned long long count = 4;
     unsigned long long entries[4] = {};
@@ -89,7 +93,6 @@ static void test_pages() {
         CHECK(at(range, 2 + i)[0] == 0 && at(range, 2 + i)[kPage - 1] == 0);
         std::memset(at(range, 2 + i), 0x10 + i, kPage);
     }
-    CHECK(find_region(range, record) && record.mapped_pages == 4);
 
     // The same page at a second address is the same memory.
     CHECK(XMemMapPhysicalPages(at(range, 0), 1, &entries[1]) == at(range, 0));
@@ -147,7 +150,6 @@ static void test_pages() {
     for (int i = 0; i < 8; ++i) {
         CHECK(state_of(at(range, i)) == MEM_RESERVE);
     }
-    CHECK(find_region(range, record) && record.mapped_pages == 0);
     // The free steps are one placeholder again: a single view of all eight steps would not fit otherwise.
     MEMORY_BASIC_INFORMATION info{};
     CHECK(VirtualQuery(range, &info, sizeof(info)) && info.RegionSize == 8 * kPage);
@@ -176,12 +178,7 @@ static void test_pages() {
     for (int i = 0; i < 8; ++i) {
         CHECK(state_of(at(range, i)) == MEM_FREE);
     }
-    CHECK(!find_region(range, record));
-    const WhiwhiXmemStatistics after = stats();
-    CHECK(after.pages_allocated == before.pages_allocated);
-    CHECK(after.views == before.views);
-    CHECK(after.host_failures == before.host_failures);
-    CHECK(after.pages_capacity >= 4);
+    CHECK(!find_range(range, record));
 
     // Too many pages to name: refused, count set to 0.
     count = 0x200000;
@@ -193,8 +190,9 @@ static void test_placeholder_pieces(bool split_through_library) {
     const std::uint64_t sizes[3] = {2 * kPage, 3 * kPage, 1 * kPage};
     char* whole = static_cast<char*>(XMemVirtualAlloc(nullptr, 6 * kPage, kPlaceholder, 7, PAGE_NOACCESS));
     CHECK(whole != nullptr);
-    WhiwhiXmemRegion record{};
-    CHECK(find_region(whole, record) && record.kind == WHIWHI_XMEM_PLACEHOLDER && record.bytes == 6 * kPage);
+    WhiwhiXmemPageRange record{};
+    CHECK(!find_range(whole, record));  // a placeholder is Windows' alone
+    CHECK(state_of(whole) == MEM_RESERVE && region_size(whole) == 6 * kPage);
 
     // A piece that is not split off yet cannot be replaced.
     CHECK(XMemVirtualAlloc(whole, sizes[0], kReplaceWithPages, 0x27, 0x1004) == nullptr);
@@ -210,9 +208,8 @@ static void test_placeholder_pieces(bool split_through_library) {
     const unsigned long protects[3] = {0x1004, 0x8404, 0x2004};
     for (int i = 0; i < 3; ++i) {
         CHECK(XMemVirtualAlloc(piece[i], sizes[i], kReplaceWithPages, 0x27, protects[i]) == piece[i]);
-        CHECK(find_region(piece[i], record));
-        CHECK(record.kind == WHIWHI_XMEM_PAGES && record.bytes == sizes[i] && record.protect == protects[i]);
-        CHECK(record.attributes == 0x27 && record.type == kReplaceWithPages);
+        CHECK(find_range(piece[i], record));
+        CHECK(record.bytes == sizes[i] && record.protect == protects[i]);
     }
     // Replacing a piece twice is refused.
     CHECK(XMemVirtualAlloc(piece[1], sizes[1], kReplaceWithPages, 0x27, 0x8404) == nullptr);
@@ -246,37 +243,33 @@ static void test_placeholder_pieces(bool split_through_library) {
     CHECK(XMemFreePhysicalPages(6, entries) == 1);
     for (int i = 0; i < 3; ++i) {
         CHECK(whiwhi_xmem_virtual_free(piece[i], 0, MEM_RELEASE) == 1);
-        CHECK(!find_region(piece[i], record));
+        CHECK(!find_range(piece[i], record));
     }
     for (int i = 0; i < 6; ++i) {
         CHECK(state_of(whole + i * kPage) == MEM_FREE);
     }
 
-    // A placeholder that was never replaced: released piece by piece, the record shrinks.
+    // A placeholder that was never replaced: released piece by piece, by Windows.
     char* plain = static_cast<char*>(XMemVirtualAlloc(nullptr, 4 * kPage, kPlaceholder, 7, PAGE_NOACCESS));
     CHECK(plain != nullptr);
     CHECK(whiwhi_xmem_virtual_free(plain, kPage, kSplit) == 1);
     CHECK(whiwhi_xmem_virtual_free(plain, 0, MEM_RELEASE) == 1);
     CHECK(state_of(plain) == MEM_FREE && state_of(plain + kPage) == MEM_RESERVE);
-    CHECK(!find_region(plain, record));
-    CHECK(find_region(plain + kPage, record) && record.bytes == 3 * kPage && record.kind == WHIWHI_XMEM_PLACEHOLDER);
-    CHECK(whiwhi_xmem_virtual_free(plain + kPage, 0, MEM_RELEASE) == 1);
+    CHECK(region_size(plain + kPage) == 3 * kPage);
+    // Released with its own size, as an image does: Windows reports that size for it, so it is given as 0.
+    CHECK(whiwhi_xmem_virtual_free(plain + kPage, 3 * kPage, MEM_RELEASE) == 1);
     CHECK(state_of(plain + kPage) == MEM_FREE);
-    CHECK(!find_region(plain + kPage, record));
 }
 
 static void test_committed() {
-    const WhiwhiXmemStatistics before = stats();
     char* large = static_cast<char*>(XMemVirtualAlloc(nullptr, 0x300000, kCommitLarge, 0x183, 0x22004));
     CHECK(large != nullptr);
     CHECK((reinterpret_cast<std::uintptr_t>(large) & 0x1FFFFF) == 0);
     CHECK(large[0] == 0);
     large[0x2FFFFF] = 9;
-    WhiwhiXmemRegion record{};
-    CHECK(find_region(large, record));
-    CHECK(record.kind == WHIWHI_XMEM_COMMITTED && record.bytes == 0x400000 && record.protect == 0x22004);
-    CHECK(record.attributes == 0x183);
-    CHECK(stats().bytes_committed == before.bytes_committed + 0x400000);
+    CHECK(state_of(large) == MEM_COMMIT && region_size(large) == 0x400000);
+    WhiwhiXmemPageRange record{};
+    CHECK(!find_range(large, record));  // committed memory is Windows' alone
 
     // Write-combining says how the processor writes the memory: Windows is given it as the image asked; the graphics
     // bits are not (desktop Windows refuses them).
@@ -320,11 +313,10 @@ static void test_committed() {
     }
     // Not the base of the region: Windows judges it, and refuses.
     CHECK(whiwhi_xmem_virtual_free(small + kPage, 0, MEM_RELEASE) == 0);
-    CHECK(find_region(small, record));
+    CHECK(state_of(small) == MEM_COMMIT);
     CHECK(whiwhi_xmem_virtual_free(small, 0, MEM_RELEASE) == 1);
     CHECK(whiwhi_xmem_virtual_free(large, 0, MEM_RELEASE) == 1);
     CHECK(state_of(large) == MEM_FREE && state_of(small) == MEM_FREE);
-    CHECK(stats().bytes_committed == before.bytes_committed);
 
     // Memory that is not this library's goes to Windows unchanged.
     void* own = VirtualAlloc(nullptr, kPage, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
@@ -333,12 +325,10 @@ static void test_committed() {
     CHECK(state_of(own) == MEM_FREE);
 
     // Combinations no image has been seen to ask for are refused, not guessed.
-    const unsigned long long refused_before = stats().refused;
     CHECK(XMemVirtualAlloc(nullptr, kPage, MEM_RESERVE | MEM_COMMIT, 0, PAGE_READWRITE) == nullptr);
     CHECK(XMemVirtualAlloc(nullptr, kPage, kReservePages, 0, PAGE_EXECUTE_READWRITE) == nullptr);
     CHECK(XMemVirtualAlloc(nullptr, 0, kReservePages, 0, PAGE_READWRITE) == nullptr);
     CHECK(XMemVirtualAlloc(reinterpret_cast<void*>(0x10000), kPage, kCommit64k, 0, PAGE_READWRITE) == nullptr);
-    CHECK(stats().refused == refused_before + 4);
 }
 
 static void test_scatter() {
@@ -381,24 +371,20 @@ static void test_scatter() {
 }
 
 static void test_heap() {
-    const WhiwhiXmemStatistics before = stats();
     char* p = static_cast<char*>(XMemAlloc(0x80, 0xF0814000ull));
     CHECK(p != nullptr && (reinterpret_cast<std::uintptr_t>(p) & (kPage - 1)) == 0);
     CHECK(p[0] == 0 && p[0x7F] == 0);
     std::memset(p, 0x77, 0x80);
-    WhiwhiXmemRegion record{};
-    CHECK(find_region(p, record) && record.kind == WHIWHI_XMEM_HEAP && record.attributes == 0xF0814000ull);
+    CHECK(state_of(p) == MEM_COMMIT);
     char* q = static_cast<char*>(XMemAllocDefault(0x1E00000, 0));
     CHECK(q != nullptr && q != p);
     q[0x1DFFFFF] = 1;
-    CHECK(stats().bytes_committed == before.bytes_committed + 0x1000 + 0x1E00000);
     XMemFree(nullptr, 0);
-    XMemFree(p + 16, 0xF0814000ull); // not the start of an allocation: nothing is freed
-    CHECK(find_region(p, record));
+    XMemFree(q + kPage, 0); // not the start of an allocation (and not in its first page): Windows frees nothing
+    CHECK(state_of(q) == MEM_COMMIT && q[0x1DFFFFF] == 1);
     XMemFree(p, 0xF0814000ull);
     XMemFreeDefault(q, 0);
     CHECK(state_of(p) == MEM_FREE && state_of(q) == MEM_FREE);
-    CHECK(stats().bytes_committed == before.bytes_committed);
 }
 
 // An image's allocation routines, stood in for: they answer one request size with a block of their own and pass
@@ -422,7 +408,6 @@ static void image_free_routine(void* pointer, unsigned long long attributes) {
 }
 
 static void test_image_routines() {
-    const WhiwhiXmemStatistics before = stats();
     // One routine alone is not accepted: both or neither.
     whiwhi_xmem_set_allocation_hooks(&image_alloc_routine, nullptr);
     char* plain = static_cast<char*>(XMemAlloc(0x40, 0x00800004ull));
@@ -431,17 +416,15 @@ static void test_image_routines() {
     CHECK(state_of(plain) == MEM_FREE);
 
     whiwhi_xmem_set_allocation_hooks(&image_alloc_routine, &image_free_routine);
-    // The routine's own answer comes back unchanged, and no record is made for it.
+    // The routine's own answer comes back unchanged.
     void* chosen = XMemAlloc(0x40, 0x00800004ull);
     CHECK(chosen == g_own_block && g_routine_allocs == 1);
-    WhiwhiXmemRegion record{};
-    CHECK(!find_region(g_own_block, record));
     XMemFree(chosen, 0x00800004ull);
     CHECK(g_routine_frees == 1);
     // A request the routine passes on is a plain allocation, made and freed through the routine.
     char* passed = static_cast<char*>(XMemAlloc(0x2000, 0x00010000ull));
     CHECK(passed != nullptr && g_routine_allocs == 2);
-    CHECK(find_region(passed, record) && record.kind == WHIWHI_XMEM_HEAP && record.attributes == 0x00010000ull);
+    CHECK(state_of(passed) == MEM_COMMIT);
     passed[0x1FFF] = 1;
     XMemFree(passed, 0x00010000ull);
     CHECK(g_routine_frees == 2 && state_of(passed) == MEM_FREE);
@@ -449,14 +432,13 @@ static void test_image_routines() {
     char* direct = static_cast<char*>(XMemAllocDefault(0x1000, 0));
     CHECK(direct != nullptr && g_routine_allocs == 2);
     XMemFreeDefault(direct, 0);
-    CHECK(g_routine_frees == 2);
-    CHECK(stats().calls_through_image_routines == before.calls_through_image_routines + 4);
+    CHECK(g_routine_frees == 2 && state_of(direct) == MEM_FREE);
 
     whiwhi_xmem_set_allocation_hooks(nullptr, nullptr);
     char* after = static_cast<char*>(XMemAlloc(0x40, 0x00800004ull));
     CHECK(after != nullptr && after != g_own_block && g_routine_allocs == 2);
     XMemFree(after, 0x00800004ull);
-    CHECK(stats().bytes_committed == before.bytes_committed);
+    CHECK(state_of(after) == MEM_FREE);
 }
 
 constexpr int kThreads = 4;
@@ -470,7 +452,6 @@ static void test_threads() {
     unsigned long long count = kThreads * kSteps;
     std::vector<unsigned long long> entries(count);
     CHECK(XMemAllocatePhysicalPages(0x380, &count, entries.data()) == 1);
-    const unsigned long long host_failures = stats().host_failures;
     std::vector<int> bad(kThreads, 0);
     std::vector<std::thread> threads;
     for (int t = 0; t < kThreads; ++t) {
@@ -498,7 +479,6 @@ static void test_threads() {
     for (int t = 0; t < kThreads; ++t) {
         CHECK(bad[t] == 0);
     }
-    CHECK(stats().host_failures == host_failures);
     MEMORY_BASIC_INFORMATION info{};
     CHECK(VirtualQuery(range, &info, sizeof(info)) && info.State == MEM_RESERVE);
     CHECK(info.RegionSize == static_cast<SIZE_T>(kThreads) * kSteps * kPage);
@@ -514,7 +494,6 @@ static void test_many_pages() {
     unsigned long long count = kCount;
     std::vector<unsigned long long> entries(kCount);
     CHECK(XMemAllocatePhysicalPages(0x380, &count, entries.data()) == 1 && count == kCount);
-    CHECK(stats().pages_capacity >= kCount);
     CHECK(XMemMapPhysicalPages(range, kCount, entries.data()) == range);
     for (unsigned long long i = 0; i < kCount; i += 97) {
         CHECK(range[i * kPage] == 0);
@@ -523,8 +502,8 @@ static void test_many_pages() {
     for (unsigned long long i = 0; i < kCount; i += 97) {
         CHECK(range[i * kPage] == static_cast<char>(i));
     }
-    WhiwhiXmemRegion record{};
-    CHECK(find_region(range, record) && record.mapped_pages == kCount && record.protect == 0x2004);
+    WhiwhiXmemPageRange record{};
+    CHECK(find_range(range, record) && record.protect == 0x2004);
     CHECK(XMemMapPhysicalPages(range, kCount, nullptr) == range);
     CHECK(XMemFreePhysicalPages(kCount, entries.data()) == 1);
     CHECK(whiwhi_xmem_virtual_free(range, 0, MEM_RELEASE) == 1);
@@ -532,7 +511,7 @@ static void test_many_pages() {
 }
 
 int main() {
-    const unsigned long long regions_before = whiwhi_xmem_regions(nullptr, 0);
+    const unsigned long long ranges_before = whiwhi_xmem_page_ranges(nullptr, 0);
     test_pages();
     test_placeholder_pieces(true);
     test_placeholder_pieces(false);
@@ -542,13 +521,9 @@ int main() {
     test_image_routines();
     test_threads();
     test_many_pages();
-    CHECK(whiwhi_xmem_regions(nullptr, 0) == regions_before);
-    const WhiwhiXmemStatistics s = stats();
-    CHECK(s.host_failures == 0);
-    CHECK(s.views == 0 && s.pages_allocated == 0 && s.bytes_committed == 0);
+    CHECK(whiwhi_xmem_page_ranges(nullptr, 0) == ranges_before);
     if (failures == 0) {
-        std::printf("test_xmem: all checks passed (%llu physical pages of memory behind the library)\n",
-                    s.pages_capacity);
+        std::printf("test_xmem: all checks passed\n");
     }
     return failures == 0 ? 0 : 1;
 }
