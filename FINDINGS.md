@@ -10824,3 +10824,11 @@ Read on Microsoft Learn (the Microsoft Game Development Kit's pages: "MicrosoftG
 - `scripts/register_package.ps1` writes the package's own copy of `MicrosoftGame.Config` (in `C:\whiwhi-alpha\package`, where Windows reads it as the package's place) with `TargetDeviceFamily="PC"` on the executable; the installation's value is `Scarlett`. Only that attribute is changed, and only in that copy. The installation's file and the port folder's copy still say `Scarlett`.
 - Taken away and registered again: `RockstarGamesInc.28872443D20A7_1.0.2.1_x64__k2ss7vbb13xte`, status Ok, its place `C:\whiwhi-alpha\package`.
 - Nothing else changed; the weave is the one of 18:44. Not started yet.
+
+## 2026-12-03 - start 18:56 through the package with the PC device family: the same refusals; the loading artwork seen at full brightness (read from the first line; no build)
+
+- **How it ended:** a fault at 163.1 s inside the program's own code (image+0x4e51965), a read at 0xffffffffffffffff. Not inside the graphics driver. Not read further (rules A and B).
+- **The start:** Windows knows the process as a package, the word 0xa is taken (0x00000000), and Windows' runtime then refuses the network part, the package interface, permanent local storage, display mode, speech and the pair {b884675d-...} with 0x8924010d, exactly as in 18:44. **The device family is not what Windows' runtime looks at for these parts.** Of the three differences of 18:44 two are left: the package's files lie in another folder, and the package was registered through Windows alone, not by Microsoft's own tool.
+- **What 0x8924010d means is in no public page found:** a search of public code finds it only in this project's record and in one other project that treats it as a known refusal of the network part.
+- **On the screen:** the loading artwork at about 2:05 at full brightness and in its own colours (screenshot kept on this PC). In 18:44 and 17:54 the screenshots caught it dim and tinted purple; whether those were caught during a fade is not known, so no cause is named.
+- Filed: `runs/2026-12-03-1856-port`. **Not built further.**
