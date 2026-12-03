@@ -14,6 +14,7 @@ and B).
 - The screen (the agent's screenshots): black at about 25 s and 65 s; at about 90 s the studio's logo, dim; at about
   110 s the loading screen with its picture; black at about 130 s; an even dark grey at about 150 s and 175 s, the
   program not answering Windows; at about 205 s the desktop with a black background.
-- ExCorvus, watching: "still runs but there is kinda something missing x)".
+- ExCorvus, watching: "still runs but there is kinda something missing x)"; then: "well get ther, iot went further
+  then ever".
 
 Files: weave-log.txt (the PC account's name replaced by <user>).
