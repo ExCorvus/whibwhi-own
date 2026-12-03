@@ -9689,3 +9689,7 @@ ExCorvus: "i started but the lens didn't start. i think it triggers too late or 
 - **Why (read in `weave/d3d12_xs.cpp`):** the eye takes a round after a command list ran a calculating job of the program's. It hears of a job through the pipeline's fingerprint. Device slot 62 sets it; device slot 67, answered through the door since 2026-12-02, does not. So a job run with a slot-67 pipeline is not heard and no round starts. On 2026-12-01, when the eye worked, slot 67 still answered "not yet" and every pipeline came from slot 62.
 - It is the weave's own instrument that is blind here; nothing the program is answered depends on it.
 - Not shown: which pipelines the black frames' jobs use (that count is written only in a measuring run).
+
+## 2026-12-03 - slot 67's pipelines carry the door's fingerprint (in the port, not yet seen)
+
+ExCorvus: "Yes, build it". whiwhi b5faad6, `weave/d3d12_xs.cpp`: a pipeline made at device slot 67 through the door now gets the same fingerprint of its container that device slot 62 sets. A list that runs a job with it is known to have run a calculating job of the program's, which is what the lens's eye waits for before it copies a round. Nothing the program is answered changes. 28 sample tests pass. The library is in the port (01:50); the lens's switch is still set. Whether the lens opens, only ExCorvus's start shows.
