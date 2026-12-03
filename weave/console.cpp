@@ -1,9 +1,6 @@
 // Console imports implementation. See console.hpp.
 #include "console.hpp"
 
-#include "decoder_border.hpp"
-#include "input_border.hpp"
-
 #include <cctype>
 #include <cstdint>
 #include <cstring>
@@ -113,9 +110,6 @@ HANDLE WINAPI shim_CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURI
                                  security, disposition, flags, templ);
     const DWORD error = GetLastError();
     trace("CreateFileW", path, reinterpret_cast<unsigned long long>(h), h == INVALID_HANDLE_VALUE ? error : 0);
-    if (decoder_border_on()) {
-        decoder_border_note_opened(h, path);
-    }
     SetLastError(error);
     return h;
 }
@@ -446,14 +440,7 @@ void* own_answer(HostLibraries* host, const std::string& library, const Imported
     // 2026-11-30: the game's own pieces do their own work). The program's imports from Windows' socket and web
     // libraries and from the installation's own web library are not answered here: Windows and the installation
     // answer them. What the program sends is stopped by Windows itself, by the firewall rule on the port's
-    // program file. The weave's old refusals (offline.cpp) are no longer connected.
-    // Measuring runs only (input_border.hpp), when a tool hosts the image: a listener in front of Windows' input
-    // object. Every call goes on to Windows unchanged.
-    if (host && input_border_on() && name == "gameinput.dll" && fn.by_ordinal && fn.ordinal == 1) {
-        if (void* real = host->resolve(library, fn)) {
-            return input_border_answer(real);
-        }
-    }
+    // program file.
     if (fn.by_ordinal) {
         return nullptr;
     }
@@ -465,23 +452,6 @@ void* own_answer(HostLibraries* host, const std::string& library, const Imported
     if ((name.rfind("ext-ms-win-rtcore-ntuser-window-", 0) == 0 || name == "user32.dll") &&
         fn.name == "CreateWindowExA") {
         return reinterpret_cast<void*>(&shim_CreateWindowExA);
-    }
-    // Measuring runs only (decoder_border.hpp): listeners that pass every call on unchanged and count it.
-    if (decoder_border_on()) {
-        if (name == "bink2scarlett.dll") {
-            void* real = nullptr;
-            if (host) {
-                real = host->resolve(library, fn);
-            } else if (const HMODULE decoder = GetModuleHandleA(library.c_str())) {
-                real = reinterpret_cast<void*>(GetProcAddress(decoder, fn.name.c_str()));
-            }
-            if (void* listener = decoder_border_answer(fn.name, real)) {
-                return listener;
-            }
-        }
-        if (fn.name == "ReadFile" && (name.rfind("api-ms-win-core-file-", 0) == 0 || is_kernel(name))) {
-            return decoder_border_read_file();
-        }
     }
     if (name.rfind("api-ms-win-core-file-", 0) == 0 || is_kernel(name)) {
         for (const FileShim& shim : kFileShims) {

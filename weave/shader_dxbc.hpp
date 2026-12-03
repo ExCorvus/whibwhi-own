@@ -26,7 +26,7 @@
 // the system disassembler (see tests/test_shader_dxbc.cpp) but is not a complete reflection blob.
 //
 // Everything here is in the namespace whiwhi::weave::dxbc: the writer has its own Operand, Opcode and
-// SignatureElement, which are not the instruction reader's (shader_isa.hpp) or the container reader's
+// SignatureElement, which are not the container reader's
 // (shader_program.hpp) types of the same names.
 #ifndef WHIWHI_WEAVE_SHADER_DXBC_HPP
 #define WHIWHI_WEAVE_SHADER_DXBC_HPP

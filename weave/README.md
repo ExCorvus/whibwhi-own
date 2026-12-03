@@ -23,17 +23,12 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   the drive letter the console mounts the game's package as are answered from the game folder, read-only. Also
   connects the allocation routines the game exports to the memory library. The game's network imports go to
   Windows and to the installation's own web library (since 2026-11-30).
-- `offline.hpp` / `offline.cpp` - the old network boundary, not connected since 2026-11-30: a refusal for every
-  imported function that would open a socket, resolve a name or make an HTTP request. Kept with its own test.
-- `hosting.hpp` / `hosting.cpp` — address model for showing the game's memory to the GPU: one range,
-  `device_address = heap_base + (game_va - flat_base)`. Not yet connected to a GPU.
 - `shader_container.hpp` / `shader_container.cpp` — recognises the two headers the game's shader bytes arrive
   with; it names no instruction stream it cannot prove.
-- `shader_isa.hpp` / `shader_isa.cpp` — reads the instruction words of a console shader. An instruction it cannot
-  classify is reported, not guessed.
-- `shader_translate.hpp` / `shader_translate.cpp` — translates a console shader to SPIR-V, kept in memory. Today
-  it handles straight-line compute shaders of a handful of instructions and refuses everything else.
-- `spirv.hpp` / `spirv.cpp` — our own small SPIR-V writer.
+- `shader_program.hpp` / `shader_program.cpp`, `shader_walk.hpp` / `shader_walk.cpp`, `shader_names.hpp` /
+  `shader_names.cpp` — the packed program inside a shader container and the note beside a piece of finished code
+  (its module's tables), read for the door (device slot 67); the walk over the instruction formats they need.
+- `shader_dxbc.hpp` / `shader_dxbc.cpp` — the rectangle geometry shader (the fourth corner of a rectangle draw).
 
 ## The console libraries (one DLL each, named as the game imports them)
 
@@ -58,12 +53,6 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   program stops at an exception: where, the registers and what they point at, the calls that led there. Only
   writing. In a measuring run it also writes down the objects on the way to an access fault (what each calling
   function kept, and what those places hold), read only.
-- `decoder_border.hpp` / `decoder_border.cpp` (measuring runs) — a listener at the border to the installation's
-  video decoder: which file and memory functions the program hands it, how often the decoder calls them, what it
-  opens through Windows itself, and the program's plain Windows file reads. Everything is passed on unchanged.
-- `input_border.hpp` / `input_border.cpp` (measuring runs) — a listener in front of Windows' input object
-  (GameInput): which methods the program calls, which devices Windows reports to it. Everything is passed on
-  unchanged.
 - `d3d12_xs.h` / `d3d12_xs.cpp` → `d3d12_xs.dll`. The console's graphics entry points. Creates a PC D3D12
   device and hands the game its own objects around the PC ones: functions the two share are forwarded, the
   console-only ones the game uses are written out as they are measured (queues and submission, command lists,
@@ -124,17 +113,6 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   which imports connect.
 - `boot_image <image file> [library folder] [--seconds N] [--no-callbacks] [--same-thread]` — loads the image
   and starts its entry point; logs calls to imports nothing provides, and faults with a backtrace.
-- `windows_check <result file>` — the helper of the "Windows accepts" game test: started by the graphics library
-  when `WHIWHI_WINDOWS_CHECK` is set, it hands the copies it is sent to Windows' own Direct3D 12 and writes both
-  answers side by side.
-- `texture_proof <result file>` — the helper of the texture proof: started by the graphics library in a measuring
-  run when `WHIWHI_TEXTURE_PROOF` is set, it is sent a few textures as they lie in the program's memory, asks
-  AMD's address library (`whiwhi_addr.dll`) for their arrangement, and shows them in a window as the bytes lie and
-  rearranged. Numbers go to the result file; no picture is written to disk. In the same run it is also the lens
-  (ExCorvus, 2026-11-29: "what this texture proof is only a decoder"): every texture the graphics library answers
-  a view of (archive textures after rearranging, textures the program made itself) and every texture the program
-  writes in its own memory is shown as a tile with a line saying who made it and how, so that eyes can say what
-  each one is. What the card holds for a texture the program draws into is not shown.
 - `addr_bridge.h` / `addr_bridge.cpp` — `whiwhi_addr.dll`, the weave's own small interface to AMD's public address
   library (where each element of a texture lies in a given arrangement, the arrangement as a whole with its tail and
   blocks, a texture put into rows and rows put into a texture, and the arrangement the library's own chooser picks
@@ -143,14 +121,24 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 - `bcpack_bridge/` — `whiwhi_bcpack.dll`, the weave's own small entry point (Rust) to Ahmet Dedeler's bcpack-rs, which
   unpacks BCPack where the console's hardware does. Not built by `build.cmd`: `cargo build --release` builds it
   together with bcpack-rs from a clone you get yourself (docs/BUILD-AND-RUN.md, NOTICE.md).
-- `vkhost_probe` — checks that the GPU can read ordinary host memory without a copy. Built only when the Vulkan
-  SDK is installed.
 
 ## Tests
 
-`tests/` holds 17 tests (hosting, image, imports, loader, thread_storage, console, xmem, d3d12_xs, shader,
-shader_container, offline, acpxapu, chad, xcrdapi, inflate, xg, gfx_stubs). They use made-up inputs only: no
-game files, no GPU.
+`tests/` holds 19 tests (image, imports, loader, thread_storage, console, xmem, d3d12_xs, shader_container,
+shader_dxbc, shader_walk, shader_names, shader_program, acpxapu, chad, xcrdapi, inflate, gfx_stubs, xg,
+amd_driver_standin). They use made-up inputs only: no game files, no GPU.
+
+## Taken out (2026-12-03, "declutter")
+
+ExCorvus, 2026-12-03: "let's declutter the code before we do a last commit"; "yes, declutter, these all might be the
+reason for the errors we have now". Taken out of the weave: the video look (it ran in every port start, beside the
+program); the weave's own shader translator and its shader store (the door makes the program's shaders; nothing
+called the translator any more); the first way's trial (`WHIWHI_FIRST_WAY`); the measuring parts of the graphics
+library (the trail, the rhythm, the flow's timer, the census, the looks, the lens, the eye, the texture proof, the
+Windows check, the shader check, the root-signature record, the wants ledger and the other `WHIWHI_MEASURE` notes);
+the two measuring listeners of the memory library (`decoder_border`, `input_border`); the unconnected network
+refusals (`offline`) and address model (`hosting`); the tools `windows_check`, `texture_proof`, `vkhost_probe` and
+`vkhost_import_probe`. They are in the history.
 
 ## Build and test
 

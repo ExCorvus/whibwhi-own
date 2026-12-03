@@ -13,9 +13,9 @@ ExCorvus, 2026-11-30: **"the goal is to port the game with the weave applied and
 did."**
 
 The whole game, installed from the user's own copy, runs and is playable on the PC with the weave applied, and the
-repository holds what was found on the way and how the weave works (its code as it stood on 2026-12-03; since then the
-code stays on the PC, see "Commits" below). The first thing to see is the intro: "we have witnessed a frame of actual
-game".
+repository holds what was found on the way and how the weave works (its code up to the decluttered weave of
+2026-12-03; since then the code stays on the PC, see "Commits" below). The first thing to see is the intro: "we have
+witnessed a frame of actual game".
 
 ## What the weave is
 
@@ -177,7 +177,8 @@ C. **Before anything else, ask: which call of the start did not get its correct 
     - **Files:** the files of the step.
 
   Until 2026-12-03 every commit held one file and its message said what the file is, and the code went to GitHub;
-  those commits stay as they are, and the code on GitHub is the code as it stood then. What was done and found goes
+  those commits stay as they are. The last code that went to GitHub is the decluttered weave of 2026-12-03 23:22, in
+  one commit with its release "weaving towers" (ExCorvus: "let's declutter the code before we do a last commit"). What was done and found goes
   also into [FINDINGS.md](FINDINGS.md) (a dated entry; the Current state block when the state changes) and into
   [docs/SEQUENCE.md](docs/SEQUENCE.md), the start-up as one sequence with its strands side by side.
 - **Every file the work creates is committed** (ExCorvus, 2026-11-30: "you can commit every file we create, just not
