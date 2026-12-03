@@ -60,3 +60,15 @@ was opened.
 - **Not read:** whether the intro is one of these records, which of the three callers the intro uses on the console,
   what runs the numbered stages, and who sets the two bits at +0x15e4. In a start of the port the mode number and the
   on-switch have never been read.
+
+## Read on: how the intro's mode is entered, and what keeps the port from it (ExCorvus: "the A button promos is probably rendered in the mode 2 and the a button switched to mode 5"; "think deeper")
+
+After the starts of 13:19 and 13:47: the module goes 0 -> 1 -> 2 and stays in mode 2 to the end; with A pressed the screen stays empty.
+
+- **A record's mode (5 among them) can only be entered from mode 0.** fn 0x2754dc0, the one way a loaded record's mode is entered, returns without doing anything when fn 0x4f862d0 says yes, and fn 0x4f862d0 is "the mode number at 0x7453ed0 is not 0". It also needs fn 0x5220e10 (the two words at 0xa210d60 and 0xa210d70 both 0) and its own record not entered before (bit 0 of +0x150).
+- **So mode 2 has to end, back to 0, before A can bring the intro's mode.** Mode 0 is set in one place, fn 0x1d5d040 ("leave the mode"). It is reached three ways:
+  - from the game's scripts: fn 0x58a1490 hands fn 0x1d5d040 over under the number 0x21b66612 (fn 0x1bb1c30, the list of commands the scripts can call);
+  - fn 0x5b2ac00 (called from fn 0x21f81a0 and fn 0x2754dc0), when bit 0 of the byte 0x7453f08 is set and either bit 0 of 0x7453f09 is set or fn 0x4fd2280 says yes, and fn 0x5b2ac50 says yes;
+  - fn 0x6ae580, the counterpart of fn 0x2754dc0, which leaves a record's mode that was entered.
+- **What it says:** in the port nothing leaves mode 2. By the file, leaving it is either a command of the game's scripts or the flags at 0x7453f08 and 0x7453f09; which of them does it on the console is not in the file. ExCorvus's reading: the A prompt is drawn in mode 2 and A leads to mode 5. The code agrees in shape: from mode 2 the way to 5 goes through 0.
+- **Not read:** which of the three ways leaves mode 2 on the console, and what the game's scripts are waiting for in the port. Nothing built.
