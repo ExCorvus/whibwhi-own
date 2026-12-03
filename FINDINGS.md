@@ -10275,3 +10275,11 @@ ExCorvus: "we are bridging FSR... the game is meant to tell it what kinds of pip
 - So the bridge loses nothing the game says at "make", and FSR asks the driver's own FSR 4 library through the stand-in. The "2 graphics devices" in the log line is the one device counted twice (the bridge's copy of each description is 512 bytes, wider than the description); FSR reads only the description itself.
 - The drawing pipelines refused from 12.3 s are asked by the game's own code (image+0x2479a8d), 22 s before FSR is made (34.8 s). They are not FSR's, and the weave makes no pipeline in FSR's place (its own are the rectangle pass and the pass that lays the screen's planes).
 - Records brought in line with the port: READ-FIRST names AMD's Direct3D FSR and the stand-in instead of the Vulkan FSR; the port's own file list (`weave_files.txt`, not in the repository) names the Direct3D loader and upscaler with their fingerprints.
+
+## 2026-12-03 - with the intro let play after the A prompt, still mode 2 and no frame asked of FSR (port start 13:47)
+
+ExCorvus: on the console the intro plays right after A is pressed; "i started a min ago. let the intro play for a bit. remember thr fault is in the start". Run: [runs/2026-12-03-1347-port](runs/2026-12-03-1347-port/README.md). Whiwhi f6e1dcd.
+
+- The same as 13:19: mode 0, 1 at 12.3 s, 2 at 35.4 s and 2 to the end (85.4 s); mode 5 never seen; FSR made at 35.0 s and never asked for a frame; the 1920 x 1080 screen surfaces empty throughout, the large ones coloured from 73.4 s.
+- From line 1 forward the first answer that is not full is again device slot 67 (11.8 s).
+- Whether A was pressed cannot be read from the log. Nothing built.
