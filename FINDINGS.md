@@ -10317,3 +10317,10 @@ ExCorvus: "i started. we need to find what it reacts to". Run: [runs/2026-12-03-
 - Mode 2 from 93.4 s to the end (195.6 s); FSR made at 95.7 s and never asked for a frame. This start was slower than the earlier ones of the day; not looked into.
 - The first answer that is not full is again device slot 67 (11.9 s).
 - Next, not read: what plays these begin/end events (the table written at 0x5ba94c0). Nothing built.
+
+## 2026-12-03 - what plays the colour event: a state machine for named screens, fn 0x28bbf90, or the scripts
+
+ExCorvus: "Yes, read it". Reading: the last part of [docs/readings/2026-12-03-what-switches-a-view-on.md](docs/readings/2026-12-03-what-switches-a-view-on.md).
+
+- The events belong to one object made at start-up (0xa9ec928); the colour event is its kind 3. It is ended (which asks to leave mode 2) by fn 0x5bbef50 with 1, called from fn 0x28bbf90 (unless the number at 0x98f828c is 12) and from fn 0x2afc890, a state machine handed a name number (states 0 to 9); and by fn 0x3ce15f0, by its shape a command of the game's scripts.
+- In the start of 14:16 none of them ended it. Which one does it on the console after the A prompt is not in the file. Nothing built.
