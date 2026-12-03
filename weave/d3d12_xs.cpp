@@ -102,6 +102,8 @@ void view_by_texture(const void* pc);
 // A drawing pipeline answered "no" at device slot 86: the request by a print of its shaders, its size, its
 // subobject types and the reason.
 void refused(unsigned long long print, unsigned long long size, const char* types, const char* reason);
+// A screen surface of the program's made on its own memory block: where its bytes lie.
+void surface(unsigned long long address, unsigned long long bytes_at, unsigned width, unsigned height, int format);
 bool on();
 }
 
@@ -17087,6 +17089,8 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
         wrapped->over_image_memory = true;
         wrapped->pool_bytes_at = pool_bytes_at;
         placed_textures::note(wrapped);
+        video_look::surface(block, pool_bytes_at ? pool_bytes_at : block, static_cast<unsigned>(desc->Width), desc->Height,
+                            static_cast<int>(desc->Format));
     }
     *out = wrapped;
     if (block) {
@@ -20137,6 +20141,90 @@ int refused_lines(double now, int room) {
     return written;
 }
 
+// The program's screen surfaces (docs/readings/2026-12-03-the-video-draw.md): the large ones are the plane the intro
+// has to be drawn into. Each lies on a memory block of its own, as one memory with the card's picture, so what is
+// drawn into it can be read from that memory by the look's thread: nothing is copied off the card. For each surface:
+// how many of the pixels looked at have a colour, how the transparency values lie, and whether the content has
+// changed since the last look.
+struct Surface {
+    unsigned long long address = 0, bytes_at = 0;
+    unsigned width = 0, height = 0;
+    int format = 0;
+    unsigned long long print = 0;
+    bool looked = false;
+    std::string kind;
+};
+const int kMostSurfaces = 8;
+Surface g_surfaces[kMostSurfaces];
+std::atomic<int> g_surface_count{0};
+
+void surface(unsigned long long address, unsigned long long bytes_at, unsigned width, unsigned height, int format) {
+    if (!on()) {
+        return;
+    }
+    std::lock_guard<std::mutex> hold(g_layer_lock);
+    const int n = g_surface_count.load();
+    if (n >= kMostSurfaces) {
+        return;
+    }
+    g_surfaces[n].address = address;
+    g_surfaces[n].bytes_at = bytes_at;
+    g_surfaces[n].width = width;
+    g_surfaces[n].height = height;
+    g_surfaces[n].format = format;
+    g_surface_count.store(n + 1);
+}
+
+// One line about a surface: every sixteenth row, every thirteenth pixel of it (four bytes a pixel: red, green, blue,
+// transparency). `kind` is the line without what changes from frame to frame, to tell a new state from a new frame.
+std::string surface_line(int index, std::string& kind, bool& changed) {
+    Surface& s = g_surfaces[index];
+    std::vector<unsigned char> row(static_cast<std::size_t>(s.width) * 4);
+    unsigned long long looked = 0, coloured = 0, clear = 0, solid = 0, between = 0, sum = 0;
+    unsigned brightest = 0;
+    bool readable = true;
+    for (unsigned y = 0; y < s.height; y += 16) {
+        const void* from = reinterpret_cast<const void*>(s.bytes_at + static_cast<unsigned long long>(y) * row.size());
+        if (!texture_proof::guarded_copy(row.data(), from, row.size())) {
+            readable = false;
+            break;
+        }
+        for (unsigned x = 0; x < s.width; x += 13) {
+            const unsigned char* px = &row[static_cast<std::size_t>(x) * 4];
+            ++looked;
+            coloured += (px[0] | px[1] | px[2]) != 0;
+            const unsigned most = px[0] > px[1] ? (px[0] > px[2] ? px[0] : px[2]) : (px[1] > px[2] ? px[1] : px[2]);
+            brightest = most > brightest ? most : brightest;
+            clear += px[3] == 0;
+            solid += px[3] == 255;
+            between += px[3] != 0 && px[3] != 255;
+            sum = sum * 31 + px[0] + 7u * px[1] + 13u * px[2] + 17u * px[3];
+        }
+    }
+    char head[200], line[520];
+    std::snprintf(head, sizeof(head), "screen surface %d (%u x %u, format %d, the program's 0x%llx)", index, s.width,
+                  s.height, s.format, s.address);
+    if (!readable) {
+        kind = std::string(head) + ": its bytes cannot be read";
+        changed = false;
+        return kind;
+    }
+    changed = s.looked && sum != s.print;
+    s.print = sum;
+    s.looked = true;
+    const auto share = [&](unsigned long long n) { return looked ? static_cast<unsigned>((n * 100 + looked / 2) / looked) : 0u; };
+    char state[200];
+    std::snprintf(state, sizeof(state), "%s; transparency %s", coloured == 0 ? "no pixel has a colour" : "pixels have colour",
+                  clear == looked ? "0 in every pixel" : solid == looked ? "255 in every pixel" : "mixed");
+    kind = std::string(head) + ": " + state;
+    std::snprintf(line, sizeof(line),
+                  "%s: of %llu pixels looked at %u%% have a colour (brightest value %u); transparency 0 in %u%%, 255 in "
+                  "%u%%, between in %u%%; %s since the last look",
+                  head, looked, share(coloured), brightest, share(clear), share(solid), share(between),
+                  changed ? "changed" : "the same");
+    return line;
+}
+
 // A sample of one layer's bytes where the video library writes them: every eighth row, every seventh byte of it.
 std::string layer_line(int index) {
     Layer& l = g_layers[index];
@@ -20195,7 +20283,7 @@ void look() {
     std::string last_head, last_table;
     std::vector<std::string> last_records(kMostRecords);
     int lines = 0;
-    for (unsigned tick = 0; lines < 4000; ++tick) {
+    for (unsigned tick = 0; lines < 6000; ++tick) {
         std::uint8_t the_switch = 0;
         std::int32_t count = 0, waiting = 0;
         get(image + kSwitch, the_switch);
@@ -20236,13 +20324,33 @@ void look() {
             }
         }
         lines += refused_lines(now, 40);
+        // The screen surfaces: a line when a surface's state is new, at every look while a video is playing, and
+        // otherwise at every tenth look.
+        bool playing = false;
+        for (int i = 0; i < n && !playing; ++i) {
+            std::uintptr_t object = 0;
+            std::uint8_t state = 0;
+            get(image + kRecords + static_cast<std::uintptr_t>(i) * kRecordBytes + 8, object);
+            playing = object && get(object + 0x1c4, state) && state == 9;
+        }
+        const int surfaces = g_surface_count.load();
+        for (int i = 0; i < surfaces; ++i) {
+            std::string kind;
+            bool changed = false;
+            const std::string one = surface_line(i, kind, changed);
+            if (kind != g_surfaces[i].kind || playing || tick % 10 == 0) {
+                g_surfaces[i].kind = kind;
+                logf("[video look] %.1f s%s: %s\n", now, playing ? " (a video is playing)" : "", one.c_str());
+                ++lines;
+            }
+        }
         if (tick && tick % 30 == 0) {
             logf("[video look] %.1f s: as before (%s)\n", now, head);
             ++lines;
         }
         Sleep(1000);
     }
-    logf("[video look] 4000 lines written: the look ends here\n");
+    logf("[video look] 6000 lines written: the look ends here\n");
 }
 
 void start() {
