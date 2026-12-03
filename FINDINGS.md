@@ -9693,3 +9693,12 @@ ExCorvus: "i started but the lens didn't start. i think it triggers too late or 
 ## 2026-12-03 - slot 67's pipelines carry the door's fingerprint (in the port, not yet seen)
 
 ExCorvus: "Yes, build it". whiwhi b5faad6, `weave/d3d12_xs.cpp`: a pipeline made at device slot 67 through the door now gets the same fingerprint of its container that device slot 62 sets. A list that runs a job with it is known to have run a calculating job of the program's, which is what the lens's eye waits for before it copies a round. Nothing the program is answered changes. 28 sample tests pass. The library is in the port (01:50); the lens's switch is still set. Whether the lens opens, only ExCorvus's start shows.
+
+## 2026-12-03 01:51 - the lens opened: everything the jobs write is zero except the colour cube (ExCorvus's start)
+
+ExCorvus: "all 0". Run: `runs/2026-12-03-0151-port` (whiwhi b5faad6 in the port). No fault, no lost device; the log ends at about 120 s.
+
+- The fingerprint on slot 67's pipelines was the cause of the closed lens: with it the eye took 26 rounds, the first at 66.5 s.
+- **Of 132 pictures shown, 125 are all zero.** The 7 with content are one picture, the colour cube (33 x 33 x 33, format 10), which also changes from 106.5 s on. Every other picture the program's shaders write or draw into in those seconds is zero when copied back from the card.
+- The same finding as on 2026-12-01, now with slot 67 answered through the door: the jobs run on the card, and what they leave is empty.
+- Not shown: what the jobs read. The eye copies what is written, not what a job is given.
