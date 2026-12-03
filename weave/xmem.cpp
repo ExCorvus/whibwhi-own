@@ -877,13 +877,13 @@ extern "C" {
 
 // The block is the game's and the tools' share (ExCorvus, 2026-12-03: "game limit, game used, tools limit, tools
 // used"), four 64-bit byte counts in that order; nothing is written past them. Mapped against this PC (ExCorvus: "map
-// it against my hardware, so it can use all of the ram and the vram if it needs"), RAM and the card's memory together
-// as one (AGENTS.md rule 11):
-//   game used:  this process's own committed memory (Windows: private usage), the program's physical pages handed
-//               out (Windows sections, not counted as private), and what the process uses of the card's memory;
-//   game limit: game used in RAM, Windows' free physical memory, and the card's memory budget Windows gives the
-//               process;
-//   tools limit and tools used: 0; a PC has no tools partition.
+// it against my hardware, so it can use all of the ram and the vram if it needs"), each count its own number of this
+// PC:
+//   game limit:  the RAM the game can have: what it holds and Windows' free physical memory;
+//   game used:   the RAM the game holds: this process's own committed memory (Windows: private usage) and the
+//                program's physical pages handed out (Windows sections, not counted as private);
+//   tools limit: the card's own memory Windows gives the process (its local budget);
+//   tools used:  what the process uses of the card's own memory now.
 // The partition flags are not read: the four numbers are written whichever partitions are asked for.
 int XMemGetWorkingSetStatistics(unsigned long flags, void* statistics) {
     try {
@@ -907,19 +907,18 @@ int XMemGetWorkingSetStatistics(unsigned long flags, void* statistics) {
         std::uint64_t card_budget = 0;
         std::uint64_t card_used = 0;
         const bool card = card_memory(card_budget, card_used);
-        const std::uint64_t ram_used = process.PrivateUsage + pages * kPage;
-        const std::uint64_t game_used = ram_used + card_used;
-        const std::uint64_t game_limit = ram_used + machine.ullAvailPhys + card_budget;
+        const std::uint64_t game_used = process.PrivateUsage + pages * kPage;
+        const std::uint64_t game_limit = game_used + machine.ullAvailPhys;
         auto* q = static_cast<unsigned long long*>(statistics);
         q[0] = game_limit;
         q[1] = game_used;
-        q[2] = 0;
-        q[3] = 0;
+        q[2] = card_budget;
+        q[3] = card_used;
         if (!g_working_set_said.exchange(true)) {
-            note("XMemGetWorkingSetStatistics (flags 0x%lx): game limit %llu, game used %llu, tools 0 and 0 - this PC's "
-                 "RAM (%llu in use by the game, %llu free) and the card's memory (%s: budget %llu, %llu in use)",
-                 flags, game_limit, game_used, ram_used, machine.ullAvailPhys, card ? "as Windows gives it" : "not given",
-                 card_budget, card_used);
+            note("XMemGetWorkingSetStatistics (flags 0x%lx): game limit %llu, game used %llu (this PC's RAM), tools limit "
+                 "%llu, tools used %llu (the card's own memory, %s)",
+                 flags, game_limit, game_used, card_budget, card_used,
+                 card ? "as Windows gives it" : "Windows gave no answer");
         }
         return 1;
     } catch (...) {
