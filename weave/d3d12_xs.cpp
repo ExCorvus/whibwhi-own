@@ -1145,11 +1145,6 @@ HRESULT __stdcall forward_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
     }
     const HRESULT result = reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][I])(
         self->pc, to_pc(a1), to_pc(a2), to_pc(a3), to_pc(a4), to_pc(a5), to_pc(a6), to_pc(a7), to_pc(a8));
-    void* const returns_to = _ReturnAddress();
-    if (fsr_shader::from_game_fsr(returns_to)) {
-        void* const arguments[6] = {a1, a2, a3, a4, a5, a6};
-        fsr_shader::heard_forward(self, I, arguments, returns_to, result);
-    }
     return result;
 }
 
@@ -7934,27 +7929,9 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
         log_console_shader_parts(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         note_compute_ray_census(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         const unsigned long long bytes = static_cast<unsigned long long>(pc.CS.BytecodeLength);
-        if (fsr_shader::from_game_fsr(_ReturnAddress())) {
-            bool copied = false;
-            unsigned long long n = 0;
-            Wrap* const kept = unchanged::hand_back(pc.CS.pShaderBytecode, bytes, copied, n);
-            kept->kind = "pipeline state (the game's FSR's own shader, kept as FSR gave it)";
-            fsr_shader::fill_listeners(kept->vt, std::make_integer_sequence<int, kVtableSlots - 3>{});
-            kept->vt[6] = reinterpret_cast<void*>(&fsr_shader::name_it);
-            kept->vt[7] = reinterpret_cast<void*>(&w_get_device);
-            kept->vt[11] = reinterpret_cast<void*>(&fsr_shader::slot11);
-            fsr_shader::keep(kept);
-            *out = kept;
-            static std::atomic<int> said{0};
-            if (said.fetch_add(1) < 8) {
-                logf("[fsr shader] device slot 62 (returns to %p%s): the game's FSR's own calculating shader (%llu "
-                     "bytes%s) - the door is not asked; kept as FSR gave it, object %p\n",
-                     _ReturnAddress(), fsr_shader::where(_ReturnAddress()).c_str(), bytes,
-                     copied ? "" : ", its bytes could not be copied", static_cast<void*>(kept));
-            }
-            flow::done(0, timer, key, program_signature, 0, true, false);
-            return 0;
-        }
+        // The game's own FSR's calculating shader takes the same road as every other shader of the program (ExCorvus,
+        // 2026-12-03: "we cannot bypass anything"; "it's all of them"). Until now the weave kept it from the card and
+        // answered FSR's own questions on its object itself (fsr_shader).
         static std::once_flag once;
         void* const returns_to = _ReturnAddress();
         std::call_once(once, [&] {
@@ -11445,14 +11422,21 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
             device->Release();
         }
     }
-    // A stream that could be read and is not on the graphics card: the program gets an object with nothing behind
-    // it and the answer is success (AGENTS.md rule 2: "not yet", never "no"); its draws are held.
+    // A stream that could be read and is not on the graphics card: the program gets the PC device's own answer and
+    // no object (ExCorvus, 2026-12-03: "we cannot bypass anything. why are we doing that"; "it's all of them"). Until
+    // now it got an object with nothing behind it and the answer success, and its draws came to nothing (AGENTS.md
+    // rule 4: no success for work that was not done). Where the PC device was not asked (the stream names no root
+    // signature this library made), the answer is the one Windows gives for a description it cannot take.
     bool is_held = false, copied = true;
     if (readable && !reason.empty()) {
-        unsigned long long so_far = 0;
-        *out = unchanged::hand_back_drawing(named, copied, so_far);
+        if (out) {
+            *out = nullptr;
+        }
         is_held = true;
-        hr = 0;
+        if (hr == 0) {
+            hr = E_INVALIDARG;
+        }
+        (void)named;
         note_pipeline_refusal(reason);
         if (video_look::on()) {
             // The request by the prints of its shaders (already taken above) and its size: the same request asked
@@ -11466,7 +11450,8 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
         }
     }
     want(returns_to, "7 pipelines | slot 86, a pipeline from a stream | %s%s",
-         is_held ? "not made yet, held: " : hr == 0 ? "made through the door" : "not answered: ", reason.c_str());
+         is_held ? "not made, the PC device's answer given: " : hr == 0 ? "made through the door" : "not answered: ",
+         reason.c_str());
     if (readable) {
         note_ray_census(std::vector<std::uint8_t>(stream, stream + static_cast<std::size_t>(size)),
                         reason.empty() ? std::string("made") : "not made: " + reason);
@@ -11485,7 +11470,7 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
             key = flow::hash(keyed.data(), keyed.size());
         }
         if (is_held) {
-            flow::done(1, timer, key, game_signature, 0, true, false);
+            flow::done(1, timer, key, game_signature, hr, false, false);
         } else {
             flow::done(1, timer, key, game_signature, hr, out && *out);
         }
@@ -11494,10 +11479,11 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
         const unsigned long long h = ++held;
         if (h <= 8 || (h & (h - 1)) == 0) {
             logf("device slot 86 #%llu: a drawing pipeline of the program's (stages %s, %llu bytes, subobject types "
-                 "%s%s) is not on the graphics card: %s - held, the answer given is success; so far %llu on the card, "
-                 "%llu held (returns to %p)\n",
+                 "%s%s) is not on the graphics card: %s - the program is given that answer, 0x%08lx, and no object; so "
+                 "far %llu on the card, %llu not (returns to %p)\n",
                  n, stages.empty() ? "none" : stages.c_str(), size, types.c_str(),
-                 copied ? "" : "; a stage's bytes could not be copied", reason.c_str(), made.load(), h, returns_to);
+                 copied ? "" : "; a stage's bytes could not be copied", reason.c_str(), static_cast<unsigned long>(hr),
+                 made.load(), h, returns_to);
         }
     } else if (hr == 0) {
         const unsigned long long m = ++made;
