@@ -1,0 +1,133 @@
+texture proof: the arrangements are asked of AMD's address library through C:\whiwhi-alpha\game\whiwhi_addr.dll
+lens 1: what the program's shaders wrote, copied back from the card: a volume 33 x 33 x 33, its 33 slices side by side (copy 1, 66.5 s) | 203 x 203, format 10: 59% of its bytes not zero; shown stretched from 0.000000 (dark) to 1.000000 (bright); red 0 to 1; green 0 to 1; blue 0 to 1; alpha 0 to 1 | at 0x95dda0000
+lens 2: what the program's shaders draw into, copied back from the card: 64 x 2 (copy 1, 66.5 s) | 64 x 2, format 26: ALL ZERO | at 0x95a430000
+lens 3: what the program's shaders write into, copied back from the card: 80 x 45 (copy 1, 66.5 s) | 80 x 45, format 16: ALL ZERO | at 0x95a460000
+lens 4: what the program's shaders write into, copied back from the card: 80 x 45 (copy 1, 66.5 s) | 80 x 45, format 41: ALL ZERO | at 0x95a468000
+lens 5: what the program's shaders write into, copied back from the card: 80 x 45 (copy 1, 66.5 s) | 80 x 45, format 42: ALL ZERO | at 0x95a46c000
+lens 6: what the program's shaders draw into, copied back from the card: 64 x 64 (copy 1, 66.5 s) | 64 x 64, format 10: ALL ZERO | at 0x95a450000
+lens 7: what the program's shaders wrote, copied back from the card: a volume 8 x 8 x 40, its 40 slices side by side (copy 1, 68.6 s) | 62 x 53, format 42: ALL ZERO | at 0x973f43000
+lens 8: what the program's shaders wrote, copied back from the card: a volume 8 x 8 x 40, its 40 slices side by side (copy 1, 68.6 s) | 62 x 53, format 62: ALL ZERO | at 0x973f48000
+lens 9: what the program's shaders wrote, copied back from the card: a volume 8 x 8 x 40, its 40 slices side by side (copy 1, 68.6 s) | 62 x 53, format 42: ALL ZERO | at 0x973f4b000
+lens 10: what the program's shaders wrote, copied back from the card: a volume 8 x 8 x 40, its 40 slices side by side (copy 1, 68.6 s) | 62 x 53, format 62: ALL ZERO | at 0x974ef8000
+lens 11: what the program's shaders wrote, copied back from the card: a volume 30 x 17 x 32, its 32 slices side by side (copy 1, 68.6 s) | 185 x 107, format 34: ALL ZERO | at 0x95ef10000
+lens 12: what the program's shaders wrote, copied back from the card: a volume 32 x 16 x 64, its 64 slices side by side (copy 1, 70.7 s) | 263 x 135, format 26: ALL ZERO | at 0x97a9e0000
+lens 13: what the program's shaders wrote, copied back from the card: a volume 32 x 16 x 64, its 64 slices side by side (copy 1, 70.7 s) | 263 x 135, format 28: ALL ZERO | at 0x97aa00000
+lens 14: what the program's shaders wrote, copied back from the card: a volume 32 x 16 x 64, its 64 slices side by side (copy 1, 70.7 s) | 263 x 135, format 26: ALL ZERO | at 0x97aa20000
+lens 15: what the program's shaders wrote, copied back from the card: a volume 32 x 16 x 64, its 64 slices side by side (copy 1, 70.7 s) | 263 x 135, format 28: ALL ZERO | at 0x97aa40000
+lens 16: what the program's shaders wrote, copied back from the card: a volume 40 x 23 x 64, its 64 slices side by side (copy 1, 70.7 s) | 327 x 191, format 42: ALL ZERO | at 0xad7460000
+lens 17: what the program's shaders wrote, copied back from the card: a volume 40 x 23 x 64, its 64 slices side by side (copy 1, 72.7 s) | 327 x 191, format 42: ALL ZERO | at 0xad74b0000
+lens 18: what the program's shaders wrote, copied back from the card: a volume 40 x 23 x 64, its 64 slices side by side (copy 1, 72.7 s) | 327 x 191, format 42: ALL ZERO | at 0xad7500000
+lens 19: what the program's shaders wrote, copied back from the card: a volume 40 x 23 x 64, its 64 slices side by side (copy 1, 72.7 s) | 327 x 191, format 42: ALL ZERO | at 0xad7550000
+lens 20: what the program's shaders wrote, copied back from the card: a volume 40 x 23 x 64, its 64 slices side by side (copy 1, 72.7 s) | 327 x 191, format 42: ALL ZERO | at 0xad75a0000
+lens 21: what the program's shaders wrote, copied back from the card: a volume 32 x 32 x 64, its 64 slices side by side (copy 1, 72.7 s) | 263 x 263, format 42: ALL ZERO | at 0x993b90000
+lens 22: what the program's shaders wrote, copied back from the card: a volume 32 x 32 x 36, its 36 slices side by side (copy 1, 74.8 s) | 197 x 197, format 42: ALL ZERO | at 0x994e30000
+lens 23: what the program's shaders wrote, copied back from the card: a volume 32 x 32 x 36, its 36 slices side by side (copy 1, 74.8 s) | 197 x 197, format 42: ALL ZERO | at 0x995080000
+lens 24: what the program's shaders wrote, copied back from the card: a volume 80 x 46 x 68, its 68 slices side by side (copy 1, 74.8 s) | 728 x 375, format 26: ALL ZERO | at 0x993750000
+lens 25: what the program's shaders wrote, copied back from the card: a volume 80 x 46 x 68, its 68 slices side by side (copy 1, 74.8 s) | 728 x 375, format 24: ALL ZERO | at 0x993860000
+lens 26: what the program's shaders wrote, copied back from the card: a volume 80 x 46 x 68, its 68 slices side by side (copy 1, 74.8 s) | 728 x 375, format 26: ALL ZERO | at 0x993970000
+lens 27: what the program's shaders wrote, copied back from the card: a volume 80 x 46 x 68, its 68 slices side by side (copy 1, 76.9 s) | 728 x 375, format 24: ALL ZERO | at 0x993a80000
+lens 28: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 76.9 s) | 519 x 519, format 10: ALL ZERO | at 0x95f0f0000
+lens 29: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 76.9 s) | 519 x 519, format 10: ALL ZERO | at 0x9925e0000
+lens 30: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 76.9 s) | 519 x 519, format 42: ALL ZERO | at 0x9927e0000
+lens 31: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 76.9 s) | 519 x 519, format 54: ALL ZERO | at 0x9928e0000
+lens 32: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 79.0 s) | 519 x 519, format 10: ALL ZERO | at 0x992960000
+lens 33: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 79.0 s) | 519 x 519, format 42: ALL ZERO | at 0x992b60000
+lens 34: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 79.0 s) | 519 x 519, format 54: ALL ZERO | at 0x992c60000
+lens 35: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 79.0 s) | 519 x 519, format 61: ALL ZERO | at 0x992ce0000
+lens 36: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 79.0 s) | 519 x 519, format 10: ALL ZERO | at 0x992d20000
+lens 37: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 81.3 s) | 519 x 519, format 10: ALL ZERO | at 0x992f20000
+lens 38: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 81.3 s) | 519 x 519, format 10: ALL ZERO | at 0x993120000
+lens 39: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 32, its 32 slices side by side (copy 1, 81.3 s) | 389 x 389, format 10: ALL ZERO | at 0x993370000
+lens 40: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 32, its 32 slices side by side (copy 1, 81.3 s) | 389 x 389, format 54: ALL ZERO | at 0x993470000
+lens 41: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 32, its 32 slices side by side (copy 1, 81.3 s) | 389 x 389, format 10: ALL ZERO | at 0x9934b0000
+lens 42: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 32, its 32 slices side by side (copy 1, 83.4 s) | 389 x 389, format 54: ALL ZERO | at 0x9935b0000
+lens 43: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 32, its 32 slices side by side (copy 1, 83.4 s) | 389 x 389, format 10: ALL ZERO | at 0x9935f0000
+lens 44: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 1, its 1 slices side by side (copy 1, 83.4 s) | 64 x 64, format 42: ALL ZERO | at 0x9952d0000
+lens 45: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 1, its 1 slices side by side (copy 1, 83.4 s) | 64 x 64, format 42: ALL ZERO | at 0x995320000
+lens 46: what the program's shaders wrote, copied back from the card: a volume 64 x 64 x 64, its 64 slices side by side (copy 1, 83.4 s) | 519 x 519, format 10: ALL ZERO | at 0xad7240000
+lens 47: what the program's shaders wrote, copied back from the card: a volume 66 x 66 x 66, its 66 slices side by side (copy 1, 85.5 s) | 602 x 535, format 34: ALL ZERO | at 0xad6f00000
+lens 48: what the program's shaders wrote, copied back from the card: a volume 66 x 66 x 66, its 66 slices side by side (copy 1, 85.5 s) | 602 x 535, format 34: ALL ZERO | at 0xad70a0000
+lens 49: what the program's shaders wrote, copied back from the card: a volume 128 x 128 x 8, its 8 slices side by side (copy 1, 85.5 s) | 386 x 386, format 42: ALL ZERO | at 0x994250000
+lens 50: what the program's shaders wrote, copied back from the card: a volume 128 x 128 x 8, its 8 slices side by side (copy 1, 85.5 s) | 386 x 386, format 42: ALL ZERO | at 0x9942e0000
+lens 51: what the program's shaders wrote, copied back from the card: a volume 128 x 128 x 8, its 8 slices side by side (copy 1, 85.5 s) | 386 x 386, format 42: ALL ZERO | at 0xad5d00000
+lens 52: what the program's shaders wrote, copied back from the card: a volume 256 x 256 x 16, its 16 slices side by side (copy 1, 87.6 s) | 1027 x 1027, format 28: ALL ZERO | at 0xad5d80000
+lens 53: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 87.6 s) | 1 x 1, format 2: ALL ZERO | at 0x95f06f000
+lens 54: what the program's shaders draw into, copied back from the card: 1 x 1 (copy 1, 87.6 s) | 1 x 1, format 2: ALL ZERO | at 0x95f0d0000
+lens 55: what the program's shaders draw into, copied back from the card: 1 x 1 (copy 1, 87.6 s) | 1 x 1, format 2: ALL ZERO | at 0x95f0e0000
+lens 56: what the program's shaders draw into, copied back from the card: 1 x 1 (copy 1, 87.6 s) | 1 x 1, format 41: ALL ZERO | at 0x98c560000
+lens 57: what the program's shaders draw into, copied back from the card: 1 x 1 (copy 1, 89.7 s) | 1 x 1, format 41: ALL ZERO | at 0x98c800000
+lens 58: what the program's shaders draw into, copied back from the card: 1 x 1 (copy 1, 89.7 s) | 1 x 1, format 42: ALL ZERO | at 0x98d850000
+lens 59: what the program's shaders draw into, copied back from the card: 1 x 1 (copy 1, 89.7 s) | 1 x 1, format 42: ALL ZERO | at 0x98e1e0000
+lens 60: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 89.7 s) | 1 x 1, format 3: ALL ZERO | at 0xb1bc20000
+lens 61: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 89.7 s) | 1 x 1, format 3: ALL ZERO | at 0xb1bc30000
+lens 62: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 91.7 s) | 1 x 1, format 17: ALL ZERO | at 0xb1bc50000
+lens 63: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 91.7 s) | 1 x 1, format 17: ALL ZERO | at 0xb1bc60000
+lens 64: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 91.7 s) | 1 x 1, format 3: ALL ZERO | at 0xb1bca0000
+lens 65: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 91.7 s) | 1 x 1, format 3: ALL ZERO | at 0xb1bcb0000
+lens 66: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 91.7 s) | 1 x 1, format 17: ALL ZERO | at 0xb1bce0000
+lens 67: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 93.8 s) | 1 x 1, format 17: ALL ZERO | at 0xb1bcf0000
+lens 68: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 93.8 s) | 1 x 1, format 3: ALL ZERO | at 0xb1bd60000
+lens 69: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 93.8 s) | 1 x 1, format 3: ALL ZERO | at 0xb1bd70000
+lens 70: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 93.8 s) | 1 x 1, format 17: ALL ZERO | at 0xb1bde0000
+lens 71: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 93.8 s) | 1 x 1, format 17: ALL ZERO | at 0xb1bdf0000
+lens 72: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 96.2 s) | 1 x 1, format 3: ALL ZERO | at 0xb1bf70000
+lens 73: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 96.2 s) | 1 x 1, format 3: ALL ZERO | at 0xb1bf80000
+lens 74: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 96.2 s) | 1 x 1, format 17: ALL ZERO | at 0xb1c0f0000
+lens 75: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 96.2 s) | 1 x 1, format 17: ALL ZERO | at 0xb1c100000
+lens 76: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 96.2 s) | 1 x 1, format 3: ALL ZERO | at 0xb1c6c0000
+lens 77: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 98.3 s) | 1 x 1, format 3: ALL ZERO | at 0xb1c6d0000
+lens 78: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 98.3 s) | 1 x 1, format 17: ALL ZERO | at 0xb1cc40000
+lens 79: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 98.3 s) | 1 x 1, format 17: ALL ZERO | at 0xb1cc50000
+lens 80: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 98.3 s) | 1 x 1, format 41: ALL ZERO | at 0xae32c0000
+lens 81: what the program's shaders write into, copied back from the card: 1 x 1 (copy 1, 98.3 s) | 1 x 1, format 41: ALL ZERO | at 0xae37e0000
+lens 82: what the program's shaders write into, copied back from the card: 2 x 2 (copy 1, 100.3 s) | 2 x 2, format 2: ALL ZERO | at 0x95f06d000
+lens 83: what the program's shaders write into, copied back from the card: 2 x 2 (copy 1, 100.3 s) | 2 x 2, format 2: ALL ZERO | at 0x95f06e000
+lens 84: what the program's shaders write into, copied back from the card: 2 x 2 (copy 1, 100.3 s) | 2 x 2, format 42: ALL ZERO | at 0x98cea4000
+lens 85: what the program's shaders write into, copied back from the card: 5 x 1 (copy 1, 100.3 s) | 5 x 1, format 2: ALL ZERO | at 0x95f06c000
+lens 86: what the program's shaders write into, copied back from the card: 8 x 8 (copy 1, 100.3 s) | 8 x 8, format 41: ALL ZERO | at 0xae32d0000
+lens 87: what the program's shaders write into, copied back from the card: 8 x 8 (copy 1, 102.4 s) | 8 x 8, format 41: ALL ZERO | at 0xae37f0000
+lens 88: what the program's shaders write into, copied back from the card: 10 x 12 (copy 1, 102.4 s) | 10 x 12, format 42: ALL ZERO | at 0x97aaae000
+lens 89: what the program's shaders write into, copied back from the card: 10 x 12 (copy 1, 102.4 s) | 10 x 12, format 42: ALL ZERO | at 0x97aaaf000
+lens 90: what the program's shaders write into, copied back from the card: 10 x 12 (copy 1, 102.4 s) | 10 x 12, format 42: ALL ZERO | at 0x97c97c000
+lens 91: what the program's shaders write into, copied back from the card: 10 x 12 (copy 1, 102.4 s) | 10 x 12, format 42: ALL ZERO | at 0x97c97d000
+lens 92: what the program's shaders draw into, copied back from the card: 10 x 12 (copy 1, 104.5 s) | 10 x 12, format 42: ALL ZERO | at 0x98cca0000
+lens 93: what the program's shaders draw into, copied back from the card: 10 x 12 (copy 1, 104.5 s) | 10 x 12, format 42: ALL ZERO | at 0x98ce90000
+lens 94: what the program's shaders write into, copied back from the card: 32 x 4 (copy 1, 104.5 s) | 32 x 4, format 42: ALL ZERO | at 0x98ca9c000
+lens 95: what the program's shaders write into, copied back from the card: 32 x 4 (copy 1, 104.5 s) | 32 x 4, format 26: ALL ZERO | at 0x993743000
+lens 96: what the program's shaders draw into, copied back from the card: 128 x 1 (copy 1, 104.5 s) | 128 x 1, format 3: ALL ZERO | at 0x994810000
+lens 97: what the program's shaders wrote, copied back from the card: a volume 33 x 33 x 33, its 33 slices side by side (copy 20, 106.5 s) | 203 x 203, format 10: 60% of its bytes not zero; shown stretched from 0.000000 (dark) to 1.106445 (bright); red 0 to 0.979004; green 0 to 1.01758; blue 0 to 1.10645; alpha 0 to 1 | at 0x95dda0000
+lens 98: what the program's shaders write into, copied back from the card: 15 x 9 (copy 1, 106.5 s) | 15 x 9, format 2: ALL ZERO | at 0x95eb4f000
+lens 99: what the program's shaders write into, copied back from the card: 15 x 9 (copy 1, 106.5 s) | 15 x 9, format 2: ALL ZERO | at 0x95f069000
+lens 100: what the program's shaders write into, copied back from the card: 15 x 9 (copy 1, 106.5 s) | 15 x 9, format 2: ALL ZERO | at 0x95f06a000
+lens 101: what the program's shaders write into, copied back from the card: 15 x 9 (copy 1, 106.5 s) | 15 x 9, format 2: ALL ZERO | at 0x95f06b000
+lens 102: what the program's shaders write into, copied back from the card: 64 x 4 (copy 1, 106.5 s) | 64 x 4, format 42: ALL ZERO | at 0x98caa1000
+lens 103: what the program's shaders wrote, copied back from the card: a volume 33 x 33 x 33, its 33 slices side by side (copy 21, 108.6 s) | 203 x 203, format 10: 60% of its bytes not zero; shown stretched from 0.000000 (dark) to 1.116211 (bright); red 0 to 0.980469; green 0 to 1.01562; blue 0 to 1.11621; alpha 0 to 1 | at 0x95dda0000
+lens 104: what the program's shaders write into, copied back from the card: 16 x 16 (copy 1, 108.6 s) | 16 x 16, format 57: ALL ZERO | at 0xaf3140000
+lens 105: what the program's shaders write into, copied back from the card: 128 x 4 (copy 1, 108.6 s) | 128 x 4, format 42: ALL ZERO | at 0x98caaa000
+lens 106: what the program's shaders write into, copied back from the card: 40 x 23 (copy 1, 108.6 s) | 40 x 23, format 42: ALL ZERO | at 0x97baff000
+lens 107: what the program's shaders write into, copied back from the card: 40 x 23 (copy 1, 108.6 s) | 40 x 23, format 41: ALL ZERO | at 0x977a6f000
+lens 108: what the program's shaders write into, copied back from the card: 40 x 23 (copy 1, 108.6 s) | 40 x 23, format 41: ALL ZERO | at 0x97aaad000
+lens 109: what the program's shaders wrote, copied back from the card: a volume 33 x 33 x 33, its 33 slices side by side (copy 22, 110.7 s) | 203 x 203, format 10: 60% of its bytes not zero; shown stretched from 0.000000 (dark) to 1.116211 (bright); red 0 to 0.980469; green 0 to 1.01562; blue 0 to 1.11621; alpha 0 to 1 | at 0x95dda0000
+lens 110: what the program's shaders write into, copied back from the card: 40 x 23 (copy 1, 110.7 s) | 40 x 23, format 42: ALL ZERO | at 0x97c97e000
+lens 111: what the program's shaders write into, copied back from the card: 256 x 4 (copy 1, 110.7 s) | 256 x 4, format 42: ALL ZERO | at 0x98cabb000
+lens 112: what the program's shaders write into, copied back from the card: 32 x 32 (copy 1, 110.7 s) | 32 x 32, format 10: ALL ZERO | at 0x9924b8000
+lens 113: what the program's shaders write into, copied back from the card: 32 x 32 (copy 1, 110.7 s) | 32 x 32, format 10: ALL ZERO | at 0x9924c6000
+lens 114: what the program's shaders draw into, copied back from the card: 32 x 32 (copy 1, 110.7 s) | 32 x 32, format 61: ALL ZERO | at 0x995660000
+lens 115: what the program's shaders wrote, copied back from the card: a volume 33 x 33 x 33, its 33 slices side by side (copy 23, 112.7 s) | 203 x 203, format 10: 60% of its bytes not zero; shown stretched from 0.000000 (dark) to 1.116211 (bright); red 0 to 0.980469; green 0 to 1.01562; blue 0 to 1.11621; alpha 0 to 1 | at 0x95dda0000
+lens 116: what the program's shaders write into, copied back from the card: 32 x 32 (copy 1, 112.7 s) | 32 x 32, format 3: ALL ZERO | at 0xb1bc40000
+lens 117: what the program's shaders write into, copied back from the card: 32 x 32 (copy 1, 112.7 s) | 32 x 32, format 17: ALL ZERO | at 0xb1bc70000
+lens 118: what the program's shaders write into, copied back from the card: 32 x 32 (copy 1, 112.7 s) | 32 x 32, format 42: ALL ZERO | at 0xad7630000
+lens 119: what the program's shaders write into, copied back from the card: 80 x 45 (copy 1, 112.7 s) | 80 x 45, format 62: ALL ZERO | at 0xb3c430000
+lens 120: what the program's shaders draw into, copied back from the card: 80 x 45 (copy 1, 112.7 s) | 80 x 45, format 61: ALL ZERO | at 0xb09920000
+lens 121: what the program's shaders wrote, copied back from the card: a volume 33 x 33 x 33, its 33 slices side by side (copy 24, 118.4 s) | 203 x 203, format 10: 60% of its bytes not zero; shown stretched from 0.000000 (dark) to 1.116211 (bright); red 0 to 0.980469; green 0 to 1.01562; blue 0 to 1.11621; alpha 0 to 1 | at 0x95dda0000
+lens 122: what the program's shaders draw into, copied back from the card: 80 x 45 (copy 1, 118.4 s) | 80 x 45, format 61: ALL ZERO | at 0xb09930000
+lens 123: what the program's shaders write into, copied back from the card: 80 x 45 (copy 1, 118.4 s) | 80 x 45, format 62: ALL ZERO | at 0xb3c440000
+lens 124: what the program's shaders write into, copied back from the card: 80 x 46 (copy 1, 118.4 s) | 80 x 46, format 42: ALL ZERO | at 0xae4bf0000
+lens 125: what the program's shaders draw into, copied back from the card: 64 x 64 (copy 1, 118.4 s) | 64 x 64, format 61: ALL ZERO | at 0x982cc0000
+lens 126: what the program's shaders draw into, copied back from the card: 64 x 64 (copy 1, 118.4 s) | 64 x 64, format 61: ALL ZERO | at 0x982cd0000
+lens 127: what the program's shaders wrote, copied back from the card: a volume 33 x 33 x 33, its 33 slices side by side (copy 25, 120.4 s) | 203 x 203, format 10: 60% of its bytes not zero; shown stretched from 0.000000 (dark) to 1.116211 (bright); red 0 to 0.980469; green 0 to 1.01562; blue 0 to 1.11621; alpha 0 to 1 | at 0x95dda0000
+lens 128: what the program's shaders draw into, copied back from the card: 64 x 64 (copy 1, 120.4 s) | 64 x 64, format 61: ALL ZERO | at 0x982ce0000
+lens 129: what the program's shaders draw into, copied back from the card: 64 x 64 (copy 1, 120.4 s) | 64 x 64, format 61: ALL ZERO | at 0x982cf0000
+lens 130: what the program's shaders draw into, copied back from the card: 64 x 64 (copy 1, 120.4 s) | 64 x 64, format 61: ALL ZERO | at 0x982d00000
+lens 131: what the program's shaders draw into, copied back from the card: 64 x 64 (copy 1, 120.4 s) | 64 x 64, format 61: ALL ZERO | at 0x982d10000
+lens 132: what the program's shaders draw into, copied back from the card: 64 x 64 (copy 1, 120.4 s) | 64 x 64, format 61: ALL ZERO | at 0x982d20000
