@@ -20453,6 +20453,9 @@ std::string layer_line(int index) {
     return line;
 }
 
+// Filled by the readings between two looks (the end of look()), said in the next look's mode line.
+unsigned g_modes_seen = 0, g_mode_readings = 0, g_asked_changes = 0;
+
 void look() {
     const std::uintptr_t image = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     // The reading was made on one program file. Two of its instructions, as read: the set-up's write of the switch
@@ -20574,7 +20577,22 @@ void look() {
             }
             get(image + 0x98f828c, choice);
             get(image + 0x9df77c0, ended_by_choice);
-            char state[760];
+            // The colour the event keeps (image+0x7bd568c: made by its begin from three numbers, full opacity), and
+            // what the readings between the last two looks saw.
+            std::uint32_t event_colour = 0;
+            get(image + 0x7bd568c, event_colour);
+            std::string modes;
+            for (int k = 0; k < 32; ++k) {
+                if (g_modes_seen & (1u << k)) {
+                    modes += (modes.empty() ? "" : ",") + std::to_string(k);
+                }
+            }
+            char between[200];
+            std::snprintf(between, sizeof(between),
+                          "; the event's colour 0x%08x; between the last two looks (read every few milliseconds) modes %s, "
+                          "\"has asked\" changed %u time(s)",
+                          event_colour, modes.empty() ? "-" : modes.c_str(), g_asked_changes);
+            char state[1000];
             std::snprintf(state, sizeof(state),
                           "the module of the third view-drawer: mode %d (it draws a view with FSR in mode 5), on-switch %u, "
                           "the byte at 0x7453ebd %u; leaving the mode asked: 0x7453f08 %u, 0x7453f09 %u; the words that must "
@@ -20587,6 +20605,7 @@ void look() {
                           static_cast<unsigned long long>(enter_b), event_held, event_asked,
                           screens ? "there" : "not there", screen_name, screen_48, screen_states[0], screen_states[1],
                           screen_states[2], screen_states[3], choice, ended_by_choice);
+            std::strncat(state, between, sizeof(state) - std::strlen(state) - 1);
             if (last_mode != state) {
                 last_mode = state;
                 logf("[video look] %.1f s: %s\n", now, state);
@@ -20644,7 +20663,33 @@ void look() {
             logf("[video look] %.1f s: as before (%s)\n", now, head);
             ++lines;
         }
-        Sleep(1000);
+        // Between two looks the mode number and the event's "has asked" byte are read again and again from beside
+        // the program (ExCorvus, 2026-12-03: "maybe the entire video is drawn by FSR switching modes?"): the modes seen
+        // and how often "has asked" changed in that second are said in the next look's line, so that a mode held
+        // for less than a second is not missed. Only two of the program's bytes are read; nothing is called.
+        {
+            const DWORD until = GetTickCount() + 1000;
+            unsigned seen = 0, readings = 0, changes = 0;
+            std::uint8_t asked_before = 0xff;
+            while (static_cast<LONG>(until - GetTickCount()) > 0) {
+                std::int32_t m = -1;
+                std::uint8_t asked = 0;
+                get(image + 0x7453ed0, m);
+                get(image + 0x7bd5688, asked);
+                if (m >= 0 && m < 32) {
+                    seen |= 1u << m;
+                }
+                if (asked_before != 0xff && asked != asked_before) {
+                    ++changes;
+                }
+                asked_before = asked;
+                ++readings;
+                Sleep(2);
+            }
+            g_modes_seen = seen;
+            g_mode_readings = readings;
+            g_asked_changes = changes;
+        }
     }
     logf("[video look] 6000 lines written: the look ends here\n");
 }
