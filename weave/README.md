@@ -37,9 +37,11 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 
 ## The console libraries (one DLL each, named as the game imports them)
 
-- `xmem.h` / `xmem.cpp` → `xmem.dll`. The console's memory library: 64 KiB physical pages, address ranges the
-  pages are mapped into, committed memory. Keeps a record of every region with the flags the game asked for. Writes
-  bytes into physical pages named by their entries, for the storage library (`whiwhi_xmem_write_pages`).
+- `xmem.h` / `xmem.cpp` → `xmem.dll`. The console's memory library, straight into Windows' own memory calls
+  (VirtualAlloc2, placeholders, section views, VirtualFree, VirtualQuery). Keeps only what Windows has no word for:
+  the program's 64 KiB page numbers, and the ranges they are mapped into with the protection the program named
+  (`whiwhi_xmem_page_ranges`). Writes bytes into physical pages named by their entries, for the storage library
+  (`whiwhi_xmem_write_pages`).
 - `xmem_start.cpp` (in `xmem.dll`) — the memory library's start-up moment, which Windows runs before the program's
   first instruction when the program is the process's own program. For a program made for the Windows console (it
   exports its allocation routines) it attaches the fault report and the weave's own answers there; in the boot
