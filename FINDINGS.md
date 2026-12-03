@@ -10324,3 +10324,15 @@ ExCorvus: "Yes, read it". Reading: the last part of [docs/readings/2026-12-03-wh
 
 - The events belong to one object made at start-up (0xa9ec928); the colour event is its kind 3. It is ended (which asks to leave mode 2) by fn 0x5bbef50 with 1, called from fn 0x28bbf90 (unless the number at 0x98f828c is 12) and from fn 0x2afc890, a state machine handed a name number (states 0 to 9); and by fn 0x3ce15f0, by its shape a command of the game's scripts.
 - In the start of 14:16 none of them ended it. Which one does it on the console after the A prompt is not in the file. Nothing built.
+
+## 2026-12-03 - port start 14:32: a fault inside AMD's Vulkan driver library at 161.8 s (written first, safety rule 6)
+
+- A read at 0xffffffff00000008 on thread 3112, at 161.837 s, inside AMD's Vulkan driver library (amdvlk64.dll by the stack words). The process ended there; the log ends at 162.9 s. Whether the driver or the machine failed beyond the process is not in the log; ExCorvus went on working on the PC afterwards. Not read further (rule B).
+
+## 2026-12-03 - mode 2 is left for the first time; the colour event's end asks (port start 14:32)
+
+ExCorvus: "i started". Run: [runs/2026-12-03-1432-port](runs/2026-12-03-1432-port/README.md). Whiwhi 774afbf.
+
+- The named screens' machine is there from 13.3 s (states 3 3 7 7); it is given the name 0x5b5eeffe at 86.4 s and moves through its states to 2 3 4 7 (113.5 s). The number at 0x98f828c goes 0, 1, 3, 13, 0; never 12.
+- **At 160.5 s the module is in mode 0: the colour event's end has asked** (0x7bd5688 is 1). The first start of the day in which mode 2 ends. Mode 5 is not seen before the fault 1.3 s later.
+- Whether A was pressed, and when, is not in the log. Which of the three ways ended the event is not in the look (0x9df77c0 stayed 0, so not fn 0x28bbf90).
