@@ -1,17 +1,25 @@
 // xmem.dll implementation. See xmem.h.
 //
-// How it sits on Windows:
-//   - Physical pages are 64 KiB pieces of pagefile-backed sections, created 256 MiB at a time.
-//   - A range for pages is a Windows placeholder reservation. Mapping a page splits a 64 KiB placeholder out of
-//     it and replaces that with a view of the page; unmapping turns the view back into a placeholder and merges
-//     it with its free neighbours. Each page is its own view, so changing one page never disturbs another.
-//   - Committed regions and XMemAlloc allocations are ordinary committed memory.
-//   - All of it lies below 1 TiB, where the Windows console's memory lies, and above 4 GiB, which stays for what has
-//     32-bit addresses (below_the_line). Built 2026-12-01 15:16
-//     (27e2d17), taken out after the driver timeout of 15:17 (c13bc5f), and put back the same night: the timeout came
-//     from the graphics library, which took the program's memory over as kinds of memory the driver had not named
-//     for it and, when refused, gave the graphics card a second memory of its own each time (FINDINGS, "the second
-//     memory"). In that start no C++ exception was thrown and the program reached its first upscaler dispatch.
+// The console's memory library is Windows' own memory calls with the console's words on them (ExCorvus, 2026-12-03:
+// "the console is windows"; "we need to teach it to use the correct xmem too"; "Straight into Windows"). Each call
+// goes into the Windows call it is. What the library keeps is only what Windows has no word for:
+//   - The program's page numbers. The program keeps a physical page's number in 21 bits; Windows has no such number.
+//     Each page is a 64 KiB piece of a pagefile-backed section, the sections made 256 MiB at a time.
+//   - The ranges pages are mapped into. A range for pages is a Windows placeholder reservation. Mapping a page splits a
+//     64 KiB placeholder out of it and replaces that with a view of the page; unmapping turns the view back into a
+//     placeholder and merges it with its free neighbours. Each page is its own view, so changing one page never
+//     disturbs another. Kept with each range: the protection the program named for it, graphics bits included, which
+//     desktop Windows has no place for (the Direct3D 12 library's view of the program's page table picks its ranges by
+//     it).
+// Placeholders, committed memory and XMemAlloc allocations are Windows' alone: no record of them is kept here, and
+// VirtualFree and XMemVirtualQuery are Windows' answers for them. Nothing is counted inside a call (AGENTS.md rule 13).
+//
+// All of it lies below 1 TiB, where the Windows console's memory lies, and above 4 GiB, which stays for what has
+// 32-bit addresses (below_the_line). Built 2026-12-01 15:16 (27e2d17), taken out after the driver timeout of 15:17
+// (c13bc5f), and put back the same night: the timeout came from the graphics library, which took the program's memory
+// over as kinds of memory the driver had not named for it and, when refused, gave the graphics card a second memory of
+// its own each time (FINDINGS, "the second memory"). In that start no C++ exception was thrown and the program reached
+// its first upscaler dispatch.
 #include "xmem.h"
 #include "own_log.hpp"
 
@@ -69,18 +77,14 @@ struct PhysicalPage {
     std::uint32_t views = 0;
 };
 
-struct Region {
+// A range pages are mapped into.
+struct PageRange {
     std::uint64_t base = 0;
     std::uint64_t bytes = 0;
-    unsigned long kind = 0;
-    unsigned long type = 0;
-    unsigned long protect = 0;
-    std::uint64_t attributes = 0;
-    // WHIWHI_XMEM_PAGES only:
-    DWORD access = PAGE_NOACCESS;
+    unsigned long protect = 0;                           // as the program named it, graphics bits included
+    DWORD access = PAGE_NOACCESS;                        // the part of it Windows takes
     std::vector<std::uint32_t> page;                     // per 64 KiB step: the page mapped there, 0 = none
     std::map<std::uint64_t, std::uint64_t> placeholders; // first step -> one past the last, as Windows has them
-    std::uint64_t mapped = 0;
 };
 
 struct State {
@@ -89,9 +93,7 @@ struct State {
     std::vector<void*> windows; // per slab: its whole memory mapped once, for writes by entry (whiwhi_xmem_write_pages)
     std::vector<PhysicalPage> pages; // index = page number - 1
     std::vector<std::uint32_t> free_pages;
-    std::map<std::uint64_t, Region> regions; // by base address
-    WhiwhiXmemStatistics stats{};
-    unsigned notes = 0;
+    std::map<std::uint64_t, PageRange> ranges; // by base address
 };
 
 State& state() {
@@ -104,9 +106,11 @@ struct Guard {
     ~Guard() { ReleaseSRWLockExclusive(&state().lock); }
 };
 
+std::atomic<unsigned> g_notes{0};
+
 void note(const char* format, ...) {
-    State& s = state();
-    if (s.notes >= kMaxNotes) {
+    const unsigned n = g_notes.fetch_add(1);
+    if (n >= kMaxNotes) {
         return;
     }
     char text[512];
@@ -115,12 +119,12 @@ void note(const char* format, ...) {
     std::vsnprintf(text, sizeof(text), format, args);
     va_end(args);
     whiwhi::weave::log_line("[xmem] %s\n", text);
-    if (++s.notes == kMaxNotes) {
+    if (n + 1 == kMaxNotes) {
         whiwhi::weave::log_line("[xmem] further notes are not printed\n");
     }
 }
 
-// WHIWHI_XMEM_TRACE=1 logs every call with its arguments (diagnostic boots), uncapped.
+// WHIWHI_XMEM_TRACE=1 logs every XMemVirtualAlloc with its arguments (diagnostic boots), uncapped.
 bool trace() {
     static const bool on = [] {
         char v[8] = {};
@@ -190,7 +194,6 @@ bool add_slab() {
     for (std::uint32_t i = kSlabPages; i-- > 0;) {
         s.free_pages.push_back(first + i); // the lowest number is handed out first
     }
-    s.stats.pages_capacity = s.pages.size();
     return true;
 }
 
@@ -226,7 +229,6 @@ void view_gone(std::uint32_t number) {
     State& s = state();
     PhysicalPage& page = s.pages[number - 1];
     --page.views;
-    --s.stats.views;
     if (page.views == 0 && !page.allocated) {
         s.free_pages.push_back(number);
     }
@@ -235,7 +237,6 @@ void view_gone(std::uint32_t number) {
 int allocate_pages(unsigned long long* count, unsigned long long* entries) {
     State& s = state();
     if (!count || (*count != 0 && !entries)) {
-        ++s.stats.refused;
         note("XMemAllocatePhysicalPages was given no place for its result");
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
@@ -243,7 +244,6 @@ int allocate_pages(unsigned long long* count, unsigned long long* entries) {
     const std::uint64_t wanted = *count;
     if (wanted > kMaxPages) {
         *count = 0;
-        ++s.stats.refused;
         note("XMemAllocatePhysicalPages was asked for %llu pages, more than can be named", wanted);
         SetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
@@ -252,7 +252,6 @@ int allocate_pages(unsigned long long* count, unsigned long long* entries) {
         if (!add_slab()) {
             const DWORD error = GetLastError();
             *count = 0;
-            ++s.stats.refused;
             note("XMemAllocatePhysicalPages: Windows has no memory for %llu more pages (error %lu)",
                  wanted - s.free_pages.size(), error);
             SetLastError(error);
@@ -270,7 +269,6 @@ int allocate_pages(unsigned long long* count, unsigned long long* entries) {
                 s.free_pages.push_back(taken);
             }
             *count = 0;
-            ++s.stats.host_failures;
             note("XMemAllocatePhysicalPages: a page could not be cleared (error %lu)", error);
             SetLastError(error);
             return 0;
@@ -280,14 +278,12 @@ int allocate_pages(unsigned long long* count, unsigned long long* entries) {
         page.allocated = true;
         entries[i] = static_cast<std::uint64_t>(number) << 4;
     }
-    s.stats.pages_allocated += wanted;
     return 1;
 }
 
 int free_pages(unsigned long long count, const unsigned long long* entries) {
     State& s = state();
     if (count != 0 && !entries) {
-        ++s.stats.refused;
         note("XMemFreePhysicalPages was given no entries");
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
@@ -301,13 +297,11 @@ int free_pages(unsigned long long count, const unsigned long long* entries) {
         }
         PhysicalPage& page = s.pages[number - 1];
         page.allocated = false;
-        --s.stats.pages_allocated;
         if (page.views == 0) {
             s.free_pages.push_back(number);
         }
     }
     if (unknown) {
-        ++s.stats.refused;
         note("XMemFreePhysicalPages: %llu of %llu entries name no allocated page", unknown, count);
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
@@ -315,57 +309,40 @@ int free_pages(unsigned long long count, const unsigned long long* entries) {
     return 1;
 }
 
-// ---- Region records ---------------------------------------------------------------------------------------
+// ---- Ranges for pages ---------------------------------------------------------------------------------------
 
-Region* find_region(std::uint64_t address) {
-    auto& regions = state().regions;
-    auto it = regions.upper_bound(address);
-    if (it == regions.begin()) {
+// Under the lock.
+PageRange* find_range(std::uint64_t address) {
+    auto& ranges = state().ranges;
+    auto it = ranges.upper_bound(address);
+    if (it == ranges.begin()) {
         return nullptr;
     }
     --it;
     return address - it->second.base < it->second.bytes ? &it->second : nullptr;
 }
 
-// Windows just handed out [base, base + bytes), so a record that overlaps it describes memory that is gone.
-void drop_stale_records(std::uint64_t base, std::uint64_t bytes) {
+// Under the lock. Windows just handed out [base, base + bytes), so a range on record that overlaps it describes
+// memory that is gone.
+void drop_stale_ranges(std::uint64_t base, std::uint64_t bytes) {
     State& s = state();
-    auto it = s.regions.lower_bound(base);
-    if (it != s.regions.begin()) {
+    auto it = s.ranges.lower_bound(base);
+    if (it != s.ranges.begin()) {
         auto before = std::prev(it);
         if (before->second.base + before->second.bytes > base) {
             it = before;
         }
     }
-    while (it != s.regions.end() && it->second.base < base + bytes) {
-        ++s.stats.host_failures;
-        note("the record of the region at 0x%llx was out of date and is dropped", it->second.base);
-        it = s.regions.erase(it);
-    }
-}
-
-// Takes [at, at + bytes) out of a placeholder record, keeping what is left of it on either side.
-void carve(Region* from, std::uint64_t at, std::uint64_t bytes) {
-    State& s = state();
-    const Region rest = *from;
-    s.regions.erase(rest.base);
-    if (at > rest.base) {
-        Region left = rest;
-        left.bytes = at - rest.base;
-        s.regions[left.base] = left;
-    }
-    if (at + bytes < rest.base + rest.bytes) {
-        Region right = rest;
-        right.base = at + bytes;
-        right.bytes = rest.base + rest.bytes - right.base;
-        s.regions[right.base] = right;
+    while (it != s.ranges.end() && it->second.base < base + bytes) {
+        note("the record of the range for pages at 0x%llx was out of date and is dropped", it->second.base);
+        it = s.ranges.erase(it);
     }
 }
 
 // The low byte of the image's protection is the processor's access. PAGE_NOCACHE and PAGE_WRITECOMBINE next to it
 // say how the processor writes the memory; Windows takes them as they are, for committed memory and for mapped
 // pages (measured on the user's PC, 2026-11-26). The graphics bits above them are refused by desktop Windows
-// ("not supported"), so they are kept in the region record only.
+// ("not supported"); for a range for pages they are kept with the range.
 bool access_of(unsigned long protect, DWORD& access) {
     switch (protect & 0xFF) {
     case PAGE_NOACCESS:
@@ -382,7 +359,6 @@ bool access_of(unsigned long protect, DWORD& access) {
 
 void* refuse_virtual_alloc(DWORD error, const char* why, void* address, unsigned long long size, unsigned long type,
                            unsigned long attributes, unsigned long protect) {
-    ++state().stats.refused;
     note("XMemVirtualAlloc(address %p, size 0x%llx, type 0x%lx, attributes 0x%lx, protect 0x%lx) %s (error %lu)",
          address, size, type, attributes, protect, why, error);
     SetLastError(error);
@@ -391,7 +367,6 @@ void* refuse_virtual_alloc(DWORD error, const char* why, void* address, unsigned
 
 void* virtual_alloc(void* address, unsigned long long size, unsigned long type, unsigned long attributes,
                     unsigned long protect) {
-    State& s = state();
     const unsigned long mode = type & kPageModes;
     const unsigned long what = type & ~kPageModes;
     const std::uint64_t at = address_of(address);
@@ -405,65 +380,63 @@ void* virtual_alloc(void* address, unsigned long long size, unsigned long type, 
                                     type, attributes, protect);
     }
 
-    Region region;
-    region.type = type;
-    region.protect = protect;
-    region.attributes = attributes;
-    region.access = access;
-
-    const bool placeholder = !address && mode == 0 && what == (MEM_RESERVE | MEM_RESERVE_PLACEHOLDER);
-    const bool pages = !address && mode == MEM_64K_PAGES && what == MEM_RESERVE;
-    if (placeholder || pages) {
-        region.bytes = round_up(size, kPage);
-        void* base = below_the_line(region.bytes, MEM_RESERVE | MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS, 0);
+    // A placeholder range: Windows' own, which the program splits and replaces itself.
+    if (!address && mode == 0 && what == (MEM_RESERVE | MEM_RESERVE_PLACEHOLDER)) {
+        void* base = below_the_line(round_up(size, kPage), MEM_RESERVE | MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS, 0);
         if (!base) {
             return refuse_virtual_alloc(GetLastError(), "could not be reserved", address, size, type, attributes,
                                         protect);
         }
-        region.base = address_of(base);
-        region.kind = placeholder ? WHIWHI_XMEM_PLACEHOLDER : WHIWHI_XMEM_PAGES;
-        if (pages) {
-            region.page.assign(region.bytes / kPage, 0);
-            region.placeholders[0] = region.bytes / kPage;
-        }
-        drop_stale_records(region.base, region.bytes);
-        s.regions[region.base] = std::move(region);
         return base;
     }
 
-    if (address && mode == MEM_64K_PAGES && what == (MEM_RESERVE | MEM_REPLACE_PLACEHOLDER)) {
-        region.bytes = round_up(size, kPage);
-        Region* parent = find_region(at);
-        MEMORY_BASIC_INFORMATION info{};
-        if (!parent || parent->kind != WHIWHI_XMEM_PLACEHOLDER || at + region.bytes > parent->base + parent->bytes ||
-            !VirtualQuery(address, &info, sizeof(info)) || info.State != MEM_RESERVE ||
-            info.AllocationBase != address || info.RegionSize != region.bytes) {
-            return refuse_virtual_alloc(ERROR_INVALID_ADDRESS, "does not name exactly one placeholder", address, size,
-                                        type, attributes, protect);
+    // A range for pages: a Windows placeholder that the pages' views replace step by step.
+    const bool pages = !address && mode == MEM_64K_PAGES && what == MEM_RESERVE;
+    const bool replace = address && mode == MEM_64K_PAGES && what == (MEM_RESERVE | MEM_REPLACE_PLACEHOLDER);
+    if (pages || replace) {
+        const std::uint64_t bytes = round_up(size, kPage);
+        std::uint64_t base = at;
+        if (pages) {
+            void* reserved = below_the_line(bytes, MEM_RESERVE | MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS, 0);
+            if (!reserved) {
+                return refuse_virtual_alloc(GetLastError(), "could not be reserved", address, size, type, attributes,
+                                            protect);
+            }
+            base = address_of(reserved);
         }
-        region.base = at;
-        region.kind = WHIWHI_XMEM_PAGES;
-        region.page.assign(region.bytes / kPage, 0);
-        region.placeholders[0] = region.bytes / kPage;
-        carve(parent, at, region.bytes);
-        s.regions[region.base] = std::move(region);
-        return address;
+        Guard guard;
+        if (pages) {
+            drop_stale_ranges(base, bytes);
+        } else {
+            // Windows says whether the address is exactly one placeholder of that size; one that is already a range
+            // for pages is not a placeholder any more.
+            MEMORY_BASIC_INFORMATION info{};
+            if ((at % kPage) != 0 || find_range(at) || !VirtualQuery(address, &info, sizeof(info)) ||
+                info.State != MEM_RESERVE || info.AllocationBase != address || info.RegionSize != bytes) {
+                return refuse_virtual_alloc(ERROR_INVALID_ADDRESS, "does not name exactly one placeholder", address,
+                                            size, type, attributes, protect);
+            }
+        }
+        PageRange& range = state().ranges[base];
+        range = PageRange{};
+        range.base = base;
+        range.bytes = bytes;
+        range.protect = protect;
+        range.access = access;
+        range.page.assign(bytes / kPage, 0);
+        range.placeholders[0] = bytes / kPage;
+        return pointer_of(base);
     }
 
+    // Committed memory: Windows' own.
     if (!address && (mode == MEM_64K_PAGES || mode == MEM_LARGE_PAGES) &&
         (what == MEM_COMMIT || what == (MEM_RESERVE | MEM_COMMIT))) {
         const std::uint64_t alignment = mode == MEM_LARGE_PAGES ? kLargePage : kPage;
-        region.bytes = round_up(size, alignment);
-        void* base = below_the_line(region.bytes, MEM_RESERVE | MEM_COMMIT, access, alignment);
+        void* base = below_the_line(round_up(size, alignment), MEM_RESERVE | MEM_COMMIT, access, alignment);
         if (!base) {
             return refuse_virtual_alloc(GetLastError(), "could not be committed", address, size, type, attributes,
                                         protect);
         }
-        region.base = address_of(base);
-        region.kind = WHIWHI_XMEM_COMMITTED;
-        drop_stale_records(region.base, region.bytes);
-        s.stats.bytes_committed += region.bytes;
-        s.regions[region.base] = std::move(region);
         return base;
     }
 
@@ -471,63 +444,58 @@ void* virtual_alloc(void* address, unsigned long long size, unsigned long type, 
                                 attributes, protect);
 }
 
-// ---- Mapping pages ----------------------------------------------------------------------------------------
+// ---- Mapping pages (under the lock) -------------------------------------------------------------------------
 
-void merge_placeholders(Region& region, std::uint64_t step) {
-    auto it = region.placeholders.find(step);
-    if (it == region.placeholders.end()) {
+void merge_placeholders(PageRange& range, std::uint64_t step) {
+    auto it = range.placeholders.find(step);
+    if (it == range.placeholders.end()) {
         return;
     }
     std::uint64_t first = it->first;
     std::uint64_t last = it->second;
     auto from = it;
     auto to = std::next(it);
-    if (it != region.placeholders.begin() && std::prev(it)->second == first) {
+    if (it != range.placeholders.begin() && std::prev(it)->second == first) {
         from = std::prev(it);
         first = from->first;
     }
-    if (to != region.placeholders.end() && to->first == last) {
+    if (to != range.placeholders.end() && to->first == last) {
         last = to->second;
         ++to;
     }
     if (std::next(from) == to) {
         return; // no free neighbour
     }
-    if (!VirtualFree(pointer_of(region.base + first * kPage), (last - first) * kPage,
+    if (!VirtualFree(pointer_of(range.base + first * kPage), (last - first) * kPage,
                      MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS)) {
-        ++state().stats.host_failures;
-        note("placeholders at 0x%llx could not be merged (error %lu)", region.base + first * kPage, GetLastError());
+        note("placeholders at 0x%llx could not be merged (error %lu)", range.base + first * kPage, GetLastError());
         return;
     }
-    region.placeholders.erase(from, to);
-    region.placeholders[first] = last;
+    range.placeholders.erase(from, to);
+    range.placeholders[first] = last;
 }
 
-bool unmap_step(Region& region, std::uint64_t step, bool merge) {
-    State& s = state();
-    void* at = pointer_of(region.base + step * kPage);
+bool unmap_step(PageRange& range, std::uint64_t step, bool merge) {
+    void* at = pointer_of(range.base + step * kPage);
     if (!UnmapViewOfFile2(GetCurrentProcess(), at, MEM_PRESERVE_PLACEHOLDER)) {
-        ++s.stats.host_failures;
         note("the page at %p could not be unmapped (error %lu)", at, GetLastError());
         return false;
     }
-    const std::uint32_t number = region.page[step];
-    region.page[step] = 0;
-    --region.mapped;
+    const std::uint32_t number = range.page[step];
+    range.page[step] = 0;
     view_gone(number);
-    region.placeholders[step] = step + 1;
+    range.placeholders[step] = step + 1;
     if (merge) {
-        merge_placeholders(region, step);
+        merge_placeholders(range, step);
     }
     return true;
 }
 
-bool map_step(Region& region, std::uint64_t step, std::uint32_t number) {
+bool map_step(PageRange& range, std::uint64_t step, std::uint32_t number) {
     State& s = state();
-    void* at = pointer_of(region.base + step * kPage);
-    auto it = region.placeholders.upper_bound(step);
-    if (it == region.placeholders.begin() || std::prev(it)->second <= step) {
-        ++s.stats.host_failures;
+    void* at = pointer_of(range.base + step * kPage);
+    auto it = range.placeholders.upper_bound(step);
+    if (it == range.placeholders.begin() || std::prev(it)->second <= step) {
         note("no placeholder is on record for %p", at);
         return false;
     }
@@ -536,46 +504,42 @@ bool map_step(Region& region, std::uint64_t step, std::uint32_t number) {
     const std::uint64_t last = it->second;
     if (last - first > 1) {
         if (!VirtualFree(at, kPage, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER)) {
-            ++s.stats.host_failures;
             note("the placeholder at %p could not be split (error %lu)", at, GetLastError());
             return false;
         }
-        region.placeholders.erase(it);
+        range.placeholders.erase(it);
         if (step > first) {
-            region.placeholders[first] = step;
+            range.placeholders[first] = step;
         }
-        region.placeholders[step] = step + 1;
+        range.placeholders[step] = step + 1;
         if (step + 1 < last) {
-            region.placeholders[step + 1] = last;
+            range.placeholders[step + 1] = last;
         }
     }
     if (!MapViewOfFile3(slab_of(number), GetCurrentProcess(), at, offset_of(number), kPage, MEM_REPLACE_PLACEHOLDER,
-                        region.access, nullptr, 0)) {
-        ++s.stats.host_failures;
+                        range.access, nullptr, 0)) {
         note("a page could not be mapped at %p (error %lu)", at, GetLastError());
-        merge_placeholders(region, step);
+        merge_placeholders(range, step);
         return false;
     }
-    region.placeholders.erase(step);
-    region.page[step] = number;
-    ++region.mapped;
+    range.placeholders.erase(step);
+    range.page[step] = number;
     PhysicalPage& page = s.pages[number - 1];
     ++page.views;
     page.dirty = true;
-    ++s.stats.views;
     return true;
 }
 
 // Makes one 64 KiB step show the given page (0 = nothing).
-bool set_step(Region& region, std::uint64_t step, std::uint32_t number) {
-    const std::uint32_t current = region.page[step];
+bool set_step(PageRange& range, std::uint64_t step, std::uint32_t number) {
+    const std::uint32_t current = range.page[step];
     if (current == number) {
         return true;
     }
-    if (current && !unmap_step(region, step, number == 0)) {
+    if (current && !unmap_step(range, step, number == 0)) {
         return false;
     }
-    return number == 0 || map_step(region, step, number);
+    return number == 0 || map_step(range, step, number);
 }
 
 bool entry_is_mappable(std::uint64_t entry) {
@@ -584,28 +548,25 @@ bool entry_is_mappable(std::uint64_t entry) {
 }
 
 void* map_pages(void* address, unsigned long long count, const unsigned long long* entries) {
-    State& s = state();
     const std::uint64_t at = address_of(address);
     // The run may cross from one range for pages into the next one that lies directly behind it (an image maps
     // one run over two neighbouring pieces of a split placeholder range); every step must be in such a range.
     bool inside = (at % kPage) == 0;
     for (std::uint64_t i = 0; inside && i < count;) {
-        const Region* region = find_region(at + i * kPage);
-        if (!region || region->kind != WHIWHI_XMEM_PAGES) {
+        const PageRange* range = find_range(at + i * kPage);
+        if (!range) {
             inside = false;
             break;
         }
-        i += (region->base + region->bytes - (at + i * kPage)) / kPage;
+        i += (range->base + range->bytes - (at + i * kPage)) / kPage;
     }
     if (!inside) {
-        ++s.stats.refused;
         note("XMemMapPhysicalPages(address %p, %llu pages) is not inside ranges for pages", address, count);
         SetLastError(ERROR_INVALID_ADDRESS);
         return nullptr;
     }
     for (std::uint64_t i = 0; entries && i < count; ++i) {
         if (!entry_is_mappable(entries[i])) {
-            ++s.stats.refused;
             note("XMemMapPhysicalPages(address %p): entry %llu (0x%llx) names no allocated page", address, i,
                  entries[i]);
             SetLastError(ERROR_INVALID_PARAMETER);
@@ -614,9 +575,9 @@ void* map_pages(void* address, unsigned long long count, const unsigned long lon
     }
     for (std::uint64_t i = 0; i < count; ++i) {
         const std::uint64_t step_at = at + i * kPage;
-        Region* region = find_region(step_at);
+        PageRange* range = find_range(step_at);
         const auto number = static_cast<std::uint32_t>(entries ? entries[i] >> 4 : 0);
-        if (!set_step(*region, (step_at - region->base) / kPage, number)) {
+        if (!set_step(*range, (step_at - range->base) / kPage, number)) {
             return nullptr;
         }
     }
@@ -624,24 +585,20 @@ void* map_pages(void* address, unsigned long long count, const unsigned long lon
 }
 
 int map_pages_scatter(void* const* addresses, unsigned long long count, const unsigned long long* entries) {
-    State& s = state();
     if (count != 0 && !addresses) {
-        ++s.stats.refused;
         note("XMemMapPhysicalPagesScatter was given no addresses");
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
     for (std::uint64_t i = 0; i < count; ++i) {
         const std::uint64_t at = address_of(addresses[i]);
-        const Region* region = (at % kPage) == 0 ? find_region(at) : nullptr;
-        if (!region || region->kind != WHIWHI_XMEM_PAGES) {
-            ++s.stats.refused;
+        const PageRange* range = (at % kPage) == 0 ? find_range(at) : nullptr;
+        if (!range) {
             note("XMemMapPhysicalPagesScatter: address %llu (%p) is not in a range for pages", i, addresses[i]);
             SetLastError(ERROR_INVALID_ADDRESS);
             return 0;
         }
         if (entries && !entry_is_mappable(entries[i])) {
-            ++s.stats.refused;
             note("XMemMapPhysicalPagesScatter: entry %llu (0x%llx) names no allocated page", i, entries[i]);
             SetLastError(ERROR_INVALID_PARAMETER);
             return 0;
@@ -649,144 +606,103 @@ int map_pages_scatter(void* const* addresses, unsigned long long count, const un
     }
     for (std::uint64_t i = 0; i < count; ++i) {
         const std::uint64_t at = address_of(addresses[i]);
-        Region* region = find_region(at);
+        PageRange* range = find_range(at);
         const auto number = static_cast<std::uint32_t>(entries ? entries[i] >> 4 : 0);
-        if (!set_step(*region, (at - region->base) / kPage, number)) {
+        if (!set_step(*range, (at - range->base) / kPage, number)) {
             return 0;
         }
     }
     return 1;
 }
 
-// ---- XMemAlloc --------------------------------------------------------------------------------------------
+// ---- XMemAlloc: Windows' committed memory -------------------------------------------------------------------
 
-void* heap_alloc(unsigned long long size, unsigned long long attributes) {
-    State& s = state();
+void* heap_alloc(unsigned long long size) {
     if (size > kLargestRequest) {
-        ++s.stats.refused;
         note("XMemAlloc was asked for 0x%llx bytes", size);
         SetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return nullptr;
     }
-    Region region;
-    region.bytes = round_up(size ? size : 1, 0x1000);
-    void* base = below_the_line(region.bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, 0);
+    void* base = below_the_line(round_up(size ? size : 1, 0x1000), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, 0);
     if (!base) {
         const DWORD error = GetLastError();
-        ++s.stats.refused;
         note("XMemAlloc: Windows has no memory for 0x%llx bytes below 1 TiB (error %lu)", size, error);
         SetLastError(error);
-        return nullptr;
     }
-    region.base = address_of(base);
-    region.kind = WHIWHI_XMEM_HEAP;
-    region.protect = PAGE_READWRITE;
-    region.attributes = attributes;
-    drop_stale_records(region.base, round_up(region.bytes, kPage));
-    s.stats.bytes_committed += region.bytes;
-    s.regions[region.base] = std::move(region);
     return base;
 }
 
-void heap_free(void* pointer, unsigned long long attributes) {
-    State& s = state();
+void heap_free(void* pointer) {
     if (!pointer) {
         return;
     }
-    const auto it = s.regions.find(address_of(pointer));
-    if (it == s.regions.end() || it->second.kind != WHIWHI_XMEM_HEAP) {
-        ++s.stats.refused;
-        note("XMemFree(%p) does not name an XMemAlloc allocation", pointer);
-        return;
-    }
-    if (it->second.attributes != attributes) {
-        note("XMemFree(%p) gives attributes 0x%llx, the allocation was made with 0x%llx", pointer, attributes,
-             it->second.attributes);
+    {
+        Guard guard;
+        if (find_range(address_of(pointer))) {
+            note("XMemFree(%p) names a range for pages; it is released through VirtualFree", pointer);
+            return;
+        }
     }
     if (!VirtualFree(pointer, 0, MEM_RELEASE)) {
-        ++s.stats.host_failures;
         note("XMemFree(%p): Windows did not release it (error %lu)", pointer, GetLastError());
-        return;
     }
-    s.stats.bytes_committed -= it->second.bytes;
-    s.regions.erase(it);
 }
 
-// ---- VirtualFree ------------------------------------------------------------------------------------------
+// ---- VirtualFree --------------------------------------------------------------------------------------------
 
-int release_pages_region(Region& region) {
-    State& s = state();
+// Under the lock.
+int release_range(PageRange& range) {
     bool ok = true;
-    for (std::uint64_t step = 0; step < region.page.size(); ++step) {
-        if (!region.page[step]) {
+    for (std::uint64_t step = 0; step < range.page.size(); ++step) {
+        if (!range.page[step]) {
             continue;
         }
-        if (UnmapViewOfFile2(GetCurrentProcess(), pointer_of(region.base + step * kPage), 0)) {
-            view_gone(region.page[step]);
+        if (UnmapViewOfFile2(GetCurrentProcess(), pointer_of(range.base + step * kPage), 0)) {
+            view_gone(range.page[step]);
         } else {
             ok = false;
         }
     }
-    for (const auto& extent : region.placeholders) {
-        if (!VirtualFree(pointer_of(region.base + extent.first * kPage), 0, MEM_RELEASE)) {
+    for (const auto& extent : range.placeholders) {
+        if (!VirtualFree(pointer_of(range.base + extent.first * kPage), 0, MEM_RELEASE)) {
             ok = false;
         }
     }
-    const std::uint64_t base = region.base;
+    const std::uint64_t base = range.base;
     if (!ok) {
-        ++s.stats.host_failures;
         note("the range for pages at 0x%llx was not released completely (error %lu)", base, GetLastError());
     }
-    s.regions.erase(base);
+    state().ranges.erase(base);
     return ok ? 1 : 0;
 }
 
 int virtual_free(void* address, unsigned long long size, unsigned long type) {
-    State& s = state();
     const std::uint64_t at = address_of(address);
-    Region* region = find_region(at);
-    if (!region) {
-        return VirtualFree(address, size, type);
-    }
-    const bool whole = at == region->base && (size == 0 || size == region->bytes);
-    switch (region->kind) {
-    case WHIWHI_XMEM_PAGES:
-        if (type == MEM_RELEASE && whole) {
-            return release_pages_region(*region);
-        }
-        ++s.stats.refused;
-        note("VirtualFree(address %p, size 0x%llx, type 0x%lx) inside a range for pages is not answered", address,
-             size, type);
-        SetLastError(ERROR_INVALID_ADDRESS);
-        return 0;
-    case WHIWHI_XMEM_COMMITTED:
-    case WHIWHI_XMEM_HEAP:
-        if (type == MEM_RELEASE && whole) {
-            if (!VirtualFree(address, 0, MEM_RELEASE)) {
-                return 0;
+    {
+        Guard guard;
+        if (PageRange* range = find_range(at)) {
+            if (type == MEM_RELEASE && at == range->base && (size == 0 || size == range->bytes)) {
+                return release_range(*range);
             }
-            s.stats.bytes_committed -= region->bytes;
-            s.regions.erase(at);
-            return 1;
+            note("VirtualFree(address %p, size 0x%llx, type 0x%lx) inside a range for pages is not answered", address,
+                 size, type);
+            SetLastError(ERROR_INVALID_ADDRESS);
+            return 0;
         }
-        break;
-    case WHIWHI_XMEM_PLACEHOLDER:
-        if (type == MEM_RELEASE) {
-            MEMORY_BASIC_INFORMATION info{};
-            if (VirtualQuery(address, &info, sizeof(info)) && info.State == MEM_RESERVE &&
-                info.AllocationBase == address && at + info.RegionSize <= region->base + region->bytes) {
-                if (!VirtualFree(address, size == info.RegionSize ? 0 : size, MEM_RELEASE)) {
-                    return 0;
-                }
-                carve(region, at, info.RegionSize);
-                return 1;
+    }
+    // The image releases what XMemVirtualAlloc gave it with that allocation's size, where Windows wants 0 (measured:
+    // Windows refuses that call, error 87). Windows says whether the size is the whole allocation.
+    if (type == MEM_RELEASE && size != 0) {
+        MEMORY_BASIC_INFORMATION info{};
+        if (VirtualQuery(address, &info, sizeof(info)) && info.AllocationBase == address &&
+            info.BaseAddress == address) {
+            const std::uint64_t whole = info.RegionSize;
+            if (size == whole || round_up(size, kPage) == whole || round_up(size, kLargePage) == whole) {
+                return VirtualFree(address, 0, MEM_RELEASE);
             }
         }
-        break;
-    default:
-        break;
     }
-    // Splits and merges of the image's own placeholders, decommits, and anything Windows should judge itself.
+    // Splits and merges of the image's own placeholders, decommits, and everything else: Windows judges.
     return VirtualFree(address, size, type);
 }
 
@@ -799,18 +715,12 @@ extern "C" {
 
 void* XMemVirtualAlloc(void* address, unsigned long long size, unsigned long type, unsigned long attributes,
                        unsigned long protect) {
-    Guard guard;
-    ++state().stats.calls_virtual_alloc;
-    if (trace()) {
-        tracef("XMemVirtualAlloc(address 0x%llx, size 0x%llx, type 0x%lx, attr 0x%lx, protect 0x%lx)\n",
-               static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(address)), size, type, attributes,
-               protect);
-    }
+    tracef("XMemVirtualAlloc(address 0x%llx, size 0x%llx, type 0x%lx, attr 0x%lx, protect 0x%lx)\n",
+           static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(address)), size, type, attributes,
+           protect);
     try {
         void* r = virtual_alloc(address, size, type, attributes, protect);
-        if (trace()) {
-            tracef("  -> 0x%llx\n", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(r)));
-        }
+        tracef("  -> 0x%llx\n", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(r)));
         return r;
     } catch (...) {
         return refuse_virtual_alloc(ERROR_NOT_ENOUGH_MEMORY, "ran out of memory for its record", address, size, type,
@@ -821,11 +731,9 @@ void* XMemVirtualAlloc(void* address, unsigned long long size, unsigned long typ
 int XMemAllocatePhysicalPages(unsigned long flags, unsigned long long* count, unsigned long long* entries) {
     (void)flags;
     Guard guard;
-    ++state().stats.calls_allocate_pages;
     try {
         return allocate_pages(count, entries);
     } catch (...) {
-        ++state().stats.refused;
         SetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
     }
@@ -833,33 +741,27 @@ int XMemAllocatePhysicalPages(unsigned long flags, unsigned long long* count, un
 
 int XMemFreePhysicalPages(unsigned long long count, const unsigned long long* entries) {
     Guard guard;
-    ++state().stats.calls_free_pages;
     try {
         return free_pages(count, entries);
     } catch (...) {
-        ++state().stats.refused;
         return 0;
     }
 }
 
 void* XMemMapPhysicalPages(void* address, unsigned long long count, const unsigned long long* entries) {
     Guard guard;
-    ++state().stats.calls_map;
     try {
         return map_pages(address, count, entries);
     } catch (...) {
-        ++state().stats.host_failures;
         return nullptr;
     }
 }
 
 int XMemMapPhysicalPagesScatter(void* const* addresses, unsigned long long count, const unsigned long long* entries) {
     Guard guard;
-    ++state().stats.calls_map_scatter;
     try {
         return map_pages_scatter(addresses, count, entries);
     } catch (...) {
-        ++state().stats.host_failures;
         return 0;
     }
 }
@@ -870,32 +772,24 @@ std::atomic<WhiwhiXmemAllocRoutine> g_alloc_routine{nullptr};
 std::atomic<WhiwhiXmemFreeRoutine> g_free_routine{nullptr};
 
 void* XMemAllocDefault(unsigned long long size, unsigned long long attributes) {
-    Guard guard;
-    ++state().stats.calls_alloc;
+    (void)attributes;
     try {
-        return heap_alloc(size, attributes);
+        return heap_alloc(size);
     } catch (...) {
-        ++state().stats.refused;
         return nullptr;
     }
 }
 
 void XMemFreeDefault(void* pointer, unsigned long long attributes) {
-    Guard guard;
-    ++state().stats.calls_free;
+    (void)attributes;
     try {
-        heap_free(pointer, attributes);
+        heap_free(pointer);
     } catch (...) {
-        ++state().stats.host_failures;
     }
 }
 
 void* XMemAlloc(unsigned long long size, unsigned long long attributes) {
     if (const WhiwhiXmemAllocRoutine routine = g_alloc_routine.load()) {
-        {
-            Guard guard;
-            ++state().stats.calls_through_image_routines;
-        }
         return routine(size, attributes);
     }
     return XMemAllocDefault(size, attributes);
@@ -903,10 +797,6 @@ void* XMemAlloc(unsigned long long size, unsigned long long attributes) {
 
 void XMemFree(void* pointer, unsigned long long attributes) {
     if (const WhiwhiXmemFreeRoutine routine = g_free_routine.load()) {
-        {
-            Guard guard;
-            ++state().stats.calls_through_image_routines;
-        }
         routine(pointer, attributes);
         return;
     }
@@ -924,11 +814,8 @@ void whiwhi_xmem_set_allocation_hooks(WhiwhiXmemAllocRoutine alloc, WhiwhiXmemFr
 }
 
 int XMemGetWorkingSetStatistics(unsigned long kind, void* statistics) {
-    Guard guard;
-    ++state().stats.calls_working_set_statistics;
     try {
         if (!statistics) {
-            ++state().stats.refused;
             return 0;
         }
         MEMORYSTATUSEX mem{};
@@ -940,106 +827,48 @@ int XMemGetWorkingSetStatistics(unsigned long kind, void* statistics) {
         q[1] = mem.ullAvailPhys;
         q[2] = mem.ullTotalPageFile;
         q[3] = mem.ullAvailPageFile;
-        note("XMemGetWorkingSetStatistics kind 0x%lx: answered with the machine's numbers "
-             "(total %llu, available %llu)\n",
+        note("XMemGetWorkingSetStatistics kind 0x%lx: answered with the machine's numbers (total %llu, available %llu)",
              kind, mem.ullTotalPhys, mem.ullAvailPhys);
         return 1;
     } catch (...) {
-        ++state().stats.host_failures;
         return 0;
     }
 }
 
 int XMemIsToolsMemAvailable(void) {
-    Guard guard;
-    ++state().stats.calls_tools_mem_available;
-    note("XMemIsToolsMemAvailable: answered yes (a PC has no reserved tools slice)\n");
+    note("XMemIsToolsMemAvailable: answered yes (a PC has no reserved tools slice)");
     return 1;
 }
 
 int XMemTransferMemory(unsigned long kind, unsigned long long bytes) {
-    Guard guard;
-    ++state().stats.calls_transfer_memory;
-    note("XMemTransferMemory kind %lu, %llu bytes: nothing to move on a PC, answered success\n", kind, bytes);
+    note("XMemTransferMemory kind %lu, %llu bytes: nothing to move on a PC, answered success", kind, bytes);
     return 1;
 }
 
 unsigned long long XMemVirtualQuery(const void* address, void* buffer, unsigned long long length) {
-    Guard guard;
-    ++state().stats.calls_virtual_query;
-    try {
-        if (!address || !buffer || length < sizeof(MEMORY_BASIC_INFORMATION)) {
-            ++state().stats.refused;
-            return 0;
-        }
-        // Prefer our own region record (it carries the console protect/type bits); fall back to Windows.
-        const auto& regions = state().regions;
-        const auto it = regions.upper_bound(reinterpret_cast<std::uint64_t>(address));
-        MEMORY_BASIC_INFORMATION mbi{};
-        if (it != regions.begin()) {
-            const Region& r = std::prev(it)->second;
-            if (reinterpret_cast<std::uint64_t>(address) >= r.base &&
-                reinterpret_cast<std::uint64_t>(address) < r.base + r.bytes) {
-                mbi.BaseAddress = reinterpret_cast<void*>(r.base);
-                mbi.AllocationBase = reinterpret_cast<void*>(r.base);
-                mbi.AllocationProtect = r.protect & 0xFF;
-                mbi.RegionSize = r.bytes - (reinterpret_cast<std::uint64_t>(address) - r.base);
-                mbi.State = (r.kind == WHIWHI_XMEM_PLACEHOLDER) ? MEM_RESERVE : MEM_COMMIT;
-                mbi.Protect = r.protect & 0xFF;
-                mbi.Type = MEM_PRIVATE;
-                std::memcpy(buffer, &mbi, sizeof(mbi));
-                return sizeof(mbi);
-            }
-        }
-        if (VirtualQuery(address, &mbi, sizeof(mbi)) == 0) {
-            return 0;
-        }
-        std::memcpy(buffer, &mbi, sizeof(mbi));
-        return sizeof(mbi);
-    } catch (...) {
-        ++state().stats.host_failures;
-        return 0;
-    }
+    return VirtualQuery(address, static_cast<PMEMORY_BASIC_INFORMATION>(buffer), static_cast<SIZE_T>(length));
 }
 
 int __stdcall whiwhi_xmem_virtual_free(void* address, unsigned long long size, unsigned long type) {
-    Guard guard;
-    ++state().stats.calls_virtual_free;
     try {
         return virtual_free(address, size, type);
     } catch (...) {
-        ++state().stats.host_failures;
         return 0;
     }
 }
 
-unsigned long long whiwhi_xmem_regions(WhiwhiXmemRegion* out, unsigned long long capacity) {
+unsigned long long whiwhi_xmem_page_ranges(WhiwhiXmemPageRange* out, unsigned long long capacity) {
     Guard guard;
-    const State& s = state();
     unsigned long long i = 0;
-    for (const auto& item : s.regions) {
+    for (const auto& item : state().ranges) {
         if (out && i < capacity) {
-            const Region& region = item.second;
-            out[i].base = pointer_of(region.base);
-            out[i].bytes = region.bytes;
-            out[i].kind = region.kind;
-            out[i].type = region.type;
-            out[i].protect = region.protect;
-            out[i].attributes = region.attributes;
-            out[i].mapped_pages = region.mapped;
+            out[i].base = pointer_of(item.second.base);
+            out[i].bytes = item.second.bytes;
+            out[i].protect = item.second.protect;
         }
         ++i;
     }
     return i;
-}
-
-void whiwhi_xmem_statistics(WhiwhiXmemStatistics* out) {
-    Guard guard;
-    State& s = state();
-    s.stats.regions = s.regions.size();
-    if (out) {
-        *out = s.stats;
-    }
 }
 
 int __stdcall whiwhi_xmem_write_pages(const unsigned long long* entries, unsigned long long place, const void* bytes,
@@ -1059,7 +888,6 @@ int __stdcall whiwhi_xmem_write_pages(const unsigned long long* entries, unsigne
             std::uint32_t number = 0;
             if (!page_of_entry(entries[i], number) ||
                 (!s.pages[number - 1].allocated && s.pages[number - 1].views == 0)) {
-                ++s.stats.refused;
                 note("a write by page-table entries: entry %llu (0x%llx) names no page that is handed out; nothing "
                      "written",
                      i, entries[i]);
@@ -1067,7 +895,6 @@ int __stdcall whiwhi_xmem_write_pages(const unsigned long long* entries, unsigne
             }
             memory[static_cast<std::size_t>(i)] = page_memory(number);
             if (!memory[static_cast<std::size_t>(i)]) {
-                ++s.stats.host_failures;
                 note("a write by page-table entries: Windows gave no view of the page's memory (error %lu)",
                      GetLastError());
                 return 0;
@@ -1100,13 +927,11 @@ int __stdcall whiwhi_xmem_page_memory(const unsigned long long* entries, unsigne
     for (unsigned long long i = 0; i < count; ++i) {
         std::uint32_t number = 0;
         if (!page_of_entry(entries[i], number) || (!s.pages[number - 1].allocated && s.pages[number - 1].views == 0)) {
-            ++s.stats.refused;
             note("pages for a reader: entry %llu (0x%llx) names no page that is handed out", i, entries[i]);
             return 0;
         }
         memory[i] = page_memory(number);
         if (!memory[i]) {
-            ++s.stats.host_failures;
             note("pages for a reader: Windows gave no view of the page's memory (error %lu)", GetLastError());
             return 0;
         }
