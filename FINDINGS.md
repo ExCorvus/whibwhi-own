@@ -10245,3 +10245,12 @@ ExCorvus: "shaders... does FSR ADD the colors?"; "Yes, read it". Reading: the la
 - From the frame function (fn 0x17bd7f0) down to FSR's dispatch there is no condition besides the flag: the upscaler's number is always 6 or 7, and the FSR object's per-frame method (fn 0x28ef700) reaches the dispatch once it is called. The object's byte +0x98 is not a condition (corrected).
 - So with the flag off and no dispatch, as in every start of today's intro, the frame function is not called. Its three callers are parts of drawing a view of the scene, each behind conditions of its own (two bits of an object's +0x15e4; the byte 0x9fd62ed; a kind number and the two-plane byte).
 - Not read: what switches a view on, and whether the intro draws one on the console. Nothing built.
+
+## 2026-12-03 - what switches a view of the scene on: two numbered stages, and a mode number that comes from a loaded record
+
+ExCorvus: "it's not just doing upscaling work. it renders all of the video"; "Yes, read them". Reading: [docs/readings/2026-12-03-what-switches-a-view-on.md](docs/readings/2026-12-03-what-switches-a-view-on.md).
+
+- fn 0x4adb70 is handed over as stage 0xf (fn 0x4ff02e0) and calls the frame function with no condition once it runs. **Corrected:** the byte 0x9fd62ed is not a condition.
+- fn 0xfdaae0 is handed over as stage 0x1e and calls it when bits 0 and 1 of its object's +0x15e4 are set.
+- fn 0x4fd1b20 calls it only when the module's mode number (0x7453ed0) is **5** (**corrected:** not "must not be 5"), and the module's on-switch (0x7453ee0) is 1. Modes 1, 2, 3 and 0 are set in code; mode 5 only comes from a record the game has loaded (+0x80 = 1, mode at +0x84; fn 0x2754d40, fn 0x2756e90).
+- Not read: what runs the numbered stages, who sets the bits at +0x15e4, whether the intro is such a record, and which caller the intro uses. Nothing built.
