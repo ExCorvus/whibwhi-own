@@ -20552,14 +20552,20 @@ void look() {
             get(image + 0x7455650, leave_b);
             get(image + 0xa210d60, enter_a);
             get(image + 0xa210d70, enter_b);
-            char state[420];
+            // The event whose end asks to leave the mode (fn 0x2b1cbb0 with 0) asks only while the byte at
+            // image+0x98f84aa is 0, and only once (the byte at image+0x7bd5688, set when it has asked).
+            std::uint8_t event_held = 0, event_asked = 0;
+            get(image + 0x98f84aa, event_held);
+            get(image + 0x7bd5688, event_asked);
+            char state[520];
             std::snprintf(state, sizeof(state),
                           "the module of the third view-drawer: mode %d (it draws a view with FSR in mode 5), on-switch %u, "
                           "the byte at 0x7453ebd %u; leaving the mode asked: 0x7453f08 %u, 0x7453f09 %u; the words that must "
-                          "be 0 to leave it: 0x%llx 0x%llx; the words that must be 0 to enter a record's mode: 0x%llx 0x%llx",
+                          "be 0 to leave it: 0x%llx 0x%llx; the words that must be 0 to enter a record's mode: 0x%llx 0x%llx; "
+                          "the event's end: the byte at 0x98f84aa %u (it asks only at 0), it has asked %u",
                           mode, on_switch, held_in_one, asked_a, asked_b, static_cast<unsigned long long>(leave_a),
                           static_cast<unsigned long long>(leave_b), static_cast<unsigned long long>(enter_a),
-                          static_cast<unsigned long long>(enter_b));
+                          static_cast<unsigned long long>(enter_b), event_held, event_asked);
             if (last_mode != state) {
                 last_mode = state;
                 logf("[video look] %.1f s: %s\n", now, state);
