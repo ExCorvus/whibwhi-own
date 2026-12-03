@@ -178,9 +178,11 @@ C. **Before anything else, ask: which call of the start did not get its correct 
 
   Until 2026-12-03 every commit held one file and its message said what the file is, and the code went to GitHub;
   those commits stay as they are. The last code that went to GitHub is the decluttered weave of 2026-12-03 23:22, in
-  one commit with its release "weaving towers" (ExCorvus: "let's declutter the code before we do a last commit"). What was done and found goes
-  also into [FINDINGS.md](FINDINGS.md) (a dated entry; the Current state block when the state changes) and into
-  [docs/SEQUENCE.md](docs/SEQUENCE.md), the start-up as one sequence with its strands side by side.
+  one commit with its release "weaving towers" (ExCorvus: "let's declutter the code before we do a last commit").
+  "weaving towers" is the last release: no more releases on GitHub (ExCorvus, 2026-12-04: "also no more releases on
+  github"). What was done and found goes also into [FINDINGS.md](FINDINGS.md) (a dated entry; the Current state
+  block when the state changes) and into [docs/SEQUENCE.md](docs/SEQUENCE.md), the start-up as one sequence with its
+  strands side by side.
 - **Every file the work creates is committed** (ExCorvus, 2026-11-30: "you can commit every file we create, just not
   the illegal ones"): readings, flows, results and the files of a run (a port start's log goes into
   [`runs/`](runs/), one folder per start) on GitHub; code on the PC (above). Never: what safety rule 2 forbids (game

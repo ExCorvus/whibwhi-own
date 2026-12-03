@@ -1,17 +1,16 @@
-// Interface of our chad.dll: the console's audio DSP library, answered on a PC.
+// Interface of our chad.dll: the Windows console's convolution reverb (XDSP), answered on a PC.
 //
-// A console image imports these five functions by name from "chad.dll". chad is the audio co-processor's
-// command channel: it sits after AcpHal (the APU heap) and xapu (the APU object interfaces) in the game's
-// audio bring-up, is given a command ring in the game's own memory, and is handed one stream handle per
-// audio stream. Every function is 32-bit-result, 0 = success.
+// A console program imports five functions by name from "chad.dll". They are the XDSP functions of Microsoft's
+// public documentation of the Xbox Series X|S audio hardware (docs.xbox.com, "XDSP overview" and the XDspAudio
+// reference, read 2026-12-03): the hardware's convolution reverb, which also offers forward and inverse Fourier
+// transforms. A client is connected with one block of memory for its input and output pages; each stream is
+// activated with one impulse response (given as frequency values) and convolves one block of samples per command;
+// the hardware works beside the program and says in the stream's status block which command it has finished.
+// Every function's result is an HRESULT: 0 is success.
 //
-// The signatures below are read off how the image calls them (see docs/console-libs/chad.md for the call
-// sites, the arguments and the object fields). Where a parameter's meaning is not established the header says
-// so; the register shape itself is measured.
-//
-// Today: the channel, the streams and the round trip of a page are answered (chad.cpp says what is measured and
-// that the answer page is, for now, a test answer). Until 2026-11-27 every export answered 0 without doing
-// anything - and 0 is success to the image, so the image ran on answers that were not true.
+// The layouts below are the documented ones. The program's own calls match them (docs/console-libs/chad.md): its
+// activation description is 0x1c bytes (the pointer directly after the five numbers), its command 32 bytes.
+// chad.cpp says how the weave answers them.
 
 #ifndef WHIWHI_WEAVE_CHAD_H
 #define WHIWHI_WEAVE_CHAD_H
@@ -22,47 +21,81 @@
 #define WHIWHI_CHAD_API __declspec(dllimport)
 #endif
 
-// The 32-byte command block the image submits to one stream. Read off the three functions that call
-// XDspSubmitCommand and build this block on their stack: two floats both 1.0, a pointer to 4096 bytes of input
-// the image has already copied into a ring page, a pointer to 4096 bytes for the answer, and zero.
+// What a stream does for its whole life (XDspProcessType).
+enum WhiwhiChadProcessType {
+    WHIWHI_CHAD_NONE = 0,
+    WHIWHI_CHAD_CONVOLUTION = 1,
+    WHIWHI_CHAD_FORWARD_FOURIER = 2,
+    WHIWHI_CHAD_INVERSE_FOURIER = 3,
+};
+
+// Activation options (XDspActivationOptions), flags.
+enum WhiwhiChadOptions {
+    WHIWHI_CHAD_DEINTERLEAVED = 2,             // two channels only: input and output deinterleaved
+    WHIWHI_CHAD_POLAR = 4,                     // Fourier streams only: polar instead of Cartesian
+    WHIWHI_CHAD_STEREO_IMPULSE_RESPONSE = 8,   // two channels only: one impulse response per channel
+};
+
+#pragma pack(push, 4)
+// XDspActivationParameters: 0x1c bytes, as the program hands it over.
+typedef struct WhiwhiChadActivation {
+    unsigned type;                     // WhiwhiChadProcessType
+    unsigned options;                  // WhiwhiChadOptions
+    unsigned block_frames;             // frames per command; convolution 512 or 1024
+    unsigned channels;                 // 1 or 2 for convolution
+    unsigned impulse_response_floats;  // length of the impulse response in floats (two per complex value)
+    const float* impulse_response;     // the impulse response as frequency values, real and imaginary in pairs
+} WhiwhiChadActivation;
+#pragma pack(pop)
+
+// XDspCommand: 32 bytes, one block.
 typedef struct WhiwhiChadCommand {
-    float gain_in;               // always 1.0f in the image's own calls; meaning not established
-    float gain_out;              // always 1.0f in the image's own calls; meaning not established
-    void* input;                 // 4096 bytes written by the image
-    void* output;                // 4096 bytes for the library to fill
-    unsigned long long reserved; // always 0
+    float begin_scale;                 // the output block is multiplied by a ramp from begin_scale ...
+    float end_scale;                   // ... towards end_scale (convolution only; both 1.0 in the program's calls)
+    const float* input;                // block_frames frames in, inside the client's memory, 16-byte aligned
+    float* output;                     // block_frames frames out, inside the client's memory, 16-byte aligned
+    const float* block_multiplier;     // forward Fourier streams only; 0 in the program's calls
 } WhiwhiChadCommand;
 
+// XDspStatus: what the hardware says about one stream. The program reads it while it waits.
+typedef struct WhiwhiChadStatus {
+    volatile unsigned long last_submitted;  // the last command taken by XDspSubmitCommand
+    volatile unsigned long last_processed;  // the last command finished, its output ready
+    volatile unsigned long first_failed;    // 0: none failed
+    volatile long result;                   // 0, or the failure
+} WhiwhiChadStatus;
+
 #ifdef __cplusplus
+static_assert(sizeof(WhiwhiChadActivation) == 0x1c, "the program's activation description is 0x1c bytes");
+static_assert(sizeof(WhiwhiChadCommand) == 32, "the program's command is 32 bytes");
+static_assert(sizeof(WhiwhiChadStatus) == 16, "the status block is four 32-bit words");
 extern "C" {
 #endif
 
-// Starts a stream (read in the image: fn 0x3b770 -> fn 0x11d4720 -> fn 0x11d4750). The image passes its channel
-// handle, a description of 0x1c bytes, where the stream's status block pointer goes (stream +0x68) and where the
-// stream handle goes (stream +0x70). 0 = success.
-WHIWHI_CHAD_API long __stdcall XDspActivate(void* connection, const void* description, void** status, void** stream);
+// Connects a client (XDspConnectWithMaximumStreamLimit). `memory` and `memory_bytes`: the client's block for the
+// input and output pages (the program's 0x60000-byte ring); `impulse_response_seconds`: the impulse responses of
+// all its streams together, in seconds (24 or 30 in the program); `maximum_streams` (128 in the program);
+// `maximum_channels` 1 or 2 (1 in the program); `client`: where the client handle goes.
+WHIWHI_CHAD_API long __stdcall XDspConnectWithMaximumStreamLimit(float* memory, unsigned long memory_bytes,
+                                                                unsigned long impulse_response_seconds,
+                                                                unsigned long maximum_streams,
+                                                                unsigned long maximum_channels, void** client);
 
-// Opens the command channel. The image calls this once while starting the audio engine, with:
-//   command_buffer       a ring it allocated itself (see chad.md: 0x60000 bytes of 0x1000-byte pages)
-//   command_buffer_bytes the ring's size (0x60000)
-//   maximum_streams      how many streams the channel may carry (24 or 30 in this build)
-//   flags                0x80 in this build
-//   reserved             1 in this build
-//   connection           where the channel handle is written; the image later passes it to XDspDisconnect
-// 0 = success.
-WHIWHI_CHAD_API long __stdcall XDspConnectWithMaximumStreamLimit(void* command_buffer, unsigned long command_buffer_bytes,
-                                                                unsigned long maximum_streams, unsigned long flags,
-                                                                unsigned long reserved, void** connection);
+// Activates a stream (XDspActivate): its parameters, where the pointer to its status block goes, where its handle
+// goes. The impulse response is taken during the call; the program may free it afterwards.
+WHIWHI_CHAD_API long __stdcall XDspActivate(void* client, const WhiwhiChadActivation* parameters,
+                                            WhiwhiChadStatus** status, void** stream);
 
-// Releases one stream (the handle the image holds per audio stream). The image ignores the result.
+// Queues one command (XDspSubmitCommand) and gives back its sequence number (1 for a stream's first). The work is
+// done beside the program; the status block's last_processed says when the output page is ready.
+WHIWHI_CHAD_API long __stdcall XDspSubmitCommand(void* stream, const WhiwhiChadCommand* command,
+                                                 unsigned long* sequence);
+
+// Deactivates a stream (XDspDeactivate). The program ignores the result.
 WHIWHI_CHAD_API long __stdcall XDspDeactivate(void* stream);
 
-// Closes the command channel opened by XDspConnectWithMaximumStreamLimit. The image ignores the result.
-WHIWHI_CHAD_API long __stdcall XDspDisconnect(void* connection);
-
-// Hands one command block to a stream. `result` is where the image expects a 32-bit answer to land (it zeroes
-// it first and reads it back only when the call succeeds). 0 = success.
-WHIWHI_CHAD_API long __stdcall XDspSubmitCommand(void* stream, const WhiwhiChadCommand* command, unsigned long* result);
+// Disconnects a client (XDspDisconnect). The program ignores the result.
+WHIWHI_CHAD_API long __stdcall XDspDisconnect(void* client);
 
 #ifdef __cplusplus
 }

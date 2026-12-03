@@ -17,6 +17,29 @@ wrapper turns 0 into a running number kept at stream +0x60. A submitted stream w
 0x4e5ad47) until the status block's dword +0xc is 0 and its dword +4 equals the completion number of its submit;
 then the image takes the answer page in four 0x400-byte quarters. What chad computes on a page is not read.
 
+**Correction (2026-12-04): chad is the XDSP of Microsoft's public documentation.** The five functions are documented
+on docs.xbox.com (the XDSP overview, its pages on single-stream convolution and impulse response reduction, and the
+XDspAudio reference; read 2026-12-03, public, no sign-in): the Xbox Series X|S hardware's convolution reverb, with
+forward and inverse Fourier transforms besides. In the documentation's words, what the image passes:
+
+- **Connect** (section 4): argument 1 is the client's memory for every input and output page (the ring), 2 its size,
+  3 the seconds of impulse response of all streams together (24, or 30 in the other choice; the "sample pool" of
+  10 or 30 MiB is the room for them), 4 the maximum number of streams (0x80 = 128), 5 the maximum number of channels
+  (1). Sections 4 and 6 below called argument 3 "maximum streams" and 4 and 5 unknown constants.
+- **Activate** (section 2): the 0x1c-byte description is the activation parameters: process type (1, convolution),
+  options (0), frames per block (0x400), channels (1), the impulse response's length in floats (0x23800, 0x28800,
+  0x30000 in the starts of 2026-12-01: 71, 81 and 96 blocks of 2,048 floats), and the impulse response itself, given
+  as frequency values (real and imaginary in pairs). The documentation does not say how a block's values are packed.
+- **Submit** (section 5): the two floats are the begin and end of a ramp the output block is multiplied by; then the
+  input page, the output page, and a multiplier used only by forward Fourier streams (0 here). The out dword is the
+  command's sequence number. Submitting only queues; the hardware works beside the program.
+- **The status block:** +0 the last command taken, +4 the last finished, +8 the first failed (0: none), +0xc the
+  result. The image waits for +4 and +0xc (as read on 2026-11-27).
+
+- **Nobody reads an answer page right after the call** (read 2026-12-04 in the program, read-only; section 5 said fn 0x43b2a40 and fn 0x43b3980 copy out at once, which is wrong): fn 0x43b2a40 sets its stream's state +0xa8 to 5 and keeps the sequence number at +0x78; on a later pass, in state 5, it goes on only when the status block's +0xc is 0 and its +4 equals +0x78. fn 0x43b3980 (one to four blocks of 0x400 frames, only when its object's +0x20 is 2) copies each block into an input page, submits it with the handle at +0x38 and keeps the sequence number at +0x40; it reads no output page. So the program waits for the hardware, as the documentation says it must.
+
+What the weave answers is in weave/chad.cpp and FINDINGS.md, 2026-12-04, "chad is the convolution reverb".
+
 ## 1. What chad is, as far as the image shows
 
 The executable imports **five** functions from `chad.dll`:

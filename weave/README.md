@@ -90,7 +90,10 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   from Windows, the size the program's descriptor names), answers open, close and reset with the results the
   program expects, and decodes submitted packets with libopus (loaded from beside it) when libopus reads them as
   exactly the samples asked for.
-- `chad.h` / `chad.cpp` → `chad.dll`. A console audio library: a skeleton that logs and answers failure.
+- `chad.h` / `chad.cpp` → `chad.dll`. The console's convolution reverb (XDSP in Microsoft's public documentation): a
+  client per connect with its own worker beside the program's flow; each stream keeps its impulse response (given as
+  frequency values, with an optional reduction table) and each submitted block of frames is convolved with it, the
+  ramp applied, and the status block written when it is done. Stereo and the Fourier streams: "not yet".
 - `xg_xs.h` / `xg_xs.cpp` → `xg_xs.dll`. The texture layout library: for a description in one of AMD's block
   modes, the Windows console's own arrangement from AMD's address library (`whiwhi_addr.dll` beside it): sizes,
   places, the 64 KiB tiles the program asks for, and copies in and out through the arrangement; for rows, the
