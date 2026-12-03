@@ -9886,3 +9886,15 @@ ExCorvus, asked whether to send the drawing shaders through the door or to check
 - **Not known:** whether the console's v0 counts from the draw's first vertex or from 0 (the PC's vertex number counts from 0 without the base vertex).
 - **The port is untouched.** Its d3d12core.dll is that of d6fa29a3. The fork's working folder is back on `port-notes` and its door libraries are built from it again; the door test for the drawing pieces needs `door-drawing` checked out.
 - **Left of the plan before the switch:** D4 vertex inputs, D5 vertex outputs (the rest), D6 pixel inputs, D7 pixel outputs (the rest: depth, pixels thrown away, compressed exports); then W1 to W5 in the weave. After the switch: D8 sampling in a pixel shader, D9 to D11.
+
+## 2026-12-03 - the door for the drawing shaders: a vertex shader's inputs (built, tried without the game; not in the port)
+
+ExCorvus: "Yes, build it". Piece D4 of the plan of 2026-12-02 (dxil-spirv-xbox 580371ff, branch `door-drawing`).
+
+- **Built:** the console's input stage is code the vertex shader calls through a pair of registers. In a vertex shader the door no longer stops at that call: nothing of it is carried out but what it comes back with, input element r of the program's own list in v[4 + 4r .. 7 + 4r], one register a component. A component the element does not have reads 0, or 1.0 for the fourth. A vertex shader without the call that reads those registers at its start finds the elements there the same way.
+- **Taken over, not established anew:** all of it is the weave's translator's reading (weave/shader_pc.cpp: measured on the program's vertex shaders; that the call comes back with the inputs in place is taken to be so).
+- **Not made, by name:** a vertex shader that reads an input register for which its list has no element. Outside a vertex shader the call stays a jump the door stops at.
+- **Not covered:** a vertex shader that fetches its elements itself from the vertex buffers (typed buffer loads through a table register; the weave's translator carries that form, the door does not yet).
+- **Door test:** three cases, all as expected; every SPIR-V file valid. The written vertex shader reads the card's inputs at locations 0 and 1.
+- The port is untouched; the fork's working folder is back on `port-notes`.
+- **Left before the switch:** D5 vertex outputs (the rest), D6 pixel inputs, D7 pixel outputs (the rest); then W1 to W5 in the weave.
