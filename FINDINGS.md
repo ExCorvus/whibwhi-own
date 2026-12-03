@@ -10142,3 +10142,11 @@ ExCorvus: "Yes, read it". Reading: the last part of [docs/readings/2026-12-02-de
 - The two bytes the per-frame function keeps the answer in (0x765a53e) lie in the per-side frame state that fn 0x17bd7f0 reads, the function FSR's per-frame work is called from; their neighbours are read there.
 - **The two bytes are named only by the instruction that writes them.** No direct reader, and none from a base nearby. As far as the file shows, the answer is kept and nobody takes it.
 - So the program file does not say what hint 0x11f switches on in the console's driver. The weave's answer stays as it is: taken and kept. Nothing built.
+
+## 2026-12-03 - device slot 49: "the current one" is a single holder of a place; the 17 names are not read
+
+ExCorvus: "is it AMD's framelimiter? not the framegeneration, tho maybe that too"; "my gf plays the game on the console atm, and the series S version does eem pretty framegeneration-y. read it". Reading: the last part of [docs/readings/2026-12-02-device-slot-49-driver-hint.md](docs/readings/2026-12-02-device-slot-49-driver-hint.md).
+
+- The per-frame question the hint switches off asks whether the one named thing that currently holds a single place (claimed with a byte of its own, its number kept at 0x8002ed8 and copied to 0x8002edc once per round) is one of 17 fixed names.
+- What kind of thing it is and what the 17 names are was not found: no text in the functions that set it, and guessed names did not fit the numbers.
+- By shape the hint hands the driver a per-frame decision tied to the two planes, on a new system version; ExCorvus sees the Series S version on the console look like frame generation. Not proven from the file. Nothing built.
