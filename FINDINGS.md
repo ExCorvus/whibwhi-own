@@ -10374,3 +10374,12 @@ ExCorvus: "Yes, read it". Read in runs/2026-12-03-1450-port and in the fork's gr
 - **The later refusals with "Cannot deduce pipeline type from shader stages 0x40 / 0x50"** (25,479 lines) are other pipelines: their description holds an amplification shader (a task stage) with a pixel shader and no vertex or mesh shader, which the graphics library cannot place (state.c, vkd3d_pipeline_state_desc_from_d3d12_stream_desc). They begin later, in the loading.
 - **What the weave does with a refused pipeline:** "held, the answer given is success" (device slot 86). The program then draws with a pipeline that is not there, and the draw draws nothing. That is against rule 4 (no success for work that was not done) and is the silencing ExCorvus named.
 - Nothing built.
+
+## 2026-12-03 - the door writes samplers the program builds in its code (built, in the port)
+
+ExCorvus: "the console doesn't have it's own code, we need to translate these things"; "Yes, build it".
+
+- **Door** (dxil-spirv-xbox 7508ef12, branch door-drawing): a sampler whose four registers are each written once, by a plain move of a constant, before the sample, is read as the card's four sampler words (AMD's published instruction set reference for this generation, "Image Sampler") and written as a sampler of exactly that kind: a sampler range of one in a space with bit 30 set, whose space and register number carry the address modes, anisotropy, compare, filter mode, the four filters, border colour, smallest and largest level and the level bias (61 bits). Still stopped, each with its own line: mirror once up to a border, coordinates in texels, sRGB turned into linear by the sampler, a border colour from a table, a level bias finer than a 32nd.
+- **Graphics library** (vkd3d-xbox 8e522135): such a sampler lands in a descriptor set of its own; when a pipeline is made the stage's SPIR-V is read for those sets and each sampler is built into the shader as an embedded sampler of the descriptor heap's mapping, the way a root signature's fixed samplers already are.
+- **Door test:** the sampler built in the code with four zero words, made (not made before); one as a program writes one (clamp, bilinear, linear between levels), made; one that turns sRGB into linear, not made with its line; all as expected, every SPIR-V file valid. Found on the way: the SPIR-V writer leaves out a descriptor set or binding number of 2^31 or more, so both stay below it.
+- **In the port:** d3d12core.dll of 8e522135 (the previous one in set-aside-before-door-samplers); weave_files.txt updated.
