@@ -1,0 +1,59 @@
+texture proof: the arrangements are asked of AMD's address library through C:\whiwhi-alpha\game\whiwhi_addr.dll
+lens 1: a layer of the video, as the card holds it: 3840 x 2160 (copy 1, 68.5 s) | 3840 x 2160, format 61: ALL ZERO | at 0x54f000000
+lens 2: a layer of the video, as the card holds it: 3840 x 2160 (copy 1, 68.5 s) | 3840 x 2160, format 61: ALL ZERO | at 0x54e000000
+lens 3: a layer of the video, as the card holds it: 3840 x 2160 (copy 1, 68.5 s) | 3840 x 2160, format 61: ALL ZERO | at 0x54d000000
+lens 4: a layer of the video, as the card holds it: 1920 x 1080 (copy 1, 68.5 s) | 1920 x 1080, format 61: ALL ZERO | at 0x54e800000
+lens 5: a layer of the video, as the card holds it: 1920 x 1080 (copy 1, 68.5 s) | 1920 x 1080, format 61: ALL ZERO | at 0x54dc00000
+lens 6: a layer of the video, as the card holds it: 1920 x 1080 (copy 1, 68.5 s) | 1920 x 1080, format 61: ALL ZERO | at 0x54d800000
+lens 7: a layer of the video, as the card holds it: 1920 x 1080 (copy 1, 70.7 s) | 1920 x 1080, format 61: ALL ZERO | at 0x54cc00000
+lens 8: a layer of the video, as the card holds it: 1920 x 1080 (copy 1, 70.7 s) | 1920 x 1080, format 61: ALL ZERO | at 0x54c800000
+lens 9: a layer of the video, as the card holds it: 1920 x 1080 (copy 1, 70.7 s) | 1920 x 1080, format 61: ALL ZERO | at 0x54c400000
+lens 10: a layer of the video, as the card holds it: 3840 x 2160 (copy 3, 72.8 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54f000000
+lens 11: a layer of the video, as the card holds it: 3840 x 2160 (copy 3, 72.8 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54e000000
+lens 12: a layer of the video, as the card holds it: 3840 x 2160 (copy 3, 72.8 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54d000000
+lens 13: a layer of the video, as the card holds it: 1920 x 1080 (copy 2, 72.8 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54e800000
+lens 14: a layer of the video, as the card holds it: 1920 x 1080 (copy 2, 72.8 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54dc00000
+lens 15: a layer of the video, as the card holds it: 1920 x 1080 (copy 2, 72.8 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54d800000
+lens 16: a layer of the video, as the card holds it: 3840 x 2160 (copy 4, 75.0 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54f000000
+lens 17: a layer of the video, as the card holds it: 3840 x 2160 (copy 4, 75.0 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54e000000
+lens 18: a layer of the video, as the card holds it: 3840 x 2160 (copy 4, 75.0 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54d000000
+lens 19: a layer of the video, as the card holds it: 1920 x 1080 (copy 3, 75.0 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54e800000
+lens 20: a layer of the video, as the card holds it: 1920 x 1080 (copy 3, 75.0 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54dc00000
+lens 21: a layer of the video, as the card holds it: 1920 x 1080 (copy 3, 75.0 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54d800000
+lens 22: a layer of the video, as the card holds it: 3840 x 2160 (copy 5, 77.2 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54f000000
+lens 23: a layer of the video, as the card holds it: 3840 x 2160 (copy 5, 77.2 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54e000000
+lens 24: a layer of the video, as the card holds it: 3840 x 2160 (copy 5, 77.2 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54d000000
+lens 25: a layer of the video, as the card holds it: 1920 x 1080 (copy 4, 77.2 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54e800000
+lens 26: a layer of the video, as the card holds it: 1920 x 1080 (copy 4, 77.2 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54dc00000
+lens 27: a layer of the video, as the card holds it: 1920 x 1080 (copy 4, 77.2 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54d800000
+lens 28: a layer of the video, as the card holds it: 3840 x 2160 (copy 6, 79.4 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54f000000
+lens 29: a layer of the video, as the card holds it: 3840 x 2160 (copy 6, 79.4 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54e000000
+lens 30: a layer of the video, as the card holds it: 3840 x 2160 (copy 6, 79.4 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54d000000
+lens 31: a layer of the video, as the card holds it: 1920 x 1080 (copy 5, 79.4 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54e800000
+lens 32: a layer of the video, as the card holds it: 1920 x 1080 (copy 5, 79.4 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54dc00000
+lens 33: a layer of the video, as the card holds it: 1920 x 1080 (copy 5, 79.4 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54d800000
+lens 34: a layer of the video, as the card holds it: 3840 x 2160 (copy 7, 83.0 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54f000000
+lens 35: a layer of the video, as the card holds it: 3840 x 2160 (copy 7, 83.0 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54e000000
+lens 36: a layer of the video, as the card holds it: 3840 x 2160 (copy 7, 83.0 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54d000000
+lens 37: a layer of the video, as the card holds it: 1920 x 1080 (copy 6, 83.0 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54e800000
+lens 38: a layer of the video, as the card holds it: 1920 x 1080 (copy 6, 83.0 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54dc00000
+lens 39: a layer of the video, as the card holds it: 1920 x 1080 (copy 6, 83.0 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54d800000
+lens 40: a layer of the video, as the card holds it: 3840 x 2160 (copy 8, 85.3 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54f000000
+lens 41: a layer of the video, as the card holds it: 3840 x 2160 (copy 8, 85.3 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54e000000
+lens 42: a layer of the video, as the card holds it: 3840 x 2160 (copy 8, 85.3 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54d000000
+lens 43: a layer of the video, as the card holds it: 1920 x 1080 (copy 7, 85.3 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54e800000
+lens 44: a layer of the video, as the card holds it: 1920 x 1080 (copy 7, 85.3 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54dc00000
+lens 45: a layer of the video, as the card holds it: 1920 x 1080 (copy 7, 85.3 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54d800000
+lens 46: a layer of the video, as the card holds it: 3840 x 2160 (copy 9, 87.5 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54f000000
+lens 47: a layer of the video, as the card holds it: 3840 x 2160 (copy 9, 87.5 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54e000000
+lens 48: a layer of the video, as the card holds it: 3840 x 2160 (copy 9, 87.5 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54d000000
+lens 49: a layer of the video, as the card holds it: 1920 x 1080 (copy 8, 87.5 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54e800000
+lens 50: a layer of the video, as the card holds it: 1920 x 1080 (copy 8, 87.5 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54dc00000
+lens 51: a layer of the video, as the card holds it: 1920 x 1080 (copy 8, 87.5 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54d800000
+lens 52: a layer of the video, as the card holds it: 3840 x 2160 (copy 10, 89.7 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54f000000
+lens 53: a layer of the video, as the card holds it: 3840 x 2160 (copy 10, 89.7 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54e000000
+lens 54: a layer of the video, as the card holds it: 3840 x 2160 (copy 10, 89.7 s) | 3840 x 2160, format 61: 100% of its bytes not zero | at 0x54d000000
+lens 55: a layer of the video, as the card holds it: 1920 x 1080 (copy 9, 89.7 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54e800000
+lens 56: a layer of the video, as the card holds it: 1920 x 1080 (copy 9, 89.7 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54dc00000
+lens 57: a layer of the video, as the card holds it: 1920 x 1080 (copy 9, 89.7 s) | 1920 x 1080, format 61: 100% of its bytes not zero | at 0x54d800000
+the pipe closed after 0 texture(s) of the proof and 57 picture(s) through the lens (0 of them not shown: no room)
