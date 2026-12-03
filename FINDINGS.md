@@ -10486,3 +10486,12 @@ ExCorvus: "Yes, start it". d3d12core.dll of vkd3d-xbox 26ed7ff5 (built 16:24) in
 - The door over the whole of the program's shaders seen so far: 65,441 written for the card and 95 where the reading stops (16:14: 65,431 and 105).
 - Device slot 67 is now first asked at 12.3 s. Its first shader of that call that the door does not write stops at "a lane permute across 16 lanes (v_permlane16)" (VOP3 opcode 887); 21 such lines in this start, 0 in 16:14, where those shaders stopped earlier, at the sampler. Device slot 67 at 12.3 s gets the door's "not yet", and the program goes on by its second road (slot 62); at the last count 1,024 asked, 145 on the graphics card, 879 by the second road.
 - 10 lines of "a sampler that comes from no sampler table" with MIMG opcode 71 are still there, as in 16:14. Nothing built.
+
+## 2026-12-03 - the door writes a lane permute across 16 lanes (built, in the port)
+
+ExCorvus: "Yes, build it". AMD's public instruction guide could not be fetched (amd.com timed out, Mesa's pages refused automated reads); the instruction's form is taken from LLVM's public AMDGPU description (Apache-2.0, read on GitHub, not copied): `VOP3Instructions.td` (src1 and src2 scalar; op_sel bit 0 "fetch inactive", bit 1 "bound control"; the destination kept where it is not written) and `AMDGPUInstCombineIntrinsic.cpp` (lane J of a group of 16 takes the lane named by bits [4J+3:4J] of src2:src1, src1 the low word; permlanex16 reads the other 16 of its 32).
+
+- **Door** (dxil-spirv-xbox b751bcec, branch door-drawing): v_permlane16_b32 and v_permlanex16_b32 read src0 from the named lane of the subgroup. A source lane whose EXEC bit is clear gives nothing unless fetch inactive is set; then bound control writes 0, else the destination keeps its value (the two bits read as the door already reads them in a DPP word).
+- **Door test** (f53e2c27): the wave64 shader with v_permlane16 (each group of 16 turned around) in place of its swizzle, made; the same with v_permlanex16 and both bits set, made; spirv-val passes; all as expected.
+- **Graphics library** (vkd3d-xbox e17f2996). d3d12core.dll in the port (built 16:41); the one before in `game\set-aside-before-door-permlane16`. vkd3d's pipeline cache is emptied by the new build.
+- Not started yet.
