@@ -36,15 +36,9 @@
 // signature, and the console-only methods above slot 43). From the old map (deleted 2026-11-30), not read again.
 #include "d3d12_xs.h"
 #include "addr_bridge.h"         // the weave's own interface of whiwhi_addr.dll (AMD's address library, built on the PC)
-#include "shader_access.hpp"     // what a memory, interpolation or export instruction reaches, for the look
-#include "shader_check.hpp"      // a second, minimal reader of the shader tables, for the check
 #include "shader_container.hpp"  // the chunks of a shader container
 #include "shader_dxbc.hpp"       // the rectangle geometry shader
-#include "shader_isa.hpp"        // the console instruction reader
-#include "shader_pc.hpp"         // the pass that writes a PC shader for a console program, and the weave's layout
-#include "shader_program.hpp"    // the packed program inside a shader container, unpacked in memory
-#include "shader_shape.hpp"      // the shape of a decoded program, for the look at kept finished code
-#include "shader_walk.hpp"       // the instruction walk (formats and opcodes), for the ray census
+#include "shader_program.hpp"    // the note beside a piece of finished code (its module's tables)
 #include "xg_xs.h"  // the texture description; the library's functions are looked up by name at run time
 #include "xmem.h"   // the memory library's region records; its functions are looked up by name at run time
 
@@ -89,23 +83,6 @@
 
 #pragma comment(lib, "d3d12.lib")
 
-// The look at the program's video manager (defined near the end of this file, outside the unnamed namespace); started
-// once, when the device is made.
-namespace video_look {
-void start();
-// While the look's switch is set: a texture made on the pool's own pages, and a view asked at an address.
-void layer(const void* pc, unsigned long long address, unsigned long long pool_address, unsigned width, unsigned height,
-           int format);
-void view_asked(unsigned long long address);
-void view_named(const void* pc);
-void view_by_texture(const void* pc);
-// A drawing pipeline answered "no" at device slot 86: the request by a print of its shaders, its size, its
-// subobject types and the reason.
-void refused(unsigned long long print, unsigned long long size, const char* types, const char* reason);
-// A screen surface of the program's made on its own memory block: where its bytes lie.
-void surface(unsigned long long address, unsigned long long bytes_at, unsigned width, unsigned height, int format);
-bool on();
-}
 
 namespace {
 
@@ -124,163 +101,10 @@ void logf(const char* format, ...) {
 
 // The first call of a method that is not provided yet says where it was called from (the address the call
 // returns to) and what it was given, so the call can be read in the image.
-void want(const void* from, const char* format, ...);
-
-// Measuring is a run of its own (ExCorvus, 2026-11-28: "the test script might introduce delay too", "we need to make
-// 2 runs all the time"). The notes below that only measure - where a request comes from, where its pieces lie, the
-// shapes of its code, the flow of requests, the rhythm, the heaps compared and listened to, the frame ring, the ray
-// census - run on the program's own threads and on its clock. They are on only when WHIWHI_MEASURE=1; without it the
-// library only answers. What it answers is the same either way.
-bool measuring() {
-    static const bool on = [] {
-        char v[8] = {};
-        return GetEnvironmentVariableA("WHIWHI_MEASURE", v, sizeof(v)) > 0 && v[0] == '1';
-    }();
-    return on;
-}
 
 bool can_read(const void* address, std::size_t bytes);  // defined below, with the command-list checks
 
-// The trail (a measuring run with the first way accepted, WHIWHI_FIRST_WAY=1): what the program asks of a command
-// list, call by call, as the last lines of a ring kept per thread - so that at a draw the calls before it can be
-// said in their order. It answers what the program itself sets around a draw (ExCorvus, 2026-11-29: "measure
-// first"): a stored pipeline drawn with directly carries no cull or fill setting in its notes, and what stands in
-// for it is read from the program's calls, not taken from Windows' defaults. Numbers and words only.
-namespace trail {
-constexpr int kLines = 160;
-constexpr int kWidth = 200;
-struct Ring {
-    char line[kLines][kWidth];
-    unsigned long long next = 0;
-};
-
-bool on() {
-    static const bool value = [] {
-        char text[8] = {};
-        return measuring() && GetEnvironmentVariableA("WHIWHI_FIRST_WAY", text, sizeof(text)) == 1 && text[0] == '1';
-    }();
-    return value;
-}
-
-Ring& ring() {
-    thread_local std::unique_ptr<Ring> mine;
-    if (!mine) {
-        mine = std::make_unique<Ring>();
-    }
-    return *mine;
-}
-
-void note(const char* format, ...) {
-    if (!on()) {
-        return;
-    }
-    Ring& r = ring();
-    char* line = r.line[r.next++ % kLines];
-    va_list ap;
-    va_start(ap, format);
-    std::vsnprintf(line, kWidth, format, ap);
-    va_end(ap);
-}
-
-// A call of a list method the weave does not look into: its slot, its first four arguments, and for an argument
-// that points at readable memory the first six words there (a viewport, a rectangle, four blend numbers).
-void call(const char* how, const void* list, int slot, void* const* a) {
-    if (!on()) {
-        return;
-    }
-    char words[96] = {};
-    int at = 0;
-    for (int i = 0; i < 3 && at == 0; ++i) {
-        if (reinterpret_cast<std::uintptr_t>(a[i]) > 0x10000 && (reinterpret_cast<std::uintptr_t>(a[i]) & 3) == 0 &&
-            can_read(a[i], 24)) {
-            const auto* w = static_cast<const unsigned*>(a[i]);
-            at = std::snprintf(words, sizeof(words), " | at argument %d: %08x %08x %08x %08x %08x %08x", i + 1, w[0],
-                               w[1], w[2], w[3], w[4], w[5]);
-        }
-    }
-    note("list %p slot %d (%s): %p %p %p %p%s", list, slot, how, a[0], a[1], a[2], a[3], words);
-}
-
-// This thread's last lines, oldest first.
-void say(const char* why, int last) {
-    if (!on()) {
-        return;
-    }
-    Ring& r = ring();
-    const unsigned long long have = r.next < static_cast<unsigned long long>(kLines) ? r.next : kLines;
-    const unsigned long long n = have < static_cast<unsigned long long>(last) ? have : last;
-    std::lock_guard<std::mutex> lock(g_log);
-    std::fprintf(stderr, "[d3d12_xs] [trail] %s - the %llu call(s) before it on this thread (%lu), oldest first:\n", why,
-                 n, GetCurrentThreadId());
-    for (unsigned long long i = r.next - n; i < r.next; ++i) {
-        std::fprintf(stderr, "[d3d12_xs] [trail]   %s\n", r.line[i % kLines]);
-    }
-    std::fflush(stderr);
-}
-}  // namespace trail
-
-// Fingerprints of shaders, for comparing the two ways the program hands its shaders over (measuring run): the 16
-// bytes a shader's own description carries about it - a container's 'HASH' part, a finished program's note. Kept
-// in memory and written as text to %LOCALAPPDATA%\whiwhi\fingerprints\<name>.txt. A fingerprint is not the shader
-// (AGENTS.md rule 5); nothing of it belongs in the repository.
-namespace fingerprints {
-struct Set {
-    const char* name;
-    SRWLOCK lock = SRWLOCK_INIT;
-    std::set<std::string> seen;
-};
-
-void write_locked(Set& set) {
-    char base[MAX_PATH];
-    const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof(base));
-    if (n == 0 || n >= sizeof(base)) {
-        return;
-    }
-    const std::string folder = std::string(base) + "\\whiwhi\\fingerprints";
-    CreateDirectoryA((std::string(base) + "\\whiwhi").c_str(), nullptr);
-    CreateDirectoryA(folder.c_str(), nullptr);
-    std::FILE* file = nullptr;
-    if (fopen_s(&file, (folder + "\\" + set.name + ".txt").c_str(), "wb") != 0 || !file) {
-        return;
-    }
-    for (const std::string& text : set.seen) {
-        std::fprintf(file, "%s\n", text.c_str());
-    }
-    std::fclose(file);
-}
-
-// Written again each time the number of different ones reaches a power of two (from 16 on), and by write().
-void add(Set& set, const std::uint8_t* bytes, std::size_t size) {
-    static const char digits[] = "0123456789abcdef";
-    std::string text;
-    for (std::size_t i = 0; i < size; ++i) {
-        text += digits[bytes[i] >> 4];
-        text += digits[bytes[i] & 15];
-    }
-    AcquireSRWLockExclusive(&set.lock);
-    if (set.seen.insert(std::move(text)).second) {
-        const std::size_t count = set.seen.size();
-        if (count >= 16 && (count & (count - 1)) == 0) {
-            write_locked(set);
-        }
-    }
-    ReleaseSRWLockExclusive(&set.lock);
-}
-
-std::size_t write(Set& set) {
-    AcquireSRWLockExclusive(&set.lock);
-    write_locked(set);
-    const std::size_t count = set.seen.size();
-    ReleaseSRWLockExclusive(&set.lock);
-    return count;
-}
-
-Set g_containers{"containers"};
-Set g_notes{"notes"};
-}  // namespace fingerprints
-
 namespace flow {
-void note_order(int slot);
 double run_seconds();
 }
 
@@ -289,135 +113,7 @@ double run_seconds();
 // program presented, how many frame events it waited for and how long those waits took, how many command lists it
 // handed to its queues, and the longest stretch without a present - on the clock of the process, like the boot
 // tool's watchdog reports. A second in which nothing came is written too. Counts only; nothing answered differently.
-void compare_heaps(double seconds);  // defined below, after can_read
-void listen_beat();                  // defined below, after compare_heaps
-namespace rhythm {
-std::atomic<unsigned long long> presents{0}, waits{0}, waited_us{0}, submits{0}, lists{0};
-// Draws and dispatches recorded on the PC lists, and those held because no pipeline this library made was set.
-std::atomic<unsigned long long> draws_done{0}, draws_held{0}, dispatches_done{0}, dispatches_held{0};
-std::atomic<long long> last_present_us{-1}, longest_gap_us{0};
-
-long long now_us() {
-    return static_cast<long long>(flow::run_seconds() * 1e6);
-}
-
-void start() {
-    static std::once_flag once;
-    std::call_once(once, [] {
-        std::thread([] {
-            for (unsigned tick = 1;; ++tick) {
-                Sleep(1000);
-                const long long now = now_us();
-                if (tick % 10 == 0) {
-                    compare_heaps(now / 1e6);
-                }
-                const long long last = last_present_us.load();
-                long long gap = longest_gap_us.exchange(0);
-                if (last >= 0 && now - last > gap) {
-                    gap = now - last;  // a present that has not come yet counts as a gap up to now
-                }
-                const unsigned long long p = presents.exchange(0), w = waits.exchange(0), wu = waited_us.exchange(0),
-                                         s = submits.exchange(0), l = lists.exchange(0);
-                logf("[rhythm] %.1f s of the process: %llu presents, the longest stretch without one %.0f ms; %llu frame "
-                     "waits, %.0f ms waited together; %llu submissions to the queues, %llu command lists; draws %llu "
-                     "recorded, %llu held; dispatches %llu recorded, %llu held (no pipeline)\n",
-                     now / 1e6, p, gap / 1e3, w, wu / 1e3, s, l, draws_done.exchange(0), draws_held.exchange(0),
-                     dispatches_done.exchange(0), dispatches_held.exchange(0));
-            }
-        }).detach();
-    });
-}
-
-void note_present() {
-    if (!measuring()) {
-        return;
-    }
-    start();
-    ++presents;
-    const long long now = now_us();
-    const long long last = last_present_us.exchange(now);
-    if (last >= 0) {
-        long long gap = now - last, seen = longest_gap_us.load();
-        while (gap > seen && !longest_gap_us.compare_exchange_weak(seen, gap)) {
-        }
-    }
-}
-
-void note_wait(long long us) {
-    if (!measuring()) {
-        return;
-    }
-    start();
-    ++waits;
-    waited_us += static_cast<unsigned long long>(us > 0 ? us : 0);
-}
-
-void note_submit(unsigned count) {
-    if (!measuring()) {
-        return;
-    }
-    start();
-    ++submits;
-    lists += count;
-    listen_beat();
-}
-}  // namespace rhythm
 bool can_read(const void* address, std::size_t bytes);  // defined below, with the command-list checks
-
-// Is the compiled code handed to device slots 57 and 67 the same code as inside the containers this library
-// translates (slot 86)? Each program is named by a hash of its words, first word through the end-of-program word;
-// only the hashes are kept, and only counts are logged.
-namespace compiled_match {
-SRWLOCK lock = SRWLOCK_INIT;
-std::unordered_set<unsigned long long> translated;  // programs inside the containers this library translates
-std::unordered_set<unsigned long long> handed[2];   // programs handed to slot 57 [0] and slot 67 [1]
-
-unsigned long long hash(const std::uint8_t* bytes, std::size_t count) {
-    unsigned long long h = 0xcbf29ce484222325ull;
-    for (std::size_t i = 0; i < count; ++i) {
-        h = (h ^ bytes[i]) * 0x100000001b3ull;
-    }
-    return h;
-}
-
-std::string summary() {
-    AcquireSRWLockShared(&lock);
-    std::size_t both[2] = {};
-    for (int s = 0; s < 2; ++s) {
-        for (unsigned long long h : handed[s]) {
-            both[s] += translated.count(h);
-        }
-    }
-    char text[400];
-    std::snprintf(text, sizeof(text),
-                  "compiled code: %zu different programs inside the containers translated (slot 86); slot 57 handed "
-                  "%zu different, %zu of them the same as one of those; slot 67 handed %zu different, %zu the same",
-                  translated.size(), handed[0].size(), both[0], handed[1].size(), both[1]);
-    ReleaseSRWLockShared(&lock);
-    return text;
-}
-
-void note_translated(const std::uint8_t* code, std::size_t bytes) {
-    if (!measuring()) {
-        return;
-    }
-    const unsigned long long h = hash(code, bytes);
-    AcquireSRWLockExclusive(&lock);
-    const bool added = translated.insert(h).second;
-    const std::size_t n = translated.size();
-    ReleaseSRWLockExclusive(&lock);
-    if (added && n >= 256 && (n & (n - 1)) == 0) {
-        logf("%s\n", summary().c_str());
-    }
-}
-
-void note_handed(int slot, const std::uint8_t* code, std::size_t bytes) {
-    const unsigned long long h = hash(code, bytes);
-    AcquireSRWLockExclusive(&lock);
-    handed[slot == 57 ? 0 : 1].insert(h);
-    ReleaseSRWLockExclusive(&lock);
-}
-}  // namespace compiled_match
 
 // Device slots 57 and 67: their first argument is a root signature followed by (pointer, length) pairs
 // (FINDINGS 2026-11-28). Each pair is looked at for its shape only - its length, whether its place is 0x100-aligned,
@@ -427,298 +123,10 @@ void note_handed(int slot, const std::uint8_t* code, std::size_t bytes) {
 // per pair at every power of two of calls.
 void* xmem_function(const char* name);  // defined below
 
-// Where a piece handed to slot 57 or 67 lies (ExCorvus, 2026-11-28: some shaders are handed over, some are
-// "heaped" - already in the program's memory). Named by what Windows reports for it (private, mapped, or a loaded
-// file and its module); the memory library keeps no record of the program's memory beside Windows' own. The first
-// time a place is named is kept, on the process clock.
-namespace code_place {
-std::mutex lock;
-std::map<std::string, double> first_seen;
-
-std::string of(unsigned long long address) {
-    MEMORY_BASIC_INFORMATION info{};
-    if (!VirtualQuery(reinterpret_cast<void*>(address), &info, sizeof(info))) {
-        return "no memory Windows knows";
-    }
-    char text[MAX_PATH + 160];
-    if (info.Type == MEM_IMAGE) {
-        char file[MAX_PATH] = "?";
-        GetModuleFileNameA(static_cast<HMODULE>(info.AllocationBase), file, sizeof(file));
-        const char* name = std::strrchr(file, '\\');
-        std::snprintf(text, sizeof(text), "a loaded file, %s (protect 0x%lx)", name ? name + 1 : file, info.Protect);
-    } else {
-        std::snprintf(text, sizeof(text), "Windows memory type 0x%lx, state 0x%lx, from 0x%llx, protect 0x%lx",
-                      info.Type, info.State, reinterpret_cast<unsigned long long>(info.AllocationBase), info.Protect);
-    }
-    return text;
-}
-
-void note_first(const std::string& place, int slot) {
-    std::lock_guard<std::mutex> hold(lock);
-    if (first_seen.emplace(place, flow::run_seconds()).second) {
-        logf("device slot %d: a piece first seen in %s, at %.3f s\n", slot, place.c_str(), first_seen[place]);
-    }
-}
-// For the containers of slots 62 and 86: the place of each one counted by slot and stage; the counts are written
-// at every power of two (from 8) of the slot's containers.
-void count(int slot, const char* what, const void* address) {
-    if (!measuring()) {
-        return;
-    }
-    ULONG_PTR low = 0, high = 0;
-    GetCurrentThreadStackLimits(&low, &high);
-    const auto at = reinterpret_cast<ULONG_PTR>(address);
-    const std::string place = (at >= low && at < high) ? std::string("the stack of the thread that asks")
-                                                       : of(reinterpret_cast<unsigned long long>(address));
-    note_first(place, slot);
-    static std::map<std::string, unsigned long long> counts;
-    static std::map<int, unsigned long long> per_slot;
-    std::lock_guard<std::mutex> hold(lock);
-    ++counts["slot " + std::to_string(slot) + " " + what + " in " + place];
-    const unsigned long long n = ++per_slot[slot];
-    if (n >= 8 && (n & (n - 1)) == 0) {
-        logf("device slot %d after %llu containers, where they lie:\n", slot, n);
-        const std::string prefix = "slot " + std::to_string(slot) + " ";
-        for (const auto& [key, c] : counts) {
-            if (key.rfind(prefix, 0) == 0) {
-                logf("  %s: %llu\n", key.c_str(), c);
-            }
-        }
-    }
-}
-}  // namespace code_place
-
-// Which of the program's passes a pipeline request comes from (ExCorvus, 2026-11-28: the lighting is one setting
-// made of parts that take different paths). The passes are the functions the set-up function fn 0xcba630 calls,
-// each named by the shader names it hands to the effect loader (FINDINGS 2026-11-28 "how the program's passes hand
-// over their shaders"). At each request the thread's stack is walked (the image's unwind tables are registered by
-// the loader); the innermost frame inside one of these functions names the pass. Without one, the two outermost
-// frames in the image are named instead. Counts per slot at every power of two from 8; the first 3 walks per slot
-// are written out as image offsets.
-namespace lighting_map {
-struct Pass {
-    unsigned long long start, bytes;
-    const char* name;
-};
-constexpr Pass kPasses[] = {
-    {0xcc5160, 1649, "bvh_skinning"},          {0x5708f50, 2154, "indirect_light_probes"},
-    {0xcc4b00, 1618, "indirect_diffuse_lighting"}, {0xccc430, 3133, "sr_tracing / sr_denoising"},
-    {0xcbd110, 399, "tiled / deferred lighting"},  {0xcbd670, 1418, "wdcascade"},
-    {0x5704e30, 1019, "subsurfacescatter"},     {0x56ffe70, 267, "depth_pyramid"},
-    {0x570c130, 4240, "compute_graph_ops"},     {0xcc69e0, 1931, "vehicleglass"},
-    {0xcc7900, 2042, "weathering"},            {0xccb860, 3021, "deepsurface"},
-    {0x56fffa0, 269, "shadtexture_ld"},        {0x57042b0, 799, "prefilter_env_map"},
-    {0x56ff7c0, 445, "deferredmirror"},        {0x57010f0, 421, "puddledetect"},
-    {0x5703690, 693, "entitymask"},            {0x570a160, 2398, "unlit_draw"},
-    {0xcba630, 816, "the set-up function itself"},
-};
-std::mutex lock;
-
-void note(int slot, const void* caller) {
-    MEMORY_BASIC_INFORMATION info{};
-    if (!measuring() || !caller || !VirtualQuery(caller, &info, sizeof(info))) {
-        return;
-    }
-    const auto image = reinterpret_cast<unsigned long long>(info.AllocationBase);
-    // Walked by hand: Windows' own walk stops at the first frame of the image (run 19:57), which is not a module it
-    // has loaded. Each frame is unwound by its function's unwind data; a function without any is a leaf.
-    void* frames[64] = {};
-    int n = 0;
-    {
-        CONTEXT c{};
-        RtlCaptureContext(&c);
-        ULONG_PTR low = 0, high = 0;
-        GetCurrentThreadStackLimits(&low, &high);
-        while (n < 64 && c.Rip) {
-            frames[n++] = reinterpret_cast<void*>(c.Rip);
-            DWORD64 base = 0;
-            if (auto* fn = RtlLookupFunctionEntry(c.Rip, &base, nullptr)) {
-                void* handler = nullptr;
-                DWORD64 frame = 0;
-                RtlVirtualUnwind(0, base, c.Rip, fn, &c, &handler, &frame, nullptr);
-            } else {
-                if (c.Rsp < low || c.Rsp + 8 > high) {
-                    break;
-                }
-                c.Rip = *reinterpret_cast<DWORD64*>(c.Rsp);
-                c.Rsp += 8;
-            }
-            if (c.Rsp < low || c.Rsp >= high) {
-                break;
-            }
-        }
-    }
-    std::vector<unsigned long long> in_image;
-    const char* pass = nullptr;
-    for (int i = 0; i < n; ++i) {
-        const auto at = reinterpret_cast<unsigned long long>(frames[i]);
-        if (at < image || at >= image + 0x10000000ull) {
-            continue;
-        }
-        const unsigned long long offset = at - image;
-        in_image.push_back(offset);
-        for (const Pass& p : kPasses) {
-            if (!pass && offset >= p.start && offset < p.start + p.bytes) {
-                pass = p.name;
-            }
-        }
-    }
-    char key[200];
-    if (pass) {
-        std::snprintf(key, sizeof(key), "slot %d from the pass %s", slot, pass);
-    } else if (in_image.size() >= 2) {
-        std::snprintf(key, sizeof(key), "slot %d, no pass on the stack; outermost frames image+0x%llx <- image+0x%llx",
-                      slot, in_image[in_image.size() - 2], in_image.back());
-    } else {
-        std::snprintf(key, sizeof(key), "slot %d, no pass on the stack", slot);
-    }
-    static std::map<std::string, unsigned long long> counts;
-    static std::map<int, unsigned long long> per_slot;
-    std::lock_guard<std::mutex> hold(lock);
-    ++counts[key];
-    const unsigned long long nth = ++per_slot[slot];
-    if (nth <= 3) {
-        std::string walk;
-        for (unsigned long long o : in_image) {
-            char item[24];
-            std::snprintf(item, sizeof(item), " 0x%llx", o);
-            walk += item;
-        }
-        logf("[lighting map] slot %d request %llu, the program's frames, innermost first:%s\n", slot, nth,
-             walk.c_str());
-    }
-    if (nth >= 8 && (nth & (nth - 1)) == 0) {
-        logf("[lighting map] slot %d after %llu requests:\n", slot, nth);
-        const std::string prefix = "slot " + std::to_string(slot) + " ";
-        const std::string prefix2 = "slot " + std::to_string(slot) + ",";
-        for (const auto& [k, c] : counts) {
-            if (k.rfind(prefix, 0) == 0 || k.rfind(prefix2, 0) == 0) {
-                logf("[lighting map]   %s: %llu\n", k.c_str(), c);
-            }
-        }
-    }
-}
-}  // namespace lighting_map
-
-void note_compiled_pairs(int slot, const void* caller, const void* description) {
-    static std::map<std::string, unsigned long long> shapes;
-    static unsigned long long calls[2] = {};
-    const auto* base = static_cast<const std::uint8_t*>(description);
-    constexpr int kPairs = 12;
-    if (!measuring() || !base || !can_read(base, 8 + kPairs * 16)) {
-        return;
-    }
-    std::vector<std::string> pair_shapes;
-    std::vector<std::string> places;
-    std::string detail;
-    for (int i = 0; i < kPairs; ++i) {
-        std::uint64_t pointer = 0, length = 0;
-        std::memcpy(&pointer, base + 8 + i * 16, 8);
-        std::memcpy(&length, base + 16 + i * 16, 8);
-        char text[200];
-        if (!pointer && !length) {
-            std::snprintf(text, sizeof(text), "pair %d: empty", i);
-            pair_shapes.push_back(text);
-            detail += std::string(" | ") + text;
-            continue;
-        } else if (length > (16u << 20) || !can_read(reinterpret_cast<const void*>(pointer), length ? length : 1)) {
-            std::snprintf(text, sizeof(text), "pair %d: not a readable (pointer, length)", i);
-            pair_shapes.push_back(text);
-            detail += std::string(" | ") + text;
-            break;
-        }
-        {
-            const std::string place = code_place::of(pointer);
-            code_place::note_first(place, slot);
-            places.push_back("pair " + std::to_string(i) + " in " + place);
-        }
-        if ((pointer & 0xff) != 0 || (length & 3) != 0 || length == 0) {
-            // What the block begins with, by the two container forms this library reads (their magic words only).
-            std::string form;
-            if (length >= 0x20) {
-                const whiwhi::weave::ShaderContainer parts = whiwhi::weave::read_shader_container(
-                    reinterpret_cast<const std::uint8_t*>(pointer), static_cast<std::size_t>(length));
-                if (parts.kind == whiwhi::weave::ContainerKind::kDxbc && parts.ok()) {
-                    form = " - a DXBC container, parts";
-                    for (const whiwhi::weave::ShaderChunk& c : parts.chunks) {
-                        form += std::string(" ") + c.name;
-                    }
-                } else if (parts.kind != whiwhi::weave::ContainerKind::kNotRecognised) {
-                    form = std::string(" - ") + whiwhi::weave::container_kind_name(parts.kind) +
-                           (parts.ok() ? "" : " (refused: " + parts.reason + ")");
-                } else {
-                    form = " - no container";
-                }
-            }
-            std::snprintf(text, sizeof(text), "pair %d: %s, %llu bytes", i,
-                          length == 0         ? "a place with length 0"
-                          : (pointer & 0xff)  ? "unaligned place"
-                                              : "aligned place, length not whole words",
-                          static_cast<unsigned long long>(length));
-            const std::string shape = text;
-            pair_shapes.push_back(shape.substr(0, shape.rfind(',')) + form);
-            detail += std::string(" | ") + text + form;
-            continue;
-        } else {
-            const auto* words = reinterpret_cast<const std::uint32_t*>(pointer);
-            const std::size_t count = static_cast<std::size_t>(length / 4);
-            const whiwhi::weave::WalkResult walk = whiwhi::weave::walk_program(words, count);
-            bool filler = walk.reached_end;
-            for (std::size_t w = walk.end_word_index + 1; filler && w < count; ++w) {
-                filler = words[w] == 0xBF9F0000u;
-            }
-            if (walk.reached_end) {
-                compiled_match::note_handed(slot, reinterpret_cast<const std::uint8_t*>(pointer),
-                                            (walk.end_word_index + 1) * 4);
-            }
-            std::snprintf(text, sizeof(text), "pair %d: aligned place, %llu bytes, walk %s%s", i,
-                          static_cast<unsigned long long>(length),
-                          walk.reached_end ? "reaches end-of-program" :
-                          walk.stopped_unknown ? "stops on a word of no format" : "runs past the length",
-                          walk.reached_end ? (filler ? ", the rest filler" : ", the rest not all filler") : "");
-            const std::string shape = text;
-            pair_shapes.push_back(shape.substr(0, shape.find(',')) + shape.substr(shape.find(", walk")));
-            detail += std::string(" | ") + text;
-            continue;
-        }
-        pair_shapes.push_back(text);
-        detail += std::string(" | ") + text;
-    }
-    std::lock_guard<std::mutex> hold(g_log);
-    const unsigned long long nth = ++calls[slot == 57 ? 0 : 1];
-    for (const std::string& s : pair_shapes) {
-        ++shapes["slot " + std::to_string(slot) + " " + s];
-    }
-    for (const std::string& p : places) {
-        ++shapes["slot " + std::to_string(slot) + " where: " + p];
-    }
-    if (nth <= 6) {
-        std::fprintf(stderr, "[d3d12_xs] device slot %d call %llu (returns to %p), its pairs:%s\n", slot, nth, caller,
-                     detail.c_str());
-        for (const std::string& p : places) {
-            std::fprintf(stderr, "[d3d12_xs]   %s\n", p.c_str());
-        }
-    }
-    if ((nth & (nth - 1)) == 0 && nth >= 8) {
-        std::fprintf(stderr, "[d3d12_xs] device slot %d after %llu calls, the shapes of its pairs (%s):\n", slot, nth,
-                     compiled_match::summary().c_str());
-        for (const auto& [shape, n] : shapes) {
-            if (shape.rfind("slot " + std::to_string(slot) + " ", 0) == 0) {
-                std::fprintf(stderr, "[d3d12_xs]   %s: %llu\n", shape.c_str(), n);
-            }
-        }
-    }
-    std::fflush(stderr);
-}
-
 std::string handle_place(unsigned long long handle);
 
 void log_slot(const char* kind, int kind_id, int slot, const void* caller, void* const* arguments) {
-    want(caller, "not provided | %s method slot %d | answered not implemented", kind, slot);
     if (std::strcmp(kind, "device") == 0 && (slot == 57 || slot == 67)) {
-        flow::note_order(slot);
-        lighting_map::note(slot, caller);
-        note_compiled_pairs(slot, caller, arguments[0]);
     }
     std::lock_guard<std::mutex> lock(g_log);
     const unsigned long long key = (static_cast<unsigned long long>(kind_id) << 32) |
@@ -770,82 +178,6 @@ void log_slot(const char* kind, int kind_id, int slot, const void* caller, void*
             std::fflush(stderr);
         }
     }
-}
-
-// The wants ledger: a measurement only, on when WHIWHI_WANTS_LEDGER names a file. At each place where the program
-// meets the weave it counts one line per (step of the program's flow, what the program asked for, what the weave
-// gave), with the time of the first one (milliseconds after the ledger's first line) and the place in the program
-// the first one returns to. No answer changes. The file is rewritten whenever a new line appears and at every
-// 4096th call, so a run that ends early still leaves it. Numbers and words only, never the program's data.
-struct Want {
-    unsigned long long count = 0;
-    unsigned long long first_ms = 0;
-    const void* first_from = nullptr;
-};
-SRWLOCK g_wants_lock = SRWLOCK_INIT;
-std::map<std::string, Want> g_wants;
-constexpr std::size_t kWantLines = 4000;
-
-const std::string& wants_path() {
-    static const std::string path = [] {
-        char value[MAX_PATH] = {};
-        const DWORD n = GetEnvironmentVariableA("WHIWHI_WANTS_LEDGER", value, MAX_PATH);
-        return n > 0 && n < MAX_PATH ? std::string(value) : std::string();
-    }();
-    return path;
-}
-
-void write_wants_locked() {
-    FILE* file = nullptr;
-    if (fopen_s(&file, wants_path().c_str(), "wb") != 0 || !file) {
-        return;
-    }
-    std::fprintf(file, "# count\tfirst at (ms)\tfirst returns to\tstep | what the program asked for | what the weave "
-                       "gave\n");
-    for (const auto& w : g_wants) {
-        std::fprintf(file, "%llu\t%llu\t%p\t%s\n", w.second.count, w.second.first_ms, w.second.first_from,
-                     w.first.c_str());
-    }
-    std::fclose(file);
-}
-
-void want(const void* from, const char* format, ...) {
-    if (wants_path().empty()) {
-        return;
-    }
-    static const unsigned long long start = GetTickCount64();
-    static std::atomic<unsigned long long> calls{0};
-    char key[320];
-    va_list ap;
-    va_start(ap, format);
-    std::vsnprintf(key, sizeof(key), format, ap);
-    va_end(ap);
-    const unsigned long long nth = ++calls;
-    AcquireSRWLockExclusive(&g_wants_lock);
-    std::string line = key;
-    if (g_wants.size() >= kWantLines && g_wants.find(line) == g_wants.end()) {
-        line = "ledger | more kinds of line than it keeps | counted here";
-    }
-    Want& w = g_wants[line];
-    const bool fresh = w.count == 0;
-    if (fresh) {
-        w.first_ms = GetTickCount64() - start;
-        w.first_from = from;
-    }
-    ++w.count;
-    if (fresh || nth % 4096 == 0) {
-        write_wants_locked();
-    }
-    ReleaseSRWLockExclusive(&g_wants_lock);
-}
-
-void write_wants() {
-    if (wants_path().empty()) {
-        return;
-    }
-    AcquireSRWLockExclusive(&g_wants_lock);
-    write_wants_locked();
-    ReleaseSRWLockExclusive(&g_wants_lock);
 }
 
 // The kinds of object the image is handed. Each is a wrapper around the PC object of the same kind.
@@ -951,9 +283,6 @@ struct Wrap {
     // (drawn through the rectangle pipelines, see "rectangles" below).
     std::atomic<void*> pipeline_pc{nullptr};
     std::atomic<bool> rectangles{false};
-    // For a command list: the pipeline last set on it when that one is finished code the weave keeps (see "the
-    // first way" below); nullptr otherwise. Draws and dispatches are held while it is set.
-    std::atomic<const Wrap*> kept_pipeline{nullptr};
     // For a command list: whether the pipeline last set on it is one of the program's handed back unchanged (see
     // "handed back unchanged" below). Draws, dispatches and indirect executions are held while it is.
     std::atomic<bool> unchanged_set{false};
@@ -982,22 +311,8 @@ struct Wrap {
     // driver's FidelityFX library recorded into it with heaps of its own (ffx_border).
     ID3D12DescriptorHeap* pc_heaps[2] = {nullptr, nullptr};
     unsigned pc_heap_count = 0;
-    // For a command list with the first way on (the drawing step): the graphics root signature object the program
-    // set last and the PC root signature set on the PC list for graphics right now; the graphics root arguments the
-    // program set since its root signature, as they were handed to the PC list (handed on again when a kept
-    // pipeline's own PC root signature has to be set: setting a root signature empties them); and whether the
-    // program's vertex buffers were answered since the list started.
-    struct RootArgument {
-        int kind = 0;  // 0 a table, 1 one constant, 2 a run of constants
-        unsigned index = 0;
-        unsigned position = 0;
-        unsigned long long handle = 0;
-        std::vector<std::uint32_t> values;
-    };
-    std::atomic<Wrap*> graphics_root_wrap{nullptr};
-    std::atomic<void*> graphics_root_pc{nullptr};
+    // For a command list: whether the program's vertex buffers were answered since the list started.
     std::atomic<bool> vertex_buffers{false};
-    std::vector<RootArgument> graphics_arguments;
     // The first vertex view the program set last (measuring: the corners of a draw are read from it).
     unsigned long long vertex_view_address = 0;
     unsigned vertex_view_bytes = 0;
@@ -1032,24 +347,6 @@ struct Wrap {
     std::atomic<unsigned long long> sampler_heap_gpu{0};
     std::atomic<UINT> graphics_heap_parameter{UINT_MAX};
     std::atomic<UINT> compute_heap_parameter{UINT_MAX};
-    // For a command list, for the rectangle look (look): the PC handles of the render targets and the depth target set
-    // last, and the graphics root arguments set since the graphics root signature, by parameter (kind 1 a table, by
-    // the PC's shader-visible handle; 2 root constants; 3, 4, 5 a constant, read-only or writable buffer by the
-    // program's address).
-    unsigned long long look_targets[8] = {};
-    unsigned look_target_count = 0;
-    unsigned long long look_depth = 0;
-    // For a command list, for the fold look: the first drawing area and cutting rectangle set last (slots 21 and 22).
-    D3D12_VIEWPORT fold_viewport{};
-    D3D12_RECT fold_scissor{};
-    bool fold_has_viewport = false;
-    bool fold_has_scissor = false;
-    struct LookArgument {
-        int kind = 0;
-        unsigned long long value = 0;
-        std::vector<std::uint32_t> constants;
-    };
-    std::map<unsigned, LookArgument> look_arguments;
 
     Wrap(void* pc_object, int kind_number, const char* kind_name)
         : vt(nullptr), image_area{}, pc(pc_object), refs(1), kind_id(kind_number), kind(kind_name) {}
@@ -1111,10 +408,6 @@ template <int I>
 HRESULT __stdcall forward_thunk(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, void* a7,
                                 void* a8) {
     using Fn = HRESULT(__stdcall*)(void*, void*, void*, void*, void*, void*, void*, void*, void*);
-    if (self->kind_id == kList && trail::on()) {
-        void* const arguments[4] = {a1, a2, a3, a4};
-        trail::call("passed on by the public order", self, I, arguments);
-    }
     const HRESULT result = reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][I])(
         self->pc, to_pc(a1), to_pc(a2), to_pc(a3), to_pc(a4), to_pc(a5), to_pc(a6), to_pc(a7), to_pc(a8));
     return result;
@@ -1138,7 +431,6 @@ template <int I>
 HRESULT __stdcall stub_thunk(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, void*, void*) {
     void* const arguments[6] = {a1, a2, a3, a4, a5, a6};
     if (self->kind_id == kList) {
-        trail::call("not provided", self, I, arguments);
     }
     log_slot(self->kind, self->kind_id, I, _ReturnAddress(), arguments);
     return 0x80004001L;  // E_NOTIMPL
@@ -1511,18 +803,8 @@ void forget(const Wrap* pipeline);
 }
 namespace placed_textures {
 void forget(Wrap* texture);
-std::string describe_at(unsigned long long address);
 }
 std::string memory_at(unsigned long long address, unsigned long long bytes);
-// The lens's eye on what the program's shaders write (defined after the file textures, further down).
-namespace written_eye {
-bool on();
-void forget(const void* pc);
-void note_barriers(const void* list, const D3D12_RESOURCE_BARRIER* pc, unsigned count);
-void note_job(const void* list);
-void after_execute(ID3D12CommandQueue* queue, unsigned count, void* const* lists);
-void watch(ID3D12Resource* pc, unsigned long long address, const D3D12_RESOURCE_DESC1& desc, unsigned layout);
-}  // namespace written_eye
 // The follow of the textures the weave filled from the program's memory (defined with the file textures, further down).
 namespace file_textures {
 void before_execute(ID3D12CommandQueue* queue);
@@ -1616,7 +898,6 @@ ULONG __stdcall w_release(Wrap* self) {
             placed_textures::forget(self);
         }
         if (self->kind_id == kResource && self->pc) {
-            written_eye::forget(self->pc);
         }
         if (self->kind_id == kHeap) {
             forget_descriptor_heap(self);
@@ -1625,8 +906,6 @@ ULONG __stdcall w_release(Wrap* self) {
             note_pipeline_let_go();
             if (self->handed_back) {
                 unchanged::forget(self);
-            } else if (!self->pc) {
-                first_way::forget(self);
             }
         }
         if (self->numbers_face) {
@@ -1698,7 +977,6 @@ HRESULT __stdcall w_queue_timestamp_frequency(Wrap* self, unsigned long long* fr
 // Queue slot 10, ExecuteCommandLists(count, lists): the lists arrive as an array, so each entry is translated
 // here.
 void __stdcall w_queue_execute(Wrap* self, unsigned int count, void* const* lists) {
-    rhythm::note_submit(count);
     using Fn = void(__stdcall*)(void*, unsigned int, void* const*);
     void** pc_vt = reinterpret_cast<void***>(self->pc)[0];
     if (!lists || count == 0) {
@@ -1711,7 +989,6 @@ void __stdcall w_queue_execute(Wrap* self, unsigned int count, void* const* list
     }
     file_textures::before_execute(static_cast<ID3D12CommandQueue*>(self->pc));
     reinterpret_cast<Fn>(pc_vt[10])(self->pc, count, pc_lists.data());
-    written_eye::after_execute(static_cast<ID3D12CommandQueue*>(self->pc), count, lists);
 }
 
 // The structures these three methods take are the public D3D12 ones; that the console's have the same layout
@@ -1819,15 +1096,6 @@ void shadow_barriers(Wrap* self, unsigned int count, const D3D12_RESOURCE_BARRIE
 void __stdcall w_list_barrier(Wrap* self, unsigned int count, const D3D12_RESOURCE_BARRIER* barriers) {
     using Fn = void(__stdcall*)(void*, unsigned int, const D3D12_RESOURCE_BARRIER*);
     void** pc_vt = reinterpret_cast<void***>(self->pc)[0];
-    if (trail::on()) {
-        const bool readable = barriers && count && can_read(barriers, sizeof(D3D12_RESOURCE_BARRIER));
-        trail::note("list %p slot 26, %u barrier(s); the first: type %u, states 0x%x -> 0x%x", static_cast<void*>(self),
-                    count, readable ? static_cast<unsigned>(barriers[0].Type) : 0u,
-                    readable && barriers[0].Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION
-                        ? static_cast<unsigned>(barriers[0].Transition.StateBefore) : 0u,
-                    readable && barriers[0].Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION
-                        ? static_cast<unsigned>(barriers[0].Transition.StateAfter) : 0u);
-    }
     if (!barriers || count == 0) {
         reinterpret_cast<Fn>(pc_vt[26])(self->pc, count, barriers);
         return;
@@ -1852,31 +1120,15 @@ void __stdcall w_list_barrier(Wrap* self, unsigned int count, const D3D12_RESOUR
         }
     }
     reinterpret_cast<Fn>(pc_vt[26])(self->pc, count, pc.data());
-    written_eye::note_barriers(self, pc.data(), count);
 }
 
-// The fold look (defined after the rectangle look, further down).
-namespace fold {
-void copy(ID3D12Resource* destination, unsigned x, unsigned y, ID3D12Resource* source, const D3D12_BOX* box);
-void draw(const Wrap* list, int slot, unsigned long long a1, unsigned long long a2, unsigned long long a3);
-}  // namespace fold
-
-// List slots 21 and 22 (RSSetViewports, RSSetScissorRects, the public order): handed on unchanged; the first area of
-// each is kept for the fold look.
+// List slots 21 and 22 (RSSetViewports, RSSetScissorRects, the public order): handed on unchanged.
 void __stdcall w_list_viewports(Wrap* self, unsigned int count, const D3D12_VIEWPORT* viewports) {
-    if (count && viewports && can_read(viewports, sizeof(D3D12_VIEWPORT))) {
-        self->fold_viewport = viewports[0];
-        self->fold_has_viewport = true;
-    }
     using Fn = void(__stdcall*)(void*, unsigned int, const D3D12_VIEWPORT*);
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][21])(self->pc, count, viewports);
 }
 
 void __stdcall w_list_scissors(Wrap* self, unsigned int count, const D3D12_RECT* rects) {
-    if (count && rects && can_read(rects, sizeof(D3D12_RECT))) {
-        self->fold_scissor = rects[0];
-        self->fold_has_scissor = true;
-    }
     using Fn = void(__stdcall*)(void*, unsigned int, const D3D12_RECT*);
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][22])(self->pc, count, rects);
 }
@@ -1897,7 +1149,6 @@ void __stdcall w_list_copy_texture(Wrap* self, const D3D12_TEXTURE_COPY_LOCATION
         s = *source;
         s.pResource = static_cast<ID3D12Resource*>(to_pc(s.pResource));
     }
-    fold::copy(destination ? d.pResource : nullptr, x, y, source ? s.pResource : nullptr, box);
     reinterpret_cast<Fn>(pc_vt[16])(self->pc, destination ? &d : nullptr, x, y, z, source ? &s : nullptr, box);
 }
 
@@ -2066,236 +1317,6 @@ unsigned long long handle_to_pc(unsigned long long handle, bool gpu) {
 // program's raw copy is a real copy. Heaps that are one memory need nothing; nothing else is touched.
 std::atomic<unsigned long long> g_spoken{0};
 
-// Who wrote a heap place last (measuring run with the first way on; nothing the program gets changes). Every call
-// that writes a descriptor (device slots 17, 18, 19, 22, 23, 24, 61, 70) notes, per place, which call it was and a
-// fingerprint of the place's bytes right after it; the fingerprints of all records calls ever wrote are kept too.
-// At a sampled draw the places its tables name are compared with that: still as a call left them, bytes a call
-// wrote somewhere else and the program brought here itself, bytes no call wrote, or empty. Only fingerprints and
-// "all zero or not" - what the bytes say is not read (how the heap acts, not what is in it).
-namespace writers {
-
-bool on() {
-    return measuring() && first_way::on();
-}
-
-struct Last {
-    int by = 0;
-    unsigned long long print = 0;
-};
-SRWLOCK g_lock = SRWLOCK_INIT;
-std::unordered_map<unsigned long long, Last> g_last;       // by the place's address as the program sees it
-std::unordered_map<unsigned long long, int> g_written;     // fingerprint of a record a call wrote -> the call
-std::unordered_map<unsigned long long, int> g_unanswered;  // a place a call named and the weave wrote nothing to
-
-// What a call was told about the one place it wrote: in words, and where the thing it names lies in the
-// program's own memory when it does (constants; a texture in rows), so that a draw can say what is there now.
-struct Told {
-    int by = 0;
-    std::string text;
-    unsigned long long address = 0;
-    unsigned long long bytes = 0;
-};
-std::unordered_map<unsigned long long, Told> g_told;  // by the fingerprint of the record the call wrote
-thread_local Told t_tell;
-
-// Before a call writes its one place: what it was told. Taken by note() for that call on this thread.
-void tell(int by, const std::string& text, unsigned long long address, unsigned long long bytes) {
-    t_tell.by = by;
-    t_tell.text = text;
-    t_tell.address = address;
-    t_tell.bytes = bytes;
-}
-
-unsigned long long print_of(const unsigned char* at, unsigned step) {
-    unsigned long long hash = 1469598103934665603ull;
-    for (unsigned i = 0; i < step; ++i) {
-        hash = (hash ^ at[i]) * 1099511628211ull;
-    }
-    return hash;
-}
-
-bool empty(const unsigned char* at, unsigned step) {
-    for (unsigned i = 0; i < step; ++i) {
-        if (at[i]) {
-            return false;
-        }
-    }
-    return true;
-}
-
-// The heap of types 0 or 1 a place lies in, by the address the program sees; its step in bytes. 0 when in none.
-unsigned step_at(unsigned long long program_handle, unsigned long long& room) {
-    unsigned step = 0;
-    AcquireSRWLockShared(&g_heaps_lock);
-    for (const HeapRange& r : g_heaps) {
-        if (r.type <= 1 && r.title && program_handle >= r.title && program_handle < r.title + r.bytes) {
-            step = r.type == 1 ? 16u : 32u;
-            room = r.title + r.bytes - program_handle;
-            break;
-        }
-    }
-    ReleaseSRWLockShared(&g_heaps_lock);
-    return step;
-}
-
-// After a call wrote `count` places from `program_handle` (and the shell spoke them, where a heap is held twice).
-void note(unsigned long long program_handle, unsigned count, int by) {
-    unsigned long long room = 0;
-    const unsigned step = step_at(program_handle, room);
-    if (!step) {
-        return;
-    }
-    if (static_cast<unsigned long long>(count) * step > room) {
-        count = static_cast<unsigned>(room / step);
-    }
-    if (!can_read(reinterpret_cast<const void*>(program_handle), static_cast<std::size_t>(count) * step)) {
-        return;
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    for (unsigned i = 0; i < count; ++i) {
-        const unsigned long long at = program_handle + static_cast<unsigned long long>(i) * step;
-        const auto* bytes = reinterpret_cast<const unsigned char*>(at);
-        const unsigned long long print = print_of(bytes, step);
-        if (g_last.size() < 4000000) {
-            g_last[at] = Last{by, print};
-        }
-        if (!empty(bytes, step) && g_written.size() < 4000000) {
-            g_written.emplace(print, by);
-            if (count == 1 && t_tell.by == by && g_told.size() < 400000) {
-                g_told[print] = t_tell;
-            }
-        }
-        g_unanswered.erase(at);
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-    t_tell.by = 0;
-}
-
-// What the call that wrote these bytes was told, and what lies there now. The lock is held.
-std::string told_of(unsigned long long print) {
-    const auto told = g_told.find(print);
-    if (told == g_told.end()) {
-        return std::string();
-    }
-    std::string out = " {the call was told: " + told->second.text;
-    const Told& t = told->second;
-    if (t.address && t.bytes && t.by == 17) {
-        const unsigned words = static_cast<unsigned>(t.bytes < 128 ? t.bytes / 4 : 32);
-        if (can_read(reinterpret_cast<const void*>(t.address), words * 4u)) {
-            out += "; there now, as floating-point numbers:";
-            for (unsigned i = 0; i < words; ++i) {
-                float value;
-                std::memcpy(&value, reinterpret_cast<const void*>(t.address + i * 4ull), 4);
-                char one[32];
-                std::snprintf(one, sizeof(one), "%s%.4g", i % 4 == 0 ? (i ? " / " : " ") : " ", static_cast<double>(value));
-                out += one;
-            }
-        } else {
-            out += "; its memory cannot be read now";
-        }
-    } else if (t.address && t.bytes) {
-        if (can_read(reinterpret_cast<const void*>(t.address), static_cast<std::size_t>(t.bytes))) {
-            const auto* p = reinterpret_cast<const unsigned char*>(t.address);
-            unsigned long long not_zero = 0;
-            for (unsigned long long i = 0; i < t.bytes; ++i) {
-                not_zero += p[i] != 0;
-            }
-            char one[96];
-            std::snprintf(one, sizeof(one), "; of its %llu bytes in the program's memory %llu are not zero now", t.bytes,
-                          not_zero);
-            out += one;
-        } else {
-            out += "; its memory cannot be read now";
-        }
-    }
-    return out + "}";
-}
-
-void note_unanswered(unsigned long long program_handle, int by) {
-    AcquireSRWLockExclusive(&g_lock);
-    if (g_unanswered.size() < 1000000) {
-        g_unanswered[program_handle] = by;
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-// One place, in words. The lock is held.
-std::string of(unsigned long long at, unsigned step) {
-    const auto* bytes = reinterpret_cast<const unsigned char*>(at);
-    char text[200];
-    const auto asked = g_unanswered.find(at);
-    const auto last = g_last.find(at);
-    if (empty(bytes, step)) {
-        if (asked != g_unanswered.end()) {
-            std::snprintf(text, sizeof(text), "empty; device slot %d named it and the weave wrote nothing", asked->second);
-        } else if (last != g_last.end()) {
-            std::snprintf(text, sizeof(text), "empty; device slot %d wrote here last", last->second.by);
-        } else {
-            std::snprintf(text, sizeof(text), "empty; no call ever wrote here");
-        }
-        return text;
-    }
-    const unsigned long long print = print_of(bytes, step);
-    if (last != g_last.end() && last->second.print == print) {
-        std::snprintf(text, sizeof(text), "as device slot %d left it here", last->second.by);
-        return text + told_of(print);
-    }
-    const auto elsewhere = g_written.find(print);
-    const char* before = asked != g_unanswered.end() ? "; a call named this place and the weave wrote nothing"
-                         : last != g_last.end()     ? "; a call wrote here before"
-                                                    : "; no call ever wrote here";
-    if (elsewhere != g_written.end()) {
-        std::snprintf(text, sizeof(text), "bytes device slot %d wrote at another place, brought here without a call%s",
-                      elsewhere->second, before);
-    } else {
-        std::snprintf(text, sizeof(text), "bytes no call wrote, put here without a call%s", before);
-    }
-    return text + told_of(print);
-}
-
-// The places a table names, from the address the program sees: runs of places in the same state, in words.
-std::string table(unsigned long long program_handle, unsigned places) {
-    unsigned long long room = 0;
-    const unsigned step = step_at(program_handle, room);
-    if (!step) {
-        return "not in a heap of this library";
-    }
-    if (places > 48) {
-        places = 48;
-    }
-    if (static_cast<unsigned long long>(places) * step > room) {
-        places = static_cast<unsigned>(room / step);
-    }
-    if (!places || !can_read(reinterpret_cast<const void*>(program_handle), static_cast<std::size_t>(places) * step)) {
-        return "cannot be read";
-    }
-    std::string out;
-    AcquireSRWLockShared(&g_lock);
-    std::string run;
-    unsigned run_from = 0;
-    for (unsigned i = 0; i <= places; ++i) {
-        const std::string now = i < places ? of(program_handle + static_cast<unsigned long long>(i) * step, step)
-                                           : std::string();
-        if (i == 0) {
-            run = now;
-        } else if (now != run) {
-            char head[48];
-            if (i - 1 == run_from) {
-                std::snprintf(head, sizeof(head), "%splace %u: ", out.empty() ? "" : " | ", run_from);
-            } else {
-                std::snprintf(head, sizeof(head), "%splaces %u-%u: ", out.empty() ? "" : " | ", run_from, i - 1);
-            }
-            out += head + run;
-            run = now;
-            run_from = i;
-        }
-    }
-    ReleaseSRWLockShared(&g_lock);
-    return out;
-}
-
-}  // namespace writers
-
 void speak_slots(unsigned long long program_handle, unsigned count, int by) {
     if (!program_handle || !count) {
         return;
@@ -2305,9 +1326,6 @@ void speak_slots(unsigned long long program_handle, unsigned count, int by) {
         unsigned count;
         int by;
         ~Noted() {
-            if (writers::on()) {
-                writers::note(handle, count, by);
-            }
         }
     } noted{program_handle, count, by};
     AcquireSRWLockShared(&g_heaps_lock);
@@ -2332,501 +1350,10 @@ void speak_slots(unsigned long long program_handle, unsigned count, int by) {
     ReleaseSRWLockShared(&g_heaps_lock);
 }
 
-// ---- the rectangle look ------------------------------------------------------------------------------------------
-//
-// ExCorvus, 2026-12-01: "yes, we should look at the rectangle". In every frame the program runs three calculating jobs
-// and draws one rectangle over the whole picture (through the rectangle pipeline, see "rectangles"), and the screen
-// stays black. The look says at that draw what the rectangle draws into and what the root parameters of its drawing
-// shaders name: of each table its first places (the view written there through this library: which picture, its size
-// and format, which way it was made; or a constant buffer with its first numbers as they lie in the program's memory
-// now), the root constants, and the buffers named by their address. At the first four rectangles and at every power of
-// two up to 4096. Words only: nothing the program is answered changes. On with the lens's eye (the file
-// %LOCALAPPDATA%\whiwhi\lens-written).
-namespace look {
-
-struct Seen {
-    int kind = 0;  // 1 a picture to read, 2 a writable view, 3 constants, 4 a view of nothing, 5 a render target, 6 a depth
-    const char* source = "";
-    unsigned view_format = 0, view_dimension = 0, format = 0, height = 0, depth = 0;
-    unsigned long long width = 0, address = 0, bytes = 0;
-    const void* pc = nullptr;  // the PC resource, kept only to tell two views of the same one apart (never used)
-};
-
-SRWLOCK g_lock = SRWLOCK_INIT;
-std::unordered_map<unsigned long long, Seen> g_views;  // by the handle the PC library was given
-
-bool on() {
-    return written_eye::on();
-}
-
-void note(unsigned long long pc_handle, const Seen& seen) {
-    if (!on() || !pc_handle) {
-        return;
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    if (g_views.size() < 2000000 || g_views.count(pc_handle)) {
-        g_views[pc_handle] = seen;
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-// A view of this PC resource, or of nothing, with the view's own format and dimension.
-Seen of_resource(int kind, const char* source, ID3D12Resource* resource, unsigned view_format, unsigned view_dimension,
-                 unsigned long long address) {
-    Seen s;
-    s.kind = resource ? kind : 4;
-    s.source = source;
-    s.view_format = view_format;
-    s.view_dimension = view_dimension;
-    s.address = address;
-    s.pc = resource;
-    if (resource) {
-        const D3D12_RESOURCE_DESC d = resource->GetDesc();
-        s.format = static_cast<unsigned>(d.Format);
-        s.width = d.Width;
-        s.height = d.Height;
-        s.depth = d.DepthOrArraySize;
-        if (d.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER) {
-            s.bytes = d.Width;
-        }
-    }
-    return s;
-}
-
-// The program's copies of descriptors: what was written at each source is written at its target.
-void copy(const std::vector<unsigned long long>& to, const std::vector<unsigned long long>& from) {
-    if (!on()) {
-        return;
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    for (std::size_t i = 0; i < to.size() && i < from.size(); ++i) {
-        const auto found = g_views.find(from[i]);
-        if (found == g_views.end()) {
-            g_views.erase(to[i]);
-            continue;
-        }
-        const Seen value = found->second;
-        if (g_views.size() < 2000000 || g_views.count(to[i])) {
-            g_views[to[i]] = value;
-        }
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-void copy_run(unsigned long long to, unsigned long long from, unsigned count, unsigned step) {
-    if (!on() || !step) {
-        return;
-    }
-    std::vector<unsigned long long> t, f;
-    for (unsigned i = 0; i < count && i < 65536u; ++i) {
-        t.push_back(to + static_cast<unsigned long long>(i) * step);
-        f.push_back(from + static_cast<unsigned long long>(i) * step);
-    }
-    copy(t, f);
-}
-
-}  // namespace look
 namespace texture_proof {
 std::size_t through_page_record(unsigned long long address, std::size_t want, std::vector<std::uint8_t>& bytes,
                                 unsigned& named, bool& in_a_row);
 }
-namespace look {
-
-// The table a looked-at rectangle reads (its place in the program's memory and its step), read again at the next
-// present: the look reads a table when the draw is recorded, and a program may write a table's descriptions only
-// before it hands the list over. 0 when none is waiting.
-std::atomic<unsigned long long> g_table_again{0};
-std::atomic<unsigned> g_table_again_step{0};
-std::atomic<double> g_table_again_seconds{0};
-
-// The first numbers at an address of the program's memory, as floating-point numbers: read where the processor can
-// read them, or through the program's page record when they lie in its view for the graphics side only.
-std::string numbers_at(unsigned long long address, unsigned long long bytes) {
-    const unsigned words = static_cast<unsigned>((std::min)(bytes ? bytes / 4 : 16ull, 16ull));
-    std::vector<std::uint8_t> got;
-    const char* how = "";
-    if (address && words && can_read(reinterpret_cast<const void*>(address), words * 4u)) {
-        got.resize(words * 4u);
-        std::memcpy(got.data(), reinterpret_cast<const void*>(address), got.size());
-    } else if (address && words) {
-        unsigned named = 0;
-        bool in_a_row = true;
-        if (texture_proof::through_page_record(address, words * 4u, got, named, in_a_row) != words * 4u) {
-            got.clear();
-        }
-        how = " (through the page record)";
-    }
-    if (got.empty()) {
-        return " (its memory cannot be read now)";
-    }
-    std::string out = std::string("; now") + how + ":";
-    for (unsigned i = 0; i < words; ++i) {
-        float value;
-        std::memcpy(&value, got.data() + i * 4u, 4);
-        char one[32];
-        std::snprintf(one, sizeof(one), "%s%.4g", i % 4 == 0 ? (i ? " / " : " ") : " ", static_cast<double>(value));
-        out += one;
-    }
-    return out;
-}
-
-std::string words(const Seen& s) {
-    char text[320];
-    switch (s.kind) {
-    case 1:
-    case 2:
-    case 5:
-    case 6: {
-        const char* what = s.kind == 1 ? "a picture to read" : s.kind == 2 ? "a picture its shaders write" :
-                           s.kind == 5 ? "a render target" : "a depth target";
-        if (s.bytes) {
-            std::snprintf(text, sizeof(text), "%s: a buffer of %llu bytes (view format %u; %s)", what, s.bytes,
-                          s.view_format, s.source);
-        } else {
-            char at[48] = "";
-            if (s.address) {
-                std::snprintf(at, sizeof(at), " at the program's 0x%llx", s.address);
-            }
-            std::snprintf(text, sizeof(text), "%s: %llu x %u x %u, format %u%s (view format %u, dimension %u; %s)", what,
-                          s.width, s.height, s.depth, s.format, at, s.view_format, s.view_dimension, s.source);
-        }
-        return text;
-    }
-    case 3:
-        std::snprintf(text, sizeof(text), "constants: %llu bytes at the program's 0x%llx", s.bytes, s.address);
-        return text + numbers_at(s.address, s.bytes);
-    case 4:
-        std::snprintf(text, sizeof(text), "a view of nothing (view format %u, dimension %u; %s)", s.view_format,
-                      s.view_dimension, s.source);
-        return text;
-    default:
-        return "no view was written here through this library";
-    }
-}
-
-std::string at_handle(unsigned long long pc_handle) {
-    AcquireSRWLockShared(&g_lock);
-    const auto found = g_views.find(pc_handle);
-    const std::string out = found != g_views.end() ? words(found->second) : words(Seen{});
-    ReleaseSRWLockShared(&g_lock);
-    return out;
-}
-
-// The picture the last rectangle drew into (its first target), to compare with the surface the program presents.
-SRWLOCK g_target_lock = SRWLOCK_INIT;
-const void* g_rectangle_target = nullptr;
-std::string g_rectangle_target_words;
-
-// The rectangle's draw: what it draws into and what its root parameters name.
-void report(Wrap* list, unsigned long long n) {
-    if (!on()) {
-        return;
-    }
-    if (list->look_target_count) {
-        AcquireSRWLockShared(&g_lock);
-        const auto found = g_views.find(list->look_targets[0]);
-        const Seen target = found != g_views.end() ? found->second : Seen{};
-        ReleaseSRWLockShared(&g_lock);
-        AcquireSRWLockExclusive(&g_target_lock);
-        if (g_rectangle_target != target.pc || g_rectangle_target_words.empty()) {
-            g_rectangle_target = target.pc;
-            g_rectangle_target_words = words(target);
-        }
-        ReleaseSRWLockExclusive(&g_target_lock);
-    }
-    if (!(n <= 4 || ((n & (n - 1)) == 0 && n <= 4096))) {
-        return;
-    }
-    std::string out;
-    char head[200];
-    std::snprintf(head, sizeof(head), "[rectangle look] rectangle %llu (at %.1f s), %u render target(s)", n,
-                  flow::run_seconds(), list->look_target_count);
-    out = head;
-    for (unsigned i = 0; i < list->look_target_count && i < 8; ++i) {
-        out += "; target " + std::to_string(i) + ": " + at_handle(list->look_targets[i]);
-    }
-    out += list->look_depth ? "; depth: " + at_handle(list->look_depth) : std::string("; no depth target");
-    logf("%s\n", out.c_str());
-    for (const auto& entry : list->look_arguments) {
-        const Wrap::LookArgument& a = entry.second;
-        std::snprintf(head, sizeof(head), "[rectangle look]   parameter %u: ", entry.first);
-        std::string line = head;
-        if (a.kind == 1) {
-            unsigned long long cpu = 0, title = 0;
-            unsigned step = 0, type = 0;
-            AcquireSRWLockShared(&g_heaps_lock);
-            for (const HeapRange& r : g_heaps) {
-                if (r.pc_gpu && a.value >= r.pc_gpu && a.value < r.pc_gpu + r.bytes) {
-                    cpu = r.pc_cpu + (a.value - r.pc_gpu);
-                    title = r.title ? r.title + (a.value - r.pc_gpu) : 0;
-                    type = r.type;
-                    step = r.type == 1 ? 16u : 32u;
-                    break;
-                }
-            }
-            ReleaseSRWLockShared(&g_heaps_lock);
-            if (!cpu) {
-                line += "a table in no heap shaders see";
-            } else {
-                char t[400];
-                unsigned long long heap_title = 0, heap_bytes = 0, heap_pc = 0;
-                AcquireSRWLockShared(&g_heaps_lock);
-                for (const HeapRange& r : g_heaps) {
-                    if (r.pc_gpu && a.value >= r.pc_gpu && a.value < r.pc_gpu + r.bytes) {
-                        heap_title = r.title;
-                        heap_bytes = r.bytes;
-                        heap_pc = r.pc_cpu;
-                        break;
-                    }
-                }
-                ReleaseSRWLockShared(&g_heaps_lock);
-                const unsigned long long offset = cpu - heap_pc;
-                std::snprintf(t, sizeof(t),
-                              "a table of a heap of type %u (%llu bytes; the program sees it at 0x%llx, the PC heap at "
-                              "0x%llx; the table %llu bytes in, place %llu; the memory there: %s), its first places: ",
-                              type, heap_bytes, heap_title, heap_pc, offset, offset / step,
-                              title ? memory_at(title, step * 8ull).c_str() : "no address of the program's");
-                line += t;
-                if (title && g_table_again.load() == 0) {
-                    g_table_again_step = step;
-                    g_table_again_seconds = flow::run_seconds();
-                    g_table_again = title;
-                }
-                for (unsigned k = 0; k < 8; ++k) {
-                    const unsigned long long place = cpu + static_cast<unsigned long long>(k) * step;
-                    std::string said = at_handle(place);
-                    if (said == words(Seen{}) && title) {
-                        // Not noted: what the place itself holds in the heap's memory (the program's own, which the
-                        // card reads), in words.
-                        const unsigned long long at = title + static_cast<unsigned long long>(k) * step;
-                        if (can_read(reinterpret_cast<const void*>(at), step)) {
-                            bool zero = true;
-                            for (unsigned i = 0; i < step && zero; ++i) {
-                                zero = reinterpret_cast<const unsigned char*>(at)[i] == 0;
-                            }
-                            said += zero ? " - its bytes in the heap's memory are all zero"
-                                         : " - its bytes in the heap's memory are NOT zero (written by a way the look "
-                                           "does not follow)";
-                            if (!zero) {
-                                // Its words, and the address they hold if they are the Windows console's own image
-                                // descriptor (AMD's: the base address in 256-byte steps, bits 0-31 of word 0 and
-                                // bits 0-7 of word 1), and whether the program placed a texture there.
-                                std::uint32_t w[8] = {};
-                                std::memcpy(w, reinterpret_cast<const void*>(at), step < 32 ? step : 32);
-                                char t[200];
-                                std::snprintf(t, sizeof(t), " [words %08x %08x %08x %08x %08x %08x %08x %08x", w[0],
-                                              w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
-                                said += t;
-                                const unsigned long long base = (static_cast<unsigned long long>(w[1] & 0xffu) << 40) |
-                                                                (static_cast<unsigned long long>(w[0]) << 8);
-                                const std::string placed = placed_textures::describe_at(base);
-                                std::snprintf(t, sizeof(t), "; read as the console's: address 0x%llx", base);
-                                said += t;
-                                said += placed.empty() ? ", where the program placed no texture]"
-                                                       : ", where the program placed a texture: " + placed + "]";
-                            }
-                        }
-                    }
-                    line += (k ? " | " : "") + std::to_string(k) + ": " + said;
-                }
-            }
-        } else if (a.kind == 2) {
-            line += "root constants:";
-            for (std::size_t k = 0; k < a.constants.size() && k < 32; ++k) {
-                float f;
-                std::memcpy(&f, &a.constants[k], 4);
-                char one[48];
-                std::snprintf(one, sizeof(one), " 0x%x (%.4g)", a.constants[k], static_cast<double>(f));
-                line += one;
-            }
-        } else {
-            static const char* const kinds[3] = {"a constant buffer", "a read-only buffer", "a writable buffer"};
-            char t[120];
-            std::snprintf(t, sizeof(t), "%s by its address, the program's 0x%llx", kinds[(a.kind - 3) % 3], a.value);
-            line += t + numbers_at(a.value, 64);
-        }
-        logf("%s\n", line.c_str());
-    }
-}
-
-// The program presents a surface (PresentX): which one, and whether it is the picture the last rectangle drew into.
-// At the first four presents and at every power of two up to 4096.
-void present(const Wrap* surface) {
-    static std::atomic<unsigned long long> presents{0};
-    const unsigned long long n = ++presents;
-    if (const unsigned long long table = on() ? g_table_again.exchange(0) : 0) {
-        const unsigned step = g_table_again_step.load();
-        std::string text;
-        for (unsigned k = 0; k < 4; ++k) {
-            const unsigned long long at = table + static_cast<unsigned long long>(k) * step;
-            std::uint32_t w[8] = {};
-            if (!can_read(reinterpret_cast<const void*>(at), step)) {
-                text += " | " + std::to_string(k) + ": cannot be read";
-                continue;
-            }
-            std::memcpy(w, reinterpret_cast<const void*>(at), step < 32 ? step : 32);
-            char t[160];
-            std::snprintf(t, sizeof(t), "%s%u: %08x %08x %08x %08x %08x %08x %08x %08x", k ? " | " : "", k, w[0], w[1],
-                          w[2], w[3], w[4], w[5], w[6], w[7]);
-            text += t;
-        }
-        logf("[rectangle look] the table of the rectangle at %.1f s (the program's 0x%llx), read again at present %llu "
-             "(%.1f s), after the program handed its lists over: %s\n",
-             g_table_again_seconds.load(), table, n, flow::run_seconds(), text.c_str());
-    }
-    if (!on() || !surface || !(n <= 4 || ((n & (n - 1)) == 0 && n <= 4096))) {
-        return;
-    }
-    const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(surface->pc)->GetDesc();
-    char what[240];
-    if (surface->requested_block) {
-        std::snprintf(what, sizeof(what), "%llu x %u, format %u, made at device slot 127 (%s a block of the memory "
-                      "library at 0x%llx)", static_cast<unsigned long long>(d.Width), d.Height,
-                      static_cast<unsigned>(d.Format), surface->over_image_memory ? "lying on" : "beside",
-                      surface->requested_block);
-    } else if (surface->title_address) {
-        std::snprintf(what, sizeof(what), "%llu x %u, format %u, placed by the program at 0x%llx",
-                      static_cast<unsigned long long>(d.Width), d.Height, static_cast<unsigned>(d.Format),
-                      surface->title_address);
-    } else {
-        std::snprintf(what, sizeof(what), "%llu x %u, format %u", static_cast<unsigned long long>(d.Width), d.Height,
-                      static_cast<unsigned>(d.Format));
-    }
-    AcquireSRWLockShared(&g_target_lock);
-    const bool same = g_rectangle_target && g_rectangle_target == surface->pc;
-    const std::string drew = g_rectangle_target_words.empty() ? std::string("no rectangle drawn yet")
-                                                                : g_rectangle_target_words;
-    ReleaseSRWLockShared(&g_target_lock);
-    logf("[rectangle look] present %llu (at %.1f s): the surface shown is %s; it %s the picture the last rectangle drew "
-         "into (%s)\n",
-         n, flow::run_seconds(), what, same ? "IS" : "is NOT", drew.c_str());
-}
-
-}  // namespace look
-
-// The fold look (ExCorvus, 2026-12-01: "they are not really 4k, isn't it... they are folded"; "the video is drawn with
-// the textures, not with a video file... it continuously folders them to the front of the screen. we need to test it").
-// As a Series S the program's texture pool plans nine pictures of 3840 x 2160 although it draws its frames at 1280 x
-// 720 and has FSR make 1920 x 1080 of them; 3840 x 2160 is two by two of 1920 x 1080. The fold look writes where inside
-// a picture of 3840 x 2160 (or larger) the program works: for each draw into one (its render target or depth target,
-// known through the rectangle look's notes of the views, so only with the look on), the drawing area and cutting
-// rectangle set last and the draw's first numbers; for each copy into or out of one, the place it lands and the box it
-// takes. Each different combination is written once (up to 96 draws, 64 copies), and the count of all such draws at
-// every power of two. Only words; nothing the program is answered changes.
-namespace fold {
-std::mutex g_lock;
-std::set<std::string> g_draws_seen, g_copies_seen;
-std::atomic<unsigned long long> g_draws{0};
-std::atomic<bool> g_said_off{false};
-
-bool big(unsigned long long width, unsigned height) {
-    return width >= 3840 && height >= 2160;
-}
-
-void draw(const Wrap* list, int slot, unsigned long long a1, unsigned long long a2, unsigned long long a3) {
-    if (!list) {
-        return;
-    }
-    if (!look::on()) {
-        if (!g_said_off.exchange(true)) {
-            logf("[fold look] off: it knows a draw's pictures through the rectangle look, which is on with the file "
-                 "%%LOCALAPPDATA%%\\whiwhi\\lens-written\n");
-        }
-        return;
-    }
-    look::Seen target, depth;
-    bool has_target = false, has_depth = false;
-    AcquireSRWLockShared(&look::g_lock);
-    if (list->look_targets[0]) {
-        const auto t = look::g_views.find(list->look_targets[0]);
-        if (t != look::g_views.end()) {
-            target = t->second;
-            has_target = true;
-        }
-    }
-    if (list->look_depth) {
-        const auto t = look::g_views.find(list->look_depth);
-        if (t != look::g_views.end()) {
-            depth = t->second;
-            has_depth = true;
-        }
-    }
-    ReleaseSRWLockShared(&look::g_lock);
-    const bool target_big = has_target && big(target.width, target.height);
-    const bool depth_big = has_depth && big(depth.width, depth.height);
-    if (!target_big && !depth_big) {
-        return;
-    }
-    const unsigned long long n = ++g_draws;
-    char area[160] = "no drawing area set";
-    if (list->fold_has_viewport) {
-        const D3D12_VIEWPORT& v = list->fold_viewport;
-        std::snprintf(area, sizeof(area), "drawing area at %.0f,%.0f, %.0f x %.0f", v.TopLeftX, v.TopLeftY, v.Width,
-                      v.Height);
-    }
-    char cut[120] = "no cutting rectangle set";
-    if (list->fold_has_scissor) {
-        const D3D12_RECT& r = list->fold_scissor;
-        std::snprintf(cut, sizeof(cut), "cutting rectangle %ld,%ld to %ld,%ld (%ld x %ld)", r.left, r.top, r.right,
-                      r.bottom, r.right - r.left, r.bottom - r.top);
-    }
-    char into[240];
-    const look::Seen& which = target_big ? target : depth;
-    std::snprintf(into, sizeof(into), "%s %llu x %u, format %u, at the program's 0x%llx%s", target_big ? "target" : "depth",
-                  which.width, which.height, which.format, which.address,
-                  target_big && depth_big ? " (and a depth target of that size)" : "");
-    const std::string key = std::string(into) + "|" + area + "|" + cut;
-    bool first = false;
-    {
-        std::lock_guard<std::mutex> hold(g_lock);
-        first = g_draws_seen.size() < 96 && g_draws_seen.insert(key).second;
-    }
-    if (first) {
-        logf("[fold look] %.1f s: %s into the %s: %s; %s; numbers %llu %llu %llu\n", flow::run_seconds(),
-             slot == 13 ? "an indexed draw" : "a draw", into, area, cut, a1, a2, a3);
-    }
-    if ((n & (n - 1)) == 0) {
-        logf("[fold look] %.1f s: %llu draws into pictures of 3840 x 2160 or larger so far, %zu different ways\n",
-             flow::run_seconds(), n, g_draws_seen.size());
-    }
-}
-
-void copy(ID3D12Resource* destination, unsigned x, unsigned y, ID3D12Resource* source, const D3D12_BOX* box) {
-    if (!look::on()) {
-        return;  // the fold look is off: nothing is asked of the device for it (AGENTS.md rule 13)
-    }
-    D3D12_RESOURCE_DESC to{}, from{};
-    if (destination) {
-        to = destination->GetDesc();
-    }
-    if (source) {
-        from = source->GetDesc();
-    }
-    const bool into_big = destination && to.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER && big(to.Width, to.Height);
-    const bool out_of_big = source && from.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER && big(from.Width, from.Height);
-    if (!into_big && !out_of_big) {
-        return;
-    }
-    char text[320];
-    char taken[96] = "all of it";
-    if (box && can_read(box, sizeof(D3D12_BOX))) {
-        std::snprintf(taken, sizeof(taken), "the box %u,%u to %u,%u (%u x %u)", box->left, box->top, box->right,
-                      box->bottom, box->right - box->left, box->bottom - box->top);
-    }
-    std::snprintf(text, sizeof(text), "a copy from a picture of %llu x %u (format %u), %s, into one of %llu x %u (format "
-                  "%u) at %u,%u", static_cast<unsigned long long>(from.Width), from.Height,
-                  static_cast<unsigned>(from.Format), taken, static_cast<unsigned long long>(to.Width), to.Height,
-                  static_cast<unsigned>(to.Format), x, y);
-    bool first = false;
-    {
-        std::lock_guard<std::mutex> hold(g_lock);
-        first = g_copies_seen.size() < 64 && g_copies_seen.insert(text).second;
-    }
-    if (first) {
-        logf("[fold look] %.1f s: %s\n", flow::run_seconds(), text);
-    }
-}
-}  // namespace fold
 
 // For the wants ledger: where a handle the program hands over lies, in words - inside a heap this library made,
 // as the program sees that heap or as the PC sees it, or in none.
@@ -2984,20 +1511,6 @@ bool is_target_view(unsigned long long pc_handle, unsigned long long* shows = nu
     return is;
 }
 
-// What a render-target or depth view shows, packed for note_target_view (measuring run only; 0 otherwise): the
-// format its description names, or the resource's own when the description names none, and the resource's size.
-unsigned long long view_shows(void* pc_resource, const void* description) {
-    if (!measuring() || !pc_resource) {
-        return 0;
-    }
-    const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(pc_resource)->GetDesc();
-    unsigned format = static_cast<unsigned>(d.Format);
-    if (description && can_read(description, 4) && *static_cast<const unsigned*>(description) != 0) {
-        format = *static_cast<const unsigned*>(description);
-    }
-    return (format & 0xffffu) | ((d.Width & 0xffffffull) << 16) | (static_cast<unsigned long long>(d.Height & 0xffffffu) << 40);
-}
-
 // A measurement of where a view-creating call leaves the view: counts of render-target and depth views whose
 // 32 bytes in the heap memory the image was given are filled or empty. The first four results are shown, one
 // line each; the counts are logged once by whiwhi_d3d12_report_image_writes. The bytes are never logged.
@@ -3080,101 +1593,12 @@ void __stdcall w_device_slot61(Wrap* self, const void* description, void* destin
 // changes). Device slot 17 is the public CreateConstantBufferView (description {where the constants are, how many
 // bytes}, place). Counted per call, after it: what kind of memory the address the program names lies in, whether
 // the size is a multiple of 256, and whether the place the call wrote is empty afterwards.
-const char* address_kind(unsigned long long address, unsigned long long bytes);  // defined below, after span_heap
-
-namespace constants_measure {
-
-SRWLOCK g_lock = SRWLOCK_INIT;
-std::map<std::string, unsigned long long> g_kinds;
-unsigned long long g_calls = 0;
-
-void note(const void* description, unsigned long long written_at) {
-    struct Description {
-        unsigned long long location;
-        unsigned bytes;
-    } d{};
-    char text[420];
-    if (!can_read(description, 12)) {
-        std::snprintf(text, sizeof(text), "its description cannot be read");
-    } else {
-        std::memcpy(&d, description, 12);
-        unsigned long long room = 0;
-        const unsigned step = writers::step_at(written_at, room);
-        const char* left = !step || !can_read(reinterpret_cast<const void*>(written_at), step)
-                               ? "not in a heap the program sees"
-                               : writers::empty(reinterpret_cast<const unsigned char*>(written_at), step)
-                                     ? "EMPTY after the call"
-                                     : "filled after the call";
-        std::snprintf(text, sizeof(text), "the constants lie %s; their size is %sa multiple of 256; the place (%s) is %s",
-                      d.location ? address_kind(d.location, d.bytes ? d.bytes : 1) : "at no address (0)",
-                      d.bytes % 256 == 0 ? "" : "NOT ", handle_place(written_at).c_str(), left);
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    const unsigned long long n = ++g_calls;
-    if (g_kinds.size() < 60 || g_kinds.find(text) != g_kinds.end()) {
-        ++g_kinds[text];
-    }
-    std::vector<std::pair<std::string, unsigned long long>> all;
-    if ((n & (n - 1)) == 0) {
-        all.assign(g_kinds.begin(), g_kinds.end());
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-    if (n <= 4) {
-        logf("[constants] device slot 17, call %llu: %u bytes of constants - %s\n", n, d.bytes, text);
-    }
-    if (!all.empty()) {
-        logf("[constants] device slot 17 after %llu call(s):\n", n);
-        for (const auto& kind : all) {
-            logf("[constants]   %llu x %s\n", kind.second, kind.first.c_str());
-        }
-    }
-}
-
-}  // namespace constants_measure
-
-// Measuring: what a shader-resource view call (device slot 18) was told - the resource it shows, in words, and
-// where its bytes lie when they lie in the program's own memory (so a draw can say whether anything is in them).
-void tell_shown_resource(void* program_resource, const void* view) {
-    char text[300];
-    unsigned long long address = 0, bytes = 0;
-    if (!program_resource) {
-        std::snprintf(text, sizeof(text), "no resource");
-    } else if (!is_wrap(program_resource)) {
-        std::snprintf(text, sizeof(text), "a resource this library did not make (%p)", program_resource);
-    } else {
-        const Wrap* w = static_cast<const Wrap*>(program_resource);
-        const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(w->pc)->GetDesc();
-        unsigned view_format = 0, view_kind = 0;
-        if (view && can_read(view, 8)) {
-            std::memcpy(&view_format, view, 4);
-            std::memcpy(&view_kind, static_cast<const unsigned char*>(view) + 4, 4);
-        }
-        const bool in_program = w->over_image_memory && w->title_address && w->title_bytes;
-        std::snprintf(text, sizeof(text),
-                      "a resource of dimension %d, %llu x %u x %u, %u level(s), format %d, flags 0x%x (the view: format "
-                      "%u, kind %u); %s, the program's address for it 0x%llx",
-                      static_cast<int>(d.Dimension), static_cast<unsigned long long>(d.Width), d.Height,
-                      static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels),
-                      static_cast<int>(d.Format), static_cast<unsigned>(d.Flags), view_format, view_kind,
-                      in_program ? "its bytes lie in the program's memory" : "its bytes lie in the PC library's memory",
-                      w->title_address);
-        if (in_program && w->title_bytes <= (64ull << 20)) {
-            // A texture on the pool's own pages is read where the processor has its bytes: at the pool.
-            address = w->pool_bytes_at ? w->pool_bytes_at : w->title_address;
-            bytes = w->title_bytes;
-        }
-    }
-    writers::tell(18, text, address, bytes);
-}
 
 // Device methods that take descriptor handles by value (one 8-byte value each). First and Second are the
 // positions of the handle arguments after the object (Second 0 = none).
 template <int Slot, int First, int Second>
 void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6) {
     void* a[7] = {nullptr, to_pc(a1), to_pc(a2), to_pc(a3), to_pc(a4), to_pc(a5), to_pc(a6)};
-    if (Slot == 18) {
-        video_look::view_by_texture(a[1]);  // counts only while the video look's switch is set
-    }
     if (Slot == 19 && a1 && is_wrap(a1) && static_cast<const Wrap*>(a1)->wanted_writable) {
         // A writable view of a shadow picture (a depth texture the program also marked 'writable by compute', device
         // slot 133): it is a view of the picture's numbers face. Only a depth format with a stencil part has no
@@ -3200,22 +1624,6 @@ void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
             a[2] = nullptr;
         }
     }
-    if (!wants_path().empty()) {
-        static const char* const names[] = {"a constant-buffer view", "a shader-resource view",
-                                            "an unordered-access view", "a render-target view", "a depth view",
-                                            "a sampler", "descriptors copied", "descriptors copied"};
-        const char* name = Slot >= 17 && Slot <= 24 ? names[Slot - 17] : "a handle";
-        const std::string first = handle_place(reinterpret_cast<unsigned long long>(a[First]));
-        if (Second) {
-            const std::string second = handle_place(reinterpret_cast<unsigned long long>(a[Second]));
-            want(_ReturnAddress(), "4 device | slot %d, %s, heap type %u | first handle %s; second handle %s", Slot,
-                 name, Slot == 24 ? static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(a[4])) : 0u,
-                 first.c_str(), second.c_str());
-        } else {
-            want(_ReturnAddress(), "4 device | slot %d, %s%s | handle %s", Slot, name,
-                 (Slot >= 18 && Slot <= 21 && !a[1]) ? " of no resource" : "", first.c_str());
-        }
-    }
     const unsigned long long written_at = reinterpret_cast<unsigned long long>(a[First]);  // as the program sees it
     a[First] = reinterpret_cast<void*>(handle_to_pc(reinterpret_cast<unsigned long long>(a[First]), false));
     if (Second) {
@@ -3223,44 +1631,15 @@ void __stdcall cpu_handle_thunk(Wrap* self, void* a1, void* a2, void* a3, void* 
     }
     using Fn = void(__stdcall*)(void*, void*, void*, void*, void*, void*, void*);
     reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a[1], a[2], a[3], a[4], a[5], a[6]);
-    if (look::on() && Slot >= 18 && Slot <= 21) {
-        // The view as the rectangle look tells it: (resource, description, handle), the writable one (resource,
-        // counter, description, handle). The description starts with its format and its dimension.
-        const void* description = Slot == 19 ? a3 : a2;
-        unsigned view_format = 0, view_dimension = 0;
-        if (description && can_read(description, 8)) {
-            std::memcpy(&view_format, description, 4);
-            std::memcpy(&view_dimension, static_cast<const unsigned char*>(description) + 4, 4);
-        }
-        static const int kinds[4] = {1, 2, 5, 6};
-        static const char* const sources[4] = {"a view made at device slot 18", "a view made at device slot 19",
-                                               "a view made at device slot 20", "a view made at device slot 21"};
-        look::note(reinterpret_cast<unsigned long long>(a[First]),
-                   look::of_resource(kinds[Slot - 18], sources[Slot - 18], static_cast<ID3D12Resource*>(a[1]), view_format,
-                                     view_dimension,
-                                     a1 && is_wrap(a1) ? static_cast<const Wrap*>(a1)->title_address : 0ull));
-    } else if (look::on() && Slot == 24) {
-        const unsigned type = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(a[4]));
-        look::copy_run(reinterpret_cast<unsigned long long>(a[2]), reinterpret_cast<unsigned long long>(a[3]),
-                       static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(a[1])),
-                       static_cast<ID3D12Device*>(self->pc)->GetDescriptorHandleIncrementSize(
-                           static_cast<D3D12_DESCRIPTOR_HEAP_TYPE>(type)));
-    }
     if (Slot == 17 || Slot == 18 || Slot == 19 || Slot == 22) {
-        if (Slot == 18 && writers::on()) {
-            tell_shown_resource(a1, a[2]);
-        }
         speak_slots(written_at, 1, Slot);
-        if (Slot == 17 && writers::on()) {
-            constants_measure::note(a[1], written_at);
-        }
     } else if (Slot == 24) {
         speak_slots(written_at, static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(a[1])), Slot);
     }
     if (Slot == 20 || Slot == 21) {
         // A render-target or depth view (resource, description, handle): a view of no resource is not one a
         // clear or a binding can use.
-        note_target_view(reinterpret_cast<unsigned long long>(a[First]), a[1] != nullptr, view_shows(a[1], a[2]));
+        note_target_view(reinterpret_cast<unsigned long long>(a[First]), a[1] != nullptr);
         measure_view_in_image_heap(reinterpret_cast<unsigned long long>(a[First]));
     } else if (Slot == 24) {
         // The simple copy (count, to, from, heap type): a copied view is a view where it lands.
@@ -3285,12 +1664,6 @@ void __stdcall w_device_copy_descriptors(Wrap* self, unsigned int dest_count, co
                                          const unsigned int* dest_sizes, unsigned int source_count,
                                          const unsigned long long* source_starts, const unsigned int* source_sizes,
                                          unsigned int type) {
-    if (!wants_path().empty()) {
-        const std::string to = dest_starts && dest_count ? handle_place(dest_starts[0]) : "none";
-        const std::string from = source_starts && source_count ? handle_place(source_starts[0]) : "none";
-        want(_ReturnAddress(), "4 device | slot 23, descriptors copied in ranges, heap type %u | first target %s; "
-                               "first source %s", type, to.c_str(), from.c_str());
-    }
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> dest(dest_starts ? dest_count : 0), source(source_starts ? source_count : 0);
     for (std::size_t i = 0; i < dest.size(); ++i) {
         dest[i].ptr = static_cast<SIZE_T>(handle_to_pc(dest_starts[i], false));
@@ -3303,22 +1676,6 @@ void __stdcall w_device_copy_descriptors(Wrap* self, unsigned int dest_count, co
                                                           source_sizes, static_cast<D3D12_DESCRIPTOR_HEAP_TYPE>(type));
     for (std::size_t i = 0; dest_starts && i < dest.size(); ++i) {
         speak_slots(dest_starts[i], dest_sizes ? dest_sizes[i] : 1u, 23);
-    }
-    if (look::on()) {
-        // For the rectangle look: what was written at each source is written at its target, both lists in step.
-        const unsigned step = static_cast<ID3D12Device*>(self->pc)->GetDescriptorHandleIncrementSize(
-            static_cast<D3D12_DESCRIPTOR_HEAP_TYPE>(type));
-        const auto positions = [step](const std::vector<D3D12_CPU_DESCRIPTOR_HANDLE>& starts, const unsigned int* sizes) {
-            std::vector<unsigned long long> out;
-            for (std::size_t i = 0; i < starts.size(); ++i) {
-                const unsigned n = sizes ? sizes[i] : 1u;
-                for (unsigned j = 0; j < n && out.size() < 65536u; ++j) {
-                    out.push_back(starts[i].ptr + static_cast<unsigned long long>(j) * step);
-                }
-            }
-            return out;
-        };
-        look::copy(positions(dest, dest_sizes), positions(source, source_sizes));
     }
     if (is_target_heap_type(type)) {
         // A copied render-target or depth view is a view where it lands: walk both lists of ranges in step.
@@ -3381,190 +1738,6 @@ bool can_read(const void* address, std::size_t bytes) {
     return true;
 }
 
-// The heaps shaders see (types 0 and 1) exist twice: the memory the program sees (from the memory library) and
-// the PC heap the driver reads (ExCorvus, 2026-11-28: "i think the driver does take it just right away"). Every
-// 10 s, for each such heap, slot by slot: what is in the program's memory, what is in the driver's, and whether
-// they are the same. Counts, and the first slot of each kind of difference as words. Read only.
-void compare_heaps(double seconds) {
-    if (!measuring()) {
-        return;
-    }
-    std::vector<HeapRange> heaps;
-    AcquireSRWLockShared(&g_heaps_lock);
-    heaps = g_heaps;
-    ReleaseSRWLockShared(&g_heaps_lock);
-    for (const HeapRange& r : heaps) {
-        if (r.type > 1 || !r.title || !r.bytes) {
-            continue;
-        }
-        const unsigned step = r.type == 1 ? 16u : 32u;
-        const auto* mine = reinterpret_cast<const unsigned char*>(r.title);
-        // The PC library's handles of heaps shaders do not see carry marks in their low bits.
-        const auto* driver = reinterpret_cast<const unsigned char*>(r.pc_cpu & ~0x3Full);
-        if (reinterpret_cast<unsigned long long>(driver) == r.title) {
-            unsigned long long filled = 0;
-            static const unsigned char none[32] = {};
-            const unsigned long long slots_here = can_read(mine, r.bytes) ? r.bytes / step : 0;
-            for (unsigned long long i = 0; i < slots_here; ++i) {
-                filled += std::memcmp(mine + i * step, none, step) != 0;
-            }
-            logf("[heaps] %.0f s: heap type %u (%s), %llu slots of %u bytes: one memory (the program's and the "
-                 "driver's are the same), %llu slots filled\n",
-                 seconds, r.type, r.pc_gpu ? "shaders see it" : "shaders do not see it", r.bytes / step, step, filled);
-            continue;
-        }
-        if (!can_read(mine, r.bytes) || !can_read(driver, r.bytes)) {
-            logf("[heaps] %.0f s: heap type %u at 0x%llx (%llu bytes, %s): the %s memory cannot be read (driver's "
-                 "start 0x%llx)\n",
-                 seconds, r.type, r.title, r.bytes, r.pc_gpu ? "shaders see it" : "shaders do not see it",
-                 can_read(mine, r.bytes) ? "driver's" : "program's", r.pc_cpu);
-            continue;
-        }
-        unsigned long long slots = r.bytes / step, only_mine = 0, only_driver = 0, same = 0, differ = 0;
-        long long first_only_mine = -1, first_only_driver = -1, first_differ = -1;
-        static const unsigned char zero[32] = {};
-        for (unsigned long long i = 0; i < slots; ++i) {
-            const unsigned char* a = mine + i * step;
-            const unsigned char* b = driver + i * step;
-            const bool az = std::memcmp(a, zero, step) == 0, bz = std::memcmp(b, zero, step) == 0;
-            if (az && bz) {
-                continue;
-            }
-            if (!az && bz) {
-                if (only_mine++ == 0) first_only_mine = static_cast<long long>(i);
-            } else if (az && !bz) {
-                if (only_driver++ == 0) first_only_driver = static_cast<long long>(i);
-            } else if (std::memcmp(a, b, step) == 0) {
-                ++same;
-            } else if (differ++ == 0) {
-                first_differ = static_cast<long long>(i);
-            }
-        }
-        logf("[heaps] %.0f s: heap type %u (%s), %llu slots of %u bytes: filled only in the program's memory %llu, "
-             "only in the driver's %llu, the same in both %llu, different in both %llu\n",
-             seconds, r.type, r.pc_gpu ? "shaders see it" : "shaders do not see it", slots, step, only_mine, only_driver,
-             same, differ);
-        const auto words = [&](const char* what, long long slot) {
-            if (slot < 0) {
-                return;
-            }
-            char text[400];
-            int at = std::snprintf(text, sizeof(text), "[heaps]   first %s: slot %lld, program", what, slot);
-            const auto* a = reinterpret_cast<const unsigned*>(mine + slot * step);
-            const auto* b = reinterpret_cast<const unsigned*>(driver + slot * step);
-            for (unsigned k = 0; k < step / 4; ++k) at += std::snprintf(text + at, sizeof(text) - at, " %08x", a[k]);
-            at += std::snprintf(text + at, sizeof(text) - at, " | driver");
-            for (unsigned k = 0; k < step / 4; ++k) at += std::snprintf(text + at, sizeof(text) - at, " %08x", b[k]);
-            logf("%s\n", text);
-        };
-        words("filled only in the program's memory", first_only_mine);
-        words("filled only in the driver's", first_only_driver);
-        words("different in both", first_differ);
-    }
-}
-
-// The shell listens to the heaps at its own beat (ExCorvus, 2026-11-28: "the shell isn't only a layer it is an active
-// part too"; "listen to these heaps and speak them out in cpu code"). Listening only, for now: at a submission to a
-// queue (at most one beat each 33 ms), on its own thread, for each heap of types 0 and 1 in the memory the program
-// sees, which slots changed since the last beat - kept as a copy in memory, nothing on disk. Windows' write watch
-// cannot do it: the large heap's memory is a mapped view (run 17:02, memory type 0x40000), and write watch is only
-// for private memory. Once a second: beats, and per heap kind the slots that changed (together, most in one beat),
-// split into slots that got content and slots that were emptied. Counts only; nothing is said yet.
-namespace listen {
-struct Shadow {
-    unsigned long long title = 0, bytes = 0;
-    unsigned type = 0;
-    bool visible = false;
-    std::vector<unsigned char> copy;
-    bool seen = false;
-};
-struct Count {
-    unsigned long long changed = 0, filled = 0, emptied = 0, most = 0, heaps = 0;
-};
-HANDLE g_wake = nullptr;
-std::once_flag g_once;
-
-void run() {
-    std::vector<Shadow> shadows;
-    unsigned long long beats = 0;
-    Count counts[4];  // [type * 2 + visible]
-    double last_log = flow::run_seconds(), last_beat = 0;
-    for (;;) {
-        WaitForSingleObject(g_wake, 1000);
-        const double now = flow::run_seconds();
-        if (now - last_beat >= 0.033) {
-            last_beat = now;
-            ++beats;
-            AcquireSRWLockShared(&g_heaps_lock);
-            for (Shadow& s : shadows) s.seen = false;
-            for (const HeapRange& r : g_heaps) {
-                if (r.type > 1 || !r.title || !r.bytes) continue;
-                const unsigned step = r.type == 1 ? 16u : 32u;
-                const auto* mem = reinterpret_cast<const unsigned char*>(r.title);
-                Shadow* s = nullptr;
-                for (Shadow& x : shadows) {
-                    if (x.title == r.title && x.bytes == r.bytes) { s = &x; break; }
-                }
-                if (!s) {
-                    if (!can_read(mem, r.bytes)) continue;
-                    // First sight of a heap: what is in it now is the start, not a change.
-                    shadows.push_back(Shadow{r.title, r.bytes, r.type, r.pc_gpu != 0,
-                                             std::vector<unsigned char>(mem, mem + r.bytes), true});
-                    continue;
-                }
-                s->seen = true;
-                Count& c = counts[r.type * 2 + (r.pc_gpu ? 1 : 0)];
-                ++c.heaps;
-                unsigned long long here = 0;
-                static const unsigned char none[32] = {};
-                for (unsigned long long i = 0; i < r.bytes / step; ++i) {
-                    unsigned char* old = s->copy.data() + i * step;
-                    const unsigned char* cur = mem + i * step;
-                    if (std::memcmp(old, cur, step) != 0) {
-                        ++here;
-                        const bool was_empty = std::memcmp(old, none, step) == 0;
-                        const bool is_empty = std::memcmp(cur, none, step) == 0;
-                        c.filled += was_empty && !is_empty;
-                        c.emptied += !was_empty && is_empty;
-                        std::memcpy(old, cur, step);
-                    }
-                }
-                c.changed += here;
-                if (here > c.most) c.most = here;
-            }
-            ReleaseSRWLockShared(&g_heaps_lock);
-            shadows.erase(std::remove_if(shadows.begin(), shadows.end(), [](const Shadow& x) { return !x.seen; }),
-                          shadows.end());
-        }
-        if (now - last_log >= 1.0) {
-            last_log = now;
-            static const char* names[4] = {"resource heaps shaders do not see", "resource heaps shaders see",
-                                           "sampler heaps shaders do not see", "sampler heaps shaders see"};
-            char text[900];
-            int at = std::snprintf(text, sizeof(text), "[listen] %.1f s: %llu beats, %llu slots spoken into the program's "
-                                   "memory of heaps held twice", now, beats, g_spoken.exchange(0));
-            for (int k = 0; k < 4; ++k) {
-                if (!counts[k].heaps) continue;
-                at += std::snprintf(text + at, sizeof(text) - at,
-                                    "; %s: %llu slots changed (%llu got content, %llu emptied), most in one beat %llu",
-                                    names[k], counts[k].changed, counts[k].filled, counts[k].emptied, counts[k].most);
-            }
-            logf("%s\n", text);
-            beats = 0;
-            for (Count& c : counts) c = Count{};
-        }
-    }
-}
-}  // namespace listen
-
-void listen_beat() {
-    std::call_once(listen::g_once, [] {
-        listen::g_wake = CreateEventA(nullptr, FALSE, FALSE, nullptr);
-        std::thread(listen::run).detach();
-    });
-    SetEvent(listen::g_wake);
-}
-
 // True for the first few calls: used to show a method's first calls, and to keep refusals from filling the log.
 bool few(std::atomic<int>& counter, int limit = 4) {
     return counter.fetch_add(1) < limit;
@@ -3595,7 +1768,6 @@ void set_sampler_heap_tables(Wrap* self) {
 // kinds shaders see.
 void __stdcall w_list_set_heaps(Wrap* self, unsigned int count, void* const* heaps) {
     static std::atomic<int> refused{0};
-    trail::note("list %p slot 32, descriptor heaps: %u", static_cast<void*>(self), count);
     ID3D12DescriptorHeap* pc[2] = {};
     bool ok = count >= 1 && count <= 2 && can_read(heaps, count * sizeof(void*));
     for (unsigned int i = 0; ok && i < count; ++i) {
@@ -3630,14 +1802,6 @@ void __stdcall w_list_set_heaps(Wrap* self, unsigned int count, void* const* hea
 template <int Graphics>
 void __stdcall w_list_root_signature(Wrap* self, void* signature) {
     static std::atomic<int> shown{0}, refused{0};
-    if (trail::on()) {
-        trail::note("list %p slot %d, %s root signature %p%s", static_cast<void*>(self), 33 + Graphics,
-                    Graphics ? "graphics" : "compute", signature,
-                    kind_of(signature) == kRootSignature ? "" : " - not one of this library, NOT passed on");
-    }
-    want(_ReturnAddress(), "8 recording | list slot %d, %s root signature | %s", 33 + Graphics,
-         Graphics ? "graphics" : "compute",
-         kind_of(signature) == kRootSignature ? "set on the PC list" : "not one of this library - not passed on");
     if (kind_of(signature) != kRootSignature) {
         if (few(refused)) {
             logf("command list slot %d: %p is not a root signature of this library - not passed on\n", 33 + Graphics,
@@ -3651,12 +1815,6 @@ void __stdcall w_list_root_signature(Wrap* self, void* signature) {
         list->SetGraphicsRootSignature(pc);
         self->graphics_root.store(true);
         self->graphics_heap_parameter.store(static_cast<Wrap*>(signature)->sampler_heap_parameter);
-        self->look_arguments.clear();
-        if (first_way::on()) {
-            self->graphics_root_wrap.store(static_cast<Wrap*>(signature));
-            self->graphics_root_pc.store(pc);
-            self->graphics_arguments.clear();
-        }
     } else {
         list->SetComputeRootSignature(pc);
         self->compute_root.store(true);
@@ -3666,37 +1824,6 @@ void __stdcall w_list_root_signature(Wrap* self, void* signature) {
     if (few(shown)) {
         logf("command list slot %d: %s root signature set on the PC list\n", 33 + Graphics,
              Graphics ? "graphics" : "compute");
-    }
-}
-
-// The first way's drawing step: a graphics root argument as it was handed to the PC list, remembered on the list
-// (one per table; constants in the order they came, a bounded number).
-void remember_graphics_argument(Wrap* self, Wrap::RootArgument argument) {
-    std::vector<Wrap::RootArgument>& all = self->graphics_arguments;
-    if (argument.kind == 0) {
-        for (Wrap::RootArgument& have : all) {
-            if (have.kind == 0 && have.index == argument.index) {
-                have.handle = argument.handle;
-                return;
-            }
-        }
-    }
-    if (all.size() < 512) {
-        all.push_back(std::move(argument));
-    }
-}
-
-// Hands the remembered graphics root arguments to the PC list again (after a root signature was set on it).
-void hand_on_graphics_arguments(Wrap* self) {
-    auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
-    for (const Wrap::RootArgument& a : self->graphics_arguments) {
-        if (a.kind == 0) {
-            list->SetGraphicsRootDescriptorTable(a.index, D3D12_GPU_DESCRIPTOR_HANDLE{a.handle});
-        } else if (a.kind == 1 && !a.values.empty()) {
-            list->SetGraphicsRoot32BitConstant(a.index, a.values[0], a.position);
-        } else if (a.kind == 2 && !a.values.empty()) {
-            list->SetGraphicsRoot32BitConstants(a.index, static_cast<UINT>(a.values.size()), a.values.data(), a.position);
-        }
     }
 }
 
@@ -3723,18 +1850,6 @@ void __stdcall w_list_root_table(Wrap* self, unsigned int index, unsigned long l
     const bool ready = graphics_or_compute_root(self, Graphics);
     unsigned long long pc = 0;
     const bool in_heap = index < 64 && gpu_handle_in_heap(handle, pc);
-    if (trail::on()) {
-        trail::note("list %p slot %d, %s table: parameter %u, handle %s%s", static_cast<void*>(self), 35 + Graphics,
-                    Graphics ? "graphics" : "compute", index, handle_place(handle).c_str(),
-                    !ready ? " - no root signature set, NOT passed on" : in_heap ? "" : " - NOT passed on");
-    }
-    if (!wants_path().empty()) {
-        const std::string place = handle_place(handle);
-        want(_ReturnAddress(), "8 recording | list slot %d, %s table at parameter %u | handle %s; %s", 35 + Graphics,
-             Graphics ? "graphics" : "compute", index, place.c_str(),
-             !ready ? "no root signature set yet - not passed on"
-                    : in_heap ? "passed on" : "not a position shaders can see - not passed on");
-    }
     if (!root_ready(self, Graphics, 35 + Graphics, refused)) {
         return;
     }
@@ -3751,15 +1866,6 @@ void __stdcall w_list_root_table(Wrap* self, unsigned int index, unsigned long l
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     if (Graphics) {
         list->SetGraphicsRootDescriptorTable(index, base);
-        if (look::on()) {
-            Wrap::LookArgument& a = self->look_arguments[index];
-            a.kind = 1;
-            a.value = pc;
-            a.constants.clear();
-        }
-        if (first_way::on()) {
-            remember_graphics_argument(self, Wrap::RootArgument{0, index, 0, pc, {}});
-        }
     } else {
         list->SetComputeRootDescriptorTable(index, base);
     }
@@ -3773,8 +1879,6 @@ void __stdcall w_list_root_table(Wrap* self, unsigned int index, unsigned long l
 template <int Graphics>
 void __stdcall w_list_root_constant(Wrap* self, unsigned int index, unsigned int value, unsigned int position) {
     static std::atomic<int> shown{0}, refused{0};
-    trail::note("list %p slot %d, %s root constant: parameter %u, value 0x%x, position %u", static_cast<void*>(self),
-                37 + Graphics, Graphics ? "graphics" : "compute", index, value, position);
     if (!root_ready(self, Graphics, 37 + Graphics, refused)) {
         return;
     }
@@ -3789,17 +1893,6 @@ void __stdcall w_list_root_constant(Wrap* self, unsigned int index, unsigned int
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     if (Graphics) {
         list->SetGraphicsRoot32BitConstant(index, value, position);
-        if (look::on()) {
-            Wrap::LookArgument& a = self->look_arguments[index];
-            a.kind = 2;
-            if (a.constants.size() <= position) {
-                a.constants.resize(position + 1, 0u);
-            }
-            a.constants[position] = value;
-        }
-        if (first_way::on()) {
-            remember_graphics_argument(self, Wrap::RootArgument{1, index, position, 0, {value}});
-        }
     } else {
         list->SetComputeRoot32BitConstant(index, value, position);
     }
@@ -3814,8 +1907,6 @@ template <int Graphics>
 void __stdcall w_list_root_constants(Wrap* self, unsigned int index, unsigned int count, const void* values,
                                      unsigned int position) {
     static std::atomic<int> shown{0}, refused{0};
-    trail::note("list %p slot %d, %s root constants: parameter %u, %u value(s) from position %u",
-                static_cast<void*>(self), 39 + Graphics, Graphics ? "graphics" : "compute", index, count, position);
     if (!root_ready(self, Graphics, 39 + Graphics, refused)) {
         return;
     }
@@ -3830,20 +1921,6 @@ void __stdcall w_list_root_constants(Wrap* self, unsigned int index, unsigned in
     auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
     if (Graphics) {
         list->SetGraphicsRoot32BitConstants(index, count, values, position);
-        if (look::on()) {
-            Wrap::LookArgument& a = self->look_arguments[index];
-            a.kind = 2;
-            if (a.constants.size() < position + count) {
-                a.constants.resize(position + count, 0u);
-            }
-            std::memcpy(a.constants.data() + position, values, count * 4u);
-        }
-        if (first_way::on()) {
-            Wrap::RootArgument argument{2, index, position, 0, {}};
-            argument.values.resize(count);
-            std::memcpy(argument.values.data(), values, count * 4u);
-            remember_graphics_argument(self, std::move(argument));
-        }
     } else {
         list->SetComputeRoot32BitConstants(index, count, values, position);
     }
@@ -3882,8 +1959,6 @@ void __stdcall w_list_root_view(Wrap* self, unsigned int index, unsigned long lo
     constexpr int kind = (Slot - 41) / 2;  // 0 constant buffer, 1 read-only buffer, 2 writable buffer
     static const char* const kinds[3] = {"constant buffer", "read-only buffer", "writable buffer"};
     static std::atomic<int> shown{0}, refused{0};
-    trail::note("list %p slot %d, %s root %s: parameter %u, address 0x%llx", static_cast<void*>(self), Slot,
-                graphics ? "graphics" : "compute", kinds[kind], index, address);
     if (!root_ready(self, graphics, Slot, refused)) {
         return;
     }
@@ -3910,12 +1985,6 @@ void __stdcall w_list_root_view(Wrap* self, unsigned int index, unsigned long lo
     case 44: list->SetGraphicsRootShaderResourceView(index, pc); break;
     case 45: list->SetComputeRootUnorderedAccessView(index, pc); break;
     default: list->SetGraphicsRootUnorderedAccessView(index, pc); break;
-    }
-    if (graphics && look::on()) {
-        Wrap::LookArgument& a = self->look_arguments[index];
-        a.kind = 3 + kind;
-        a.value = address;
-        a.constants.clear();
     }
     static std::atomic<int> shown_on_card{0};
     if (on_card) {
@@ -3948,8 +2017,6 @@ void __stdcall w_list_index_buffer(Wrap* self, const D3D12_INDEX_BUFFER_VIEW* vi
         return;
     }
     D3D12_INDEX_BUFFER_VIEW pc = *view;
-    trail::note("list %p slot 47, index buffer: %u bytes at 0x%llx, format %u", static_cast<void*>(self), pc.SizeInBytes,
-                static_cast<unsigned long long>(pc.BufferLocation), static_cast<unsigned>(pc.Format));
     if (pc.BufferLocation && pc.SizeInBytes) {
         unsigned long long delta = 0;
         HRESULT hr = 0;
@@ -4009,8 +2076,6 @@ void __stdcall w_list_set_render_targets(Wrap* self, unsigned int count, const u
         ok = target_view_to_pc(*depth, pc_depth);
     }
     if (!ok) {
-        trail::note("list %p slot 50, render targets: count %u, one range %d, depth %s - NOT passed on (not views made "
-                    "through this library)", static_cast<void*>(self), count, single_range, depth ? "named" : "none");
         if (few(refused)) {
             logf("command list slot 50: (count %u, handles %p, one range %d, depth %p) does not name render-target "
                  "views made through this library - not passed on\n",
@@ -4018,37 +2083,8 @@ void __stdcall w_list_set_render_targets(Wrap* self, unsigned int count, const u
         }
         return;
     }
-    if (trail::on()) {
-        unsigned long long first = 0, deep = 0;
-        if (count) {
-            is_target_view(pc_targets[0].ptr, &first);
-        }
-        if (depth) {
-            is_target_view(pc_depth.ptr, &deep);
-        }
-        self->target_shows.store(first);
-        self->depth_shows.store(deep);
-        self->targets_bound.store(count);
-        trail::note("list %p slot 50, render targets: count %u, one range %d; the first shows format %u, %llu x %llu; "
-                    "depth %s format %u, %llu x %llu", static_cast<void*>(self), count, single_range,
-                    static_cast<unsigned>(first & 0xffff), (first >> 16) & 0xffffff, first >> 40,
-                    depth ? "named:" : "none:", static_cast<unsigned>(deep & 0xffff), (deep >> 16) & 0xffffff,
-                    deep >> 40);
-    }
     static_cast<ID3D12GraphicsCommandList*>(self->pc)->OMSetRenderTargets(count, count ? pc_targets : nullptr,
                                                                           single_range, depth ? &pc_depth : nullptr);
-    if (look::on()) {
-        const unsigned step = single_range && count > 1 && g_device
-                                  ? static_cast<ID3D12Device*>(g_device->pc)->GetDescriptorHandleIncrementSize(
-                                        D3D12_DESCRIPTOR_HEAP_TYPE_RTV)
-                                  : 0u;
-        self->look_target_count = count;
-        for (unsigned int i = 0; i < count; ++i) {
-            self->look_targets[i] = single_range ? pc_targets[0].ptr + static_cast<unsigned long long>(i) * step
-                                                 : pc_targets[i].ptr;
-        }
-        self->look_depth = depth ? pc_depth.ptr : 0;
-    }
     if (few(shown)) {
         logf("command list slot 50: %u render target(s)%s set on the PC list\n", count, depth ? " and a depth target" : "");
     }
@@ -4065,8 +2101,6 @@ void __stdcall w_list_clear_depth(Wrap* self, unsigned long long handle, unsigne
                                   unsigned char stencil, unsigned int rect_count, const D3D12_RECT* rects) {
     static std::atomic<int> shown{0}, refused{0};
     D3D12_CPU_DESCRIPTOR_HANDLE pc{};
-    trail::note("list %p slot 51, depth clear: flags %u, depth %g, stencil %u, %u rectangle(s)", static_cast<void*>(self),
-                flags, static_cast<double>(depth), static_cast<unsigned>(stencil), rect_count);
     if (!target_view_to_pc(handle, pc) || flags == 0 || flags > 3 || !(depth >= 0.0f && depth <= 1.0f) ||
         !rects_ok(rect_count, rects)) {
         if (few(refused)) {
@@ -4089,13 +2123,6 @@ void __stdcall w_list_clear_target(Wrap* self, unsigned long long handle, const 
                                    const D3D12_RECT* rects) {
     static std::atomic<int> shown{0}, refused{0};
     D3D12_CPU_DESCRIPTOR_HANDLE pc{};
-    if (trail::on()) {
-        const bool readable = can_read(colour, 4 * sizeof(float));
-        trail::note("list %p slot 52, target clear to (%g, %g, %g, %g), %u rectangle(s)", static_cast<void*>(self),
-                    readable ? static_cast<double>(colour[0]) : -1.0, readable ? static_cast<double>(colour[1]) : -1.0,
-                    readable ? static_cast<double>(colour[2]) : -1.0, readable ? static_cast<double>(colour[3]) : -1.0,
-                    rect_count);
-    }
     if (!target_view_to_pc(handle, pc) || !can_read(colour, 4 * sizeof(float)) || !rects_ok(rect_count, rects)) {
         if (few(refused)) {
             logf("command list slot 52: (handle 0x%llx, colour %p, %u rectangles) is not a clear of a render-target "
@@ -4125,8 +2152,6 @@ void __stdcall w_list_clear_writable_uint(Wrap* self, unsigned long long gpu_han
                                           void* resource, const unsigned int* values, unsigned int rect_count,
                                           const D3D12_RECT* rects) {
     static std::atomic<int> shown{0}, refused{0};
-    trail::note("list %p slot 53, writable clear: gpu 0x%llx, cpu 0x%llx, %u rectangle(s)", static_cast<void*>(self),
-                gpu_handle, cpu_handle, rect_count);
     unsigned long long pc_gpu = 0, pc_cpu = 0;
     const char* why = nullptr;
     if (!gpu_handle_in_heap(gpu_handle, pc_gpu)) {
@@ -4159,98 +2184,23 @@ void __stdcall w_list_clear_writable_uint(Wrap* self, unsigned long long gpu_han
     }
 }
 
-// ---- the first way: finished code, kept (a trial, only with WHIWHI_FIRST_WAY=1) ------------------------------------
+// ---- the first way: finished code -------------------------------------------------------------------------------
 //
-// ExCorvus, 2026-11-29: "maybe we don't need to do anything with them, but literally just hand them on unchanged
-// from the install files right into the gamecode", and: "if it is a shader something that our driver refuses, we
-// need to make the weave accept it, but also not make it have a different shape when it gets handed back."
-//
-// The program asks for its pipelines a first way (FINDINGS 2026-11-28): device slot 57 (graphics, from a job at load
-// time) and device slot 67 (compute) hand a root signature and pieces of finished code with small pieces beside
-// them; a pipeline slot 57 made goes into the program's own table, and at draw time the program asks device slot
-// 55 for a variant of a stored one (the stored pipeline, a count, records of 0x14c bytes). Only when that way gives
-// nothing does it send whole containers (slots 86 and 62). Without the switch the weave does not answer the first
-// way, as before.
-//
-// With the switch the weave accepts: it makes a pipeline object of the shape the program gets from slot 86, with
-// no PC object behind it, and keeps in memory, byte for byte, what was handed over - the pieces the description
-// names and the first bytes of the description itself (how long the description is, is not measured). Nothing is
-// translated and the PC device is not asked. The border to the driver is not built: when the program sets such a
-// pipeline on a list, nothing is set on the PC list, and every draw or dispatch with it is HELD and counted here
-// (which kind of kept pipeline, how many different ones). Nothing is answered as drawn.
+// The program asks for its pipelines a first way (FINDINGS 2026-11-28): device slot 67 (compute) hands a root
+// signature and pieces of finished code with small pieces beside them. The door makes them (slot67_door, further
+// down with the door's own helpers). The trial that kept slots 57, 67 and 55 in the weave itself
+// (WHIWHI_FIRST_WAY=1) is taken out (2026-12-03, "declutter"); without the switch it never ran in the port.
 namespace first_way {
 
+// Measuring parts still ask for the trial's switch; it is off.
 bool on() {
-    static const bool value = [] {
-        char text[8] = {};
-        return GetEnvironmentVariableA("WHIWHI_FIRST_WAY", text, sizeof(text)) == 1 && text[0] == '1';
-    }();
-    return value;
+    return false;
 }
 
 using Bytes = std::shared_ptr<const std::vector<std::uint8_t>>;
 
-struct Kept {
-    int slot = 0;                    // 57, 67 or 55
-    Wrap* base = nullptr;            // slot 55: the kept pipeline this is a variant of (one reference held)
-    Wrap* root_signature = nullptr;  // slots 57 and 67: the root signature named first (one reference held)
-    Bytes description;               // the first bytes of the description (slot 55: the records)
-    std::vector<Bytes> pieces;       // the pieces the description names, in its order; nullptr for an empty pair
-    std::vector<bool> code_aligned;  // per piece: handed over at an address on the GPU's code alignment (256 bytes)
-    std::size_t bytes = 0;
-    unsigned records = 0;            // slot 55: the count handed over
-    unsigned long long sets = 0;
-    unsigned long long held = 0;
-    unsigned long long ordinal = 0;  // the how-manieth different kept pipeline the program drew with (0: none yet)
-    // Slot 57: the PC pipeline made from the pieces when the program asked (make_pc below), or why there is none.
-    // Draws with a kept pipeline are held either way until the drawing step is built.
-    ID3D12PipelineState* pc = nullptr;
-    std::string pc_reason;
-    std::string pc_sampler_note;            // measuring: the samplers its programs put together themselves
-    // The PC root signature the PC pipeline was made with, when it is not the program's own PC form: that one plus
-    // the samplers the pipeline's programs bring in their code. The drawing step sets it on the PC list.
-    ID3D12RootSignature* pc_root = nullptr;
-    std::vector<std::uint8_t> pc_stream;    // the stream it was made from
-    std::shared_ptr<const void> pc_shaders;  // the written shaders the stream points into
-    // The root signature object the stored pipeline was asked with (a variant: its base's; not held here, the base
-    // is), and whether the PC pipeline takes vertices from vertex buffers.
-    Wrap* stored_root = nullptr;
-    bool pc_vertices = false;
-    unsigned long long drawn = 0;
-};
-
-void make_pc(Kept& kept);
-void make_variant(Kept& kept);
 HRESULT __stdcall slot67_door(Wrap* self, const void* description, const GUID*, void** out, void*, void*, void*,
                               void*, void*);
-
-// What a draw with a kept pipeline needs of it.
-struct Drawn {
-    ID3D12PipelineState* pc = nullptr;
-    ID3D12RootSignature* own_root = nullptr;
-    Wrap* stored_root = nullptr;
-    bool vertices = false;
-};
-void pc_picture(const char* why);
-
-SRWLOCK g_lock = SRWLOCK_INIT;
-std::map<const Wrap*, std::unique_ptr<Kept>> g_kept;
-std::unordered_map<unsigned long long, std::vector<Bytes>> g_same;  // equal pieces are kept once
-unsigned long long g_made[3] = {};       // by slot: 57, 67, 55
-unsigned long long g_not_kept[3] = {};
-unsigned long long g_bytes = 0, g_bytes_once = 0;
-unsigned long long g_sets = 0, g_set_different = 0;
-unsigned long long g_held_draws = 0, g_held_dispatches = 0, g_held_different = 0;
-unsigned long long g_held_by_slot[3] = {};
-unsigned long long g_let_go = 0;
-unsigned long long g_drawn = 0;                              // draws passed on to the PC list
-std::map<std::string, unsigned long long> g_hold_reasons;    // why draws with a kept pipeline were held
-unsigned long long g_variants_made = 0;
-std::map<std::string, unsigned long long> g_variant_reasons;
-
-int index_of(int slot) {
-    return slot == 57 ? 0 : slot == 67 ? 1 : 2;
-}
 
 bool copy_guarded(std::uint8_t* to, const void* from, std::size_t bytes) {
     __try {
@@ -4258,910 +2208,6 @@ bool copy_guarded(std::uint8_t* to, const void* from, std::size_t bytes) {
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
-    }
-}
-
-// A copy of `bytes` bytes at `from`; nullptr when they cannot be read. The lock is held.
-Bytes keep(const void* from, std::size_t bytes) {
-    std::vector<std::uint8_t> copy(bytes);
-    if (bytes && !copy_guarded(copy.data(), from, bytes)) {
-        return nullptr;
-    }
-    unsigned long long hash = 1469598103934665603ull;
-    for (const std::uint8_t b : copy) {
-        hash = (hash ^ b) * 1099511628211ull;
-    }
-    g_bytes += bytes;
-    std::vector<Bytes>& same = g_same[hash];
-    for (const Bytes& have : same) {
-        if (*have == copy) {
-            return have;
-        }
-    }
-    g_bytes_once += bytes;
-    same.push_back(std::make_shared<const std::vector<std::uint8_t>>(std::move(copy)));
-    return same.back();
-}
-
-void whole_picture(const char* why) {
-    logf("[first way] %s: kept - slot 57: %llu, slot 67: %llu, slot 55 (variants): %llu; not kept: %llu / %llu / "
-         "%llu; let go by the program: %llu; bytes kept %llu (%llu with equal pieces counted once); set on a list "
-         "%llu times (%llu different); held: %llu draws, %llu dispatches, with %llu different kept pipelines (of "
-         "slot 57: %llu, of slot 67: %llu, variants: %llu)\n",
-         why, g_made[0], g_made[1], g_made[2], g_not_kept[0], g_not_kept[1], g_not_kept[2], g_let_go, g_bytes,
-         g_bytes_once, g_sets, g_set_different, g_held_draws, g_held_dispatches, g_held_different,
-         g_held_by_slot[0], g_held_by_slot[1], g_held_by_slot[2]);
-    // ("held" above counts every draw asked with a kept pipeline; of those, this many went to the PC list.)
-    logf("[first way] %s: of the draws with kept pipelines %llu were PASSED ON to the PC list; variants (slot 55) with "
-         "a PC pipeline: %llu\n",
-         why, g_drawn, g_variants_made);
-    for (const auto& r : g_hold_reasons) {
-        logf("[first way]   held %llu x %s\n", r.second, r.first.c_str());
-    }
-    unsigned shown_reasons = 0;
-    for (const auto& r : g_variant_reasons) {
-        if (shown_reasons++ < 24) {
-            logf("[first way]   variant without a PC pipeline %llu x %s\n", r.second, r.first.c_str());
-        }
-    }
-    pc_picture(why);
-}
-
-Wrap* object_for(std::unique_ptr<Kept> kept) {
-    Wrap* made = wrap_object(nullptr, kPipeline,
-                             kept->slot == 55 ? "pipeline state (a variant of kept finished code)"
-                                              : "pipeline state (finished code, kept)",
-                             2, {{7, reinterpret_cast<void*>(&w_get_device)}});
-    const int i = index_of(kept->slot);
-    AcquireSRWLockExclusive(&g_lock);
-    g_kept[made] = std::move(kept);
-    const unsigned long long n = ++g_made[i];
-    const unsigned long long all = g_made[0] + g_made[1] + g_made[2];
-    const bool say = (all & (all - 1)) == 0 && all >= 8;
-    if (say) {
-        whole_picture("so far");
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-    (void)n;
-    return made;
-}
-
-// The census of everything handed at device slot 57 (measuring run): which values each word of the fixed-state
-// piece (pair 0) takes over all pipelines, how many different input layouts (pair 1) there are, what the notes
-// beside the programs hold, and which registers the programs start from. Values of the descriptions and counts;
-// of the code only what the weave's readers make of it.
-namespace census {
-struct Values {
-    std::map<std::uint32_t, unsigned> seen;
-    bool more = false;
-    void add(std::uint32_t value) {
-        const auto found = seen.find(value);
-        if (found != seen.end()) {
-            ++found->second;
-        } else if (seen.size() < 24) {
-            seen[value] = 1;
-        } else {
-            more = true;
-        }
-    }
-};
-
-SRWLOCK g_census_lock = SRWLOCK_INIT;
-unsigned long long g_calls = 0;
-std::map<std::size_t, unsigned> g_state_sizes;
-std::map<std::size_t, std::vector<Values>> g_state_words;
-std::map<unsigned long long, std::pair<unsigned, Bytes>> g_layouts;
-std::map<std::string, unsigned> g_facts;
-bool g_facts_full = false;
-
-void fact(const char* format, ...) {
-    char text[320];
-    va_list args;
-    va_start(args, format);
-    std::vsnprintf(text, sizeof(text), format, args);
-    va_end(args);
-    const auto found = g_facts.find(text);
-    if (found != g_facts.end()) {
-        ++found->second;
-    } else if (g_facts.size() < 400) {
-        g_facts[text] = 1;
-    } else {
-        g_facts_full = true;
-    }
-}
-
-void note_of(int pair, const std::vector<std::uint8_t>& bytes) {
-    std::vector<std::uint32_t> w(bytes.size() / 4);
-    std::memcpy(w.data(), bytes.data(), w.size() * 4);
-    if (w.size() < 4) {
-        fact("pair %d note: shorter than its four header words", pair);
-        return;
-    }
-    fact("pair %d note: header word 0 = 0x%x", pair, w[0]);
-    fact("pair %d note: header word 1 %s the note's size minus 12", pair, w[1] + 12 == bytes.size() ? "is" : "is NOT");
-    fact("pair %d note: header word 2 = 0x%x", pair, w[2]);
-    fact("pair %d note: header word 3 = 0x%x", pair, w[3]);
-    std::size_t at = 4;
-    unsigned reached = 0;
-    std::string order;
-    for (; at + 8 <= w.size(); at += 8) {
-        const std::uint32_t tag = w[at];
-        order += tag == 0x41 ? 'A' : tag == 0x42 ? 'B' : tag == 0x43 ? 'C' : '?';
-        if (tag == 0x41) {
-            ++reached;
-            const std::uint32_t kind = w[at + 1], last = w[at + 5];
-            fact("record 0x41: class %u arriving as %u, a descriptor of %u word(s), through scalar register %u", kind & 0xff,
-                 kind >> 8 & 0xff, last & 0xff, last >> 8 & 0xff);
-            fact("record 0x41: class %u arriving as %u, third byte of the last word = %u", kind & 0xff, kind >> 8 & 0xff,
-                 last >> 16 & 0xff);
-            fact("record 0x41: class %u, word 3 = 0x%x", kind & 0xff, w[at + 4]);
-            if (kind >> 16 || last >> 24) {
-                fact("record 0x41: bits above those read (kind word 0x%x, last word 0x%x)", kind, last);
-            }
-            if (w[at + 6] != 0xffffffffu || w[at + 7] != 0) {
-                fact("record 0x41: its two closing words are not (0xffffffff, 0)");
-            }
-        } else if (tag == 0x42) {
-            fact("record 0x42: word 0x%06x, the words around it %s (0, register, 1, 0, 0xffffffff, 0)", w[at + 2],
-                 w[at + 1] == 0 && w[at + 4] == 1 && w[at + 5] == 0 && w[at + 6] == 0xffffffffu && w[at + 7] == 0
-                     ? "are"
-                     : "are NOT");
-        } else if (tag == 0x43) {
-            fingerprints::add(fingerprints::g_notes, bytes.data() + (at + 1) * 4, 16);
-            if (w[at + 5] || w[at + 6] || w[at + 7]) {
-                fact("record 0x43: its three closing words are not zero");
-            }
-        } else {
-            fact("pair %d note: a record with tag 0x%x", pair, tag);
-        }
-    }
-    fact("pair %d note: records in the order %s%s", pair, order.c_str(), at == w.size() ? "" : ", then words left over");
-    fact("pair %d note: third byte of header word 3 %s the number of 0x41 records", pair,
-         (w[3] >> 16 & 0xff) == reached ? "is" : "is NOT");
-}
-
-void program_of(int pair, const std::vector<std::uint8_t>& bytes) {
-    using namespace whiwhi::weave;
-    std::vector<std::uint32_t> words(bytes.size() / 4);
-    std::memcpy(words.data(), bytes.data(), words.size() * 4);
-    const WalkResult walk = walk_program(words.data(), words.size());
-    if (!walk.reached_end) {
-        fact("pair %d program: the walk does not reach an end of the program", pair);
-        return;
-    }
-    const DecodedShader decoded = decode_shader(bytes.data(), (walk.end_word_index + 1) * 4, ShaderStage::kUnknown);
-    if (!decoded.ok) {
-        fact("pair %d program: the instruction reader refuses it", pair);
-        return;
-    }
-    const ProgramShape shape = shape_of(decoded);
-    const std::uint64_t targets = shape.export_targets;
-    unsigned parameters = 0;
-    for (unsigned bit = 32; bit < 64; ++bit) {
-        parameters += targets >> bit & 1 ? 1 : 0;
-    }
-    fact("pair %d program: starts from scalar %s, vector %s", pair, register_set_text(shape.scalar_inputs).c_str(),
-         register_set_text(shape.vector_inputs).c_str());
-    fact("pair %d program: exports colours 0x%x, depth %s, positions 0x%x, %u parameter(s); %s interpolation, %s "
-         "branches",
-         pair, static_cast<unsigned>(targets & 0xff), targets >> 8 & 1 ? "yes" : "no",
-         static_cast<unsigned>(targets >> 12 & 0xf), parameters, shape.interpolations ? "with" : "no",
-         shape.branches ? "with" : "no");
-}
-
-void say();
-
-void note(const Kept& kept) {
-    AcquireSRWLockExclusive(&g_census_lock);
-    ++g_calls;
-    std::string pattern;
-    for (std::size_t i = 0; i < kept.pieces.size(); ++i) {
-        pattern += !kept.pieces[i] ? '-' : kept.code_aligned[i] ? 'C' : 'n';
-    }
-    fact("pairs: %s   (C code, n a note, - empty)", pattern.c_str());
-    if (!kept.pieces.empty() && kept.pieces[0] && !kept.code_aligned[0]) {
-        const std::vector<std::uint8_t>& state = *kept.pieces[0];
-        ++g_state_sizes[state.size()];
-        std::vector<Values>& words = g_state_words[state.size()];
-        words.resize(state.size() / 4);
-        for (std::size_t i = 0; i < words.size(); ++i) {
-            std::uint32_t value = 0;
-            std::memcpy(&value, state.data() + i * 4, 4);
-            words[i].add(value);
-        }
-    }
-    if (kept.pieces.size() > 1 && kept.pieces[1]) {
-        unsigned long long hash = 1469598103934665603ull;
-        for (const std::uint8_t byte : *kept.pieces[1]) {
-            hash = (hash ^ byte) * 1099511628211ull;
-        }
-        auto& layout = g_layouts[hash];
-        if (++layout.first == 1) {
-            layout.second = kept.pieces[1];
-        }
-    }
-    for (std::size_t i = 2; i < kept.pieces.size(); ++i) {
-        if (!kept.pieces[i]) {
-            continue;
-        }
-        if (kept.code_aligned[i]) {
-            program_of(static_cast<int>(i), *kept.pieces[i]);
-        } else {
-            note_of(static_cast<int>(i), *kept.pieces[i]);
-        }
-    }
-    const bool now = g_calls == 2048 || g_calls == 16384;
-    if (now) {
-        say();
-    }
-    ReleaseSRWLockExclusive(&g_census_lock);
-}
-
-void say() {
-    logf("[first way census] after %llu pipeline(s) handed at device slot 57:\n", g_calls);
-    for (const auto& [size, count] : g_state_sizes) {
-        logf("[first way census]   the fixed-state piece (pair 0) has %zu bytes in %u of them\n", size, count);
-    }
-    for (const auto& [size, words] : g_state_words) {
-        std::string same;
-        unsigned same_count = 0;
-        for (std::size_t i = 0; i < words.size(); ++i) {
-            if (words[i].seen.size() == 1 && !words[i].more) {
-                char text[40];
-                std::snprintf(text, sizeof(text), " +0x%03zx=%08x", i * 4, words[i].seen.begin()->first);
-                same += text;
-                if (++same_count % 6 == 0) {
-                    same += "\n[first way census]      ";
-                }
-            }
-        }
-        logf("[first way census]   size %zu: %u word(s) are the same in every pipeline:\n[first way census]      %s\n",
-             size, same_count, same.c_str());
-        for (std::size_t i = 0; i < words.size(); ++i) {
-            if (words[i].seen.size() == 1 && !words[i].more) {
-                continue;
-            }
-            std::vector<std::pair<unsigned, std::uint32_t>> order;
-            for (const auto& [value, count] : words[i].seen) {
-                order.emplace_back(count, value);
-            }
-            std::sort(order.rbegin(), order.rend());
-            std::string text;
-            for (std::size_t k = 0; k < order.size() && k < 12; ++k) {
-                char one[40];
-                std::snprintf(one, sizeof(one), " %08x (%u)", order[k].second, order[k].first);
-                text += one;
-            }
-            logf("[first way census]   size %zu word +0x%03zx: %zu%s different value(s):%s%s\n", size, i * 4,
-                 words[i].seen.size(), words[i].more ? " or more" : "", text.c_str(), order.size() > 12 ? " ..." : "");
-        }
-    }
-    logf("[first way census]   %zu different input layout(s) (pair 1)\n", g_layouts.size());
-    std::vector<std::pair<unsigned, unsigned long long>> layouts;
-    for (const auto& [hash, layout] : g_layouts) {
-        layouts.emplace_back(layout.first, hash);
-    }
-    std::sort(layouts.rbegin(), layouts.rend());
-    for (std::size_t k = 0; k < layouts.size() && k < 6; ++k) {
-        const Bytes& bytes = g_layouts[layouts[k].second].second;
-        logf("[first way census]   input layout in %u pipeline(s), %zu bytes, as words:\n", layouts[k].first,
-             bytes ? bytes->size() : 0);
-        if (bytes) {
-            for (std::size_t at = 0; at < bytes->size(); at += 32) {
-                std::string line;
-                for (std::size_t b = at; b < at + 32 && b + 4 <= bytes->size(); b += 4) {
-                    std::uint32_t word = 0;
-                    std::memcpy(&word, bytes->data() + b, 4);
-                    char one[12];
-                    std::snprintf(one, sizeof(one), " %08x", word);
-                    line += one;
-                }
-                logf("[first way census]     +0x%03zx:%s\n", at, line.c_str());
-            }
-        }
-    }
-    std::vector<std::pair<std::string, unsigned>> facts(g_facts.begin(), g_facts.end());
-    for (const auto& [text, count] : facts) {
-        logf("[first way census]   %7u x %s\n", count, text.c_str());
-    }
-    if (g_facts_full) {
-        logf("[first way census]   (more different facts than the 400 kept)\n");
-    }
-    const std::size_t notes = fingerprints::write(fingerprints::g_notes);
-    logf("[first way census]   %zu different fingerprint(s) in the notes, written to the fingerprints folder\n", notes);
-}
-}  // namespace census
-
-// Device slots 57 and 67: (description, identifier, out). The description starts with the root signature and goes
-// on with (pointer, length) pairs (12 read for slot 57, 4 for slot 67, whose description is laid out differently
-// after them - FINDINGS 2026-11-28).
-HRESULT accept(int slot, const void* description, void** out, const void* caller) {
-    static std::atomic<int> shown[2] = {};
-    flow::note_order(slot);
-    lighting_map::note(slot, caller);
-    note_compiled_pairs(slot, caller, description);
-    const int pairs = slot == 57 ? 12 : 4;
-    const auto* base = static_cast<const std::uint8_t*>(description);
-    if (!out || !base || !can_read(base, 8 + static_cast<std::size_t>(pairs) * 16)) {
-        want(caller, "first way | device slot %d | not kept: the description cannot be read - not implemented", slot);
-        AcquireSRWLockExclusive(&g_lock);
-        ++g_not_kept[index_of(slot)];
-        ReleaseSRWLockExclusive(&g_lock);
-        return 0x80004001L;
-    }
-    auto kept = std::make_unique<Kept>();
-    kept->slot = slot;
-    std::memcpy(&kept->root_signature, base, sizeof(void*));
-    if (kind_of(kept->root_signature) == kRootSignature) {
-        w_addref(kept->root_signature);
-    } else {
-        kept->root_signature = nullptr;
-    }
-    const std::size_t described = can_read(base, 0x100) ? 0x100 : 8 + static_cast<std::size_t>(pairs) * 16;
-    int read = 0, with_bytes = 0;
-    AcquireSRWLockExclusive(&g_lock);
-    kept->description = keep(base, described);
-    for (; read < pairs; ++read) {
-        std::uint64_t pointer = 0, length = 0;
-        std::memcpy(&pointer, base + 8 + read * 16, 8);
-        std::memcpy(&length, base + 16 + read * 16, 8);
-        if (!pointer && !length) {
-            kept->pieces.push_back(nullptr);
-            kept->code_aligned.push_back(false);
-            continue;
-        }
-        if (length > (16u << 20) || !can_read(reinterpret_cast<const void*>(pointer), length ? length : 1)) {
-            break;  // not a (pointer, length): the description goes on in another form here
-        }
-        Bytes piece = keep(reinterpret_cast<const void*>(pointer), static_cast<std::size_t>(length));
-        if (!piece) {
-            break;
-        }
-        kept->bytes += piece->size();
-        kept->pieces.push_back(std::move(piece));
-        kept->code_aligned.push_back((pointer & 0xff) == 0 && (length & 3) == 0 && length != 0);
-        ++with_bytes;
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-    if (slot == 57 && measuring()) {
-        census::note(*kept);
-    }
-    if (slot == 57) {
-        make_pc(*kept);
-    }
-    const std::size_t bytes = kept->bytes;
-    const bool has_root = kept->root_signature != nullptr;
-    const bool has_pc = kept->pc != nullptr;
-    const std::string pc_reason = kept->pc_reason;
-    Wrap* made = object_for(std::move(kept));
-    *out = made;
-    want(caller, "first way | device slot %d | accepted: finished code kept unchanged; %s", slot,
-         has_pc ? "a PC pipeline made from it (draws still held)" : "no PC pipeline");
-    if (few(shown[index_of(slot)], 4)) {
-        logf("[first way] device slot %d (returns to %p): accepted - %d piece(s) with %zu bytes kept unchanged (%d "
-             "pairs read, the first %zu bytes of the description), root signature %s; the object %p has %s%s\n",
-             slot, caller, with_bytes, bytes, read, described,
-             has_root ? "one of this library's, held" : "not one of this library's", static_cast<void*>(made),
-             has_pc ? "a PC pipeline made from its pieces (draws with it are still held)"
-                    : slot == 57 ? "no PC pipeline behind it: " : "no PC pipeline behind it",
-             has_pc || slot != 57 ? "" : pc_reason.c_str());
-    }
-    return 0;
-}
-
-HRESULT __stdcall slot57(Wrap*, const void* description, const GUID*, void** out, void*, void*, void*, void*, void*) {
-    return accept(57, description, out, _ReturnAddress());
-}
-
-HRESULT __stdcall slot67(Wrap*, const void* description, const GUID*, void** out, void*, void*, void*, void*, void*) {
-    return accept(67, description, out, _ReturnAddress());
-}
-
-// Device slot 55: (the stored pipeline, a count, records of 0x14c bytes, identifier, out) - old map; not re-read.
-HRESULT __stdcall slot55(Wrap*, void* stored, unsigned long long count, const void* records, const GUID*, void** out,
-                         void*, void*, void*) {
-    static std::atomic<int> shown{0}, refused{0};
-    constexpr std::size_t kRecord = 0x14c;
-    AcquireSRWLockShared(&g_lock);
-    const auto found = g_kept.find(static_cast<const Wrap*>(stored));
-    const int base_slot = found == g_kept.end() ? 0 : found->second->slot;
-    ReleaseSRWLockShared(&g_lock);
-    const std::size_t bytes = static_cast<std::size_t>(count) * kRecord;
-    if (!out || !base_slot || count > 4096 || (count && !can_read(records, bytes))) {
-        want(_ReturnAddress(), "first way | device slot 55 | not kept - not implemented");
-        AcquireSRWLockExclusive(&g_lock);
-        ++g_not_kept[2];
-        ReleaseSRWLockExclusive(&g_lock);
-        if (few(refused, 8)) {
-            logf("[first way] device slot 55 (returns to %p): (stored %p, count %llu, records %p) - %s; answered not "
-                 "implemented\n",
-                 _ReturnAddress(), stored, count, records,
-                 !base_slot ? "the stored pipeline is not one kept here" : "the records cannot be read");
-        }
-        return 0x80004001L;
-    }
-    auto kept = std::make_unique<Kept>();
-    kept->slot = 55;
-    kept->base = static_cast<Wrap*>(stored);
-    w_addref(kept->base);
-    kept->records = static_cast<unsigned>(count);
-    AcquireSRWLockExclusive(&g_lock);
-    kept->description = keep(records, bytes);
-    ReleaseSRWLockExclusive(&g_lock);
-    kept->bytes = bytes;
-    if (kept->description) {
-        make_variant(*kept);
-    } else {
-        kept->pc_reason = "its records could not be kept";
-    }
-    const bool has_pc = kept->pc != nullptr;
-    const std::string pc_reason = kept->pc_reason;
-    Wrap* made = object_for(std::move(kept));
-    *out = made;
-    want(_ReturnAddress(), "first way | device slot 55 | accepted: a variant kept with its records unchanged; %s",
-         has_pc ? "a PC pipeline made for it" : "no PC pipeline");
-    if (few(shown, 6)) {
-        logf("[first way] device slot 55 (returns to %p): accepted - a variant of the kept pipeline %p (of slot %d) "
-             "with %llu record(s) of 0x14c bytes kept unchanged; the object %p has %s%s\n",
-             _ReturnAddress(), stored, base_slot, count, static_cast<void*>(made),
-             has_pc ? "a PC pipeline: the stored one's with the records' settings" : "no PC pipeline behind it: ",
-             has_pc ? "" : pc_reason.c_str());
-    }
-    return 0;
-}
-
-bool is_kept(const void* pipeline) {
-    if (!on()) {
-        return false;
-    }
-    AcquireSRWLockShared(&g_lock);
-    const bool yes = g_kept.find(static_cast<const Wrap*>(pipeline)) != g_kept.end();
-    ReleaseSRWLockShared(&g_lock);
-    return yes;
-}
-
-// The PC pipeline behind a kept pipeline and what a draw with it needs; false with the reason when there is none.
-bool pc_of(const Wrap* pipeline, Drawn& d, std::string& reason) {
-    AcquireSRWLockShared(&g_lock);
-    const auto found = g_kept.find(pipeline);
-    if (found == g_kept.end()) {
-        reason = "the kept pipeline is gone";
-    } else if (!found->second->pc) {
-        reason = found->second->pc_reason.empty() ? "no PC pipeline is made for this kind yet" : found->second->pc_reason;
-    } else {
-        d.pc = found->second->pc;
-        d.own_root = found->second->pc_root;
-        d.stored_root = found->second->stored_root;
-        d.vertices = found->second->pc_vertices;
-    }
-    ReleaseSRWLockShared(&g_lock);
-    return d.pc != nullptr;
-}
-
-void note_set(const Wrap* pipeline) {
-    AcquireSRWLockExclusive(&g_lock);
-    const auto found = g_kept.find(pipeline);
-    if (found != g_kept.end()) {
-        ++g_sets;
-        if (found->second->sets++ == 0) {
-            ++g_set_different;
-        }
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-// The look at a kept pipeline the program really uses (measuring run, the first few different ones): what its
-// pieces are, by shape. Of a code piece only what the weave's readers make of it is written (lengths, instruction
-// formats and counts, the program's shape, how far the PC writer gets) - never its words. The small pieces beside
-// the code, the description's first bytes and a variant's records are written as words: they are what has to be
-// read next, and they are the program's descriptions, not its code.
-struct Look {
-    int slot = 0;
-    unsigned records = 0;
-    Bytes description;
-    std::vector<Bytes> pieces;
-    std::vector<bool> code_aligned;
-};
-
-void say_words(const char* indent, const std::uint8_t* bytes, std::size_t size, std::size_t limit) {
-    const std::size_t shown = size < limit ? size : limit;
-    for (std::size_t at = 0; at < shown; at += 32) {
-        std::string line;
-        for (std::size_t w = at; w < at + 32 && w + 4 <= shown; w += 4) {
-            std::uint32_t word = 0;
-            std::memcpy(&word, bytes + w, 4);
-            char text[12];
-            std::snprintf(text, sizeof(text), " %08x", word);
-            line += text;
-        }
-        if (at + 32 > shown && (shown & 3)) {
-            line += " (+" + std::to_string(shown & 3) + " byte(s))";
-        }
-        logf("[first way] %s+0x%03zx:%s\n", indent, at, line.c_str());
-    }
-    if (shown < size) {
-        logf("[first way] %s(%zu more bytes not written)\n", indent, size - shown);
-    }
-}
-
-// The memory steps, exports and interpolations of a program, and where each register it starts from is first
-// read: facts of single instructions (what kind, which registers, which places) - not the code.
-void look_at_steps(const whiwhi::weave::DecodedShader& decoded, const whiwhi::weave::ProgramShape& shape) {
-    using namespace whiwhi::weave;
-    std::map<unsigned, unsigned> attributes;
-    for (std::size_t k = 0; k < decoded.instructions.size(); ++k) {
-        const Instruction& ins = decoded.instructions[k];
-        const AccessInfo a = access_of(ins);
-        if (!a.found) {
-            continue;
-        }
-        const char* name = a.name ? a.name : access_kind_name(a.kind);
-        char offset[48] = "";
-        switch (a.kind) {
-        case AccessKind::kScalarLoad:
-        case AccessKind::kScalarBufferLoad:
-            if (!a.offset_register_is_null) {
-                std::snprintf(offset, sizeof(offset), " + register code %u", a.offset_register);
-            }
-            logf("[first way]         step %zu, %s: %u word(s) into s%u.. from %s s%u.. at byte 0x%x%s\n", k, name,
-                 a.words, a.first_destination,
-                 a.kind == AccessKind::kScalarLoad ? "the address in" : "the buffer described in",
-                 a.kind == AccessKind::kScalarLoad ? a.address_register : a.descriptor_register, a.immediate_offset,
-                 offset);
-            break;
-        case AccessKind::kBufferLoad:
-        case AccessKind::kTypedBufferLoad: {
-            char index[40] = "", voffset[40] = "", soffset[40] = "", format[40] = "";
-            if (a.idxen) {
-                std::snprintf(index, sizeof(index), ", element number in v%u", a.index_register);
-            }
-            if (a.offen) {
-                std::snprintf(voffset, sizeof(voffset), ", byte offset in v%u", a.voffset_register);
-            }
-            if (a.soffset_is_register) {
-                std::snprintf(soffset, sizeof(soffset), ", plus s%u", a.soffset_register);
-            } else if (!a.soffset_is_zero) {
-                std::snprintf(soffset, sizeof(soffset), ", offset field 0x%x", a.soffset_field);
-            }
-            if (a.kind == AccessKind::kTypedBufferLoad) {
-                std::snprintf(format, sizeof(format), ", format field %u", a.data_format);
-            }
-            logf("[first way]         step %zu, %s: %u component(s) into v%u.. from the buffer described in s%u.. at "
-                 "byte 0x%x%s%s%s%s\n",
-                 k, name, a.components, a.first_data_register, a.descriptor_register_buffer,
-                 a.immediate_offset_buffer, index, voffset, soffset, format);
-            break;
-        }
-        case AccessKind::kExport:
-            logf("[first way]         step %zu, export to %s (target field %u), enable bits 0x%x%s%s\n", k,
-                 export_target_class_name(a.target_class), a.target, a.enable_mask, a.compressed ? ", compressed" : "",
-                 a.done ? ", the last one" : "");
-            break;
-        case AccessKind::kInterp:
-            ++attributes[a.attr];
-            break;
-        default:
-            break;
-        }
-    }
-    for (const auto& [attribute, steps] : attributes) {
-        logf("[first way]         attribute %u: %u interpolation step(s)\n", attribute, steps);
-    }
-    const auto first_read = [&](OperandKind kind, unsigned reg, const char* letter) {
-        for (std::size_t k = 0; k < decoded.instructions.size(); ++k) {
-            const Instruction& ins = decoded.instructions[k];
-            bool reads = false;
-            for (unsigned s = 0; s < ins.source_count && s < 3; ++s) {
-                reads = reads || (ins.src[s].kind == kind && ins.src[s].index == reg);
-            }
-            const AccessInfo a = access_of(ins);
-            const char* how = "as a source";
-            if (!reads && a.found) {
-                if (kind == OperandKind::kSgpr) {
-                    if (a.kind == AccessKind::kScalarLoad && reg >= a.address_register && reg < a.address_register + 2) {
-                        reads = true;
-                        how = "as the address of a scalar load";
-                    } else if (a.kind == AccessKind::kScalarBufferLoad && reg >= a.descriptor_register &&
-                               reg < a.descriptor_register + 4) {
-                        reads = true;
-                        how = "as the description of a scalar buffer load";
-                    } else if ((a.kind == AccessKind::kBufferLoad || a.kind == AccessKind::kTypedBufferLoad) &&
-                               ((reg >= a.descriptor_register_buffer && reg < a.descriptor_register_buffer + 4) ||
-                                (a.soffset_is_register && reg == a.soffset_register))) {
-                        reads = true;
-                        how = reg == a.soffset_register && a.soffset_is_register ? "as the offset of a buffer load"
-                                                                                  : "as the description of a buffer load";
-                    }
-                } else if (a.kind == AccessKind::kBufferLoad || a.kind == AccessKind::kTypedBufferLoad) {
-                    if (a.idxen && reg == a.index_register) {
-                        reads = true;
-                        how = "as the element number of a buffer load";
-                    } else if (a.offen && reg == a.voffset_register) {
-                        reads = true;
-                        how = "as the byte offset of a buffer load";
-                    }
-                } else if (a.kind == AccessKind::kInterp && reg == a.vsrc && a.interp != InterpStep::kNone) {
-                    reads = true;
-                    how = "as the coordinate of an interpolation step";
-                }
-            }
-            if (!reads) {
-                continue;
-            }
-            char into[48] = "";
-            if (ins.has_destination) {
-                std::snprintf(into, sizeof(into), ", result into %s %u",
-                              ins.dst.kind == OperandKind::kSgpr   ? "s"
-                              : ins.dst.kind == OperandKind::kVgpr ? "v"
-                                                                   : "special register",
-                              ins.dst.index);
-            }
-            logf("[first way]         %s%u is first read at step %zu (%s %s) %s%s\n", letter, reg, k,
-                 isa_format_name(ins.format), ins.name ? ins.name : "unnamed", how, into);
-            return;
-        }
-        logf("[first way]         %s%u: its first read was not found among sources and memory steps\n", letter, reg);
-    };
-    for (unsigned reg = 0; reg < 102; ++reg) {
-        if (shape.scalar_inputs[reg]) {
-            first_read(OperandKind::kSgpr, reg, "s");
-        }
-    }
-    for (unsigned reg = 0; reg < 256; ++reg) {
-        if (shape.vector_inputs[reg]) {
-            first_read(OperandKind::kVgpr, reg, "v");
-        }
-    }
-}
-
-void look_at_code(int pair, const std::vector<std::uint8_t>& bytes) {
-    using namespace whiwhi::weave;
-    std::vector<std::uint32_t> words(bytes.size() / 4);
-    std::memcpy(words.data(), bytes.data(), words.size() * 4);
-    std::vector<WalkStep> steps;
-    const WalkResult walk = walk_program(words.data(), words.size(), &steps);
-    std::map<std::string, unsigned> formats;
-    for (const WalkStep& step : steps) {
-        ++formats[walk_format_name(step.format)];
-    }
-    std::string format_text;
-    for (const auto& [name, count] : formats) {
-        format_text += " " + name + " " + std::to_string(count);
-    }
-    char how[160];
-    if (walk.reached_end) {
-        std::snprintf(how, sizeof(how), "reaches the end of the program at word %zu of %zu", walk.end_word_index,
-                      words.size());
-    } else if (walk.stopped_unknown) {
-        std::snprintf(how, sizeof(how), "stops at word %zu of %zu on a word of no known format (top bits 0x%x)",
-                      walk.stopped_word_index, words.size(), walk.stopped_top_bits);
-    } else {
-        std::snprintf(how, sizeof(how), "runs to the last of %zu words without an end of the program", words.size());
-    }
-    logf("[first way]     pair %d: code, %zu bytes: the walk reads %zu instruction(s) and %s; by format:%s\n", pair,
-         bytes.size(), walk.instructions, how, format_text.c_str());
-    if (!walk.reached_end) {
-        return;
-    }
-    std::size_t after = 0, not_filler = 0;
-    for (std::size_t i = walk.end_word_index + 1; i < words.size(); ++i) {
-        ++after;
-        not_filler += words[i] != 0xBF9F0000u ? 1 : 0;
-    }
-    logf("[first way]       after the end: %zu word(s), %zu of them not filler\n", after, not_filler);
-    const DecodedShader decoded =
-        decode_shader(bytes.data(), (walk.end_word_index + 1) * 4, ShaderStage::kUnknown);
-    if (!decoded.ok) {
-        logf("[first way]       the instruction reader: refused - %s\n", decoded.bad_reason.c_str());
-        return;
-    }
-    const ProgramShape shape = shape_of(decoded);
-    logf("[first way]       the program's shape: %zu instructions, %u branch(es) (%u backward); reads before "
-         "writing: scalar %s, vector %s; %u scalar load(s), %u buffer load(s), %u image instruction(s), %u buffer "
-         "instruction(s), %u other memory; %u interpolation(s) (highest attribute %u); %u export(s), targets "
-         "0x%llx\n",
-         shape.instructions, shape.branches, shape.backward_branches,
-         register_set_text(shape.scalar_inputs).c_str(), register_set_text(shape.vector_inputs).c_str(),
-         shape.scalar_loads, shape.buffer_loads, shape.image_instructions, shape.buffer_instructions,
-         shape.other_memory, shape.interpolations, shape.highest_attribute, shape.exports,
-         static_cast<unsigned long long>(shape.export_targets));
-    std::map<std::string, unsigned> reached;
-    for (const ResourceReference& r : shape.resources) {
-        ++reached[std::string(resource_use_name(r.use)) + " through " + origin_text(r.origin)];
-    }
-    for (const auto& [text, count] : reached) {
-        logf("[first way]         %u x %s\n", count, text.c_str());
-    }
-    look_at_steps(decoded, shape);
-    for (const PcStage stage : {PcStage::kVertex, PcStage::kPixel}) {
-        PcShaderInput input;
-        input.stage = stage;
-        input.program = &decoded;
-        const PcShader written = write_pc_shader(input);
-        logf("[first way]       the PC writer, as a %s shader with no tables and no signatures: %s%s (%zu bytes)\n",
-             stage == PcStage::kVertex ? "vertex" : "pixel", written.ok ? "written" : "refused - ",
-             written.ok ? "" : written.reason.c_str(), written.container.size());
-    }
-}
-
-void look_at(const char* whose, const Look& look) {
-    logf("[first way]   %s: kept from device slot %d, %zu pair(s)\n", whose, look.slot, look.pieces.size());
-    if (look.slot == 55) {
-        if (look.description) {
-            logf("[first way]     its %u record(s) of 0x14c bytes, as words:\n", look.records);
-            say_words("      ", look.description->data(), look.description->size(), 0x600);
-        }
-        return;
-    }
-    if (look.description) {
-        logf("[first way]     the first %zu bytes of its description, as words:\n", look.description->size());
-        say_words("      ", look.description->data(), look.description->size(), 0x100);
-    }
-    for (std::size_t i = 0; i < look.pieces.size(); ++i) {
-        if (!look.pieces[i]) {
-            logf("[first way]     pair %zu: empty\n", i);
-        } else if (look.code_aligned[i]) {
-            look_at_code(static_cast<int>(i), *look.pieces[i]);
-        } else {
-            logf("[first way]     pair %zu: a small piece, %zu bytes, as words:\n", i, look.pieces[i]->size());
-            say_words("      ", look.pieces[i]->data(), look.pieces[i]->size(), 0x400);
-        }
-    }
-}
-
-Look look_of(const Kept& kept) {
-    Look look;
-    look.slot = kept.slot;
-    look.records = kept.records;
-    look.description = kept.description;
-    look.pieces = kept.pieces;
-    look.code_aligned = kept.code_aligned;
-    return look;
-}
-
-// A draw or dispatch asked while a kept pipeline is set: held, counted, the first different ones said.
-// A draw or dispatch asked with a kept pipeline set: `why_held` says why it is not passed on, nullptr that it is.
-void note_held(const Wrap* pipeline, bool dispatch, const Wrap* list, const char* why_held) {
-    AcquireSRWLockExclusive(&g_lock);
-    const auto found = g_kept.find(pipeline);
-    if (found == g_kept.end()) {
-        ReleaseSRWLockExclusive(&g_lock);
-        return;
-    }
-    Kept& kept = *found->second;
-    if (!why_held) {
-        ++g_drawn;
-        ++kept.drawn;
-    } else if (g_hold_reasons.size() < 200 || g_hold_reasons.find(why_held) != g_hold_reasons.end()) {
-        ++g_hold_reasons[why_held];
-    }
-    const unsigned long long all = ++(dispatch ? g_held_dispatches : g_held_draws);
-    const bool first = kept.held++ == 0;
-    if (first) {
-        kept.ordinal = ++g_held_different;
-        ++g_held_by_slot[index_of(kept.slot)];
-    }
-    // The trail (measuring): for the first eight different kept pipelines, at their first draw and at their 256th,
-    // what the program asked of the list before the draw, and the fixed state's own words about colour, depth and
-    // culling beside what the bound targets show.
-    const bool trailing = trail::on() && kept.ordinal <= 8 && (kept.held == 1 || kept.held == 256);
-    char state_words[320] = {};
-    if (trailing) {
-        const auto stored = kept.slot == 55 && kept.base ? g_kept.find(kept.base) : found;
-        const Bytes fixed = stored != g_kept.end() && !stored->second->pieces.empty() ? stored->second->pieces[0] : nullptr;
-        if (fixed && fixed->size() >= 0x130 && fixed->size() % 4 == 0) {
-            const auto word = [&fixed](std::size_t at) {
-                unsigned value = 0;
-                std::memcpy(&value, fixed->data() + at, 4);
-                return value;
-            };
-            const std::size_t end = fixed->size();
-            std::snprintf(state_words, sizeof(state_words),
-                          "fixed state of %zu bytes: +0x70 colour format 0x%08x, +0x78 target mask 0x%08x, +0x9c "
-                          "0x%08x, +0xb8 depth 0x%08x, +0xbc stencil 0x%08x, +0xd0 blend 0x%08x, +0x128 0x%08x, last "
-                          "three words 0x%08x 0x%08x 0x%08x",
-                          end, word(0x70), word(0x78), word(0x9c), word(0xb8), word(0xbc), word(0xd0), word(0x128),
-                          word(end - 12), word(end - 8), word(end - 4));
-        } else {
-            std::snprintf(state_words, sizeof(state_words), "fixed state: %s",
-                          fixed ? "of a size the places are not known for" : "not kept");
-        }
-    }
-    const unsigned long long ordinal = kept.ordinal, held_now = kept.held;
-    // Whether the stored pipeline (this one, or the one this is a variant of) has a PC pipeline, or why not.
-    std::string pc_state;
-    if (first) {
-        const auto stored = kept.slot == 55 && kept.base ? g_kept.find(kept.base) : found;
-        pc_state = stored == g_kept.end() ? "the stored pipeline is gone"
-                   : kept.pc && kept.slot == 55 ? "a PC pipeline: the stored one's with the records' settings"
-                   : kept.pc                    ? "a PC pipeline was made from the stored pieces"
-                   : kept.pc_reason.empty()     ? "no PC pipeline is made for this kind yet"
-                                                : "no PC pipeline: " + kept.pc_reason;
-        if (stored != g_kept.end() && !stored->second->pc_sampler_note.empty()) {
-            pc_state += " || its own sampler: " + stored->second->pc_sampler_note;
-        }
-    }
-    const unsigned long long different = g_held_different;
-    const int slot = kept.slot;
-    const std::size_t bytes = kept.bytes;
-    const unsigned records = kept.records;
-    const std::size_t pieces = kept.pieces.size();
-    const bool say = (all & (all - 1)) == 0;
-    if (say) {
-        whole_picture(dispatch ? "a dispatch with kept finished code" : "a draw with kept finished code");
-    }
-    const bool looking = first && different <= 4 && measuring();
-    Look own, of_base;
-    bool has_base = false;
-    if (looking) {
-        own = look_of(kept);
-        const auto base = kept.base ? g_kept.find(kept.base) : g_kept.end();
-        if (base != g_kept.end()) {
-            of_base = look_of(*base->second);
-            has_base = true;
-        }
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-    if (trailing) {
-        const unsigned long long target = list ? list->target_shows.load() : 0;
-        const unsigned long long deep = list ? list->depth_shows.load() : 0;
-        logf("[trail] kept pipeline %p (the %llu. different one drawn with; from slot %d%s), its %llu. %s on list %p: "
-             "%s | bound on the list: %u render target(s), the first shows format %u, %llu x %llu; depth format %u, "
-             "%llu x %llu | topology %s\n",
-             static_cast<const void*>(pipeline), ordinal, slot, slot == 55 ? ", a variant" : ", drawn with directly",
-             held_now, dispatch ? "dispatch" : "draw", static_cast<const void*>(list), state_words,
-             list ? list->targets_bound.load() : 0u, static_cast<unsigned>(target & 0xffff), (target >> 16) & 0xffffff,
-             target >> 40, static_cast<unsigned>(deep & 0xffff), (deep >> 16) & 0xffffff, deep >> 40,
-             list && list->rectangles.load() ? "the rectangle list" : "a public one");
-        trail::say("the draw above", 110);
-    }
-    if (looking) {
-        logf("[first way] the look at kept pipeline %p, the %llu. different one the program draws with:\n",
-             static_cast<const void*>(pipeline), different);
-        look_at("the pipeline itself", own);
-        if (has_base) {
-            look_at("the stored pipeline it is a variant of", of_base);
-        }
-    }
-    if (first && different <= 16) {
-        logf("[first way] kept pipeline %p, the %llu. different one drawn with: %s\n", static_cast<const void*>(pipeline),
-             different, pc_state.c_str());
-        char what[160];
-        if (slot == 55) {
-            std::snprintf(what, sizeof(what), "a variant (%u record(s), %zu bytes) of kept finished code", records, bytes);
-        } else {
-            std::snprintf(what, sizeof(what), "finished code kept from slot %d (%zu pair(s), %zu bytes)", slot, pieces,
-                          bytes);
-        }
-        logf("[first way] %s %s: its pipeline %p is %s%s%s (different kept pipelines used so far: %llu)\n",
-             dispatch ? "a dispatch" : "a draw", why_held ? "HELD" : "PASSED ON to the PC list",
-             static_cast<const void*>(pipeline), what, why_held ? " - " : "", why_held ? why_held : "", different);
-    }
-}
-
-void forget(const Wrap* pipeline) {
-    std::unique_ptr<Kept> gone;
-    AcquireSRWLockExclusive(&g_lock);
-    const auto found = g_kept.find(pipeline);
-    if (found != g_kept.end()) {
-        gone = std::move(found->second);
-        g_kept.erase(found);
-        ++g_let_go;
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-    if (gone) {
-        if (gone->pc) {
-            gone->pc->Release();
-        }
-        if (gone->pc_root) {
-            gone->pc_root->Release();
-        }
-        if (gone->root_signature) {
-            w_release(gone->root_signature);
-        }
-        if (gone->base) {
-            w_release(gone->base);
-        }
     }
 }
 
@@ -5254,29 +2300,6 @@ struct Stage {
     unsigned long long bytes = 0;
 };
 
-// The object handed back for a drawing pipeline of the program's (device slot 86): the same shape, with a copy of
-// every stage's container. `copied` is false when a stage's bytes could not be copied; `n` the number handed back
-// so far. It carries no fingerprint: it is never taken for a calculating shader.
-Wrap* hand_back_drawing(const std::vector<Stage>& stages, bool& copied, unsigned long long& n) {
-    std::vector<Bytes> kept;
-    copied = true;
-    for (const Stage& stage : stages) {
-        bool one = false;
-        unsigned long long hash = 0;
-        kept.push_back(copy_of(stage.container, stage.bytes, one, hash));
-        copied = copied && one;
-    }
-    Wrap* made = wrap_object(nullptr, kPipeline, "pipeline state (a drawing pipeline of the program's, handed back unchanged)",
-                             2, {{7, reinterpret_cast<void*>(&w_get_device)}});
-    made->handed_back = true;
-    made->held_drawing = true;
-    AcquireSRWLockExclusive(&g_lock);
-    g_drawing_objects[made] = std::move(kept);
-    n = ++g_drawing_handed;
-    ReleaseSRWLockExclusive(&g_lock);
-    return made;
-}
-
 void forget(const Wrap* pipeline) {
     std::vector<Bytes> let_go;  // freed after the lock is given back
     AcquireSRWLockExclusive(&g_lock);
@@ -5316,79 +2339,10 @@ void note_held(const char* what, bool drawing = false) {
 
 }  // namespace unchanged
 
-// ---- the frame's calculating jobs ----------------------------------------------------------------------------------
-//
-// ExCorvus, 2026-12-01: "i think that not all of the shaders are utilized for the frames". Which of the program's own
-// calculating shaders its command lists run: each different shader is named once, by the door's fingerprint of its
-// container and its size, with whether its job went to the graphics card or was held and the size of its first job
-// (groups in x, y and z; an indirect execution's size lies in a buffer on the card), and again at every power of two
-// of its jobs from 64 on. Up to 128 different shaders are named; the door's own notes on the PC (analysis-<process
-// number>.txt) say what each one's code does, under the same fingerprint.
-namespace frame_jobs {
-SRWLOCK g_lock = SRWLOCK_INIT;  // a leaf lock
-std::unordered_map<unsigned long long, unsigned long long> g_jobs;
-
-void note(const Wrap* list, const Wrap* pipeline, bool ran, bool indirect, unsigned long long x, unsigned long long y,
-          unsigned long long z) {
-    if (!pipeline || !pipeline->shader_print) {
-        return;
-    }
-    if (ran) {
-        written_eye::note_job(list);
-    }
-    if (!measuring()) {
-        return;  // the count of the frame's jobs is for a measuring run (AGENTS.md rule 13)
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    const unsigned long long n = ++g_jobs[pipeline->shader_print];
-    const std::size_t different = g_jobs.size();
-    ReleaseSRWLockExclusive(&g_lock);
-    const char* const how = ran ? "ran on the graphics card" : "held (the door cannot read it yet)";
-    if (n == 1 && different <= 128) {
-        if (indirect) {
-            logf("the frame's calculating jobs: shader %016llx (%llu bytes), %s; its first job an indirect execution "
-                 "(its size lies in a buffer on the card); %zu different so far\n",
-                 pipeline->shader_print, pipeline->shader_bytes, how, different);
-        } else {
-            logf("the frame's calculating jobs: shader %016llx (%llu bytes), %s; its first job %llu x %llu x %llu "
-                 "groups; %zu different so far\n",
-                 pipeline->shader_print, pipeline->shader_bytes, how, x, y, z, different);
-        }
-    } else if (n >= 64 && (n & (n - 1)) == 0) {
-        logf("the frame's calculating jobs: shader %016llx (%llu bytes): %llu jobs so far, %s\n", pipeline->shader_print,
-             pipeline->shader_bytes, n, how);
-    }
-}
-}  // namespace frame_jobs
-
 // List slot 25, SetPipelineState(pipeline state), in the part of the order shared with the public list. Kept
 // track of because the PC library draws with whatever is set without checking that anything is.
 void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
     static std::atomic<int> shown{0}, refused{0};
-    if (trail::on()) {
-        trail::note("list %p slot 25, pipeline state %p (%s)", static_cast<void*>(self), state,
-                    first_way::is_kept(state) ? "finished code the weave keeps"
-                    : kind_of(state) == kPipeline ? "a PC pipeline" : "not one of this library");
-    }
-    if (first_way::is_kept(state)) {
-        // Finished code the weave keeps. With a PC pipeline made from it, that one is set on the PC list; what the
-        // draw still needs is checked at the draw (pipeline_ready). Without one, draws with it are held.
-        first_way::Drawn drawn;
-        std::string why;
-        const bool has_pc = first_way::pc_of(static_cast<const Wrap*>(state), drawn, why);
-        want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | finished code kept by the weave - %s",
-             has_pc ? "its PC pipeline set on the PC list" : "nothing set on the PC list");
-        if (has_pc) {
-            static_cast<ID3D12GraphicsCommandList*>(self->pc)->SetPipelineState(drawn.pc);
-        }
-        self->pipeline_set.store(has_pc);
-        self->pipeline_pc.store(has_pc ? drawn.pc : nullptr);
-        self->kept_pipeline.store(static_cast<const Wrap*>(state));
-        self->unchanged_set.store(false);
-        self->program_compute.store(nullptr);
-        first_way::note_set(static_cast<const Wrap*>(state));
-        return;
-    }
     // The calculating shader of the program's set now, if it is one (named at its jobs: "the frame's calculating
     // jobs").
     self->program_compute.store(kind_of(state) == kPipeline && static_cast<const Wrap*>(state)->shader_print
@@ -5400,20 +2354,13 @@ void __stdcall w_list_set_pipeline(Wrap* self, void* state) {
         // unchanged"): nothing stands behind it, so nothing is set on the PC list, and what the list is asked to run
         // while it is set is held.
         const bool drawing = static_cast<const Wrap*>(state)->held_drawing;
-        want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | held: a %s of the program's "
-                               "handed back unchanged - nothing set on the PC list",
-             drawing ? "drawing pipeline" : "compute shader");
         self->unchanged_drawing.store(drawing);
         self->pipeline_set.store(false);
         self->pipeline_pc.store(nullptr);
-        self->kept_pipeline.store(nullptr);
         self->unchanged_set.store(true);
         return;
     }
     self->unchanged_set.store(false);
-    self->kept_pipeline.store(nullptr);
-    want(_ReturnAddress(), "8 recording | list slot 25, pipeline state | %s",
-         kind_of(state) == kPipeline ? "set on the PC list" : "not one this library made - not passed on");
     if (kind_of(state) != kPipeline) {
         self->pipeline_set.store(false);
         self->pipeline_pc.store(nullptr);
@@ -5455,12 +2402,6 @@ constexpr unsigned int kConsoleRectangleType = 19;
 void __stdcall w_list_topology(Wrap* self, unsigned int number) {
     static SRWLOCK lock = SRWLOCK_INIT;
     static std::set<unsigned int> seen;
-    trail::note("list %p slot 20, primitive topology 0x%x", static_cast<void*>(self), number);
-    want(_ReturnAddress(), "8 recording | list slot 20, primitive topology 0x%x | %s", number,
-         public_topology(number)            ? "passed on"
-         : number == kConsoleRectangleList ? "the console's rectangle list: set as a triangle list, each "
-                                              "rectangle completed by the rectangle pipeline at its draw"
-                                            : "not one the PC list has - draws held while it is set");
     if (public_topology(number)) {
         static_cast<ID3D12GraphicsCommandList*>(self->pc)->IASetPrimitiveTopology(
             static_cast<D3D12_PRIMITIVE_TOPOLOGY>(number));
@@ -5492,74 +2433,13 @@ std::atomic<unsigned long long> g_draws_without_pipeline{0};
 
 bool pipeline_ready(Wrap* self, const char* what, const void* from = nullptr) {
     if (self->unchanged_set.load() && self->unchanged_drawing.load()) {
-        want(from, "8 drawing | %s | held: a drawing pipeline of the program's handed back unchanged - nothing drawn",
-             what);
         unchanged::note_held(what, true);
         return false;
     }
     if (self->unchanged_set.load()) {
-        want(from, "8 drawing | %s | held: a compute shader of the program's handed back unchanged - nothing run", what);
         unchanged::note_held(what);
         return false;
     }
-    if (const Wrap* kept = self->kept_pipeline.load()) {
-        // A draw with finished code the weave keeps (the first way's drawing step). Passed on only when everything
-        // the PC draw needs is there; otherwise held with the reason, counted, never shown as drawn.
-        const bool dispatch = std::strcmp(what, "a dispatch") == 0;
-        first_way::Drawn drawn;
-        std::string why;
-        if (dispatch) {
-            why = "a dispatch with kept finished code (compute is not carried yet)";
-        } else if (!first_way::pc_of(kept, drawn, why)) {
-            why = "no PC pipeline: " + why;
-        } else if (drawn.vertices && !self->vertex_buffers.load()) {
-            why = "its vertices come from vertex buffers and none were answered on this list";
-        } else {
-            Wrap* const program_root = self->graphics_root_wrap.load();
-            if (!program_root) {
-                why = "no graphics root signature set on the list";
-            } else if (program_root != drawn.stored_root &&
-                       (!drawn.stored_root || program_root->layout_pc_blob.empty() ||
-                        program_root->layout_pc_blob != drawn.stored_root->layout_pc_blob)) {
-                why = "the root signature set on the list is laid out differently from the one the pipeline was "
-                      "stored with";
-            } else {
-                // The PC root signature the PC pipeline was made with: its own (the program's plus the samplers its
-                // code brings), or the program's. Setting one empties the arguments, so they are handed on again.
-                void* const needed = drawn.own_root ? static_cast<void*>(drawn.own_root) : program_root->pc;
-                if (self->graphics_root_pc.load() != needed) {
-                    auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
-                    list->SetGraphicsRootSignature(static_cast<ID3D12RootSignature*>(needed));
-                    self->graphics_root_pc.store(needed);
-                    hand_on_graphics_arguments(self);
-                    set_sampler_heap_tables(self);
-                    static std::atomic<unsigned long long> times{0};
-                    const unsigned long long n = ++times;
-                    if ((n & (n - 1)) == 0) {
-                        logf("[first way] a draw: the pipeline's PC root signature %p set on the PC list in place of "
-                             "%p and %zu remembered argument(s) handed on again (time %llu)\n",
-                             needed, program_root->pc, self->graphics_arguments.size(), n);
-                    }
-                }
-                if (self->pipeline_pc.load() != drawn.pc) {
-                    static_cast<ID3D12GraphicsCommandList*>(self->pc)->SetPipelineState(drawn.pc);
-                    self->pipeline_pc.store(drawn.pc);
-                    self->pipeline_set.store(true);
-                }
-            }
-        }
-        if (why.empty() && !self->topology_known.load()) {
-            why = "a primitive topology the PC list does not have";
-        }
-        want(from, "8 drawing | %s | %s%s", what,
-             why.empty() ? "passed on: a PC pipeline made from the program's finished code" : "held: ", why.c_str());
-        first_way::note_held(kept, dispatch, self, why.empty() ? nullptr : why.c_str());
-        return why.empty();
-    }
-    want(from, "8 drawing | %s | %s", what,
-         !self->pipeline_set.load()      ? "held: no pipeline state set"
-         : !self->topology_known.load() ? "held: a primitive topology the PC list does not have"
-                                        : "passed on");
     if (self->pipeline_set.load() && !self->topology_known.load()) {
         const unsigned long long nth = g_draws_with_unknown_topology.fetch_add(1) + 1;
         if ((nth & (nth - 1)) == 0) {
@@ -5579,18 +2459,6 @@ bool pipeline_ready(Wrap* self, const char* what, const void* from = nullptr) {
     return false;
 }
 
-// ---- rectangles ------------------------------------------------------------------------------------------------
-//
-// The console draws a rectangle list with an ordinary triangle pipeline: only the topology set at the draw says
-// "rectangles", and the graphics chip adds each rectangle's fourth corner (measured: the program sets the triangle
-// list, then the rectangle list, and draws; its pipeline describes triangles). The PC's drawing interface has no
-// rectangle mode, so the weave gives the same answer in its own words (ExCorvus, 2026-11-28): the draw goes through
-// a rectangle pipeline, the same pipeline with a geometry shader that adds the fourth corner
-// (dxbc::rectangle_geometry_shader), and the program's pipeline is set back right after it. The rectangle pipeline
-// is made from a copy of the stream the pipeline was made from (device slot 86), the first time it is needed.
-namespace windows_check {
-void stream(const std::vector<std::uint8_t>& copy, HRESULT vkd3d);
-}
 bool stream_subobject(unsigned type, std::size_t& payload_at, std::size_t& whole);
 
 namespace rectangles {
@@ -5748,7 +2616,6 @@ std::shared_ptr<Made> pipeline_for(void* pc_state, ID3D12GraphicsCommandList* li
             const D3D12_PIPELINE_STATE_STREAM_DESC desc = {stream.size(), stream.data()};
             hr = device->CreatePipelineState(&desc, __uuidof(ID3D12PipelineState),
                                              reinterpret_cast<void**>(&result->state));
-            windows_check::stream(stream, hr);
             device->Release();
         }
         if (hr != 0 || !result->state) {
@@ -5778,297 +2645,22 @@ std::shared_ptr<Made> pipeline_for(void* pc_state, ID3D12GraphicsCommandList* li
 
 } // namespace rectangles
 
-// How a draw with a kept pipeline acts (measuring run with the first way on; nothing the program gets changes).
-// Two things are noted for a few sampled draws: the corners the program hands over, read from its own vertex memory
-// in the layout its pipeline names (position, colour, texture coordinate - plain vertex data, not descriptors), and
-// the graphics card's own count of what the draw did (the PC's pipeline statistics: vertices in, primitives out of
-// the geometry shader, primitives after clipping, pixel shader runs), read back some draws later.
-namespace draw_measure {
-
-constexpr unsigned kQueries = 40;
-SRWLOCK g_lock = SRWLOCK_INIT;
-ID3D12QueryHeap* g_heap = nullptr;
-ID3D12Resource* g_readback = nullptr;
-bool g_tried = false;
-std::atomic<unsigned long long> g_draws{0};
-std::atomic<unsigned> g_next{0}, g_reported{0};
-struct Sampled {
-    unsigned long long draw = 0;
-    const void* pipeline = nullptr;
-    bool rectangles = false;
-    std::atomic<bool> ended{false};
-};
-Sampled g_sampled[kQueries];
-
-bool on() {
-    return measuring() && first_way::on();
-}
-
-bool sampled(unsigned long long n) {
-    return n <= 8 || (n > 64 && n <= 72) || (n > 256 && n <= 264) || (n > 1024 && n <= 1032) || (n > 3000 && n <= 3008);
-}
-
-// The tables of sampled draws, looked at again when their list is closed and when it is submitted: whether a place
-// that was empty when the draw was recorded is filled before the graphics card gets the list.
-struct Table {
-    unsigned long long draw;
-    const Wrap* list;
-    unsigned long long program;  // the table's first place, as the program sees it
-    unsigned index;
-    int looked;  // bit 0: at the close, bit 1: at the submission
-};
-std::vector<Table> g_tables;
-
-void look_again(const Wrap* list, int stage) {
-    if (!on()) {
-        return;
-    }
-    std::vector<Table> now;
-    AcquireSRWLockExclusive(&g_lock);
-    for (std::size_t i = 0; i < g_tables.size();) {
-        Table& t = g_tables[i];
-        if (t.list == list && !(t.looked & stage)) {
-            t.looked |= stage;
-            now.push_back(t);
-            if (t.looked == 3 || stage == 2) {
-                g_tables.erase(g_tables.begin() + static_cast<std::ptrdiff_t>(i));
-                continue;
-            }
-        }
-        ++i;
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-    for (const Table& t : now) {
-        logf("[draw measure] draw %llu, the same table (root parameter %u) when its list is %s: %s\n", t.draw, t.index,
-             stage == 1 ? "closed" : "submitted", writers::table(t.program, 6).c_str());
-    }
-}
-
-bool ensure(ID3D12GraphicsCommandList* list) {
-    AcquireSRWLockExclusive(&g_lock);
-    if (!g_tried) {
-        g_tried = true;
-        ID3D12Device* device = nullptr;
-        HRESULT hr = list->GetDevice(__uuidof(ID3D12Device), reinterpret_cast<void**>(&device));
-        if (hr == 0 && device) {
-            D3D12_QUERY_HEAP_DESC heap{};
-            heap.Type = D3D12_QUERY_HEAP_TYPE_PIPELINE_STATISTICS;
-            heap.Count = kQueries;
-            hr = device->CreateQueryHeap(&heap, __uuidof(ID3D12QueryHeap), reinterpret_cast<void**>(&g_heap));
-            if (hr == 0 && g_heap) {
-                D3D12_HEAP_PROPERTIES properties{};
-                properties.Type = D3D12_HEAP_TYPE_READBACK;
-                D3D12_RESOURCE_DESC desc{};
-                desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-                desc.Width = kQueries * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS);
-                desc.Height = 1;
-                desc.DepthOrArraySize = 1;
-                desc.MipLevels = 1;
-                desc.SampleDesc.Count = 1;
-                desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-                hr = device->CreateCommittedResource(&properties, D3D12_HEAP_FLAG_NONE, &desc,
-                                                     D3D12_RESOURCE_STATE_COPY_DEST, nullptr, __uuidof(ID3D12Resource),
-                                                     reinterpret_cast<void**>(&g_readback));
-            }
-            device->Release();
-        }
-        if (hr != 0 || !g_heap || !g_readback) {
-            logf("[draw measure] the PC device gave no pipeline statistics (0x%08lx): the draws are not counted\n",
-                 static_cast<unsigned long>(hr));
-            if (g_heap) {
-                g_heap->Release();
-                g_heap = nullptr;
-            }
-        }
-    }
-    const bool ok = g_heap && g_readback;
-    ReleaseSRWLockExclusive(&g_lock);
-    return ok;
-}
-
-// The corners of the draw, from the first vertex view the program set on the list.
-void corners(Wrap* self, unsigned long long n, unsigned count, unsigned start) {
-    const unsigned stride = self->vertex_view_stride;
-    const unsigned long long address = self->vertex_view_address + static_cast<unsigned long long>(start) * stride;
-    if (!self->vertex_view_address || stride < 12 || count == 0 || count > 6 ||
-        static_cast<unsigned long long>(start + count) * stride > self->vertex_view_bytes ||
-        !can_read(reinterpret_cast<const void*>(address), static_cast<std::size_t>(count) * stride)) {
-        logf("[draw measure] draw %llu: its corners cannot be read (view %u bytes at 0x%llx, stride %u; %u vertices from "
-             "%u)\n",
-             n, self->vertex_view_bytes, self->vertex_view_address, stride, count, start);
-        return;
-    }
-    std::string text;
-    for (unsigned i = 0; i < count; ++i) {
-        const std::uint8_t* at = reinterpret_cast<const std::uint8_t*>(address) + i * stride;
-        float position[3];
-        std::memcpy(position, at, 12);
-        char piece[200];
-        int used = std::snprintf(piece, sizeof(piece), "%s(%g, %g, %g)", i ? "; " : "", position[0], position[1],
-                                 position[2]);
-        if (stride >= 16) {
-            used += std::snprintf(piece + used, sizeof(piece) - used, " colour bytes %u %u %u %u", at[12], at[13], at[14],
-                                  at[15]);
-        }
-        if (stride >= 24) {
-            float uv[2];
-            std::memcpy(uv, at + 16, 8);
-            std::snprintf(piece + used, sizeof(piece) - used, " texture coordinate (%g, %g)", uv[0], uv[1]);
-        }
-        text += piece;
-    }
-    logf("[draw measure] draw %llu, the %u corner(s) the program hands over (stride %u; position, then what the "
-         "pipeline's layout names after it): %s\n",
-         n, count, stride, text.c_str());
-}
-
-void report(unsigned long long now) {
-    // What the graphics card counted, for sampled draws at least 40 draws old (their lists were submitted long ago).
-    AcquireSRWLockExclusive(&g_lock);
-    const unsigned have = (std::min)(g_next.load(), kQueries);
-    unsigned from = g_reported.load();
-    unsigned to = from;
-    while (to < have && g_sampled[to].ended.load() && g_sampled[to].draw + 40 <= now) {
-        ++to;
-    }
-    if (to > from && g_readback) {
-        const D3D12_RANGE range{from * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS),
-                                to * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS)};
-        void* mapped = nullptr;
-        if (g_readback->Map(0, &range, &mapped) == 0 && mapped) {
-            for (unsigned i = from; i < to; ++i) {
-                D3D12_QUERY_DATA_PIPELINE_STATISTICS s;
-                std::memcpy(&s, static_cast<const std::uint8_t*>(mapped) + i * sizeof(s), sizeof(s));
-                logf("[draw measure] draw %llu (pipeline %p%s), counted by the graphics card: vertices in %llu, "
-                     "primitives in %llu, vertex shader runs %llu, geometry shader runs %llu, primitives out of it "
-                     "%llu, primitives into clipping %llu, primitives after clipping %llu, pixel shader runs %llu\n",
-                     g_sampled[i].draw, g_sampled[i].pipeline, g_sampled[i].rectangles ? ", as a rectangle" : "",
-                     s.IAVertices, s.IAPrimitives, s.VSInvocations, s.GSInvocations, s.GSPrimitives, s.CInvocations,
-                     s.CPrimitives, s.PSInvocations);
-            }
-            const D3D12_RANGE nothing{0, 0};
-            g_readback->Unmap(0, &nothing);
-        }
-        g_reported.store(to);
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-// Before a draw with a kept pipeline: counts it; for a sampled one notes its corners and starts the card's count.
-// Returns the query's number, or -1.
-int before(Wrap* self, unsigned count, unsigned start) {
-    const unsigned long long n = ++g_draws;
-    if (g_reported.load() < (std::min)(g_next.load(), kQueries) && (n & 7) == 0) {
-        report(n);
-    }
-    if (!sampled(n)) {
-        return -1;
-    }
-    corners(self, n, count, start);
-    // Who wrote the heap places this draw's tables name (writers, above).
-    const Wrap* const root = self->graphics_root_wrap.load();
-    for (const Wrap::RootArgument& a : self->graphics_arguments) {
-        if (a.kind != 0) {
-            continue;
-        }
-        unsigned long long program = 0;
-        unsigned type = 0;
-        AcquireSRWLockShared(&g_heaps_lock);
-        for (const HeapRange& r : g_heaps) {
-            if (r.pc_gpu && r.title && a.handle >= r.pc_gpu && a.handle < r.pc_gpu + r.bytes) {
-                program = r.title + (a.handle - r.pc_gpu);
-                type = r.type;
-                break;
-            }
-        }
-        ReleaseSRWLockShared(&g_heaps_lock);
-        const unsigned places = root && a.index < root->layout_places.size() ? root->layout_places[a.index] : 0;
-        logf("[draw measure] draw %llu, the table at root parameter %u (%u place(s) by the program's root signature, in "
-             "a heap of type %u): %s\n",
-             n, a.index, places, type,
-             program ? writers::table(program, 6).c_str() : "its handle is in no heap shaders see");
-        if (program) {
-            AcquireSRWLockExclusive(&g_lock);
-            if (g_tables.size() < 256) {
-                g_tables.push_back(Table{n, self, program, a.index, 0});
-            }
-            ReleaseSRWLockExclusive(&g_lock);
-        }
-    }
-    auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
-    if (!ensure(list)) {
-        return -1;
-    }
-    const unsigned index = g_next.fetch_add(1);
-    if (index >= kQueries) {
-        return -1;
-    }
-    g_sampled[index].draw = n;
-    g_sampled[index].pipeline = self->kept_pipeline.load();
-    g_sampled[index].rectangles = self->rectangles.load();
-    list->BeginQuery(g_heap, D3D12_QUERY_TYPE_PIPELINE_STATISTICS, index);
-    return static_cast<int>(index);
-}
-
-void after(Wrap* self, int index) {
-    auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
-    list->EndQuery(g_heap, D3D12_QUERY_TYPE_PIPELINE_STATISTICS, static_cast<UINT>(index));
-    list->ResolveQueryData(g_heap, D3D12_QUERY_TYPE_PIPELINE_STATISTICS, static_cast<UINT>(index), 1, g_readback,
-                           index * sizeof(D3D12_QUERY_DATA_PIPELINE_STATISTICS));
-    g_sampled[index].ended.store(true);
-}
-
-struct Scope {
-    Wrap* self;
-    int index;
-    ~Scope() {
-        if (index >= 0) {
-            after(self, index);
-        }
-    }
-};
-
-}  // namespace draw_measure
-
 // List slots 12, 13 and 14 (DrawInstanced, DrawIndexedInstanced, Dispatch; all arguments are plain numbers).
 template <int Slot>
 void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, void* a5) {
-    trail::note("list %p slot %d, %s: %llu %llu %llu %llu %llu", static_cast<void*>(self), Slot,
-                Slot == 14 ? "a dispatch" : Slot == 13 ? "an indexed draw" : "a draw",
-                reinterpret_cast<unsigned long long>(a1), reinterpret_cast<unsigned long long>(a2),
-                reinterpret_cast<unsigned long long>(a3), reinterpret_cast<unsigned long long>(a4),
-                reinterpret_cast<unsigned long long>(a5));
     const bool ready = pipeline_ready(self, Slot == 14 ? "a dispatch" : Slot == 13 ? "an indexed draw" : "a draw",
                                       _ReturnAddress());
     if (Slot == 14) {
-        frame_jobs::note(self, self->program_compute.load(), ready, false, reinterpret_cast<unsigned long long>(a1),
-                         reinterpret_cast<unsigned long long>(a2), reinterpret_cast<unsigned long long>(a3));
     } else {
-        fold::draw(self, Slot, reinterpret_cast<unsigned long long>(a1), reinterpret_cast<unsigned long long>(a2),
-                   reinterpret_cast<unsigned long long>(a3));
     }
     if (!ready) {
-        if (measuring()) {
-            ++(Slot == 14 ? rhythm::dispatches_held : rhythm::draws_held);
-        }
         return;
     }
-    if (measuring()) {
-        ++(Slot == 14 ? rhythm::dispatches_done : rhythm::draws_done);
-    }
     using Fn = void(__stdcall*)(void*, void*, void*, void*, void*, void*);
-    draw_measure::Scope counted{self, -1};
-    if (Slot == 12 && self->kept_pipeline.load() && draw_measure::on()) {
-        counted.index = draw_measure::before(self, static_cast<unsigned>(reinterpret_cast<unsigned long long>(a1)),
-                                             static_cast<unsigned>(reinterpret_cast<unsigned long long>(a3)));
-    }
     if (Slot != 14 && self->rectangles.load()) {
         auto* list = static_cast<ID3D12GraphicsCommandList*>(self->pc);
         void* const program_pipeline = self->pipeline_pc.load();
         const auto made = rectangles::pipeline_for(program_pipeline, list);
-        want(_ReturnAddress(), "8 drawing | rectangles | %s%s",
-             made->state ? "drawn through the rectangle pipeline (the fourth corner added)" : "held: ",
-             made->state ? "" : made->reason.c_str());
         if (!made->state) {
             ++rectangles::g_held;
             return;
@@ -6077,7 +2669,6 @@ void __stdcall w_list_draw(Wrap* self, void* a1, void* a2, void* a3, void* a4, v
         reinterpret_cast<Fn>(reinterpret_cast<void***>(self->pc)[0][Slot])(self->pc, a1, a2, a3, a4, a5);
         list->SetPipelineState(static_cast<ID3D12PipelineState*>(program_pipeline));
         const unsigned long long n = ++rectangles::g_draws;
-        look::report(self, n);
         if ((n & (n - 1)) == 0) {
             logf("rectangles: draw %llu (%s, %llu and %llu as numbers) through the rectangle pipeline\n", n,
                  Slot == 13 ? "indexed" : "plain", reinterpret_cast<unsigned long long>(a1),
@@ -6143,35 +2734,7 @@ void __stdcall w_list_console_dispatch(Wrap* self, void* across, void* down, voi
 ID3D12Resource* view_buffer(Wrap* device, unsigned long long address, unsigned long long bytes,
                             unsigned long long& delta, HRESULT& hr);
 
-// For the measuring note on a new part of the program's memory opened on the PC device (span_heap): which of the
-// program's calls is running on this thread, and where that call returns to. Set at the four calls that can open
-// such a part (device slots 133, 70 and 17, command list slot 48), in measuring runs only.
-namespace span_asker {
-struct Tag {
-    const char* entry = nullptr;
-    void* returns_to = nullptr;
-};
-thread_local Tag t_tag;
-struct Scope {
-    bool set = false;
-    Scope(const char* entry, void* returns_to) {
-        if (measuring() && !t_tag.entry) {
-            t_tag = Tag{entry, returns_to};
-            set = true;
-        }
-    }
-    ~Scope() {
-        if (set) {
-            t_tag = Tag{};
-        }
-    }
-    Scope(const Scope&) = delete;
-    Scope& operator=(const Scope&) = delete;
-};
-}  // namespace span_asker
-
 void __stdcall w_list_vertex_buffers(Wrap* self, unsigned int first, unsigned int count, const void* views) {
-    const span_asker::Scope asker("command list slot 48", _ReturnAddress());
     static std::atomic<int> refused{0};
     static std::atomic<unsigned long long> answered{0};
     struct View {
@@ -6209,11 +2772,6 @@ void __stdcall w_list_vertex_buffers(Wrap* self, unsigned int first, unsigned in
         pc[i].SizeInBytes = v.bytes;
         pc[i].StrideInBytes = v.stride;
     }
-    trail::note("list %p slot 48, vertex buffers: first %u, count %u, the first view %u bytes at 0x%llx, stride %u%s%s",
-                static_cast<void*>(self), first, count, shown.bytes, shown.address, shown.stride,
-                why.empty() ? "" : " - NOT passed on: ", why.c_str());
-    want(_ReturnAddress(), "8 recording | list slot 48, vertex buffers | %s%s",
-         why.empty() ? "the program's memory opened as it is, set on the PC list" : "not passed on: ", why.c_str());
     if (!why.empty()) {
         self->vertex_buffers.store(false);
         if (few(refused, 8)) {
@@ -6329,7 +2887,6 @@ unsigned long long placed_delta_of(void* resource) {
 // the image's calls have (measured). Offsets are moved for buffers that start before the image's address.
 void __stdcall w_list_copy_buffer(Wrap* self, void* destination, unsigned long long destination_offset,
                                   void* source, unsigned long long source_offset, unsigned long long bytes) {
-    trail::note("list %p slot 15, buffer copy of %llu bytes", static_cast<void*>(self), bytes);
     if (!is_wrap(destination) || !is_wrap(source)) {
         logf("command list: buffer copy between %p and %p - not both objects of this library; nothing done\n",
              destination, source);
@@ -6345,8 +2902,6 @@ void __stdcall w_list_copy_buffer(Wrap* self, void* destination, unsigned long l
 void __stdcall w_list_execute_indirect(Wrap* self, void* signature, unsigned int max_count, void* arguments,
                                        unsigned long long arguments_offset, void* count_buffer,
                                        unsigned long long count_offset) {
-    trail::note("list %p slot 61, indirect execution: signature %p, at most %u", static_cast<void*>(self), signature,
-                max_count);
     AcquireSRWLockShared(&g_signatures_lock);
     const auto found = g_console_signatures.find(static_cast<const Wrap*>(signature));
     ConsoleSignature* console = found == g_console_signatures.end() ? nullptr : found->second.get();
@@ -6372,13 +2927,11 @@ void __stdcall w_list_execute_indirect(Wrap* self, void* signature, unsigned int
         return;
     }
     const bool ready = pipeline_ready(self, "an indirect execution", _ReturnAddress());
-    frame_jobs::note(self, self->program_compute.load(), ready, true, 0, 0, 0);
     if (!ready) {
         return;
     }
     if (self->rectangles.load()) {
         // Not yet answered: the rectangle pipeline is set around plain and indexed draws only.
-        want(_ReturnAddress(), "8 drawing | rectangles | held: an indirect execution while the rectangle list is set");
         ++rectangles::g_held;
         return;
     }
@@ -6444,8 +2997,6 @@ template <int Slot>
 HRESULT __stdcall w_list_own_memory(Wrap* self, unsigned bytes, unsigned number, unsigned third,
                                     unsigned long long mask) {
     static std::atomic<int> shown{0};
-    trail::note("list %p slot %d, the list's own memory: %u bytes, 0x%x, %u, mask 0x%llx", static_cast<void*>(self),
-                Slot, bytes, number, third, mask);
     if (Slot == 132) {
         self->own_memory_132.store(bytes);
     } else {
@@ -6502,7 +3053,6 @@ void* __stdcall w_list_upload_memory(Wrap* self, unsigned bytes, unsigned alignm
 // device's command memory grows for as long as the image runs.
 HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* fourth) {
     static std::atomic<int> shown{0}, restarted{0};
-    trail::note("list %p slot 139, starts recording", static_cast<void*>(self));
     if (third || fourth || kind_of(allocator) != kAllocator) {
         logf("command list slot 139: (allocator %p, %p, %p) - not the call that was measured; answered not "
              "implemented\n",
@@ -6531,16 +3081,9 @@ HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* f
         self->graphics_heap_parameter.store(UINT_MAX);
         self->compute_heap_parameter.store(UINT_MAX);
         self->pipeline_pc.store(nullptr);
-        self->kept_pipeline.store(nullptr);
         self->unchanged_set.store(false);
         self->rectangles.store(false);
-        self->graphics_root_wrap.store(nullptr);
-        self->graphics_root_pc.store(nullptr);
         self->vertex_buffers.store(false);
-        self->graphics_arguments.clear();
-        self->look_target_count = 0;
-        self->look_depth = 0;
-        self->look_arguments.clear();
     }
     const int n = shown.fetch_add(1);
     if (hr != 0 || n < 3) {
@@ -6553,8 +3096,6 @@ HRESULT __stdcall w_list_begin(Wrap* self, void* allocator, void* third, void* f
 
 // List slot 9, Close (no arguments, result checked; in the part of the order shared with the public list).
 HRESULT __stdcall w_list_close(Wrap* self) {
-    trail::note("list %p slot 9, closed", static_cast<void*>(self));
-    draw_measure::look_again(self, 1);
     const HRESULT hr = static_cast<ID3D12GraphicsCommandList*>(self->pc)->Close();
     if (hr == 0) {
         self->recording.store(false);
@@ -6685,7 +3226,6 @@ HRESULT __stdcall w_queue_signal(Wrap* self, void* fence, unsigned long long val
 // the log. Any other number is refused.
 HRESULT __stdcall w_queue_submit(Wrap* self, unsigned int count, void* const* lists, unsigned long long token,
                                  unsigned int last) {
-    rhythm::note_submit(count);
     static std::atomic<int> shown{0}, refused{0}, closed_shown{0}, shown3{0};
     bool ok = (last == 0 || last == 3) && count >= 1 && count <= 256 && can_read(lists, count * sizeof(void*));
     for (unsigned int i = 0; ok && i < count; ++i) {
@@ -6704,7 +3244,6 @@ HRESULT __stdcall w_queue_submit(Wrap* self, unsigned int count, void* const* li
     for (unsigned int i = 0; i < count; ++i) {
         Wrap* list = static_cast<Wrap*>(lists[i]);
         pc[i] = static_cast<ID3D12CommandList*>(list->pc);
-        draw_measure::look_again(list, 2);
         if (list->recording.exchange(false)) {
             const HRESULT hr = static_cast<ID3D12GraphicsCommandList*>(list->pc)->Close();
             if (hr != 0) {
@@ -6718,7 +3257,6 @@ HRESULT __stdcall w_queue_submit(Wrap* self, unsigned int count, void* const* li
     }
     file_textures::before_execute(static_cast<ID3D12CommandQueue*>(self->pc));
     static_cast<ID3D12CommandQueue*>(self->pc)->ExecuteCommandLists(count, pc.data());
-    written_eye::after_execute(static_cast<ID3D12CommandQueue*>(self->pc), count, lists);
     if (few(shown, 3) || (closed_here && few(closed_shown, 6)) || (last == 3 && few(shown3, 3))) {
         logf("queue slot 35: %u command list(s) submitted to the PC queue (%u of them closed here first); frame "
              "token %llu and last argument %u not used\n",
@@ -6966,125 +3504,8 @@ void keep_thread_group(Wrap* pipeline, const void* container, unsigned long long
     }
 }
 
-// What a console compute shader handed to slot 62 carries: its parts by name and size and, for a DXIL part, the
-// program kind and version it states and whether LLVM bitcode follows. Each distinct list of part names is logged
-// once, with the first shader's size and how many shaders so far had that list. Numbers only.
-void log_console_shader_parts(const void* code, std::size_t size) {
-    if (!measuring()) {
-        return;  // a count for a measuring run; not inside the program's calls otherwise (AGENTS.md rule 13)
-    }
-    static SRWLOCK lock = SRWLOCK_INIT;
-    static std::map<std::string, unsigned> seen;
-    const auto* b = static_cast<const unsigned char*>(code);
-    std::string names;
-    std::string detail;
-    char text[160];
-    if (!b || size < 32 || std::memcmp(b, "DXBC", 4) != 0) {
-        std::uint32_t head = 0;
-        if (b && size >= 4) {
-            std::memcpy(&head, b, 4);
-        }
-        std::snprintf(text, sizeof(text), "not a DXBC container (first word 0x%08x)", head);
-        names = text;
-    } else {
-        std::uint32_t count = 0;
-        std::memcpy(&count, b + 28, 4);
-        for (std::uint32_t i = 0; i < count && i < 64 && 32 + 4ull * (i + 1) <= size; ++i) {
-            std::uint32_t at = 0;
-            std::uint32_t bytes = 0;
-            std::memcpy(&at, b + 32 + 4 * i, 4);
-            if (at + 8ull > size) {
-                names += " (part outside the container)";
-                break;
-            }
-            std::memcpy(&bytes, b + at + 4, 4);
-            names += (names.empty() ? "" : ",") + std::string(reinterpret_cast<const char*>(b + at), 4);
-            std::snprintf(text, sizeof(text), " %.4s %u", reinterpret_cast<const char*>(b + at), bytes);
-            detail += text;
-            if (std::memcmp(b + at, "DXIL", 4) == 0 && bytes >= 24 && at + 8ull + 24 <= size) {
-                const unsigned char* p = b + at + 8;
-                std::uint32_t version = 0;
-                std::uint32_t offset = 0;
-                std::memcpy(&version, p, 4);
-                std::memcpy(&offset, p + 16, 4);
-                const unsigned long long code_at = at + 8ull + 8 + offset;
-                const bool bitcode = code_at + 4 <= size && b[code_at] == 'B' && b[code_at + 1] == 'C' &&
-                                     b[code_at + 2] == 0xC0 && b[code_at + 3] == 0xDE;
-                std::snprintf(text, sizeof(text), " (kind %u, version %u.%u, %s)", version >> 16, (version >> 4) & 0xf,
-                              version & 0xf, bitcode ? "LLVM bitcode follows" : "no LLVM bitcode where stated");
-                detail += text;
-                std::uint32_t words = 0;
-                std::uint32_t magic = 0;
-                std::uint32_t dxil_version = 0;
-                std::uint32_t code_bytes = 0;
-                std::uint32_t first = 0;
-                std::memcpy(&words, p + 4, 4);
-                std::memcpy(&magic, p + 8, 4);
-                std::memcpy(&dxil_version, p + 12, 4);
-                std::memcpy(&code_bytes, p + 20, 4);
-                if (code_at + 4 <= size) {
-                    std::memcpy(&first, b + code_at, 4);
-                }
-                std::snprintf(text, sizeof(text),
-                              " [header: %u words, magic 0x%08x, DXIL version 0x%x, code offset %u, code %u bytes, "
-                              "first word there 0x%08x]",
-                              words, magic, dxil_version, offset, code_bytes, first);
-                detail += text;
-            }
-        }
-    }
-    static std::atomic<unsigned> described{0};
-    if (described.fetch_add(1) < 3) {
-        // The packed program inside the DXIL part (weave/shader_program.*, the same reader as for graphics shaders).
-        using namespace whiwhi::weave;
-        const PackedProgram program = read_packed_program(b, size);
-        std::string line;
-        for (const ProgramDirectoryEntry& e : program.entries) {
-            std::snprintf(text, sizeof(text), " {kind 0x%x, %u bytes}", e.kind, e.size);
-            line += text;
-        }
-        if (program.ok()) {
-            const ModuleProgram module = find_module_program(program.bytes.data(), program.bytes.size());
-            std::snprintf(text, sizeof(text), "; packed %u -> unpacked %u bytes; ", program.packed_bytes,
-                          program.unpacked_bytes);
-            line += text;
-            if (module.found) {
-                std::snprintf(text, sizeof(text),
-                              "module: number at +0x%x, code %u bytes, program %u bytes, %u instructions",
-                              module.header_place, module.code_bytes, module.program_bytes, module.instructions);
-                line += text;
-            } else {
-                line += "module refused: " + module.reason;
-            }
-        } else {
-            line += std::string("; packed program: ") + program_status_name(program.status) + " " + program.reason;
-        }
-        logf("device slot 62: the console compute shader of %llu bytes, directory%s\n",
-             static_cast<unsigned long long>(size), line.c_str());
-    }
-    AcquireSRWLockExclusive(&lock);
-    const unsigned n = ++seen[names];
-    const std::size_t lists = seen.size();
-    ReleaseSRWLockExclusive(&lock);
-    if (n == 1 && lists <= 16) {
-        logf("device slot 62: a console compute shader of %llu bytes carries the parts %s:%s\n",
-             static_cast<unsigned long long>(size), names.c_str(), detail.c_str());
-    } else if (n == 10 || n == 100 || n == 1000) {
-        logf("device slot 62: %u console compute shaders so far carry the parts %s\n", n, names.c_str());
-    }
-}
-
-// ---- a measurement: the flow of pipelines in and out ------------------------------------------------------
-// ExCorvus, 2026-11-28: "it should be a flow of the shaders moving in and out", "measure please, yes pipelines and
-// shaders"; and her reading, to be measured: the requests that fail "go into the shell part... and that tells the
-// game all of them are the same one". For every pipeline request of slots 62 and 86: the second of the run it came
-// in, its thread, how many requests were being answered at that moment, how long the answer took (and, for the
-// whole run, the part spent writing PC shaders and the part inside the PC device), whether the same request came
-// before (the bytes of its description, each shader in it named by its contents), its root signature, and the
-// answer the program got back (the value returned, and whether an object came with it). Also how many pipelines the
-// program lets go. Logged as it goes - one line per tenth of a second that had requests, and the whole picture at
-// every power of two of requests - because a run that ends in a fault never reaches the report at the end. Numbers
-// only; nothing of a shader is kept. Nothing is answered differently.
+// The process clock and a hash, used by the log lines and to key requests. The measurement of the flow of pipelines
+// in and out that lived here (its timer around each request, its counts) is taken out (2026-12-03, "declutter").
 namespace flow {
 
 unsigned long long hash(const void* data, std::size_t bytes, unsigned long long h = 1469598103934665603ull) {
@@ -7107,480 +3528,12 @@ double run_seconds() {
     return t > start ? static_cast<double>(t - start) / 1e7 : 0.0;
 }
 
-double microseconds_since(const LARGE_INTEGER& start) {
-    static const double per_us = [] {
-        LARGE_INTEGER f;
-        QueryPerformanceFrequency(&f);
-        return static_cast<double>(f.QuadPart) / 1e6;
-    }();
-    LARGE_INTEGER now;
-    QueryPerformanceCounter(&now);
-    return static_cast<double>(now.QuadPart - start.QuadPart) / per_us;
-}
-
-struct Request {
-    unsigned long long asked = 0;
-    std::set<std::string> answers;
-};
-struct Second {
-    unsigned long long asked = 0, made = 0;
-    std::set<DWORD> threads;
-    long most_at_once = 0;
-};
-struct Answer {
-    unsigned long long requests = 0;
-    std::unordered_set<unsigned long long> different;
-};
-struct Slot {
-    unsigned long long asked = 0, made = 0, repeats = 0, most_asked = 0;
-    double us_all = 0, us_longest = 0;
-    std::unordered_map<unsigned long long, Request> requests;
-    std::set<void*> signatures_made, signatures_not;
-    std::map<std::string, Answer> answers;
-};
-SRWLOCK lock = SRWLOCK_INIT;
-Slot slots[2];  // 0: slot 62 (a compute pipeline), 1: slot 86 (a pipeline from a stream)
-const char* const slot_names[2] = {"slot 62", "slot 86"};
-std::set<DWORD> threads;
-std::map<long, Second> seconds;
-long open_second = -1;
-unsigned long long total = 0;
-std::atomic<long> at_once{0}, most_at_once{0};
-std::atomic<unsigned long long> let_go{0}, translations{0}, translation_us{0}, device_us{0}, from_store{0};
-// Which pipeline request follows which on the same thread (device slots 57, 62, 67, 86; 0 = the thread's first):
-// whether the program asks slot 57/67 first and slot 86/62 after the refusal. Under `lock`.
-std::map<std::pair<int, int>, unsigned long long> order;
-thread_local int last_slot = 0;
-
-void note_order(int slot) {
-    if (!measuring()) {
-        return;
-    }
-    AcquireSRWLockExclusive(&lock);
-    ++order[{last_slot, slot}];
-    ReleaseSRWLockExclusive(&lock);
-    last_slot = slot;
-}
-
-struct Timer {
-    LARGE_INTEGER start{};
-    long at_once_then = 0;
-    Timer() {
-        QueryPerformanceCounter(&start);
-        at_once_then = ++at_once;
-        long most = most_at_once.load();
-        while (at_once_then > most && !most_at_once.compare_exchange_weak(most, at_once_then)) {
-        }
-    }
-};
-
-// One line per tenth of a second that had requests (ExCorvus, 2026-11-28: whether the requests are paced by the
-// progress reports the watchdog reads; the boot tool logs each report's own moment on the same time base).
-std::string second_line(long tenth) {
-    const Second& x = seconds[tenth];
-    char text[160];
-    std::snprintf(text, sizeof(text), "[pipeline flow] %ld.%ld s: %llu asked, %llu made, %zu thread(s), most at once "
-                  "%ld\n", tenth / 10, tenth % 10, x.asked, x.made, x.threads.size(), x.most_at_once);
-    return text;
-}
-
-std::string whole_picture(double at) {
-    std::string out;
-    char text[400];
-    std::snprintf(text, sizeof(text), "[pipeline flow] after %llu requests, at %.1f s of the run: %zu thread(s) asked, "
-                  "most at once %ld; pipelines the program let go: %llu; PC shaders written %llu, in %.2f s together, "
-                  "taken from the shader store %llu times; inside the PC device %.2f s together\n",
-                  total, at, threads.size(), most_at_once.load(), let_go.load(), translations.load(),
-                  translation_us.load() / 1e6, from_store.load(), device_us.load() / 1e6);
-    out += text;
-    for (int i = 0; i < 2; ++i) {
-        const Slot& s = slots[i];
-        if (!s.asked) {
-            continue;
-        }
-        std::size_t both = 0, more_answers = 0;
-        for (void* signature : s.signatures_made) {
-            both += s.signatures_not.count(signature);
-        }
-        for (const auto& r : s.requests) {
-            more_answers += r.second.answers.size() > 1;
-        }
-        std::snprintf(text, sizeof(text), "[pipeline flow]   %s: %llu asked, %zu different requests, %llu repeats (the "
-                      "most asked one %llu times), %llu made; answering took %.2f s together, the longest %.1f ms; "
-                      "root signatures: %zu with a made pipeline, %zu with a refused one, %zu in both; %zu request(s) "
-                      "got more than one answer\n",
-                      slot_names[i], s.asked, s.requests.size(), s.repeats, s.most_asked, s.made, s.us_all / 1e6,
-                      s.us_longest / 1e3, s.signatures_made.size(), s.signatures_not.size(), both, more_answers);
-        out += text;
-        for (const auto& a : s.answers) {
-            std::snprintf(text, sizeof(text), "[pipeline flow]   %s, the program got back %s: %llu requests, %zu "
-                          "different ones\n", slot_names[i], a.first.c_str(), a.second.requests,
-                          a.second.different.size());
-            out += text;
-        }
-    }
-    std::string pairs;
-    for (const auto& o : order) {
-        char pair[96];
-        if (o.first.first) {
-            std::snprintf(pair, sizeof(pair), "%s%d then %d: %llu", pairs.empty() ? "" : "; ", o.first.first,
-                          o.first.second, o.second);
-        } else {
-            std::snprintf(pair, sizeof(pair), "%sfirst on a thread %d: %llu", pairs.empty() ? "" : "; ",
-                          o.first.second, o.second);
-        }
-        pairs += pair;
-    }
-    if (!pairs.empty()) {
-        out += "[pipeline flow]   order on each thread (device slot asked, then the next one asked): " + pairs + "\n";
-    }
-    return out;
-}
-
-// `behind` is false for an object with nothing behind it (a compute shader handed back unchanged): it is an answer
-// with an object, and it is not counted as made.
-void done(int which, const Timer& t, unsigned long long key, void* signature, HRESULT hr, bool object,
-          bool behind = true) {
-    if (!measuring()) {
-        return;
-    }
-    const double us = microseconds_since(t.start);
-    --at_once;
-    const double at = run_seconds();
-    const long second = static_cast<long>(at * 10);  // in tenths
-    const bool made = hr == 0 && object && behind;
-    char answer[64];
-    std::snprintf(answer, sizeof(answer), "0x%08lx with %s", static_cast<unsigned long>(hr),
-                  !object ? "no object" : behind ? "an object" : "an object with nothing behind it");
-    std::string closed, whole;
-    AcquireSRWLockExclusive(&lock);
-    Slot& slot = slots[which];
-    ++slot.asked;
-    ++total;
-    slot.made += made;
-    Request& request = slot.requests[key];
-    slot.repeats += ++request.asked > 1;
-    slot.most_asked = (std::max)(slot.most_asked, request.asked);
-    request.answers.insert(answer);
-    Answer& given = slot.answers[answer];
-    ++given.requests;
-    given.different.insert(key);
-    (made ? slot.signatures_made : slot.signatures_not).insert(signature);
-    slot.us_all += us;
-    slot.us_longest = (std::max)(slot.us_longest, us);
-    threads.insert(GetCurrentThreadId());
-    ++order[{last_slot, which ? 86 : 62}];
-    last_slot = which ? 86 : 62;
-    if (second > open_second) {
-        if (open_second >= 0) {
-            closed = second_line(open_second);
-        }
-        open_second = second;
-    }
-    Second& now = seconds[second];
-    ++now.asked;
-    now.made += made;
-    now.threads.insert(GetCurrentThreadId());
-    now.most_at_once = (std::max)(now.most_at_once, t.at_once_then);
-    if ((total & (total - 1)) == 0) {
-        whole = whole_picture(at);
-    }
-    ReleaseSRWLockExclusive(&lock);
-    if (!closed.empty()) {
-        logf("%s", closed.c_str());
-    }
-    if (!whole.empty()) {
-        logf("%s", whole.c_str());
-    }
-}
-
 }  // namespace flow
 
 void note_pipeline_let_go() {
-    ++flow::let_go;
 }
 
 bool stream_subobject(unsigned type, std::size_t& payload_at, std::size_t& whole);  // defined below, at slot 86
-
-// ---- does Windows accept what the weave hands on (a measurement, the "Windows accepts" game test) -------------
-//
-// WHIWHI_WINDOWS_CHECK=<file>: every root signature and pipeline the weave hands to the PC device (vkd3d) is also
-// handed, as a copy, to Windows' own Direct3D 12 on the same machine, in a separate process (tools/windows_check,
-// which loads d3d12.dll from System32 only), through a pipe in memory. The helper writes per request what vkd3d
-// answered and what Windows answered. The program's answers do not change and do not wait: the copies are queued
-// and sent by a thread of their own.
-namespace windows_check {
-
-const std::string& path() {
-    static const std::string value = [] {
-        char text[MAX_PATH] = {};
-        const DWORD n = GetEnvironmentVariableA("WHIWHI_WINDOWS_CHECK", text, MAX_PATH);
-        return n > 0 && n < MAX_PATH ? std::string(text) : std::string();
-    }();
-    return value;
-}
-
-bool on() {
-    return !path().empty();
-}
-
-std::mutex lock;
-std::condition_variable wake;
-std::deque<std::string> queue;
-std::size_t queued_bytes = 0;
-unsigned long long dropped = 0;
-HANDLE pipe = nullptr;
-bool started = false, failed = false;
-
-void sender() {
-    for (;;) {
-        std::string message;
-        {
-            std::unique_lock<std::mutex> hold(lock);
-            wake.wait(hold, [] { return !queue.empty(); });
-            message = std::move(queue.front());
-            queue.pop_front();
-            queued_bytes -= message.size();
-        }
-        DWORD written = 0;
-        if (!WriteFile(pipe, message.data(), static_cast<DWORD>(message.size()), &written, nullptr)) {
-            logf("windows check: the pipe to the helper closed (error %lu); no more copies are sent\n", GetLastError());
-            return;
-        }
-    }
-}
-
-// Under `lock`.
-bool start() {
-    if (started) {
-        return !failed;
-    }
-    started = true;
-    failed = true;
-    HMODULE self = nullptr;
-    wchar_t helper[MAX_PATH] = {};
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(&start), &self) ||
-        !GetModuleFileNameW(self, helper, MAX_PATH)) {
-        return false;
-    }
-    std::wstring file = helper;
-    file = file.substr(0, file.find_last_of(L"\\/") + 1) + L"windows_check.exe";
-    const std::wstring target(path().begin(), path().end());
-    std::wstring command = L"\"" + file + L"\" \"" + target + L"\"";
-    SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
-    HANDLE read_end = nullptr;
-    if (!CreatePipe(&read_end, &pipe, &inherit, 1 << 20)) {
-        return false;
-    }
-    SetHandleInformation(pipe, HANDLE_FLAG_INHERIT, 0);
-    SIZE_T size = 0;
-    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
-    std::vector<std::uint8_t> list(size);
-    auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list.data());
-    InitializeProcThreadAttributeList(attributes, 1, 0, &size);
-    UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &read_end, sizeof(read_end), nullptr,
-                              nullptr);
-    STARTUPINFOEXW info{};
-    info.StartupInfo.cb = sizeof(info);
-    info.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    info.StartupInfo.hStdInput = read_end;
-    info.lpAttributeList = attributes;
-    PROCESS_INFORMATION process{};
-    const BOOL made = CreateProcessW(file.c_str(), &command[0], nullptr, nullptr, TRUE,
-                                     CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
-                                     &info.StartupInfo, &process);
-    DeleteProcThreadAttributeList(attributes);
-    CloseHandle(read_end);
-    if (!made) {
-        logf("windows check: the helper %ls could not be started (error %lu)\n", file.c_str(), GetLastError());
-        return false;
-    }
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    std::thread(sender).detach();
-    logf("windows check: helper started (process %lu), results in %s\n", process.dwProcessId, path().c_str());
-    failed = false;
-    return true;
-}
-
-void put32(std::string& m, std::uint32_t v) {
-    m.append(reinterpret_cast<const char*>(&v), 4);
-}
-void put64(std::string& m, std::uint64_t v) {
-    m.append(reinterpret_cast<const char*>(&v), 8);
-}
-
-// One message: 'WCK1', kind, vkd3d's answer, payload size, payload.
-void send(std::uint32_t kind, HRESULT vkd3d, const std::string& payload) {
-    std::string m;
-    put32(m, 0x314b4357u);
-    put32(m, kind);
-    put32(m, static_cast<std::uint32_t>(vkd3d));
-    put32(m, static_cast<std::uint32_t>(payload.size()));
-    m += payload;
-    std::lock_guard<std::mutex> hold(lock);
-    if (!start()) {
-        return;
-    }
-    if (queued_bytes + m.size() > (512u << 20)) {
-        if (++dropped == 1) {
-            logf("windows check: the queue to the helper is full; copies are dropped (counted at the end)\n");
-        }
-        return;
-    }
-    queued_bytes += m.size();
-    queue.push_back(std::move(m));
-    wake.notify_one();
-}
-
-// Kind 1: a root signature of the program's own code, as the weave made it for the PC device; kind 5: one a
-// library created, as given. Named by the PC object it became.
-void root_signature(const void* pc_signature, const void* blob, std::size_t bytes, HRESULT vkd3d, bool program) {
-    if (!on() || !blob || !bytes) {
-        return;
-    }
-    std::string p;
-    put64(p, reinterpret_cast<std::uint64_t>(pc_signature));
-    p.append(static_cast<const char*>(blob), bytes);
-    send(program ? 1 : 5, vkd3d, p);
-}
-
-// Kind 2: a compute pipeline as handed to the PC device.
-void compute(const void* pc_signature, const void* code, std::size_t bytes, HRESULT vkd3d) {
-    if (!on()) {
-        return;
-    }
-    std::string p;
-    put64(p, reinterpret_cast<std::uint64_t>(pc_signature));
-    if (code && bytes) {
-        p.append(static_cast<const char*>(code), bytes);
-    }
-    send(2, vkd3d, p);
-}
-
-// Kind 3: a pipeline stream as handed to the PC device: the stream's bytes and, for each pointer in it, a record
-// (target 0 = the stream, k = record k-1; offset of the pointer there; type 0 = bytes, 1 = a root signature by its
-// PC object; the bytes). Kind 4: a stream that was not sent, and why.
-void stream(const std::vector<std::uint8_t>& copy, HRESULT vkd3d) {
-    if (!on()) {
-        return;
-    }
-    struct Record {
-        std::uint32_t target, offset, type;
-        std::string bytes;
-    };
-    std::vector<Record> records;
-    std::string not_sent;
-    std::size_t at = 0;
-    while (at + 4 <= copy.size() && not_sent.empty()) {
-        std::uint32_t type = 0;
-        std::memcpy(&type, copy.data() + at, 4);
-        std::size_t payload_at = 0, whole = 0;
-        if (!stream_subobject(type, payload_at, whole) || at + whole > copy.size()) {
-            not_sent = "a subobject the public list does not have";
-            break;
-        }
-        const std::uint8_t* payload = copy.data() + at + payload_at;
-        const auto offset = static_cast<std::uint32_t>(at + payload_at);
-        switch (type) {
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE: {
-            std::uint64_t id = 0;
-            std::memcpy(&id, payload, 8);
-            records.push_back({0, offset, 1, std::string(reinterpret_cast<const char*>(&id), 8)});
-            break;
-        }
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS:
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS:
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DS:
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_HS:
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_GS:
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_CS:
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_AS:
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_MS:
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_CACHED_PSO: {
-            D3D12_SHADER_BYTECODE code;  // the cached pipeline has the same {pointer, size} shape
-            std::memcpy(&code, payload, sizeof(code));
-            if (code.pShaderBytecode && code.BytecodeLength) {
-                if (!can_read(code.pShaderBytecode, static_cast<std::size_t>(code.BytecodeLength))) {
-                    not_sent = "a shader whose bytes cannot be read";
-                    break;
-                }
-                records.push_back({0, offset, 0,
-                                   std::string(static_cast<const char*>(code.pShaderBytecode),
-                                               static_cast<std::size_t>(code.BytecodeLength))});
-            }
-            break;
-        }
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_INPUT_LAYOUT: {
-            D3D12_INPUT_LAYOUT_DESC layout;
-            std::memcpy(&layout, payload, sizeof(layout));
-            if (!layout.NumElements) {
-                break;
-            }
-            const std::size_t bytes = layout.NumElements * sizeof(D3D12_INPUT_ELEMENT_DESC);
-            if (!layout.pInputElementDescs || !can_read(layout.pInputElementDescs, bytes)) {
-                not_sent = "an input layout that cannot be read";
-                break;
-            }
-            records.push_back({0, offset, 0, std::string(reinterpret_cast<const char*>(layout.pInputElementDescs), bytes)});
-            const auto parent = static_cast<std::uint32_t>(records.size());
-            for (UINT i = 0; i < layout.NumElements; ++i) {
-                const char* name = layout.pInputElementDescs[i].SemanticName;
-                if (!name || !can_read(name, 1)) {
-                    continue;
-                }
-                std::string text;
-                for (std::size_t n = 0; n < 256 && can_read(name + n, 1) && name[n]; ++n) {
-                    text += name[n];
-                }
-                text += '\0';
-                records.push_back({parent, static_cast<std::uint32_t>(i * sizeof(D3D12_INPUT_ELEMENT_DESC)), 0, text});
-            }
-            break;
-        }
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_STREAM_OUTPUT: {
-            D3D12_STREAM_OUTPUT_DESC so;
-            std::memcpy(&so, payload, sizeof(so));
-            if (so.NumEntries || so.NumStrides) {
-                not_sent = "a stream output (not copied by this check)";
-            }
-            break;
-        }
-        case D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VIEW_INSTANCING: {
-            D3D12_VIEW_INSTANCING_DESC views;
-            std::memcpy(&views, payload, sizeof(views));
-            if (views.ViewInstanceCount) {
-                not_sent = "view instancing (not copied by this check)";
-            }
-            break;
-        }
-        default:
-            break;
-        }
-        at += whole;
-    }
-    std::string p;
-    if (!not_sent.empty()) {
-        send(4, vkd3d, not_sent);
-        return;
-    }
-    put32(p, static_cast<std::uint32_t>(copy.size()));
-    p.append(reinterpret_cast<const char*>(copy.data()), copy.size());
-    put32(p, static_cast<std::uint32_t>(records.size()));
-    for (const Record& r : records) {
-        put32(p, r.target);
-        put32(p, r.offset);
-        put32(p, r.type);
-        put32(p, static_cast<std::uint32_t>(r.bytes.size()));
-        p += r.bytes;
-    }
-    send(3, vkd3d, p);
-}
-
-}  // namespace windows_check
-
-void note_compute_ray_census(const void* bytes, unsigned long long length);
 
 
 HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, void* zero2, void* identifier,
@@ -7591,32 +3544,14 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
     if (!description || !out) {
         return 0x80070057L;
     }
-    const flow::Timer timer;
-    lighting_map::note(62, _ReturnAddress());
     D3D12_COMPUTE_PIPELINE_STATE_DESC pc{};
     std::memcpy(&pc, description, sizeof(pc));
-    // The request by its contents: the shader's bytes, the root signature, and the rest of the description.
-    void* const program_signature = pc.pRootSignature;
-    unsigned long long key = 0;
-    if (measuring()) {
-        key = flow::hash(&pc.NodeMask, sizeof(pc) - offsetof(D3D12_COMPUTE_PIPELINE_STATE_DESC, NodeMask));
-        key = flow::hash(&program_signature, sizeof(program_signature), key);
-    }
-    if (measuring() && pc.CS.pShaderBytecode && pc.CS.BytecodeLength <= 0x1000000 &&
-        can_read(pc.CS.pShaderBytecode, static_cast<std::size_t>(pc.CS.BytecodeLength))) {
-        key = flow::hash(pc.CS.pShaderBytecode, static_cast<std::size_t>(pc.CS.BytecodeLength), key);
-    }
-    code_place::count(62, is_plain_pc_shader(pc.CS.pShaderBytecode, pc.CS.BytecodeLength) ? "PC container"
-                                                                                           : "console container",
-                      pc.CS.pShaderBytecode);
     if (!is_plain_pc_shader(pc.CS.pShaderBytecode, pc.CS.BytecodeLength)) {
         // A calculating shader of the program's own: its container carries the GPU's own machine code. It goes to the
         // graphics card as the same shader in the card's own words (AGENTS.md rule 9): the container is handed
         // unchanged to the PC device, whose dxil-spirv reads the machine code through its door (vkd3d-xbox,
         // subprojects/dxil-spirv/bc/module_xbox_ir.cpp) and writes the PC shader. A shader the door cannot read yet
         // is handed back unchanged, as before; the door's own log line ("xbox door: ...") names what stopped it.
-        log_console_shader_parts(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
-        note_compute_ray_census(pc.CS.pShaderBytecode, pc.CS.BytecodeLength);
         const unsigned long long bytes = static_cast<unsigned long long>(pc.CS.BytecodeLength);
         // The game's own FSR's calculating shader takes the same road as every other shader of the program (ExCorvus,
         // 2026-12-03: "we cannot bypass anything"; "it's all of them"). Until now the weave kept it from the card and
@@ -7643,7 +3578,6 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
         QueryPerformanceCounter(&inside);
         const HRESULT hr = static_cast<ID3D12Device*>(self->pc)->CreateComputePipelineState(
             &through, *pc_identifier(kPipeline), &made);
-        flow::device_us += static_cast<unsigned long long>(flow::microseconds_since(inside));
         static std::atomic<unsigned long long> reached{0}, waiting{0};
         if (hr == 0 && made) {
             // The door's own fingerprint of the container (FNV-1a over its bytes), to name the frame's jobs with it.
@@ -7662,14 +3596,9 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
                      "written by the door; so far %llu on the card, %llu kept in the program's own form\n",
                      bytes, n, waiting.load());
             }
-            want(_ReturnAddress(), "7 pipelines | slot 62, a compute pipeline of the program's own shader | made "
-                                   "through the door");
-            flow::done(0, timer, key, program_signature, 0, true);
             return 0;
         }
         const unsigned long long w = ++waiting;
-        want(_ReturnAddress(), "7 pipelines | slot 62, a compute pipeline of the program's own shader | not made yet "
-                               "through the door: handed back unchanged");
         bool copied = false;
         unsigned long long n = 0;
         *out = unchanged::hand_back(pc.CS.pShaderBytecode, bytes, copied, n);
@@ -7680,7 +3609,6 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
                  bytes, copied ? "" : ", its bytes could not be copied", static_cast<unsigned long>(hr), w,
                  reached.load());
         }
-        flow::done(0, timer, key, program_signature, 0, true, false);
         return 0;
     }
     pc.pRootSignature = static_cast<ID3D12RootSignature*>(to_pc(pc.pRootSignature));
@@ -7702,16 +3630,11 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
     if (hr == static_cast<HRESULT>(0x80004002L)) {
         hr = device->CreateComputePipelineState(&pc, *pc_identifier(kPipeline), out);
     }
-    flow::device_us += static_cast<unsigned long long>(flow::microseconds_since(inside));
-    windows_check::compute(pc.pRootSignature, pc.CS.pShaderBytecode, static_cast<std::size_t>(pc.CS.BytecodeLength), hr);
     if (hr == 0 && *out) {
         *out = wrap_kind(*out, kPipeline);
         keep_thread_group(static_cast<Wrap*>(*out), pc.CS.pShaderBytecode,
                           static_cast<unsigned long long>(pc.CS.BytecodeLength));
     }
-    flow::done(0, timer, key, program_signature, hr, *out != nullptr);
-    want(_ReturnAddress(), "7 pipelines | slot 62, a compute pipeline of a PC shader | %s",
-         hr == 0 ? "made" : "not made: the PC device refused it");
     logf("device slot 62 (returns to %p): a compute pipeline of a PC shader (%llu bytes, arguments 3 and 4: %p %p) "
          "made by the PC device, 0x%lx\n",
          _ReturnAddress(), static_cast<unsigned long long>(pc.CS.BytecodeLength), zero1, zero2,
@@ -7769,386 +3692,6 @@ bool stream_subobject(unsigned type, std::size_t& payload_at, std::size_t& whole
     }
 }
 
-const whiwhi::weave::ShaderChunk* chunk_named(const whiwhi::weave::ShaderContainer& parts, const char* name) {
-    for (const whiwhi::weave::ShaderChunk& chunk : parts.chunks) {
-        if (std::strcmp(chunk.name, name) == 0) {
-            return &chunk;
-        }
-    }
-    return nullptr;
-}
-
-whiwhi::weave::Signature signature_of(const whiwhi::weave::ShaderContainer& parts, const std::uint8_t* container,
-                                      std::uint32_t bytes, const char* name) {
-    whiwhi::weave::Signature none;
-    const whiwhi::weave::ShaderChunk* chunk = parts.ok() ? chunk_named(parts, name) : nullptr;
-    if (!chunk) {
-        none.reason = "the container has no such part";
-        return none;
-    }
-    if (static_cast<std::uint64_t>(chunk->offset) + 8 + chunk->size > bytes) {
-        none.reason = "the part does not fit in the container";
-        return none;
-    }
-    return whiwhi::weave::read_signature(name, container + chunk->offset + 8, chunk->size);
-}
-
-// One console shader container written as a PC shader, or refused with a reason: the packed program is unpacked,
-// its module found and decoded, and the module's tables, the container's signatures and its declared resources
-// are handed to the pass (shader_pc.hpp).
-whiwhi::weave::PcShader translate_shader_container(const std::uint8_t* container, std::uint32_t bytes,
-                                                   whiwhi::weave::PcStage stage) {
-    using namespace whiwhi::weave;
-    PcShader refused;
-    const PackedProgram program = read_packed_program(container, bytes);
-    if (!program.ok()) {
-        refused.reason = "the packed program: " + program.reason;
-        return refused;
-    }
-    const std::vector<std::uint8_t>& block = program.bytes;
-    const ModuleProgram found = find_module_program(block.data(), block.size());
-    if (!found.found) {
-        refused.reason = "the module: " + found.reason;
-        return refused;
-    }
-    const DecodedShader decoded =
-        decode_shader(block.data() + found.code_offset, found.program_bytes, ShaderStage::kUnknown);
-    if (!decoded.ok) {
-        refused.reason = "the decode: " + decoded.bad_reason;
-        return refused;
-    }
-    compiled_match::note_translated(block.data() + found.code_offset, found.program_bytes);
-    const ModuleTables tables = read_module_tables(block.data(), block.size(), found);
-    const ShaderContainer parts = read_shader_container(container, bytes);
-    const Signature in = signature_of(parts, container, bytes, "ISG1");
-    const Signature out = signature_of(parts, container, bytes, "OSG1");
-    DeclaredResources declared;
-    const ShaderChunk* validation = parts.ok() ? chunk_named(parts, "PSV0") : nullptr;
-    if (validation && static_cast<std::uint64_t>(validation->offset) + 8 + validation->size <= bytes) {
-        declared = read_declared_resources(container + validation->offset + 8, validation->size);
-    }
-    PcShaderInput input;
-    input.stage = stage;
-    input.program = &decoded;
-    input.tables = &tables;
-    input.inputs = &in;
-    input.outputs = &out;
-    input.declared = &declared;
-    return write_pc_shader(input);
-}
-
-// Shaders already written, kept in memory for the whole run: the game names the same containers in many pipeline
-// requests, so each one is written once. Found by a hash of the bytes and the stage, taken only when the stored
-// bytes match exactly. Refusals are kept as well.
-// An entry loaded from the shader store has no copy of the program's bytes (they stay in the installation and in
-// the program's memory only); it is matched by the bytes' length, the stage and a second hash of the bytes.
-struct TranslatedEntry {
-    std::vector<std::uint8_t> original;
-    whiwhi::weave::PcStage stage;
-    std::shared_ptr<const whiwhi::weave::PcShader> shader;
-    std::uint32_t bytes = 0;
-    unsigned long long check = 0;
-};
-SRWLOCK g_translated_lock = SRWLOCK_INIT;
-std::unordered_multimap<unsigned long long, TranslatedEntry> g_translated;
-std::atomic<unsigned long long> g_translated_made{0}, g_translated_reused{0};
-
-unsigned long long translated_check(const std::uint8_t* container, std::uint32_t bytes) {
-    unsigned long long check = 0xcbf29ce484222325ull ^ 0x9e3779b97f4a7c15ull;
-    for (std::uint32_t i = 0; i < bytes; ++i) {
-        check = (check ^ container[i]) * 0x100000001b3ull;
-        check ^= check >> 29;
-    }
-    return check;
-}
-
-// ---- the shader store (ExCorvus, 2026-11-28: "we need to pretranslate shaders. it is the CURRENT PROBLEM") --
-// The time the shaders take to be written falls on time the program's own clock already counts. So every PC shader
-// this library writes (and every refusal, with its reason) is kept in a file on this PC, and the file is loaded
-// before the program's entry thread starts: by this library itself when it starts (DllMain at the end of this file),
-// so that both ways of starting have it (until 2026-11-30 only the boot tool asked for it, and the program file
-// started by Windows itself wrote every shader again on its own clock). The file is
-// named by the translator's own code (WHIWHI_TRANSLATOR_HASH, a hash of its source files, CMakeLists.txt) and by
-// kStoreCaller below, so a change to the translator starts a new store and never takes shaders an older one wrote,
-// while a change elsewhere in the weave (a log line, an answer) keeps it: such a run would otherwise translate
-// everything again on the program's clock (ExCorvus, 2026-11-28: the time would taint the results). The second
-// translator (the program's own compute shaders) gets a store of its own. What is kept: per shader the hash, length
-// and stage of the program's bytes (not the
-// bytes), the PC container written for it, its bindings, or the reason it was refused. It stays on this PC, in
-// %LOCALAPPDATA%\whiwhi\shader-store; nothing of it belongs in the repository.
-namespace store {
-
-SRWLOCK lock = SRWLOCK_INIT;
-std::FILE* file = nullptr;
-std::string path;
-bool tried = false;
-constexpr std::uint32_t kRecord = 0x31535357u;  // "WSS1"
-
-// How translated_shader below hands the program's shaders to the translator and what it keeps of the answer. Raise
-// it whenever that changes: the translator's own hash does not see this file.
-constexpr unsigned kStoreCaller = 1;
-
-std::string translator_name() {
-#ifdef WHIWHI_TRANSLATOR_HASH
-    char text[64];
-    std::snprintf(text, sizeof(text), "translator-%s-%u", WHIWHI_TRANSLATOR_HASH, kStoreCaller);
-    return text;
-#else
-    return std::string();
-#endif
-}
-
-std::string library_hash() {
-    HMODULE self = nullptr;
-    char name[MAX_PATH] = {};
-    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<const char*>(&library_hash), &self) ||
-        !GetModuleFileNameA(self, name, sizeof(name))) {
-        return std::string();
-    }
-    std::FILE* f = std::fopen(name, "rb");
-    if (!f) {
-        return std::string();
-    }
-    unsigned long long h = 1469598103934665603ull;
-    std::vector<unsigned char> chunk(1 << 16);
-    for (std::size_t n; (n = std::fread(chunk.data(), 1, chunk.size(), f)) > 0;) {
-        for (std::size_t i = 0; i < n; ++i) {
-            h = (h ^ chunk[i]) * 1099511628211ull;
-        }
-    }
-    std::fclose(f);
-    char text[24];
-    std::snprintf(text, sizeof(text), "%016llx", h);
-    return text;
-}
-
-// Called with the lock held exclusively.
-bool open_path() {
-    if (tried) {
-        return !path.empty();
-    }
-    tried = true;
-    char base[MAX_PATH] = {};
-    const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof(base));
-    std::string hash = translator_name();
-    if (hash.empty()) {
-        hash = library_hash();  // built without the translator's hash: one store per build of this library
-    }
-    if (n == 0 || n >= sizeof(base) || hash.empty()) {
-        logf("[shader store] no place for it (LOCALAPPDATA or this library's file not readable) - not kept\n");
-        return false;
-    }
-    std::string folder = std::string(base) + "\\whiwhi";
-    CreateDirectoryA(folder.c_str(), nullptr);
-    folder += "\\shader-store";
-    CreateDirectoryA(folder.c_str(), nullptr);
-    path = folder + "\\" + hash + ".bin";
-    return true;
-}
-
-void put_u32(std::vector<std::uint8_t>& out, std::uint32_t v) {
-    out.insert(out.end(), reinterpret_cast<const std::uint8_t*>(&v), reinterpret_cast<const std::uint8_t*>(&v) + 4);
-}
-void put_u64(std::vector<std::uint8_t>& out, unsigned long long v) {
-    out.insert(out.end(), reinterpret_cast<const std::uint8_t*>(&v), reinterpret_cast<const std::uint8_t*>(&v) + 8);
-}
-
-void keep(unsigned long long key, unsigned long long check, std::uint32_t bytes, whiwhi::weave::PcStage stage,
-          const whiwhi::weave::PcShader& shader) {
-    std::vector<std::uint8_t> record;
-    put_u32(record, kRecord);
-    put_u64(record, key);
-    put_u64(record, check);
-    put_u32(record, bytes);
-    put_u32(record, static_cast<std::uint32_t>(stage));
-    put_u32(record, shader.ok ? 1u : 0u);
-    put_u32(record, static_cast<std::uint32_t>(shader.reason.size()));
-    record.insert(record.end(), shader.reason.begin(), shader.reason.end());
-    put_u32(record, static_cast<std::uint32_t>(shader.container.size()));
-    record.insert(record.end(), shader.container.begin(), shader.container.end());
-    put_u32(record, static_cast<std::uint32_t>(shader.bindings.size()));
-    for (const auto& b : shader.bindings) {
-        const auto* p = reinterpret_cast<const std::uint8_t*>(&b);
-        record.insert(record.end(), p, p + sizeof(b));
-    }
-    AcquireSRWLockExclusive(&lock);
-    if (!file && open_path()) {
-        file = std::fopen(path.c_str(), "ab");
-    }
-    if (file) {
-        std::fwrite(record.data(), 1, record.size(), file);
-        std::fflush(file);
-    }
-    ReleaseSRWLockExclusive(&lock);
-}
-
-}  // namespace store
-
-std::shared_ptr<const whiwhi::weave::PcShader> translated_shader(const std::uint8_t* container, std::uint32_t bytes,
-                                                                 whiwhi::weave::PcStage stage) {
-    if (measuring()) {
-        // The container's own fingerprint of its shader (the 'HASH' part: a flags word and 16 bytes).
-        const whiwhi::weave::ShaderContainer parts = whiwhi::weave::read_shader_container(container, bytes);
-        const whiwhi::weave::ShaderChunk* hash = parts.ok() ? chunk_named(parts, "HASH") : nullptr;
-        if (hash && hash->size >= 20 && static_cast<std::uint64_t>(hash->offset) + 8 + 20 <= bytes) {
-            fingerprints::add(fingerprints::g_containers, container + hash->offset + 12, 16);
-        }
-    }
-    unsigned long long key = 1469598103934665603ull ^ static_cast<unsigned long long>(stage);
-    for (std::uint32_t i = 0; i < bytes; ++i) {
-        key = (key ^ container[i]) * 1099511628211ull;
-    }
-    unsigned long long check = 0;
-    bool checked = false;
-    const auto same = [&](const TranslatedEntry& entry) {
-        if (entry.stage != stage) {
-            return false;
-        }
-        if (entry.original.empty()) {
-            if (entry.bytes != bytes) {
-                return false;
-            }
-            if (!checked) {
-                check = translated_check(container, bytes);
-                checked = true;
-            }
-            return entry.check == check;
-        }
-        return entry.original.size() == bytes && std::memcmp(entry.original.data(), container, bytes) == 0;
-    };
-    AcquireSRWLockShared(&g_translated_lock);
-    for (auto [at, end] = g_translated.equal_range(key); at != end; ++at) {
-        if (same(at->second)) {
-            auto shader = at->second.shader;
-            const bool from_store = at->second.original.empty();
-            ReleaseSRWLockShared(&g_translated_lock);
-            ++g_translated_reused;
-            if (from_store) {
-                ++flow::from_store;
-            }
-            return shader;
-        }
-    }
-    ReleaseSRWLockShared(&g_translated_lock);
-    LARGE_INTEGER writing;
-    QueryPerformanceCounter(&writing);
-    auto made = std::make_shared<const whiwhi::weave::PcShader>(translate_shader_container(container, bytes, stage));
-    flow::translation_us += static_cast<unsigned long long>(flow::microseconds_since(writing));
-    ++flow::translations;
-    AcquireSRWLockExclusive(&g_translated_lock);
-    for (auto [at, end] = g_translated.equal_range(key); at != end; ++at) {
-        if (same(at->second)) {  // another thread wrote it meanwhile
-            made = at->second.shader;
-            ReleaseSRWLockExclusive(&g_translated_lock);
-            ++g_translated_reused;
-            return made;
-        }
-    }
-    g_translated.emplace(key, TranslatedEntry{std::vector<std::uint8_t>(container, container + bytes), stage, made,
-                                              bytes, 0});
-    ReleaseSRWLockExclusive(&g_translated_lock);
-    ++g_translated_made;
-    store::keep(key, checked ? check : translated_check(container, bytes), bytes, stage, *made);
-    return made;
-}
-
-unsigned long long load_shader_store() {
-    using whiwhi::weave::PcBinding;
-    using whiwhi::weave::PcShader;
-    using whiwhi::weave::PcStage;
-    LARGE_INTEGER start;
-    QueryPerformanceCounter(&start);
-    std::vector<std::uint8_t> data;
-    std::string path;
-    // Each lock is let go of on every way out, also when memory runs out while the file is read or its records are
-    // taken in: the program's own pipeline requests wait for the same locks later.
-    AcquireSRWLockExclusive(&store::lock);
-    try {
-        if (store::open_path()) {
-            path = store::path;
-            if (std::FILE* f = std::fopen(path.c_str(), "rb")) {
-                std::fseek(f, 0, SEEK_END);
-                const long size = std::ftell(f);
-                std::fseek(f, 0, SEEK_SET);
-                if (size > 0) {
-                    try {
-                        data.resize(static_cast<std::size_t>(size));
-                        data.resize(std::fread(data.data(), 1, data.size(), f));
-                    } catch (...) {
-                        std::fclose(f);
-                        throw;
-                    }
-                }
-                std::fclose(f);
-            }
-        }
-    } catch (...) {
-        ReleaseSRWLockExclusive(&store::lock);
-        throw;
-    }
-    ReleaseSRWLockExclusive(&store::lock);
-    if (path.empty()) {
-        return 0;
-    }
-    std::size_t at = 0;
-    const auto take = [&](void* out, std::size_t n) {
-        if (at + n > data.size()) {
-            return false;
-        }
-        std::memcpy(out, data.data() + at, n);
-        at += n;
-        return true;
-    };
-    unsigned long long loaded = 0, refusals = 0;
-    bool broken = false;
-    AcquireSRWLockExclusive(&g_translated_lock);
-    try {
-        while (at < data.size()) {
-            std::uint32_t mark = 0, bytes = 0, stage = 0, ok = 0, length = 0, count = 0;
-            unsigned long long key = 0, check = 0;
-            auto shader = std::make_shared<PcShader>();
-            if (!take(&mark, 4) || mark != store::kRecord || !take(&key, 8) || !take(&check, 8) ||
-                !take(&bytes, 4) || !take(&stage, 4) || !take(&ok, 4) || !take(&length, 4) ||
-                at + length > data.size()) {
-                broken = true;
-                break;
-            }
-            shader->ok = ok != 0;
-            shader->reason.assign(reinterpret_cast<const char*>(data.data() + at), length);
-            at += length;
-            if (!take(&length, 4) || at + length > data.size()) {
-                broken = true;
-                break;
-            }
-            shader->container.assign(data.begin() + static_cast<std::ptrdiff_t>(at),
-                                     data.begin() + static_cast<std::ptrdiff_t>(at + length));
-            at += length;
-            if (!take(&count, 4) || at + static_cast<std::size_t>(count) * sizeof(PcBinding) > data.size()) {
-                broken = true;
-                break;
-            }
-            shader->bindings.resize(count);
-            for (std::uint32_t i = 0; i < count; ++i) {
-                take(&shader->bindings[i], sizeof(PcBinding));
-            }
-            g_translated.emplace(key, TranslatedEntry{{}, static_cast<PcStage>(stage), shader, bytes, check});
-            ++loaded;
-            refusals += shader->ok ? 0 : 1;
-        }
-    } catch (...) {
-        ReleaseSRWLockExclusive(&g_translated_lock);
-        throw;
-    }
-    ReleaseSRWLockExclusive(&g_translated_lock);
-    logf("[shader store] loaded %llu written shaders (%llu of them refusals, kept with their reason) from %s in "
-         "%.2f s, before the program starts%s\n",
-         loaded, refusals, path.c_str(), flow::microseconds_since(start) / 1e6,
-         broken ? "; the file ends in a record that is not whole - read up to it" : "");
-    return loaded;
-}
-
-
 // Why requests were not answered with a pipeline, counted per reason; each new reason is logged once.
 SRWLOCK g_pipeline_refusals_lock = SRWLOCK_INIT;
 std::map<std::string, unsigned long long> g_pipeline_refusals;
@@ -8179,346 +3722,10 @@ void log_pipeline_refusals() {
     }
 }
 
-// A count (ExCorvus, 2026-11-27: "the missing pipelines is the raytracing"): for every pipeline request of slot 86,
-// whether one of its shaders holds the GPU's ray test against an acceleration structure, and a fingerprint of each
-// shader, counted per answer (made, or the reason it was not made). The ray test is MIMG opcode 0xe6
-// (image_bvh_intersect_ray) or 0xe7 (image_bvh64_intersect_ray) on this GPU generation (LLVM
-// AMDGPU/MIMGInstructions.td, the gfx10 column of mimgopc). Numbers only; nothing of a shader is kept.
-struct RayShader {
-    bool known = false;
-    bool ray = false;
-};
-struct RayAnswer {
-    unsigned long long with_ray = 0, without = 0, unread = 0;
-    std::unordered_set<unsigned long long> ray_shaders, other_shaders;
-};
-SRWLOCK g_ray_lock = SRWLOCK_INIT;
-std::unordered_map<unsigned long long, RayShader> g_ray_shaders;
-std::map<std::string, RayAnswer> g_ray_answers;
-unsigned long long g_ray_requests = 0;
-
-unsigned long long shader_fingerprint(const std::uint8_t* bytes, std::size_t size) {
-    unsigned long long h = 1469598103934665603ull;  // FNV-1a
-    for (std::size_t i = 0; i < size; ++i) {
-        h = (h ^ bytes[i]) * 1099511628211ull;
-    }
-    return h ^ size;
-}
-
-RayShader read_ray_shader(const std::uint8_t* container, std::size_t size) {
-    using namespace whiwhi::weave;
-    RayShader result;
-    const PackedProgram program = read_packed_program(container, size);
-    if (!program.ok()) {
-        return result;
-    }
-    const ModuleProgram module = find_module_program(program.bytes.data(), program.bytes.size());
-    if (!module.found || module.code_offset + module.program_bytes > program.bytes.size()) {
-        return result;
-    }
-    std::vector<std::uint32_t> words(module.program_bytes / 4);
-    std::memcpy(words.data(), program.bytes.data() + module.code_offset, words.size() * 4);
-    std::vector<WalkStep> steps;
-    walk_program(words.data(), words.size(), &steps);
-    result.known = true;
-    for (const WalkStep& step : steps) {
-        if (step.format == WalkFormat::kMimg && (step.opcode == 0xE6 || step.opcode == 0xE7)) {
-            result.ray = true;
-            break;
-        }
-    }
-    return result;
-}
-
-void log_ray_census_locked() {
-    logf("[ray census] after %llu pipeline requests of slot 86 (%zu different shaders read):\n", g_ray_requests,
-         g_ray_shaders.size());
-    for (const auto& item : g_ray_answers) {
-        const RayAnswer& a = item.second;
-        logf("[ray census]   %s: %llu with the ray test, %llu without, %llu not read; different shaders: %zu with the "
-             "ray test, %zu without\n",
-             item.first.c_str(), a.with_ray, a.without, a.unread, a.ray_shaders.size(), a.other_shaders.size());
-    }
-}
-
-void note_ray_census(const std::vector<std::uint8_t>& stream, const std::string& answer) {
-    if (!measuring()) {
-        return;
-    }
-    std::vector<std::pair<const std::uint8_t*, std::size_t>> containers;
-    for (std::size_t at = 0; at + 4 <= stream.size();) {
-        unsigned type = 0;
-        std::memcpy(&type, stream.data() + at, 4);
-        std::size_t payload_at = 0, whole = 0;
-        if (!stream_subobject(type, payload_at, whole) || at + whole > stream.size()) {
-            break;
-        }
-        if (type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS || type == D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS) {
-            D3D12_SHADER_BYTECODE code;
-            std::memcpy(&code, stream.data() + at + payload_at, sizeof(code));
-            if (code.pShaderBytecode && code.BytecodeLength && code.BytecodeLength <= 0x1000000 &&
-                can_read(code.pShaderBytecode, static_cast<std::size_t>(code.BytecodeLength))) {
-                containers.emplace_back(static_cast<const std::uint8_t*>(code.pShaderBytecode),
-                                        static_cast<std::size_t>(code.BytecodeLength));
-            }
-        }
-        at += whole;
-    }
-    std::vector<std::pair<unsigned long long, RayShader>> read;
-    for (const auto& c : containers) {
-        const unsigned long long print = shader_fingerprint(c.first, c.second);
-        AcquireSRWLockShared(&g_ray_lock);
-        const auto found = g_ray_shaders.find(print);
-        const bool have = found != g_ray_shaders.end();
-        RayShader shader = have ? found->second : RayShader{};
-        ReleaseSRWLockShared(&g_ray_lock);
-        if (!have) {
-            shader = read_ray_shader(c.first, c.second);
-        }
-        read.emplace_back(print, shader);
-    }
-    AcquireSRWLockExclusive(&g_ray_lock);
-    RayAnswer& a = g_ray_answers[answer];
-    bool ray = false, unread = false;
-    for (const auto& r : read) {
-        g_ray_shaders.emplace(r.first, r.second);
-        unread = unread || !r.second.known;
-        ray = ray || r.second.ray;
-        (r.second.ray ? a.ray_shaders : a.other_shaders).insert(r.first);
-    }
-    if (ray) {
-        ++a.with_ray;
-    } else if (unread || read.empty()) {
-        ++a.unread;
-    } else {
-        ++a.without;
-    }
-    const unsigned long long n = ++g_ray_requests;
-    if (n >= 1024 && ((n & (n - 1)) == 0 || n % 8192 == 0)) {
-        log_ray_census_locked();
-    }
-    ReleaseSRWLockExclusive(&g_ray_lock);
-}
-
-// The same count for the program's own compute shaders of slot 62 (ExCorvus, 2026-11-28: "the last ones are the
-// raytracing ones"): each different shader read once for the ray test; logged at every power of two of the
-// requests, with the process time. Numbers only.
-void note_compute_ray_census(const void* bytes, unsigned long long length) {
-    if (!measuring()) {
-        return;
-    }
-    static std::mutex m;
-    static std::unordered_map<unsigned long long, RayShader> shaders;
-    static unsigned long long requests = 0, with_ray = 0, unread = 0;
-    if (!bytes || !length || length > 0x1000000 || !can_read(bytes, static_cast<std::size_t>(length))) {
-        return;
-    }
-    const auto* c = static_cast<const std::uint8_t*>(bytes);
-    const unsigned long long print = shader_fingerprint(c, static_cast<std::size_t>(length));
-    std::lock_guard<std::mutex> lock(m);
-    static std::map<std::string, unsigned long long> why_unread;
-    auto found = shaders.find(print);
-    if (found == shaders.end()) {
-        found = shaders.emplace(print, read_ray_shader(c, static_cast<std::size_t>(length))).first;
-        if (!found->second.known) {
-            // Why the reader stops on it: the packed program, or the module inside it.
-            using namespace whiwhi::weave;
-            const PackedProgram program = read_packed_program(c, static_cast<std::size_t>(length));
-            std::string why;
-            if (!program.ok()) {
-                why = "the packed program: " + program.reason;
-            } else {
-                const ModuleProgram module = find_module_program(program.bytes.data(), program.bytes.size());
-                why = module.found ? std::string("the module's program reaches past the unpacked bytes")
-                                   : "the module: " + module.reason;
-                if (!module.found && module.code_bytes >= 4 &&
-                    module.code_offset + static_cast<std::uint64_t>(module.code_bytes) <= program.bytes.size()) {
-                    // Where the walk stops (formats and numbers only): after the first end-of-program word, whether
-                    // the rest walks on to more of them; on a word of no known format, its top bits and the step
-                    // before it.
-                    std::vector<std::uint32_t> words(module.code_bytes / 4);
-                    std::memcpy(words.data(), program.bytes.data() + module.code_offset, words.size() * 4);
-                    std::vector<WalkStep> steps;
-                    const WalkResult walk = walk_program(words.data(), words.size(), &steps);
-                    char part[200];
-                    if (walk.reached_end) {
-                        std::size_t at = walk.end_word_index + 1, ends = 0, filler_from = words.size();
-                        bool unknown = false;
-                        unsigned top = 0;
-                        while (at < words.size()) {
-                            bool all_filler = true;
-                            for (std::size_t i = at; i < words.size(); ++i) {
-                                all_filler = all_filler && words[i] == kModuleFillerWord;
-                            }
-                            if (all_filler) {
-                                filler_from = at;
-                                break;
-                            }
-                            const WalkResult more = walk_program(words.data() + at, words.size() - at);
-                            if (!more.reached_end) {
-                                unknown = more.stopped_unknown;
-                                top = more.stopped_top_bits;
-                                break;
-                            }
-                            ++ends;
-                            at += more.end_word_index + 1;
-                        }
-                        std::snprintf(part, sizeof(part),
-                                      " (first end at word %zu of %zu; after it %zu more end-of-program word(s) reached, "
-                                      "%s)",
-                                      walk.end_word_index, words.size(), ends,
-                                      filler_from < words.size() || at >= words.size()
-                                          ? "then only filler"
-                                          : unknown ? "then a word of no known format" : "then the words run out");
-                        why += part;
-                        (void)top;
-                    } else if (walk.stopped_unknown) {
-                        const WalkStep* before = steps.empty() ? nullptr : &steps.back();
-                        std::snprintf(part, sizeof(part), " (at word %zu of %zu, top bits 0x%x; the step before: %s %u)",
-                                      walk.stopped_word_index, words.size(), walk.stopped_top_bits,
-                                      before ? walk_format_name(before->format) : "none", before ? before->opcode : 0u);
-                        why += part;
-                    }
-                }
-            }
-            const unsigned long long k = ++why_unread[why];
-            if (k == 1 && why_unread.size() <= 16) {
-                std::string kinds;
-                char part[48];
-                for (const ProgramDirectoryEntry& e : program.entries) {
-                    std::snprintf(part, sizeof(part), " {kind 0x%x, %u bytes}", e.kind, e.size);
-                    kinds += part;
-                }
-                logf("[ray census] compute, slot 62: a shader of %llu bytes not read - %s; its directory:%s\n", length,
-                     why.c_str(), kinds.empty() ? " none" : kinds.c_str());
-            }
-        }
-    }
-    const unsigned long long n = ++requests;
-    with_ray += found->second.ray ? 1 : 0;
-    unread += found->second.known ? 0 : 1;
-    if (n >= 8 && (n & (n - 1)) == 0) {
-        std::size_t ray_shaders = 0, unread_shaders = 0;
-        for (const auto& s : shaders) {
-            ray_shaders += s.second.ray ? 1 : 0;
-            unread_shaders += s.second.known ? 0 : 1;
-        }
-        logf("[ray census] compute, slot 62, %.1f s: after %llu requests of the program's own compute shaders: %llu "
-             "with the ray test, %llu not read; different shaders %zu, %zu with the ray test, %zu not read\n",
-             flow::run_seconds(), n, with_ray, unread, shaders.size(), ray_shaders, unread_shaders);
-        for (const auto& item : why_unread) {
-            logf("[ray census]   compute, not read: %llu x %s\n", item.second, item.first.c_str());
-        }
-    }
-}
-
-void log_ray_census() {
-    AcquireSRWLockShared(&g_ray_lock);
-    log_ray_census_locked();
-    ReleaseSRWLockShared(&g_ray_lock);
-}
-
-// ---- a record of the game's root signatures next to its shader modules (a measurement) ---------------------
-//
-// WHIWHI_ROOT_SIGNATURE_RECORD=<file> writes, on the user's PC: every root signature the game makes (device slot
-// 16), as the PC's own reader of root signatures reads the game's blob, and for each pipeline request, the
-// shader modules' first table (which starting registers the console system fills, from which root parameter)
-// and second table, next to the root signature the request names. Numbers and kinds only, nothing of the game's
-// code. It answers whether the game's own root signatures say where each shader finds its data.
-SRWLOCK g_rs_lock = SRWLOCK_INIT;
-std::FILE* g_rs_file = nullptr;
-std::map<const void*, unsigned> g_rs_ids;
-std::set<std::pair<unsigned, unsigned long long>> g_rs_pairs;
-
-std::FILE* rs_record() {
-    static std::once_flag once;
-    std::call_once(once, [] {
-        char path[MAX_PATH] = {};
-        if (GetEnvironmentVariableA("WHIWHI_ROOT_SIGNATURE_RECORD", path, sizeof(path)) > 0) {
-            g_rs_file = std::fopen(path, "w");
-            logf("root signature record: %s %s\n", path, g_rs_file ? "opened" : "could not be opened");
-        }
-    });
-    return g_rs_file;
-}
-
-const char* range_type_name(D3D12_DESCRIPTOR_RANGE_TYPE type) {
-    switch (type) {
-    case D3D12_DESCRIPTOR_RANGE_TYPE_SRV: return "t";
-    case D3D12_DESCRIPTOR_RANGE_TYPE_UAV: return "u";
-    case D3D12_DESCRIPTOR_RANGE_TYPE_CBV: return "b";
-    default: return "s";
-    }
-}
-
-std::string describe_root_signature(const void* blob, std::size_t size) {
-    using Create = HRESULT(WINAPI*)(const void*, SIZE_T, REFIID, void**);
-    static const auto create = reinterpret_cast<Create>(
-        GetProcAddress(LoadLibraryA("d3d12.dll"), "D3D12CreateVersionedRootSignatureDeserializer"));
-    ID3D12VersionedRootSignatureDeserializer* reader = nullptr;
-    if (!create || !blob || !can_read(blob, size) ||
-        create(blob, size, __uuidof(ID3D12VersionedRootSignatureDeserializer), reinterpret_cast<void**>(&reader)) != 0 ||
-        !reader) {
-        return "(the PC reader does not read this blob)";
-    }
-    const D3D12_VERSIONED_ROOT_SIGNATURE_DESC* d = nullptr;
-    std::string text;
-    if (reader->GetRootSignatureDescAtVersion(D3D_ROOT_SIGNATURE_VERSION_1_1, &d) != 0 || !d) {
-        reader->Release();
-        return "(the PC reader does not give a version 1.1 description)";
-    }
-    const D3D12_ROOT_SIGNATURE_DESC1& r = d->Desc_1_1;
-    char part[160];
-    std::snprintf(part, sizeof(part), "flags 0x%x, %u parameter(s), %u fixed sampler(s):", r.Flags, r.NumParameters,
-                  r.NumStaticSamplers);
-    text += part;
-    for (UINT p = 0; p < r.NumParameters; ++p) {
-        const D3D12_ROOT_PARAMETER1& q = r.pParameters[p];
-        switch (q.ParameterType) {
-        case D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE:
-            std::snprintf(part, sizeof(part), " | p%u table vis %u:", p, q.ShaderVisibility);
-            text += part;
-            for (UINT i = 0; i < q.DescriptorTable.NumDescriptorRanges; ++i) {
-                const D3D12_DESCRIPTOR_RANGE1& g = q.DescriptorTable.pDescriptorRanges[i];
-                std::snprintf(part, sizeof(part), " %s%u space %u x%d at %d", range_type_name(g.RangeType),
-                              g.BaseShaderRegister, g.RegisterSpace,
-                              g.NumDescriptors == UINT_MAX ? -1 : static_cast<int>(g.NumDescriptors),
-                              g.OffsetInDescriptorsFromTableStart == D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-                                  ? -1
-                                  : static_cast<int>(g.OffsetInDescriptorsFromTableStart));
-                text += part;
-            }
-            break;
-        case D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS:
-            std::snprintf(part, sizeof(part), " | p%u constants b%u space %u x%u vis %u", p, q.Constants.ShaderRegister,
-                          q.Constants.RegisterSpace, q.Constants.Num32BitValues, q.ShaderVisibility);
-            text += part;
-            break;
-        default:
-            std::snprintf(part, sizeof(part), " | p%u root %s%u space %u vis %u", p,
-                          q.ParameterType == D3D12_ROOT_PARAMETER_TYPE_CBV   ? "b"
-                          : q.ParameterType == D3D12_ROOT_PARAMETER_TYPE_SRV ? "t"
-                                                                             : "u",
-                          q.Descriptor.ShaderRegister, q.Descriptor.RegisterSpace, q.ShaderVisibility);
-            text += part;
-            break;
-        }
-    }
-    for (UINT s = 0; s < r.NumStaticSamplers; ++s) {
-        std::snprintf(part, sizeof(part), " | fixed s%u space %u", r.pStaticSamplers[s].ShaderRegister,
-                      r.pStaticSamplers[s].RegisterSpace);
-        text += part;
-    }
-    reader->Release();
-    return text;
-}
-
-bool shader_check_on();
-void check_keep_signature(const void* object, const void* blob, std::size_t size);
 
 HMODULE pc_d3d12();
 
-// The PC root signature for one the program's own code creates (program_layout in shader_pc.hpp): the same
+// The PC root signature for one the program's own code creates (the layout the door reads by register space): the same
 // parameters in the same order, with the same kinds, visibility and flags; what each parameter's shaders read is
 // named by the parameter's number as register space. A descriptor table of N places gives its space one range
 // of each kind (constant buffers, read-only and writable resources; or samplers) over places 0 to N - 1, from
@@ -8836,8 +4043,6 @@ HRESULT __stdcall w_device_slot16(Wrap* self, void* a1, void* a2, void* a3, void
         hr = create_thunk<16, 4, 5, kRootSignature>(self, a1, renamed.data(), reinterpret_cast<void*>(renamed.size()),
                                                     a4, a5, a6, a7, a8);
         void** const made = static_cast<void**>(a5);
-        windows_check::root_signature(hr == 0 && made && *made ? to_pc(*made) : nullptr, renamed.data(), renamed.size(),
-                                      hr, true);
         if (hr == 0 && made && is_wrap(*made)) {
             static_cast<Wrap*>(*made)->layout_shape = shape;
             static_cast<Wrap*>(*made)->layout_places = places;
@@ -8860,547 +4065,18 @@ HRESULT __stdcall w_device_slot16(Wrap* self, void* a1, void* a2, void* a3, void
         }
     } else {
         hr = create_thunk<16, 4, 5, kRootSignature>(self, a1, a2, a3, a4, a5, a6, a7, a8);
-        void** const made = static_cast<void**>(a5);
-        windows_check::root_signature(hr == 0 && made && *made ? to_pc(*made) : nullptr, a2,
-                                      reinterpret_cast<std::size_t>(a3), hr, false);
-    }
-    void** const out = static_cast<void**>(a5);
-    if (hr == 0 && out && *out && shader_check_on()) {
-        check_keep_signature(*out, a2, reinterpret_cast<std::size_t>(a3));
-    }
-    if (hr == 0 && out && *out && rs_record()) {
-        const std::string text = describe_root_signature(a2, reinterpret_cast<std::size_t>(a3));
-        AcquireSRWLockExclusive(&g_rs_lock);
-        const unsigned id = static_cast<unsigned>(g_rs_ids.size());
-        g_rs_ids[*out] = id;
-        std::fprintf(g_rs_file, "signature\t%u\t%zu bytes\t%s\n", id, reinterpret_cast<std::size_t>(a3), text.c_str());
-        std::fflush(g_rs_file);
-        ReleaseSRWLockExclusive(&g_rs_lock);
     }
     return hr;
 }
 
-void record_shader_against_signature(const void* signature, const std::uint8_t* container, std::uint32_t bytes,
-                                     bool vertex) {
-    using namespace whiwhi::weave;
-    if (!rs_record()) {
-        return;
-    }
-    unsigned long long key = 1469598103934665603ull;
-    for (std::uint32_t i = 0; i < bytes; ++i) {
-        key = (key ^ container[i]) * 1099511628211ull;
-    }
-    AcquireSRWLockExclusive(&g_rs_lock);
-    const auto found = g_rs_ids.find(signature);
-    const unsigned id = found == g_rs_ids.end() ? 0xFFFFFFFFu : found->second;
-    const bool fresh = g_rs_pairs.size() < 4000 && g_rs_pairs.insert({id, key}).second;
-    ReleaseSRWLockExclusive(&g_rs_lock);
-    if (!fresh) {
-        return;
-    }
-    std::string text;
-    char part[160];
-    const PackedProgram program = read_packed_program(container, bytes);
-    const ModuleProgram module = program.ok() ? find_module_program(program.bytes.data(), program.bytes.size())
-                                              : ModuleProgram{};
-    if (!module.found) {
-        text = " (the module was not found)";
-    } else {
-        const ModuleTables tables = read_module_tables(program.bytes.data(), program.bytes.size(), module);
-        text += " layout:";
-        for (const ModuleLayoutEntry& e : tables.layout) {
-            std::snprintf(part, sizeof(part), " [kind %u reg %u count %u s%u root %u offs %u]", e.kind,
-                          e.shader_register, e.count, e.scalar_register, e.fixed_index, e.offset_words);
-            text += part;
-        }
-        text += " resources:";
-        for (const ModuleResourceEntry& e : tables.resources) {
-            std::snprintf(part, sizeof(part), " [class %u arrival %u reg %u words %u s%u root %u offs %u]",
-                          e.resource_class, e.arrival, e.shader_register, e.descriptor_words, e.scalar_register,
-                          e.fixed_index, e.offset_words);
-            text += part;
-        }
-    }
-    AcquireSRWLockExclusive(&g_rs_lock);
-    std::fprintf(g_rs_file, "shader\t%016llx\t%s\tsignature %d\t%s\n", key, vertex ? "vertex" : "pixel",
-                 static_cast<int>(id), text.c_str());
-    std::fflush(g_rs_file);
-    ReleaseSRWLockExclusive(&g_rs_lock);
-}
 
-// ---- a check of the shader tables against the root signatures (a measurement) -------------------------------
+// ---- the first way: the door's part --------------------------------------------------------------------------------
 //
-// WHIWHI_SHADER_CHECK=<file>: every shader a pipeline request names is read by the second, minimal reader
-// (shader_check.*), and each claim shader_program.hpp makes about the raw words of its tables is checked against
-// the root signature the request names, as the PC's own reader of root signatures reads it. The file gets one
-// line for each claim with how often it held and how often not, and a few examples of each claim that did not.
-// Nothing of the program's code or data is written: numbers only.
-struct CheckSignature {
-    unsigned id = 0;
-    ID3D12VersionedRootSignatureDeserializer* reader = nullptr;
-    const D3D12_ROOT_SIGNATURE_DESC1* desc = nullptr;
-};
-SRWLOCK g_check_lock = SRWLOCK_INIT;
-std::string g_check_path;  // empty: the check is off
-std::map<const void*, CheckSignature> g_check_signatures;
-std::set<std::pair<unsigned, unsigned long long>> g_check_pairs;
-std::map<std::string, std::pair<unsigned long long, unsigned long long>> g_check_counts;  // claim -> (held, not)
-std::map<std::string, std::vector<std::string>> g_check_examples;
-std::map<std::uint32_t, std::set<unsigned>> g_check_keys;  // PRIV key -> signatures named with it
-std::map<std::string, unsigned long long> g_check_refusals;
-
-bool shader_check_on() {
-    static std::once_flag once;
-    std::call_once(once, [] {
-        char path[MAX_PATH] = {};
-        if (GetEnvironmentVariableA("WHIWHI_SHADER_CHECK", path, sizeof(path)) > 0) {
-            g_check_path = path;
-            logf("shader table check: written to %s\n", path);
-        }
-    });
-    return !g_check_path.empty();
-}
-
-void write_shader_check();
-
-// Device slot 16 keeps the blob's description for the check (called only when the check is on).
-void check_keep_signature(const void* object, const void* blob, std::size_t size) {
-    using Create = HRESULT(WINAPI*)(const void*, SIZE_T, REFIID, void**);
-    static const auto create = reinterpret_cast<Create>(
-        GetProcAddress(LoadLibraryA("d3d12.dll"), "D3D12CreateVersionedRootSignatureDeserializer"));
-    CheckSignature kept;
-    if (!create || !blob || !can_read(blob, size) ||
-        create(blob, size, __uuidof(ID3D12VersionedRootSignatureDeserializer), reinterpret_cast<void**>(&kept.reader)) !=
-            0 ||
-        !kept.reader) {
-        return;
-    }
-    const D3D12_VERSIONED_ROOT_SIGNATURE_DESC* d = nullptr;
-    if (kept.reader->GetRootSignatureDescAtVersion(D3D_ROOT_SIGNATURE_VERSION_1_1, &d) != 0 || !d) {
-        kept.reader->Release();
-        return;
-    }
-    kept.desc = &d->Desc_1_1;
-    AcquireSRWLockExclusive(&g_check_lock);
-    kept.id = static_cast<unsigned>(g_check_signatures.size());
-    g_check_signatures[object] = kept;  // the reader is kept for the whole run: it owns the description
-    ReleaseSRWLockExclusive(&g_check_lock);
-}
-
-// Under g_check_lock.
-void check_claim(const std::string& claim, bool held, const std::string& example) {
-    auto& count = g_check_counts[claim];
-    (held ? count.first : count.second) += 1;
-    if (!held) {
-        auto& examples = g_check_examples[claim];
-        if (examples.size() < 6) {
-            examples.push_back(example);
-        }
-    }
-}
-
-D3D12_DESCRIPTOR_RANGE_TYPE class_range_type(unsigned resource_class) {
-    switch (resource_class) {
-    case 0: return D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
-    case 1: return D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
-    case 2: return D3D12_DESCRIPTOR_RANGE_TYPE_CBV;
-    default: return D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
-    }
-}
-
-void check_shader_tables(const void* signature, const std::uint8_t* container, std::uint32_t bytes, bool vertex) {
-    if (!shader_check_on()) {
-        return;
-    }
-    unsigned long long key = 1469598103934665603ull;
-    for (std::uint32_t i = 0; i < bytes; ++i) {
-        key = (key ^ container[i]) * 1099511628211ull;
-    }
-    AcquireSRWLockShared(&g_check_lock);
-    const auto found = g_check_signatures.find(signature);
-    const bool known = found != g_check_signatures.end();
-    const CheckSignature named = known ? found->second : CheckSignature{};
-    ReleaseSRWLockShared(&g_check_lock);
-    AcquireSRWLockExclusive(&g_check_lock);
-    const bool fresh = g_check_pairs.insert({known ? named.id : 0xFFFFFFFFu, key}).second;
-    ReleaseSRWLockExclusive(&g_check_lock);
-    if (!fresh) {
-        return;
-    }
-    const whiwhi::weave::check::TableRead read = whiwhi::weave::check::read_tables(container, bytes);
-    AcquireSRWLockExclusive(&g_check_lock);
-    if (!read.ok) {
-        ++g_check_refusals[read.reason];
-        ReleaseSRWLockExclusive(&g_check_lock);
-        return;
-    }
-    ++g_check_refusals["(read)"];
-    if (!known) {
-        ++g_check_refusals["(read, but the request names no root signature the check kept)"];
-        ReleaseSRWLockExclusive(&g_check_lock);
-        return;
-    }
-    if (read.priv_found) {
-        g_check_keys[read.priv_key].insert(named.id);
-    } else {
-        ++g_check_refusals["(read, the container has no PRIV part)"];
-    }
-    const D3D12_ROOT_SIGNATURE_DESC1& r = *named.desc;
-    char where[96];
-    std::snprintf(where, sizeof(where), "%s %016llx signature %u", vertex ? "vertex" : "pixel", key, named.id);
-    char part[160];
-    for (const auto& w : read.first) {
-        const unsigned kind = w[0], count = w[2], reg = w[3], scalar = w[4] & 0xff, param = (w[4] >> 8) & 0xff;
-        std::snprintf(part, sizeof(part), "%s: first [%x %x %x %x %x]", where, w[0], w[1], w[2], w[3], w[4]);
-        if (kind == 4) {
-            const bool fits = param < r.NumStaticSamplers;
-            check_claim("first table kind 4: second byte of word 4 numbers a fixed sampler of the named signature", fits,
-                        part);
-            if (fits) {
-                check_claim("first table kind 4: word 3 is that fixed sampler's register",
-                            r.pStaticSamplers[param].ShaderRegister == reg, part);
-            }
-            continue;
-        }
-        if (kind == 5 || kind == 6) {
-            if (param >= r.NumParameters) {
-                const unsigned flag = kind == 5 ? D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED
-                                                : D3D12_ROOT_SIGNATURE_FLAG_SAMPLER_HEAP_DIRECTLY_INDEXED;
-                check_claim("first table kind 5/6 past the last parameter: the named signature indexes that heap "
-                            "directly",
-                            (r.Flags & flag) != 0, part);
-                continue;
-            }
-        }
-        const bool fits = param < r.NumParameters;
-        check_claim("first table: second byte of word 4 numbers a parameter of the named signature", fits, part);
-        if (!fits) {
-            continue;
-        }
-        const D3D12_ROOT_PARAMETER1& q = r.pParameters[param];
-        switch (kind) {
-        case 0:
-            check_claim("first table kind 0: the parameter is constants", q.ParameterType ==
-                                                                              D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
-                        part);
-            if (q.ParameterType == D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS) {
-                check_claim("first table kind 0: word 3 is the constants' register", q.Constants.ShaderRegister == reg,
-                            part);
-                check_claim("first table kind 0: word 2 is the number of constants", q.Constants.Num32BitValues == count,
-                            part);
-            }
-            break;
-        case 1: {
-            const bool root = q.ParameterType == D3D12_ROOT_PARAMETER_TYPE_CBV ||
-                              q.ParameterType == D3D12_ROOT_PARAMETER_TYPE_SRV ||
-                              q.ParameterType == D3D12_ROOT_PARAMETER_TYPE_UAV;
-            check_claim("first table kind 1: the parameter is a root descriptor", root, part);
-            if (root) {
-                check_claim("first table kind 1: word 3 is the root descriptor's register",
-                            q.Descriptor.ShaderRegister == reg, part);
-            }
-            break;
-        }
-        case 3:
-        case 5:
-        case 6:
-            check_claim("first table kind 3/5/6: the parameter is a descriptor table",
-                        q.ParameterType == D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE, part);
-            break;
-        default:
-            check_claim("first table: word 0 is one of the kinds 0, 1, 3, 4, 5, 6", false, part);
-            break;
-        }
-        (void)scalar;
-    }
-    for (const auto& w : read.second) {
-        const unsigned resource_class = w[0] & 0xff, arrival = (w[0] >> 8) & 0xff, offset = w[1], reg = w[2],
-                       words = w[4] & 0xff, param = (w[4] >> 16) & 0xff;
-        std::snprintf(part, sizeof(part), "%s: second [%x %x %x %x %x]", where, w[0], w[1], w[2], w[3], w[4]);
-        if (arrival == 4) {
-            const bool fits = param < r.NumStaticSamplers;
-            check_claim("second table arrival 4: third byte of word 4 numbers a fixed sampler", fits, part);
-            if (fits) {
-                check_claim("second table arrival 4: word 2 is that fixed sampler's register",
-                            r.pStaticSamplers[param].ShaderRegister == reg, part);
-            }
-            continue;
-        }
-        const bool fits = param < r.NumParameters;
-        check_claim("second table: third byte of word 4 numbers a parameter of the named signature", fits, part);
-        if (!fits) {
-            continue;
-        }
-        const D3D12_ROOT_PARAMETER1& q = r.pParameters[param];
-        if (arrival == 0) {
-            const bool constants = q.ParameterType == D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-            check_claim("second table arrival 0: the parameter is constants", constants, part);
-            if (constants) {
-                check_claim("second table arrival 0: word 2 is the constants' register",
-                            q.Constants.ShaderRegister == reg, part);
-            }
-        } else if (arrival == 1) {
-            const bool root = q.ParameterType != D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE &&
-                              q.ParameterType != D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-            check_claim("second table arrival 1: the parameter is a root descriptor", root, part);
-            if (root) {
-                check_claim("second table arrival 1: word 2 is the root descriptor's register",
-                            q.Descriptor.ShaderRegister == reg, part);
-            }
-        } else if (arrival == 3) {
-            const bool table = q.ParameterType == D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-            check_claim("second table arrival 3: the parameter is a descriptor table", table, part);
-            if (!table) {
-                continue;
-            }
-            // Which range of the named table holds this class and register, and at what position.
-            int position = -1, at = 0;
-            for (UINT i = 0; i < q.DescriptorTable.NumDescriptorRanges; ++i) {
-                const D3D12_DESCRIPTOR_RANGE1& g = q.DescriptorTable.pDescriptorRanges[i];
-                const int start = g.OffsetInDescriptorsFromTableStart == D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-                                      ? at
-                                      : static_cast<int>(g.OffsetInDescriptorsFromTableStart);
-                const bool unbounded = g.NumDescriptors == UINT_MAX;
-                if (g.RangeType == class_range_type(resource_class) && reg >= g.BaseShaderRegister &&
-                    (unbounded || reg < g.BaseShaderRegister + g.NumDescriptors)) {
-                    position = start + static_cast<int>(reg - g.BaseShaderRegister);
-                    break;
-                }
-                at = start + (unbounded ? 0 : static_cast<int>(g.NumDescriptors));
-            }
-            check_claim("second table arrival 3: the named table has a range of this class holding word 2's register",
-                        position >= 0, part);
-            // The other way round: which range of the named table covers the resource's own place in the table
-            // (word 1, counted as 32-byte records or as records of word 4's low byte), and is it of this class.
-            for (const unsigned unit : {8u, words}) {
-                if (unit == 0 || offset % unit != 0) {
-                    continue;
-                }
-                const unsigned place = offset / unit;
-                int covering = -1;
-                at = 0;
-                for (UINT i = 0; i < q.DescriptorTable.NumDescriptorRanges; ++i) {
-                    const D3D12_DESCRIPTOR_RANGE1& g = q.DescriptorTable.pDescriptorRanges[i];
-                    const int start = g.OffsetInDescriptorsFromTableStart == D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND
-                                          ? at
-                                          : static_cast<int>(g.OffsetInDescriptorsFromTableStart);
-                    const bool unbounded = g.NumDescriptors == UINT_MAX;
-                    if (static_cast<int>(place) >= start &&
-                        (unbounded || static_cast<int>(place) < start + static_cast<int>(g.NumDescriptors))) {
-                        covering = g.RangeType == class_range_type(resource_class) ? 1 : 0;
-                        break;
-                    }
-                    at = start + (unbounded ? 0 : static_cast<int>(g.NumDescriptors));
-                }
-                check_claim(unit == 8u ? "second table arrival 3: at place word 1 / 8 the named table has a range of "
-                                         "this class"
-                                       : "second table arrival 3: at place word 1 / (low byte of word 4) the named "
-                                         "table has a range of this class",
-                            covering == 1, part);
-            }
-            if (position >= 0) {
-                check_claim("second table arrival 3: word 1 is 8 words times the register's position in the table",
-                            offset == 8u * static_cast<unsigned>(position), part);
-                check_claim("second table arrival 3: word 1 is the low byte of word 4 times that position",
-                            offset == words * static_cast<unsigned>(position), part);
-            }
-        } else {
-            check_claim("second table: second byte of word 0 is one of the arrivals 0, 1, 3, 4", false, part);
-        }
-    }
-    // The shader's own tables, on their own: does a resource in a table sit at a position of its own?
-    std::set<std::pair<unsigned, unsigned>> positions;  // (parameter, word 1) of the table resources seen so far
-    for (const auto& w : read.second) {
-        if (((w[0] >> 8) & 0xff) != 3) {
-            continue;
-        }
-        const unsigned offset = w[1], reg = w[2], words = w[4] & 0xff, param = (w[4] >> 16) & 0xff;
-        std::snprintf(part, sizeof(part), "%s: second [%x %x %x %x %x]", where, w[0], w[1], w[2], w[3], w[4]);
-        check_claim("own tables, arrival 3: word 1 is a whole multiple of the low byte of word 4",
-                    words != 0 && offset % words == 0, part);
-        check_claim("own tables, arrival 3: no two resources of one table share word 1",
-                    positions.insert({param, offset}).second, part);
-        bool matched = false;
-        for (const auto& f : read.first) {
-            if (f[0] == 3 && ((f[4] >> 8) & 0xff) == param && f[1] == offset && f[3] == reg) {
-                matched = true;
-                break;
-            }
-        }
-        check_claim("own tables, arrival 3: the first table has a kind 3 entry with the same parameter, word 1 and "
-                    "register",
-                    matched, part);
-    }
-    const bool write_now = g_check_pairs.size() % 32 == 0;
-    ReleaseSRWLockExclusive(&g_check_lock);
-    if (write_now) {
-        write_shader_check();  // the run may end at the image's own breakpoint, with no report at the end
-    }
-}
-
-// Writes the whole check file again (each time, so that it is whole however the run ends).
-void write_shader_check() {
-    if (g_check_path.empty()) {
-        return;
-    }
-    AcquireSRWLockExclusive(&g_check_lock);
-    std::FILE* f = std::fopen(g_check_path.c_str(), "w");
-    if (!f) {
-        ReleaseSRWLockExclusive(&g_check_lock);
-        return;
-    }
-    std::fprintf(f, "pairs of a shader and the root signature its request names: %zu; root signatures kept: %zu\n",
-                 g_check_pairs.size(), g_check_signatures.size());
-    for (const auto& item : g_check_refusals) {
-        std::fprintf(f, "reading\t%llu\t%s\n", item.second, item.first.c_str());
-    }
-    for (const auto& item : g_check_counts) {
-        std::fprintf(f, "claim\theld %llu\tnot %llu\t%s\n", item.second.first, item.second.second, item.first.c_str());
-        for (const std::string& example : g_check_examples[item.first]) {
-            std::fprintf(f, "  not:\t%s\n", example.c_str());
-        }
-    }
-    unsigned keys_with_more = 0;
-    for (const auto& item : g_check_keys) {
-        keys_with_more += item.second.size() > 1 ? 1u : 0u;
-    }
-    std::fprintf(f, "PRIV keys: %zu; keys named with more than one root signature: %u\n", g_check_keys.size(),
-                 keys_with_more);
-    std::fclose(f);
-    ReleaseSRWLockExclusive(&g_check_lock);
-}
-
-// Where the second part is (a measurement only, no answer changes): for a sampler the shader's own tables name in a
-// root parameter that is a table of resources, what the root signature carries (its parameters' letters, the fixed
-// samplers inside it) and what else the shader reads from that same table, at which words. Each different picture
-// is logged once (up to 48), with its count at every power of two.
-void note_sampler_place(const Wrap* w, const whiwhi::weave::PcShader& shader, const whiwhi::weave::PcBinding& b) {
-    if (!measuring()) {
-        return;
-    }
-    using whiwhi::weave::PcBindingKind;
-    std::string key;
-    char part[160];
-    std::snprintf(part, sizeof(part), "root signature '%s', flags 0x%x, with %u fixed sampler(s); the sampler at table %u word %u "
-                  "(register %u%s); the same table also gives:",
-                  w->layout_shape.c_str(), w->layout_flags, w->layout_fixed_samplers, b.space, b.offset_words, b.shader_register,
-                  b.unbounded ? ", a range with no end" : "");
-    key = part;
-    bool any = false;
-    for (const whiwhi::weave::PcBinding& o : shader.bindings) {
-        if (&o == &b || o.space != b.space) {
-            continue;
-        }
-        std::snprintf(part, sizeof(part), " %s at word %u%s", whiwhi::weave::pc_binding_kind_name(o.kind),
-                      o.offset_words, o.unbounded ? " (no end)" : "");
-        key += part;
-        any = true;
-    }
-    if (!any) {
-        key += " nothing else";
-    }
-    static std::mutex m;
-    static std::map<std::string, unsigned long long> seen;
-    static unsigned long long total = 0;
-    std::lock_guard<std::mutex> lock(m);
-    const unsigned long long n = ++seen[key];
-    ++total;
-    if (n == 1 && seen.size() <= 48) {
-        logf("[sampler place] new: %s\n", key.c_str());
-    }
-    if ((total & (total - 1)) == 0 && total >= 8) {
-        logf("[sampler place] after %llu: %zu different pictures\n", total, seen.size());
-        unsigned shown = 0;
-        for (const auto& item : seen) {
-            if (++shown > 24) {
-                break;
-            }
-            logf("[sampler place]   %llu x %s\n", item.second, item.first.c_str());
-        }
-    }
-}
-
-// Whether everything a written shader reads is in the program's root signature where program_layout puts it:
-// its parameter has the kind the shader's own tables give it, and a table place is one of the table's places.
-// Empty when it is; else what is not.
-std::string bindings_against_signature(const void* signature, const whiwhi::weave::PcShader& shader) {
-    using whiwhi::weave::PcBindingKind;
-    if (kind_of(const_cast<void*>(signature)) != kRootSignature) {
-        return "the stream's root signature is not one this library made";
-    }
-    const Wrap* w = static_cast<const Wrap*>(signature);
-    if (w->layout_shape.empty()) {
-        return "the stream's root signature was not created by the program's own code";
-    }
-    char text[200];
-    for (const whiwhi::weave::PcBinding& b : shader.bindings) {
-        const std::uint32_t p = b.space;
-        if (b.kind == PcBindingKind::kSampler && p == 0 && w->sampler_heap_parameter != UINT_MAX) {
-            continue;  // the sampler heap, indexed directly: the table the weave added (program_layout_signature)
-        }
-        if (b.kind == PcBindingKind::kSampler && b.root_parameter == whiwhi::weave::kPcNoRootParameter &&
-            p > w->layout_shape.size()) {
-            continue;  // a sampler the program's code brings itself: in the pipeline's own PC root signature (first_way)
-        }
-        if (p >= w->layout_shape.size()) {
-            std::snprintf(text, sizeof(text), "a %s named as root parameter %u, which the root signature does not have",
-                          whiwhi::weave::pc_binding_kind_name(b.kind), p);
-            return text;
-        }
-        const char s = w->layout_shape[p];
-        bool ok = false;
-        switch (b.kind) {
-        case PcBindingKind::kConstantBuffer:
-            ok = b.root_constants ? s == 'c' && b.values <= w->layout_places[p] : s == 'b' || s == 'T';
-            break;
-        case PcBindingKind::kRawBuffer: ok = s == 't' || s == 'T'; break;
-        case PcBindingKind::kTexture: ok = s == 'T'; break;
-        case PcBindingKind::kSampler: ok = s == 'S'; break;
-        }
-        if (!ok && b.kind == PcBindingKind::kSampler && s == 'T') {
-            note_sampler_place(w, shader, b);
-        }
-        if (!ok) {
-            std::snprintf(text, sizeof(text), "a %s named as root parameter %u, which is '%c' in the root signature",
-                          whiwhi::weave::pc_binding_kind_name(b.kind), p, s);
-            return text;
-        }
-        if ((s == 'T' || s == 'S') && b.shader_register >= w->layout_places[p]) {
-            std::snprintf(text, sizeof(text), "a %s at place %u of table %u, which has %u places",
-                          whiwhi::weave::pc_binding_kind_name(b.kind), b.shader_register, p, w->layout_places[p]);
-            return text;
-        }
-    }
-    return std::string();
-}
-
-// ---- the first way: a PC pipeline from the pieces handed at device slot 57 ----------------------------------------
-//
-// What the program hands over there (FINDINGS 2026-11-29, measured on its own requests): the root signature, a piece
-// of fixed state (values of the graphics chip's registers, read with AMD's public register definitions), the input
-// layout in public form, and for the pixel and the vertex stage the finished program with a note beside it (which
-// resource reaches the program through which register: the same entries a shader container's module carries).
-// The same work in the PC's language (ExCorvus, 2026-11-29: made when the program asks; the vertex fetch handed to
-// the PC's input stage): each program is read by the weave's instruction reader and written as a PC shader by the
-// same pass that writes the container shaders, the fixed state becomes the public blend, rasteriser and depth
-// descriptions, and the PC device makes the pipeline with the root signature the weave made for the program's.
-// Whatever cannot be read is said with its reason and counted, and the pipeline stays kept; nothing is guessed.
-// Draws with a kept pipeline are held in every case until the drawing step is built.
-//
-// Read so far, and refused with a reason otherwise: pipelines of exactly a pixel and a vertex program; fixed-state
-// pieces of the sizes whose places are known; no depth test and no stencil (where the depth format stands is not
-// read yet); the one colour format measured against the target bound at the draw (code 10, plain numbers: public
-// format 28); attributes that take the vertex parameter of their own number, not flat.
-// Taken to be so: the primitive type is triangles (where finished code names it is not read; the program draws
-// its rectangle lists with such pipelines), one sample per pixel, alpha-to-coverage off.
+// Device slot 67 hands a root signature and four pieces of finished code (FINDINGS 2026-11-28). The pieces are laid
+// out as a container for the door (door_container_of_pieces) and handed to the PC device (slot67_door). The helpers
+// below read the pieces' words and the note beside the code.
 namespace first_way {
 namespace {
-
-SRWLOCK g_pc_lock = SRWLOCK_INIT;
-unsigned long long g_pc_asked = 0, g_pc_made = 0, g_pc_shaders_written = 0, g_pc_shaders_reused = 0;
-std::map<std::string, unsigned long long> g_pc_reasons;
-using WrittenKey = std::tuple<const void*, const void*, const void*, unsigned, unsigned, unsigned>;
-std::map<WrittenKey, std::shared_ptr<const whiwhi::weave::PcShader>> g_pc_written;
 
 unsigned word_at(const std::vector<std::uint8_t>& bytes, std::size_t at) {
     unsigned value = 0;
@@ -9410,31 +4086,6 @@ unsigned word_at(const std::vector<std::uint8_t>& bytes, std::size_t at) {
     return value;
 }
 
-// What an input element's public format gives a shader: how many components, what kind of number (3 float, 1
-// unsigned, 2 signed, as a signature names them), whether each component is a 32-bit word, and the graphics chip's
-// own number for the same format (AMD's public BUF_FMT list for this chip generation), which a typed read names.
-struct ElementFormat {
-    unsigned format, components, type;
-    bool words;
-    unsigned chip;
-};
-constexpr ElementFormat kElementFormats[] = {
-    {2, 4, 3, true, 0x4d},  {3, 4, 1, true, 0x4b},  {6, 3, 3, true, 0x4a},  {16, 2, 3, true, 0x40},
-    {41, 1, 3, true, 0x16}, {42, 1, 1, true, 0x14}, {10, 4, 3, false, 0x47}, {11, 4, 3, false, 0x41},
-    {12, 4, 1, false, 0x45}, {13, 4, 3, false, 0x42}, {14, 4, 2, false, 0x46}, {28, 4, 3, false, 0x38},
-    {30, 4, 1, false, 0x3c}, {31, 4, 3, false, 0x39}, {32, 4, 2, false, 0x3d}, {34, 2, 3, false, 0x1d},
-    {35, 2, 3, false, 0x17}, {37, 2, 3, false, 0x18}, {38, 2, 2, false, 0x1c}, {49, 2, 3, false, 0x0e},
-};
-
-const ElementFormat* element_format(unsigned format) {
-    for (const ElementFormat& f : kElementFormats) {
-        if (f.format == format) {
-            return &f;
-        }
-    }
-    return nullptr;
-}
-
 std::string text(const char* format, ...) {
     char buffer[240];
     va_list ap;
@@ -9442,54 +4093,6 @@ std::string text(const char* format, ...) {
     std::vsnprintf(buffer, sizeof(buffer), format, ap);
     va_end(ap);
     return buffer;
-}
-
-// The input layout piece: a header of 0x4c bytes (not read), the element count, then for each element its name's
-// length, the name, and six numbers in the public order (semantic index, format, slot, byte offset, per-vertex or
-// per-instance, step). Packed, no alignment. It has to end exactly where the piece ends.
-struct Layout {
-    std::vector<D3D12_INPUT_ELEMENT_DESC> elements;
-    std::vector<std::string> names;
-};
-
-std::string read_layout(const std::vector<std::uint8_t>& piece, Layout& layout) {
-    if (piece.size() < 0x50) {
-        return "shorter than its header";
-    }
-    const unsigned count = word_at(piece, 0x4c);
-    if (count > 32) {
-        return "an element count past 32";
-    }
-    layout.names.reserve(count);
-    std::size_t at = 0x50;
-    for (unsigned i = 0; i < count; ++i) {
-        const unsigned length = word_at(piece, at);
-        if (at + 4 > piece.size() || length == 0 || length > 64 || at + 4 + length + 24 > piece.size() ||
-            piece[at + 4 + length - 1] != 0) {
-            return "an element that does not fit the form read";
-        }
-        layout.names.emplace_back(reinterpret_cast<const char*>(piece.data() + at + 4));
-        at += 4 + length;
-        D3D12_INPUT_ELEMENT_DESC e{};
-        e.SemanticIndex = word_at(piece, at);
-        e.Format = static_cast<DXGI_FORMAT>(word_at(piece, at + 4));
-        e.InputSlot = word_at(piece, at + 8);
-        e.AlignedByteOffset = word_at(piece, at + 12);
-        e.InputSlotClass = static_cast<D3D12_INPUT_CLASSIFICATION>(word_at(piece, at + 16));
-        e.InstanceDataStepRate = word_at(piece, at + 20);
-        at += 24;
-        if (e.InputSlot >= 16 || static_cast<unsigned>(e.InputSlotClass) > 1) {
-            return "an element with a slot or a class past the public ones";
-        }
-        layout.elements.push_back(e);
-    }
-    if (at != piece.size()) {
-        return "it does not end where its elements end";
-    }
-    for (std::size_t i = 0; i < layout.elements.size(); ++i) {
-        layout.elements[i].SemanticName = layout.names[i].c_str();
-    }
-    return std::string();
 }
 
 // The note beside a program: a header {2, its size less 12, two words}, then records of eight words. Tag 0x41 is
@@ -9571,902 +4174,7 @@ std::string read_note(const std::vector<std::uint8_t>& note, whiwhi::weave::Modu
     return std::string();
 }
 
-std::string decode_piece(const std::vector<std::uint8_t>& code, whiwhi::weave::DecodedShader& decoded) {
-    using namespace whiwhi::weave;
-    std::vector<std::uint32_t> words(code.size() / 4);
-    std::memcpy(words.data(), code.data(), words.size() * 4);
-    const WalkResult walk = walk_program(words.data(), words.size(), nullptr);
-    if (!walk.reached_end) {
-        return "the walk does not reach the end of the program";
-    }
-    decoded = decode_shader(code.data(), (walk.end_word_index + 1) * 4, ShaderStage::kUnknown);
-    return decoded.ok ? std::string() : "the instruction reader: " + decoded.bad_reason;
-}
-
-// The fixed-state piece (sizes 380 to 420 bytes: 368 bytes, one word for each interpolated attribute rounded up
-// to a pair, three closing words). Places and fields by AMD's public register definitions.
-struct Fixed {
-    D3D12_BLEND_DESC blend{};
-    D3D12_RASTERIZER_DESC raster{};
-    D3D12_DEPTH_STENCIL_DESC depth{};
-    unsigned targets = 0;
-    DXGI_FORMAT formats[8] = {};
-    unsigned attributes = 0;
-    unsigned flat = 0;  // bit n: attribute n is flat-shaded
-};
-
-bool blend_factor(unsigned chip, bool alpha, D3D12_BLEND& out) {
-    // AMD's BlendOp numbers for this chip generation -> the public D3D12_BLEND. An alpha factor that names a
-    // colour means that colour's alpha.
-    static const D3D12_BLEND colour[] = {
-        D3D12_BLEND_ZERO, D3D12_BLEND_ONE, D3D12_BLEND_SRC_COLOR, D3D12_BLEND_INV_SRC_COLOR, D3D12_BLEND_SRC_ALPHA,
-        D3D12_BLEND_INV_SRC_ALPHA, D3D12_BLEND_DEST_ALPHA, D3D12_BLEND_INV_DEST_ALPHA, D3D12_BLEND_DEST_COLOR,
-        D3D12_BLEND_INV_DEST_COLOR, D3D12_BLEND_SRC_ALPHA_SAT};
-    if (chip <= 10) {
-        out = colour[chip];
-    } else if (chip == 13) {
-        out = D3D12_BLEND_BLEND_FACTOR;
-    } else if (chip == 14) {
-        out = D3D12_BLEND_INV_BLEND_FACTOR;
-    } else if (chip >= 15 && chip <= 18) {
-        out = static_cast<D3D12_BLEND>(D3D12_BLEND_SRC1_COLOR + (chip - 15));
-    } else {
-        return false;
-    }
-    if (alpha) {
-        switch (out) {
-        case D3D12_BLEND_SRC_COLOR: out = D3D12_BLEND_SRC_ALPHA; break;
-        case D3D12_BLEND_INV_SRC_COLOR: out = D3D12_BLEND_INV_SRC_ALPHA; break;
-        case D3D12_BLEND_DEST_COLOR: out = D3D12_BLEND_DEST_ALPHA; break;
-        case D3D12_BLEND_INV_DEST_COLOR: out = D3D12_BLEND_INV_DEST_ALPHA; break;
-        case D3D12_BLEND_SRC1_COLOR: out = D3D12_BLEND_SRC1_ALPHA; break;
-        case D3D12_BLEND_INV_SRC1_COLOR: out = D3D12_BLEND_INV_SRC1_ALPHA; break;
-        default: break;
-        }
-    }
-    return true;
-}
-
-bool blend_function(unsigned chip, D3D12_BLEND_OP& out) {
-    // AMD's CombFunc: destination plus source, source minus destination, minimum, maximum, destination minus source.
-    static const D3D12_BLEND_OP ops[] = {D3D12_BLEND_OP_ADD, D3D12_BLEND_OP_SUBTRACT, D3D12_BLEND_OP_MIN,
-                                         D3D12_BLEND_OP_MAX, D3D12_BLEND_OP_REV_SUBTRACT};
-    if (chip > 4) {
-        return false;
-    }
-    out = ops[chip];
-    return true;
-}
-
-std::string read_fixed(const std::vector<std::uint8_t>& s, Fixed& f) {
-    if (s.size() % 4 != 0 || s.size() < 380 || s.size() > 420) {
-        return "of a size whose places are not known";
-    }
-    f.attributes = word_at(s, 0x5c) & 0x3f;  // SPI_PS_IN_CONTROL.NUM_INTERP
-    if (s.size() != 380 + 8 * ((f.attributes + 1) / 2) || f.attributes > 10) {
-        return "its size does not follow its attribute count";
-    }
-    for (unsigned n = 0; n < f.attributes; ++n) {
-        const unsigned control = word_at(s, 0x170 + 4 * n);  // SPI_PS_INPUT_CNTL_n
-        if ((control & 0x3f) != n) {
-            return "an attribute that takes another vertex parameter than its own number";
-        }
-        if (control & 0x400) {
-            f.flat |= 1u << n;  // FLAT_SHADE: taken from one vertex, not interpolated
-        }
-        if (control & ~0x43fu) {
-            return "an attribute with settings not read";
-        }
-    }
-    // Colour: CB_TARGET_MASK, CB_COLOR_CONTROL (plain writing: mode 1, copy), CB_BLENDn_CONTROL.
-    if (word_at(s, 0x7c) != 0x00cc0010) {
-        return text("a colour control other than plain writing (0x%08x)", word_at(s, 0x7c));
-    }
-    const unsigned mask = word_at(s, 0x78);
-    f.blend.AlphaToCoverageEnable = FALSE;
-    f.blend.IndependentBlendEnable = TRUE;
-    for (unsigned t = 0; t < 8; ++t) {
-        const unsigned c = word_at(s, 0xd0 + 4 * t);
-        D3D12_RENDER_TARGET_BLEND_DESC& b = f.blend.RenderTarget[t];
-        b.SrcBlend = b.SrcBlendAlpha = D3D12_BLEND_ONE;
-        b.DestBlend = b.DestBlendAlpha = D3D12_BLEND_ZERO;
-        b.BlendOp = b.BlendOpAlpha = D3D12_BLEND_OP_ADD;
-        b.LogicOp = D3D12_LOGIC_OP_NOOP;
-        b.RenderTargetWriteMask = static_cast<UINT8>((mask >> (4 * t)) & 0xf);
-        if ((c >> 30 & 1) == 0) {
-            continue;  // ENABLE off
-        }
-        b.BlendEnable = TRUE;
-        const bool separate = (c >> 29 & 1) != 0;
-        if (!blend_factor(c & 0x1f, false, b.SrcBlend) || !blend_factor((c >> 8) & 0x1f, false, b.DestBlend) ||
-            !blend_function((c >> 5) & 7, b.BlendOp) ||
-            !blend_factor(separate ? (c >> 16) & 0x1f : c & 0x1f, true, b.SrcBlendAlpha) ||
-            !blend_factor(separate ? (c >> 24) & 0x1f : (c >> 8) & 0x1f, true, b.DestBlendAlpha) ||
-            !blend_function(separate ? (c >> 21) & 7 : (c >> 5) & 7, b.BlendOpAlpha)) {
-            return text("a blend setting with a factor or function not carried (0x%08x)", c);
-        }
-    }
-    // Rasteriser: PA_SU_SC_MODE_CNTL at +0xa0 (cull front / back in bits 0 and 1, FACE in bit 2: set when
-    // clockwise is the front, which agrees with the variants' own public records), PA_CL_CLIP_CNTL at +0x9c.
-    const unsigned mode = word_at(s, 0xa0);
-    if ((mode & ~0x7u) != 0x00201a40 || (mode & 3) == 3) {
-        return text("a rasteriser setting other than the ones read (0x%08x)", mode);
-    }
-    f.raster.FillMode = D3D12_FILL_MODE_SOLID;
-    f.raster.CullMode = (mode & 1) ? D3D12_CULL_MODE_FRONT : (mode & 2) ? D3D12_CULL_MODE_BACK : D3D12_CULL_MODE_NONE;
-    f.raster.FrontCounterClockwise = (mode & 4) ? FALSE : TRUE;
-    if (word_at(s, 0xac) != 0 || word_at(s, 0xb0) != 0 || word_at(s, 0xb4) != 0) {
-        return "a depth bias (its three numbers are not read yet)";
-    }
-    const unsigned clip = word_at(s, 0x9c);
-    if (clip != 0x00080000 && clip != 0x0c080000) {
-        return text("a clip setting other than the ones read (0x%08x)", clip);
-    }
-    f.raster.DepthClipEnable = clip == 0x00080000 ? TRUE : FALSE;  // ZCLIP_NEAR_DISABLE | ZCLIP_FAR_DISABLE
-    // Depth: DB_DEPTH_CONTROL.
-    const unsigned depth = word_at(s, 0xb8);
-    if (depth & 1) {
-        return "stencil on (not carried yet)";
-    }
-    if (depth & 2) {
-        return "depth test on (where the depth format stands is not read yet)";
-    }
-    if (depth & 8) {
-        return "depth bounds on (not carried)";
-    }
-    f.depth.DepthEnable = FALSE;
-    f.depth.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
-    f.depth.DepthFunc = D3D12_COMPARISON_FUNC_ALWAYS;
-    f.depth.StencilEnable = FALSE;
-    f.depth.FrontFace.StencilFailOp = f.depth.FrontFace.StencilDepthFailOp = f.depth.FrontFace.StencilPassOp =
-        D3D12_STENCIL_OP_KEEP;
-    f.depth.FrontFace.StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS;
-    f.depth.BackFace = f.depth.FrontFace;
-    // Colour targets: the closing words. The second holds the count in its top four bits and one five-bit format
-    // code for each target from bit 8; the first is taken to hold the kind of number. Measured against the target
-    // bound at the draw (2026-11-29): code 10 with a first word of 0 is public format 28. Nothing else is carried.
-    const unsigned kinds = word_at(s, s.size() - 12), codes = word_at(s, s.size() - 8);
-    f.targets = codes >> 28;
-    if (f.targets > 4) {
-        return "more than four colour targets (how the words go on is not read)";
-    }
-    for (unsigned t = 0; t < f.targets; ++t) {
-        const unsigned code = (codes >> (8 + 5 * t)) & 0x1f;
-        if (code != 10 || kinds != 0) {
-            return text("a colour format not measured yet (code %u, first word 0x%x)", code, kinds);
-        }
-        f.formats[t] = DXGI_FORMAT_R8G8B8A8_UNORM;
-    }
-    return std::string();
-}
-
-template <typename T, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE Type>
-struct alignas(void*) Part {
-    D3D12_PIPELINE_STATE_SUBOBJECT_TYPE type = Type;
-    T value{};
-};
-
-struct Stream {
-    Part<ID3D12RootSignature*, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_ROOT_SIGNATURE> root;
-    Part<D3D12_SHADER_BYTECODE, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_VS> vertex;
-    Part<D3D12_SHADER_BYTECODE, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PS> pixel;
-    Part<D3D12_BLEND_DESC, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_BLEND> blend;
-    Part<UINT, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_MASK> sample_mask;
-    Part<D3D12_RASTERIZER_DESC, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RASTERIZER> raster;
-    Part<D3D12_DEPTH_STENCIL_DESC, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_DEPTH_STENCIL> depth;
-    Part<D3D12_INPUT_LAYOUT_DESC, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_INPUT_LAYOUT> layout;
-    Part<D3D12_PRIMITIVE_TOPOLOGY_TYPE, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_PRIMITIVE_TOPOLOGY> topology;
-    Part<D3D12_RT_FORMAT_ARRAY, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_RENDER_TARGET_FORMATS> targets;
-    Part<DXGI_SAMPLE_DESC, D3D12_PIPELINE_STATE_SUBOBJECT_TYPE_SAMPLE_DESC> samples;
-};
-
-struct Written {
-    std::shared_ptr<const whiwhi::weave::PcShader> vertex, pixel;
-    Layout layout;
-};
-
-whiwhi::weave::SignatureElement element_of(const char* name, unsigned index, unsigned system_value, unsigned type,
-                                           unsigned shader_register, unsigned mask) {
-    whiwhi::weave::SignatureElement e;
-    e.name = name;
-    e.index = index;
-    e.system_value = system_value;
-    e.component_type = type;
-    e.shader_register = shader_register;
-    e.mask = static_cast<std::uint8_t>(mask);
-    return e;
-}
-
-// The samplers finished programs put together themselves (measuring; Temp sampler_flow.md): how many different ones
-// there are over all programs written, what wrote their four words, and for each pipeline with one, what its note
-// says about fixed samplers against what its root signature object carries.
-std::map<std::string, unsigned long long> g_code_sampler_programs, g_code_sampler_pipelines, g_fixed_against_root;
-
-std::string code_sampler_text(const whiwhi::weave::PcCodeSampler& s) {
-    std::string out;
-    for (int i = 0; i < 4; ++i) {
-        if (s.how[i] == 'w' || s.how[i] == 'l' || s.how[i] == 'h') {
-            out += text("%s%c:%08x", i ? " " : "", s.how[i], s.words[i]);
-        } else if (s.how[i] == 'o') {
-            out += text("%so:%s %u", i ? " " : "",
-                        whiwhi::weave::walk_format_name(static_cast<whiwhi::weave::WalkFormat>(s.other_format[i])),
-                        static_cast<unsigned>(s.other_opcode[i]));
-        } else {
-            out += text("%s%c", i ? " " : "", s.how[i]);
-        }
-    }
-    return out;
-}
-
-// The fixed-sampler records of a note: "number N at register R".
-std::string fixed_records_text(const std::vector<std::uint8_t>& note) {
-    std::string out;
-    for (std::size_t at = 16; at + 32 <= note.size(); at += 32) {
-        const unsigned first = word_at(note, at + 4);
-        if (word_at(note, at) == 0x41 && (first & 0xff) == 1 && ((first >> 8) & 0xff) == 4) {
-            out += text("%snumber %u at register %u", out.empty() ? "" : ", ", (word_at(note, at + 20) >> 16) & 0xff,
-                        word_at(note, at + 12));
-        }
-    }
-    return out.empty() ? "none" : out;
-}
-
-std::string note_code_samplers(const Kept& kept, const Written& written, const Wrap& root, bool fresh_vertex,
-                               bool fresh_pixel) {
-    static std::atomic<int> shown{0};
-    std::string all;
-    const struct {
-        const whiwhi::weave::PcShader* shader;
-        bool fresh;
-        int note_pair;
-        const char* stage;
-    } sides[] = {{written.vertex.get(), fresh_vertex, 5, "vertex"}, {written.pixel.get(), fresh_pixel, 3, "pixel"}};
-    for (const auto& side : sides) {
-        if (!side.shader || side.shader->code_samplers.empty()) {
-            continue;
-        }
-        const std::string records = fixed_records_text(*kept.pieces[side.note_pair]);
-        std::string samplers;
-        AcquireSRWLockExclusive(&g_pc_lock);
-        for (const whiwhi::weave::PcCodeSampler& s : side.shader->code_samplers) {
-            const std::string one = code_sampler_text(s);
-            samplers += (samplers.empty() ? "[" : "; [") + one + "]";
-            if (side.fresh && (g_code_sampler_programs.size() < 300 || g_code_sampler_programs.count(one))) {
-                ++g_code_sampler_programs[one];
-            }
-            if (g_code_sampler_pipelines.size() < 300 || g_code_sampler_pipelines.count(one)) {
-                ++g_code_sampler_pipelines[one];
-            }
-        }
-        const std::string against = text("the %s program's note: fixed sampler record(s) %s; its root signature object: "
-                                         "%u fixed sampler(s)",
-                                         side.stage, records.c_str(), root.layout_fixed_samplers);
-        if (g_fixed_against_root.size() < 200 || g_fixed_against_root.count(against)) {
-            ++g_fixed_against_root[against];
-        }
-        ReleaseSRWLockExclusive(&g_pc_lock);
-        const std::string one_side = text("%s program: %zu sample(s) with a sampler from no table, words ", side.stage,
-                                          side.shader->code_samplers.size()) +
-                                     samplers + "; note: " + records;
-        all += (all.empty() ? "" : " | ") + one_side;
-    }
-    if (!all.empty()) {
-        all += text(" | root signature object: %u fixed sampler(s)", root.layout_fixed_samplers) +
-               (root.layout_fixed_text.empty() ? std::string() : " {" + root.layout_fixed_text + "}");
-        if (shown.fetch_add(1) < 6) {
-            logf("[first way] a pipeline whose program brings its own sampler: %s\n", all.c_str());
-        }
-    }
-    return all;
-}
-
-// A sampler a program brings in its code: the graphics chip's four sampler words, read with AMD's public field
-// definitions (gfx10_sq_ko_reg.h, SqImgSamp...; names in gfx9_plus_merged_enum.h) into the public description of a
-// fixed sampler. Checked on the program's own data (FINDINGS 2026-11-29): the words one shader carries are, field
-// for field, fixed sampler 2 of the one root signature object that has it.
-// Carried: the three address modes, the filters, the largest anisotropy, the compare function, the level-of-detail
-// range and bias, the three fixed border colours. Refused: min / max filtering, unnormalised coordinates, forced
-// degamma, a second bias, a border colour from a register, and mixes the public filter cannot say.
-// Left out, because the public description they are made from has nothing of the kind (they are the console
-// driver's own tuning: the anisotropy threshold and bias, the performance numbers, the truncation and preclamp
-// bits, the z filter): measured on that one sampler, whose public form has no such fields.
-// Stated choice, as at device slot 61: compare function "never" means a sampler that does not compare.
-std::string read_code_sampler(const std::uint32_t w[4], D3D12_STATIC_SAMPLER_DESC& out) {
-    const auto address = [](unsigned chip, D3D12_TEXTURE_ADDRESS_MODE& mode) {
-        switch (chip) {
-        case 0: mode = D3D12_TEXTURE_ADDRESS_MODE_WRAP; return true;
-        case 1: mode = D3D12_TEXTURE_ADDRESS_MODE_MIRROR; return true;
-        case 2: mode = D3D12_TEXTURE_ADDRESS_MODE_CLAMP; return true;         // clamp to the last texel
-        case 3: mode = D3D12_TEXTURE_ADDRESS_MODE_MIRROR_ONCE; return true;   // mirror once, then the last texel
-        case 6: mode = D3D12_TEXTURE_ADDRESS_MODE_BORDER; return true;        // clamp to the border colour
-        default: return false;
-        }
-    };
-    if (!address(w[0] & 7, out.AddressU) || !address((w[0] >> 3) & 7, out.AddressV) ||
-        !address((w[0] >> 6) & 7, out.AddressW)) {
-        return text("an address mode with no public twin (word 0x%08x)", w[0]);
-    }
-    if ((w[0] >> 15 & 1) || (w[0] >> 20 & 1) || ((w[0] >> 29) & 3) != 0) {
-        return text("unnormalised coordinates, forced degamma or min / max filtering (word 0x%08x)", w[0]);
-    }
-    const unsigned ratio = (w[0] >> 9) & 7;
-    if (ratio > 4) {
-        return "an anisotropy past 16";
-    }
-    const unsigned compare = (w[0] >> 12) & 7;
-    const unsigned magnify = (w[2] >> 20) & 3, minify = (w[2] >> 22) & 3, mip = (w[2] >> 26) & 3;
-    if (((w[2] >> 14) & 0x3f) != 0 || (w[2] >> 30 & 1)) {
-        return text("a second bias or a blend setting (word 0x%08x)", w[2]);
-    }
-    unsigned filter = 0;
-    if (magnify >= 2 && minify >= 2 && (mip == 1 || mip == 2)) {
-        filter = mip == 2 ? 0x55 : 0x54;  // anisotropic; with point mips
-    } else if (magnify < 2 && minify < 2 && (mip == 1 || mip == 2)) {
-        filter = (minify ? 0x10u : 0u) | (magnify ? 0x4u : 0u) | (mip == 2 ? 0x1u : 0u);
-    } else {
-        return text("a mix of filters the public filter cannot say (magnify %u, minify %u, mip %u)", magnify, minify, mip);
-    }
-    if (compare != 0) {
-        filter |= 0x80;  // a comparison sampler
-    }
-    out.Filter = static_cast<D3D12_FILTER>(filter);
-    out.ComparisonFunc = static_cast<D3D12_COMPARISON_FUNC>(compare + 1);  // never, less, equal ... always
-    out.MaxAnisotropy = 1u << ratio;
-    out.MinLOD = static_cast<float>(w[1] & 0xfff) / 256.0f;
-    out.MaxLOD = static_cast<float>((w[1] >> 12) & 0xfff) / 256.0f;
-    const int bias = static_cast<int>((w[2] & 0x3fff) ^ 0x2000) - 0x2000;  // 14 bits, signed, 8 of them fraction
-    out.MipLODBias = static_cast<float>(bias) / 256.0f;
-    switch (w[3] >> 30) {
-    case 0: out.BorderColor = D3D12_STATIC_BORDER_COLOR_TRANSPARENT_BLACK; break;
-    case 1: out.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_BLACK; break;
-    case 2: out.BorderColor = D3D12_STATIC_BORDER_COLOR_OPAQUE_WHITE; break;
-    default: return "a border colour taken from a register";
-    }
-    return std::string();
-}
-
-// The PC root signature of a pipeline whose programs bring samplers in their code: the program's own PC form
-// (program_layout_signature) with those samplers added as fixed samplers. Made once for each (program root
-// signature, set of samplers); the PC object of the program's root signature is held as long as its entry.
-struct RootWithSamplers {
-    ID3D12RootSignature* base = nullptr;
-    ID3D12RootSignature* made = nullptr;
-};
-std::map<std::pair<const void*, std::string>, RootWithSamplers> g_roots_with_samplers;
-
-ID3D12RootSignature* root_with_samplers(const Wrap& root, const std::vector<D3D12_STATIC_SAMPLER_DESC>& samplers,
-                                        ID3D12Device* device, std::string& why) {
-    const std::string key_bytes(reinterpret_cast<const char*>(samplers.data()),
-                                samplers.size() * sizeof(D3D12_STATIC_SAMPLER_DESC));
-    const std::pair<const void*, std::string> key{root.pc, key_bytes};
-    AcquireSRWLockShared(&g_pc_lock);
-    const auto found = g_roots_with_samplers.find(key);
-    ID3D12RootSignature* have = found == g_roots_with_samplers.end() ? nullptr : found->second.made;
-    if (have) {
-        have->AddRef();
-    }
-    ReleaseSRWLockShared(&g_pc_lock);
-    if (have) {
-        return have;
-    }
-    using Read = HRESULT(WINAPI*)(const void*, SIZE_T, REFIID, void**);
-    using Write = HRESULT(WINAPI*)(const D3D12_VERSIONED_ROOT_SIGNATURE_DESC*, ID3DBlob**, ID3DBlob**);
-    static const auto read =
-        reinterpret_cast<Read>(GetProcAddress(pc_d3d12(), "D3D12CreateVersionedRootSignatureDeserializer"));
-    static const auto write =
-        reinterpret_cast<Write>(GetProcAddress(pc_d3d12(), "D3D12SerializeVersionedRootSignature"));
-    ID3D12VersionedRootSignatureDeserializer* reader = nullptr;
-    const D3D12_VERSIONED_ROOT_SIGNATURE_DESC* given = nullptr;
-    if (!read || !write || root.layout_pc_blob.empty() ||
-        read(root.layout_pc_blob.data(), root.layout_pc_blob.size(), __uuidof(ID3D12VersionedRootSignatureDeserializer),
-             reinterpret_cast<void**>(&reader)) != 0 ||
-        !reader) {
-        why = "the PC form of its root signature cannot be read again";
-        return nullptr;
-    }
-    if (reader->GetRootSignatureDescAtVersion(D3D_ROOT_SIGNATURE_VERSION_1_1, &given) != 0 || !given) {
-        reader->Release();
-        why = "the PC form of its root signature cannot be read again";
-        return nullptr;
-    }
-    D3D12_VERSIONED_ROOT_SIGNATURE_DESC with = *given;
-    std::vector<D3D12_STATIC_SAMPLER_DESC> all(given->Desc_1_1.pStaticSamplers,
-                                               given->Desc_1_1.pStaticSamplers + given->Desc_1_1.NumStaticSamplers);
-    all.insert(all.end(), samplers.begin(), samplers.end());
-    with.Desc_1_1.NumStaticSamplers = static_cast<UINT>(all.size());
-    with.Desc_1_1.pStaticSamplers = all.data();
-    ID3DBlob* blob = nullptr;
-    ID3DBlob* error = nullptr;
-    HRESULT hr = write(&with, &blob, &error);
-    ID3D12RootSignature* made = nullptr;
-    if (hr == 0 && blob) {
-        hr = device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(),
-                                         __uuidof(ID3D12RootSignature), reinterpret_cast<void**>(&made));
-        windows_check::root_signature(made, blob->GetBufferPointer(), blob->GetBufferSize(), hr, true);
-    }
-    if (blob) {
-        blob->Release();
-    }
-    if (error) {
-        error->Release();
-    }
-    reader->Release();
-    if (hr != 0 || !made) {
-        why = text("the PC device refused its root signature with the samplers (0x%08lx)", static_cast<unsigned long>(hr));
-        return nullptr;
-    }
-    AcquireSRWLockExclusive(&g_pc_lock);
-    RootWithSamplers& entry = g_roots_with_samplers[key];
-    if (entry.made) {
-        made->Release();  // another thread made the same one meanwhile
-        made = entry.made;
-    } else {
-        entry.base = static_cast<ID3D12RootSignature*>(root.pc);
-        entry.base->AddRef();
-        entry.made = made;
-    }
-    made->AddRef();
-    ReleaseSRWLockExclusive(&g_pc_lock);
-    return made;
-}
-
-// The reason there is no PC pipeline, or empty with kept.pc set.
-std::string try_make(Kept& kept) {
-    using namespace whiwhi::weave;
-    // Which pieces there are: only a pipeline of exactly a pixel and a vertex program is read.
-    std::string shape;
-    for (std::size_t i = 0; i < kept.pieces.size(); ++i) {
-        shape += !kept.pieces[i] ? '-' : kept.code_aligned[i] ? 'C' : 'n';
-    }
-    while (!shape.empty() && shape.back() == '-') {
-        shape.pop_back();
-    }
-    if (shape != "nnCnCn") {
-        return "pieces: " + shape + " (read so far: nnCnCn, a pixel and a vertex program)";
-    }
-    Wrap* const root = kept.root_signature;
-    if (!root || root->layout_shape.empty() || !root->pc) {
-        return "its root signature is not one the program's own code created here";
-    }
-    Fixed fixed;
-    std::string why = read_fixed(*kept.pieces[0], fixed);
-    if (!why.empty()) {
-        return "fixed state: " + why;
-    }
-    auto written = std::make_shared<Written>();
-    why = read_layout(*kept.pieces[1], written->layout);
-    if (!why.empty()) {
-        // The first few pieces of another form are written as words (a description of the program's, not its
-        // code), so that the form can be read.
-        static std::atomic<int> shown{0};
-        if (measuring() && shown.fetch_add(1) < 3) {
-            const std::vector<std::uint8_t>& piece = *kept.pieces[1];
-            std::string words;
-            for (std::size_t at = 0; at + 4 <= piece.size() && at < 0x140; at += 4) {
-                words += text("%s%08x", at % 32 == 0 ? "\n[d3d12_xs] [first way]     " : " ", word_at(piece, at));
-            }
-            logf("[first way] an input layout piece of another form (%zu bytes; %s), as words:%s\n", piece.size(),
-                 why.c_str(), words.c_str());
-        }
-        return "input layout: " + why;
-    }
-    // Where the samplers a program brings in its code are named: a sampler space of its own for each stage, past the
-    // program's parameters (program_layout_signature gives its fixed samplers space 1024).
-    const unsigned vertex_space = static_cast<unsigned>(root->layout_shape.size()) + 1, pixel_space = vertex_space + 1;
-
-    // The vertex program: its inputs are the layout's elements (fetched by the PC's input stage) and the vertex
-    // number; its outputs the position and one register for each parameter it exports.
-    PcVertexFetch fetch;
-    fetch.table_register = 0;
-    fetch.first_vertex_register = 2;
-    Signature vertex_in, vertex_out, pixel_in, pixel_out;
-    vertex_in.found = vertex_out.found = pixel_in.found = pixel_out.found = true;
-    for (std::size_t i = 0; i < written->layout.elements.size(); ++i) {
-        const D3D12_INPUT_ELEMENT_DESC& e = written->layout.elements[i];
-        const ElementFormat* format = element_format(static_cast<unsigned>(e.Format));
-        if (!format) {
-            return text("input layout: an element of public format %u, which is not carried yet",
-                        static_cast<unsigned>(e.Format));
-        }
-        vertex_in.elements.push_back(element_of(written->layout.names[i].c_str(), e.SemanticIndex, 0, format->type,
-                                                static_cast<unsigned>(i), (1u << format->components) - 1u));
-        PcVertexFetchElement f;
-        f.buffer = e.InputSlot;
-        f.byte_offset = e.AlignedByteOffset;
-        f.components = format->components;
-        f.words = format->words;
-        f.input_register = static_cast<unsigned>(i);
-        fetch.elements.push_back(f);
-    }
-    const unsigned vertex_id_register = static_cast<unsigned>(written->layout.elements.size());
-    vertex_in.elements.push_back(element_of("SV_VertexID", 0, 6, 1, vertex_id_register, 1));
-
-    const WrittenKey vertex_key{kept.pieces[4].get(), kept.pieces[5].get(), kept.pieces[1].get(), vertex_space, 0, 1};
-    const WrittenKey pixel_key{kept.pieces[2].get(), kept.pieces[3].get(), nullptr, pixel_space,
-                               fixed.attributes | fixed.flat << 8, fixed.targets};
-    AcquireSRWLockShared(&g_pc_lock);
-    const auto have_vertex = g_pc_written.find(vertex_key);
-    const auto have_pixel = g_pc_written.find(pixel_key);
-    if (have_vertex != g_pc_written.end()) {
-        written->vertex = have_vertex->second;
-    }
-    if (have_pixel != g_pc_written.end()) {
-        written->pixel = have_pixel->second;
-    }
-    ReleaseSRWLockShared(&g_pc_lock);
-    unsigned fresh = 0;
-    const bool fresh_vertex = !written->vertex, fresh_pixel = !written->pixel;
-
-    if (!written->vertex) {
-        PcShader refused;
-        DecodedShader decoded;
-        ModuleTables tables;
-        why = decode_piece(*kept.pieces[4], decoded);
-        if (why.empty()) {
-            why = read_note(*kept.pieces[5], tables);
-            if (!why.empty()) {
-                why = "its note: " + why;
-            }
-        }
-        if (why.empty()) {
-            // One output register for each parameter the program exports (targets 32 and up), after the position.
-            const ProgramShape program = shape_of(decoded);
-            unsigned parameters = 0;
-            for (unsigned k = 0; k < 32; ++k) {
-                if (program.export_targets >> (32 + k) & 1) {
-                    parameters = k + 1;
-                }
-            }
-            vertex_out.elements.push_back(element_of("SV_Position", 0, 1, 3, 0, 0xf));
-            for (unsigned k = 0; k < parameters; ++k) {
-                vertex_out.elements.push_back(element_of("TEXCOORD", k, 0, 3, 1 + k, 0xf));
-            }
-            PcShaderInput input;
-            input.stage = PcStage::kVertex;
-            input.program = &decoded;
-            input.tables = &tables;
-            input.inputs = &vertex_in;
-            input.outputs = &vertex_out;
-            input.fetch = &fetch;
-            input.code_sampler_space = vertex_space;
-            written->vertex = std::make_shared<const PcShader>(write_pc_shader(input));
-        } else {
-            refused.reason = why;
-            written->vertex = std::make_shared<const PcShader>(std::move(refused));
-        }
-        ++fresh;
-    }
-    if (!written->pixel) {
-        PcShader refused;
-        DecodedShader decoded;
-        ModuleTables tables;
-        why = decode_piece(*kept.pieces[2], decoded);
-        if (why.empty()) {
-            why = read_note(*kept.pieces[3], tables);
-            if (!why.empty()) {
-                why = "its note: " + why;
-            }
-        }
-        if (why.empty()) {
-            // Attribute n is the vertex program's parameter n (the fixed state says so for every attribute).
-            pixel_in.elements.push_back(element_of("SV_Position", 0, 1, 3, 0, 0xf));
-            for (unsigned k = 0; k < fixed.attributes; ++k) {
-                pixel_in.elements.push_back(element_of("TEXCOORD", k, 0, 3, 1 + k, 0xf));
-            }
-            for (unsigned t = 0; t < fixed.targets; ++t) {
-                pixel_out.elements.push_back(element_of("SV_Target", t, 64, 3, t, 0xf));
-            }
-            PcShaderInput input;
-            input.stage = PcStage::kPixel;
-            input.program = &decoded;
-            input.tables = &tables;
-            input.inputs = &pixel_in;
-            input.outputs = &pixel_out;
-            input.code_sampler_space = pixel_space;
-            input.flat_attributes = fixed.flat;
-            written->pixel = std::make_shared<const PcShader>(write_pc_shader(input));
-        } else {
-            refused.reason = why;
-            written->pixel = std::make_shared<const PcShader>(std::move(refused));
-        }
-        ++fresh;
-    }
-    AcquireSRWLockExclusive(&g_pc_lock);
-    g_pc_written.emplace(vertex_key, written->vertex);
-    g_pc_written.emplace(pixel_key, written->pixel);
-    g_pc_shaders_written += fresh;
-    g_pc_shaders_reused += 2 - fresh;
-    ReleaseSRWLockExclusive(&g_pc_lock);
-    if (measuring()) {
-        kept.pc_sampler_note = note_code_samplers(kept, *written, *root, fresh_vertex, fresh_pixel);
-    }
-    if (!written->vertex->ok) {
-        return "vertex program: " + written->vertex->reason;
-    }
-    if (!written->pixel->ok) {
-        return "pixel program: " + written->pixel->reason;
-    }
-    // A typed read is converted by the chip's format the instruction names: it has to be the layout's.
-    for (const PcFetched& read : written->vertex->fetched) {
-        if (!read.typed || read.input_register >= written->layout.elements.size()) {
-            continue;
-        }
-        const unsigned format = static_cast<unsigned>(written->layout.elements[read.input_register].Format);
-        const ElementFormat* known = element_format(format);
-        if (!known || known->chip != read.data_format) {
-            return text("vertex program: a typed read with the chip's format %u of an element whose public format is %u",
-                        read.data_format, format);
-        }
-    }
-    why = bindings_against_signature(root, *written->vertex);
-    if (why.empty()) {
-        why = bindings_against_signature(root, *written->pixel);
-    }
-    if (!why.empty()) {
-        return "against the root signature: " + why;
-    }
-
-    if (!g_device) {
-        return "no PC device";
-    }
-    ID3D12Device2* device = nullptr;
-    HRESULT hr = static_cast<IUnknown*>(g_device->pc)->QueryInterface(__uuidof(ID3D12Device2),
-                                                                       reinterpret_cast<void**>(&device));
-    if (hr != 0 || !device) {
-        return "no PC device";
-    }
-    // The samplers the two programs bring in their code, as fixed samplers of the pipeline's own PC root signature.
-    std::vector<D3D12_STATIC_SAMPLER_DESC> samplers;
-    const struct {
-        const PcShader* shader;
-        unsigned space;
-        D3D12_SHADER_VISIBILITY sees;
-    } sides[] = {{written->vertex.get(), vertex_space, D3D12_SHADER_VISIBILITY_VERTEX},
-                 {written->pixel.get(), pixel_space, D3D12_SHADER_VISIBILITY_PIXEL}};
-    for (const auto& side : sides) {
-        std::set<std::int32_t> placed;
-        for (const PcCodeSampler& s : side.shader->code_samplers) {
-            if (s.pc_register < 0 || !placed.insert(s.pc_register).second) {
-                continue;
-            }
-            D3D12_STATIC_SAMPLER_DESC desc{};
-            why = read_code_sampler(s.words, desc);
-            if (!why.empty()) {
-                device->Release();
-                return "a sampler its program brings in its code: " + why;
-            }
-            desc.ShaderRegister = static_cast<UINT>(s.pc_register);
-            desc.RegisterSpace = side.space;
-            desc.ShaderVisibility = side.sees;
-            samplers.push_back(desc);
-        }
-    }
-    ID3D12RootSignature* own_root = nullptr;
-    if (!samplers.empty()) {
-        own_root = root_with_samplers(*root, samplers, device, why);
-        if (!own_root) {
-            device->Release();
-            return why;
-        }
-    }
-
-    Stream stream;
-    stream.root.value = own_root ? own_root : static_cast<ID3D12RootSignature*>(root->pc);
-    stream.vertex.value = {written->vertex->container.data(), written->vertex->container.size()};
-    stream.pixel.value = {written->pixel->container.data(), written->pixel->container.size()};
-    stream.blend.value = fixed.blend;
-    stream.sample_mask.value = 0xffffffffu;
-    stream.raster.value = fixed.raster;
-    stream.depth.value = fixed.depth;
-    stream.layout.value = {written->layout.elements.empty() ? nullptr : written->layout.elements.data(),
-                           static_cast<UINT>(written->layout.elements.size())};
-    stream.topology.value = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
-    stream.targets.value.NumRenderTargets = fixed.targets;
-    for (unsigned t = 0; t < fixed.targets; ++t) {
-        stream.targets.value.RTFormats[t] = fixed.formats[t];
-    }
-    stream.samples.value = {1, 0};
-    std::vector<std::uint8_t> copy(sizeof(stream));
-    std::memcpy(copy.data(), &stream, sizeof(stream));
-
-    const D3D12_PIPELINE_STATE_STREAM_DESC description = {copy.size(), copy.data()};
-    ID3D12PipelineState* state = nullptr;
-    LARGE_INTEGER inside;
-    QueryPerformanceCounter(&inside);
-    hr = device->CreatePipelineState(&description, __uuidof(ID3D12PipelineState), reinterpret_cast<void**>(&state));
-    flow::device_us += static_cast<unsigned long long>(flow::microseconds_since(inside));
-    windows_check::stream(copy, hr);
-    device->Release();
-    if (hr != 0 || !state) {
-        if (own_root) {
-            own_root->Release();
-        }
-        return text("the PC device refused the pipeline (0x%08lx)", static_cast<unsigned long>(hr));
-    }
-    kept.pc = state;
-    kept.pc_root = own_root;
-    kept.pc_stream = std::move(copy);
-    kept.pc_shaders = written;
-    kept.stored_root = root;
-    kept.pc_vertices = !written->layout.elements.empty();
-    // For the rectangle draws: the stream kept so that the rectangle form of this pipeline can be made.
-    rectangles::remember(state, kept.pc_stream, written, written->vertex->container.data(),
-                         written->vertex->container.size());
-    return std::string();
-}
-
-// The settings a slot 55 record carries, checked to be the public structure's before they are handed to the PC
-// device (old map, not re-read: a kind word, then the public D3D12 structure).
-bool public_rasteriser(const D3D12_RASTERIZER_DESC& r) {
-    return (r.FillMode == 2 || r.FillMode == 3) && r.CullMode >= 1 && r.CullMode <= 3 &&
-           static_cast<unsigned>(r.FrontCounterClockwise) <= 1 && static_cast<unsigned>(r.DepthClipEnable) <= 1 &&
-           static_cast<unsigned>(r.MultisampleEnable) <= 1 && static_cast<unsigned>(r.AntialiasedLineEnable) <= 1 &&
-           r.ForcedSampleCount <= 16 && static_cast<unsigned>(r.ConservativeRaster) <= 1;
-}
-
-bool public_blend(const D3D12_BLEND_DESC& b) {
-    if (static_cast<unsigned>(b.AlphaToCoverageEnable) > 1 || static_cast<unsigned>(b.IndependentBlendEnable) > 1) {
-        return false;
-    }
-    for (const D3D12_RENDER_TARGET_BLEND_DESC& t : b.RenderTarget) {
-        const auto factor = [](unsigned f) { return f >= 1 && f <= 19; };
-        const auto operation = [](unsigned o) { return o >= 1 && o <= 5; };
-        if (static_cast<unsigned>(t.BlendEnable) > 1 || static_cast<unsigned>(t.LogicOpEnable) > 1 ||
-            !factor(t.SrcBlend) || !factor(t.DestBlend) || !operation(t.BlendOp) || !factor(t.SrcBlendAlpha) ||
-            !factor(t.DestBlendAlpha) || !operation(t.BlendOpAlpha) || static_cast<unsigned>(t.LogicOp) > 15 ||
-            t.RenderTargetWriteMask > 0xf) {
-            return false;
-        }
-    }
-    return true;
-}
-
-std::string try_variant(Kept& kept) {
-    constexpr std::size_t kRecord = 0x14c;
-    // The stored pipeline's own PC pieces.
-    std::vector<std::uint8_t> copy;
-    std::shared_ptr<const void> shaders;
-    ID3D12RootSignature* own_root = nullptr;
-    Wrap* stored_root = nullptr;
-    bool vertices = false;
-    AcquireSRWLockShared(&g_lock);
-    const auto base = g_kept.find(kept.base);
-    if (base != g_kept.end() && base->second->pc) {
-        copy = base->second->pc_stream;
-        shaders = base->second->pc_shaders;
-        own_root = base->second->pc_root;
-        stored_root = base->second->stored_root;
-        vertices = base->second->pc_vertices;
-        if (own_root) {
-            own_root->AddRef();
-        }
-    }
-    ReleaseSRWLockShared(&g_lock);
-    if (copy.size() != sizeof(Stream)) {
-        return "its stored pipeline has no PC pipeline";
-    }
-    const auto fail = [&own_root](std::string why) {
-        if (own_root) {
-            own_root->Release();
-        }
-        return why;
-    };
-    Stream stream;
-    std::memcpy(static_cast<void*>(&stream), copy.data(), sizeof(stream));
-    const std::vector<std::uint8_t>& records = *kept.description;
-    for (unsigned r = 0; r < kept.records; ++r) {
-        const std::uint8_t* record = records.data() + r * kRecord;
-        unsigned kind = 0;
-        std::memcpy(&kind, record, 4);
-        if (kind == 1) {
-            D3D12_RASTERIZER_DESC raster;
-            std::memcpy(&raster, record + 4, sizeof(raster));
-            if (!public_rasteriser(raster)) {
-                return fail("a rasteriser record whose values are not the public structure's");
-            }
-            stream.raster.value = raster;
-        } else if (kind == 2) {
-            D3D12_BLEND_DESC blend;
-            std::memcpy(&blend, record + 4, sizeof(blend));
-            if (!public_blend(blend)) {
-                return fail("a blend record whose values are not the public structure's");
-            }
-            stream.blend.value = blend;
-        } else {
-            return fail(text("a record of kind %u, which is not read", kind));
-        }
-    }
-    std::memcpy(copy.data(), &stream, sizeof(stream));
-    ID3D12Device2* device = nullptr;
-    HRESULT hr = static_cast<IUnknown*>(g_device->pc)->QueryInterface(__uuidof(ID3D12Device2),
-                                                                       reinterpret_cast<void**>(&device));
-    if (hr != 0 || !device) {
-        return fail("no PC device");
-    }
-    const D3D12_PIPELINE_STATE_STREAM_DESC description = {copy.size(), copy.data()};
-    ID3D12PipelineState* state = nullptr;
-    LARGE_INTEGER inside;
-    QueryPerformanceCounter(&inside);
-    hr = device->CreatePipelineState(&description, __uuidof(ID3D12PipelineState), reinterpret_cast<void**>(&state));
-    flow::device_us += static_cast<unsigned long long>(flow::microseconds_since(inside));
-    windows_check::stream(copy, hr);
-    device->Release();
-    if (hr != 0 || !state) {
-        return fail(text("the PC device refused the variant (0x%08lx)", static_cast<unsigned long>(hr)));
-    }
-    kept.pc = state;
-    kept.pc_root = own_root;
-    kept.pc_stream = std::move(copy);
-    kept.pc_shaders = shaders;
-    kept.stored_root = stored_root;
-    kept.pc_vertices = vertices;
-    rectangles::remember(state, kept.pc_stream, shaders, static_cast<const std::uint8_t*>(stream.vertex.value.pShaderBytecode),
-                         stream.vertex.value.BytecodeLength);
-    return std::string();
-}
-
 }  // namespace
-
-// Device slot 55 with the first way on: the PC pipeline of a variant - the stored pipeline's own stream with the
-// records' settings in place of its own, made when the program asks.
-void make_variant(Kept& kept) {
-    std::string reason = try_variant(kept);
-    kept.pc_reason = reason;
-    AcquireSRWLockExclusive(&g_lock);
-    if (reason.empty()) {
-        ++g_variants_made;
-    } else if (g_variant_reasons.size() < 100 || g_variant_reasons.find(reason) != g_variant_reasons.end()) {
-        ++g_variant_reasons[reason];
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-void pc_picture(const char* why) {
-    AcquireSRWLockShared(&g_pc_lock);
-    std::vector<std::pair<unsigned long long, std::string>> reasons;
-    for (const auto& r : g_pc_reasons) {
-        reasons.emplace_back(r.second, r.first);
-    }
-    const unsigned long long asked = g_pc_asked, made = g_pc_made, written = g_pc_shaders_written,
-                             reused = g_pc_shaders_reused;
-    ReleaseSRWLockShared(&g_pc_lock);
-    std::sort(reasons.begin(), reasons.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-    logf("[first way] %s: PC pipelines from finished code - asked %llu, made %llu, kept without one %llu (%zu "
-         "different reasons); programs written or refused %llu, taken again %llu\n",
-         why, asked, made, asked - made, reasons.size(), written, reused);
-    for (std::size_t i = 0; i < reasons.size() && i < 40; ++i) {
-        logf("[first way]   %llu x %s\n", reasons[i].first, reasons[i].second.c_str());
-    }
-    if (!measuring()) {
-        return;
-    }
-    // The samplers programs put together themselves (Temp sampler_flow.md).
-    const auto sorted = [](const std::map<std::string, unsigned long long>& from) {
-        std::vector<std::pair<unsigned long long, std::string>> out;
-        for (const auto& item : from) {
-            out.emplace_back(item.second, item.first);
-        }
-        std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        return out;
-    };
-    AcquireSRWLockShared(&g_pc_lock);
-    const auto by_program = sorted(g_code_sampler_programs);
-    const auto by_pipeline_map = g_code_sampler_pipelines;
-    const auto against = sorted(g_fixed_against_root);
-    ReleaseSRWLockShared(&g_pc_lock);
-    logf("[first way] %s: samplers that programs put together themselves - %zu different (by what wrote each of the "
-         "four words: w a one-word constant, l / h the halves of a two-word constant, o another instruction, s "
-         "several, i the starting value)\n",
-         why, by_program.size());
-    for (std::size_t i = 0; i < by_program.size() && i < 40; ++i) {
-        const auto pipelines = by_pipeline_map.find(by_program[i].second);
-        logf("[first way]   %llu program(s), %llu pipeline(s): %s\n", by_program[i].first,
-             pipelines == by_pipeline_map.end() ? 0ull : pipelines->second, by_program[i].second.c_str());
-    }
-    for (std::size_t i = 0; i < against.size() && i < 30; ++i) {
-        logf("[first way]   %llu pipeline side(s): %s\n", against[i].first, against[i].second.c_str());
-    }
-}
 
 // Device slot 67: a compute pipeline from finished code (ExCorvus, 2026-12-02: "let's let the compute pipelines
 // in"). The program hands a calculating shader of its own as four pieces: two small ones (28 and 20 bytes), the code,
@@ -10902,33 +4610,12 @@ HRESULT __stdcall slot67_door(Wrap* self, const void* description, const GUID*, 
     return made ? 0 : static_cast<HRESULT>(0x8000000AL);  // E_PENDING
 }
 
-void make_pc(Kept& kept) {
-    std::string reason = try_make(kept);
-    kept.pc_reason = reason;
-    AcquireSRWLockExclusive(&g_pc_lock);
-    const unsigned long long asked = ++g_pc_asked;
-    if (reason.empty()) {
-        ++g_pc_made;
-    } else {
-        if (g_pc_reasons.size() >= 400 && g_pc_reasons.find(reason) == g_pc_reasons.end()) {
-            reason = "more kinds of reason than are kept";
-        }
-        ++g_pc_reasons[reason];
-    }
-    ReleaseSRWLockExclusive(&g_pc_lock);
-    if ((asked & (asked - 1)) == 0 && asked >= 256) {
-        pc_picture("so far");
-    }
-}
-
 }  // namespace first_way
 
 HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const GUID* riid, void** out, void*, void*,
                                            void*, void*, void*) {
     static std::atomic<unsigned long long> asked{0}, made{0}, held{0}, unread{0};
     const unsigned long long n = ++asked;
-    const flow::Timer timer;
-    lighting_map::note(86, _ReturnAddress());
     // Where in the stream each shader is named (its pointer and length), so that the request is keyed by the
     // shader's contents rather than by where the program keeps it.
     std::vector<std::pair<std::size_t, unsigned long long>> shader_named_at;
@@ -10999,18 +4686,6 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
                     !can_read(code.pShaderBytecode, static_cast<std::size_t>(code.BytecodeLength))) {
                     reason = std::string(stage) + " shader: its bytes cannot be read";
                     break;
-                }
-                if (vertex || pixel) {
-                    code_place::count(86, vertex ? "vertex container" : "pixel container", code.pShaderBytecode);
-                    record_shader_against_signature(game_signature,
-                                                    static_cast<const std::uint8_t*>(code.pShaderBytecode),
-                                                    static_cast<std::uint32_t>(code.BytecodeLength), vertex);
-                    check_shader_tables(game_signature, static_cast<const std::uint8_t*>(code.pShaderBytecode),
-                                        static_cast<std::uint32_t>(code.BytecodeLength), vertex);
-                }
-                if (measuring()) {
-                    shader_named_at.emplace_back(
-                        at + payload_at, flow::hash(code.pShaderBytecode, static_cast<std::size_t>(code.BytecodeLength)));
                 }
                 // The stage stays in the stream as the program gave it: the PC device reads it during its call.
                 named.push_back({code.pShaderBytecode, static_cast<unsigned long long>(code.BytecodeLength)});
@@ -11083,8 +4758,6 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
             QueryPerformanceCounter(&inside);
             hr = device->CreatePipelineState(&pc_desc, __uuidof(ID3D12PipelineState),
                                              reinterpret_cast<void**>(&state));
-            flow::device_us += static_cast<unsigned long long>(flow::microseconds_since(inside));
-            windows_check::stream(copy, hr);
             if (hr == 0 && state) {
                 *out = wrap_kind(state, kPipeline);
                 // A triangle pipeline can be drawn with the console's rectangle list: its stream is kept for the
@@ -11127,42 +4800,8 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
         }
         (void)named;
         note_pipeline_refusal(reason);
-        if (video_look::on()) {
-            // The request by the prints of its shaders (already taken above) and its size: the same request asked
-            // again has the same print.
-            unsigned long long print = 1469598103934665603ull ^ size;
-            for (const auto& named_at : shader_named_at) {
-                print = (print ^ named_at.second) * 1099511628211ull;
-                print = (print ^ named_at.first) * 1099511628211ull;
-            }
-            video_look::refused(print, size, types.c_str(), reason.c_str());
-        }
     }
-    want(returns_to, "7 pipelines | slot 86, a pipeline from a stream | %s%s",
-         is_held ? "not made, the PC device's answer given: " : hr == 0 ? "made through the door" : "not answered: ",
-         reason.c_str());
     if (readable) {
-        note_ray_census(std::vector<std::uint8_t>(stream, stream + static_cast<std::size_t>(size)),
-                        reason.empty() ? std::string("made") : "not made: " + reason);
-    }
-    if (measuring()) {
-        // The request by its contents: the stream as the program gave it, each shader named by its bytes.
-        unsigned long long key = 1469598103934665603ull;
-        if (!copy.empty()) {
-            std::vector<std::uint8_t> keyed(stream, stream + static_cast<std::size_t>(size));
-            for (const auto& [at, contents] : shader_named_at) {
-                if (at + 16 <= keyed.size()) {
-                    std::memset(keyed.data() + at, 0, 16);
-                    std::memcpy(keyed.data() + at, &contents, sizeof(contents));
-                }
-            }
-            key = flow::hash(keyed.data(), keyed.size());
-        }
-        if (is_held) {
-            flow::done(1, timer, key, game_signature, hr, false, false);
-        } else {
-            flow::done(1, timer, key, game_signature, hr, out && *out);
-        }
     }
     if (is_held) {
         const unsigned long long h = ++held;
@@ -11260,9 +4899,6 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
     AcquireSRWLockExclusive(&g_heaps_lock);
     g_heaps.push_back(range);
     ReleaseSRWLockExclusive(&g_heaps_lock);
-    want(_ReturnAddress(), "4 device | slot 14, descriptor heap type %u, %u descriptors, flags 0x%x | made: the PC "
-                           "heap and the program's memory for it, %u bytes a descriptor",
-         static_cast<unsigned>(desc->Type), desc->NumDescriptors, static_cast<unsigned>(desc->Flags), step);
     *out = wrapped;
     return 0;
 }
@@ -11755,28 +5391,6 @@ void report_last_frames() {
     ReleaseSRWLockShared(&g_frame_ring_lock);
 }
 
-void frame_ledger(const char* what, void* returns_to, unsigned a, unsigned b, unsigned c, unsigned long long in,
-                  unsigned long long out, long long held_us) {
-    if (!measuring()) {
-        return;
-    }
-    const long long at = g_clock.frequency ? clock_now_us() : -1;
-    {
-        AcquireSRWLockExclusive(&g_frame_ring_lock);
-        FrameRingLine& l = g_frame_ring[g_frame_ring_next++ % kFrameRing];
-        l.seconds = flow::run_seconds();
-        std::snprintf(l.text, sizeof(l.text), "frame clock %lld us, thread %lu, %s, returns to %p, %u %u 0x%x, in 0x%llx, "
-                      "out 0x%llx, held %lld us", at, GetCurrentThreadId(), what, returns_to, a, b, c, in, out, held_us);
-        ReleaseSRWLockExclusive(&g_frame_ring_lock);
-    }
-    static std::atomic<int> lines{0};
-    if (lines.fetch_add(1) >= kFrameLedgerLines) {
-        return;
-    }
-    logf("[frames] %lld us, thread %lu, %s, returns to %p, %u %u 0x%x, in 0x%llx, out 0x%llx, held %lld us\n", at,
-         GetCurrentThreadId(), what, returns_to, a, b, c, in, out, held_us);
-}
-
 // Starts the screen's beat on Windows' output of the screen the program's picture goes to: the output the program
 // names, else the main screen's, with Windows' refresh rate for that screen.
 void start_screen_beat(Wrap* device, void* named_output, unsigned interval_us) {
@@ -11865,9 +5479,6 @@ HRESULT __stdcall w_set_frame_interval(Wrap* self, void* output, void* length_us
     if (first) {
         start_screen_beat(self, output, length);
     }
-    frame_ledger("interval", _ReturnAddress(), length, static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(period)),
-                 static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(flags)),
-                 static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(output)), 0, 0);
     return 0;
 }
 
@@ -11886,8 +5497,6 @@ HRESULT __stdcall w_schedule_frame_event(Wrap*, void* type_arg, void* offset_arg
     logf("ScheduleFrameEventX: event type %u at %u microseconds into the interval, fence 0x%llx, flags 0x%x\n",
          type, offset, static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(fence)),
          static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(flags)));
-    frame_ledger("schedule", _ReturnAddress(), type, offset, static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(flags)),
-                 static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(fence)), 0, 0);
     return 0;
 }
 
@@ -11935,7 +5544,6 @@ HRESULT __stdcall w_device_slot81(Wrap*, void* token_arg, void* types_arg, unsig
         logf("device slot 81 (frame statistics, returns to %p): types 0x%x, room for %u - answered with the times "
              "Windows measured (present, and display when the swap chain reported it)\n", returns_to, types, room);
     });
-    frame_ledger("statistics", returns_to, types, room, written, token, t.shown_qpc ? 2 : (written ? 1 : 0), 0);
     return written ? 0 : 1;  // S_OK, or S_FALSE: nothing measured for this frame yet
 }
 
@@ -12047,7 +5655,6 @@ HRESULT __stdcall w_wait_frame_event(Wrap*, void* type_arg, void* timeout_arg, v
         timed_out = true;
     }
     if (timed_out) {
-        rhythm::note_wait(clock_now_us() - now);
         static std::once_flag once;
         std::call_once(once, [] {
             logf("WaitFrameEventX: a wait ran out of time; answered the Windows wait-timed-out failure (what "
@@ -12057,9 +5664,7 @@ HRESULT __stdcall w_wait_frame_event(Wrap*, void* type_arg, void* timeout_arg, v
     }
     if (!(flags & 2u)) {
         sleep_until_us(when);
-        rhythm::note_wait(clock_now_us() - now);
     } else {
-        rhythm::note_wait(0);
     }
     AcquireSRWLockExclusive(&g_clock.lock);
     if (frame + 1 > g_clock.handed_out[type]) {
@@ -12067,7 +5672,6 @@ HRESULT __stdcall w_wait_frame_event(Wrap*, void* type_arg, void* timeout_arg, v
     }
     ReleaseSRWLockExclusive(&g_clock.lock);
     *token = frame + 1;
-    frame_ledger("wait", returns_to, type, timeout_ms, flags, token_in, frame + 1, clock_now_us() - now);
     return 0;
 }
 
@@ -12235,66 +5839,6 @@ ID3D12Device13* pc_device13(Wrap* device) {
     return cached;
 }
 
-// A measuring note: a new part of the program's memory is about to be opened on the PC device (span_heap opens one
-// whenever no part it keeps holds the whole range, so its pages may already lie in another part). Raw facts only: the
-// range, the thread (in hexadecimal, as vkd3d writes it, so that the fork's lines about the same take-over can be
-// matched), which of the program's calls asked (span_asker) or else the first return address on this thread's stack
-// that lies in the program's image, Windows' own words for the first page, and whether the program's page record names
-// that page. Every part whose first page Windows does not call committed is noted (up to 32), and the first 8 others.
-void note_new_part(unsigned long long address, unsigned long long bytes, unsigned long long base,
-                   unsigned long long span_bytes) {
-    MEMORY_BASIC_INFORMATION info{};
-    const bool known = VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof(info)) == sizeof(info);
-    static std::atomic<int> committed_parts{0}, other_parts{0};
-    if (known && info.State == MEM_COMMIT ? committed_parts.fetch_add(1) >= 8 : other_parts.fetch_add(1) >= 32) {
-        return;
-    }
-    const unsigned long long image = program_image::g_base.load();
-    char asker[200];
-    const span_asker::Tag tag = span_asker::t_tag;
-    if (tag.entry) {
-        if (program_image::holds(tag.returns_to)) {
-            std::snprintf(asker, sizeof(asker), "asked in %s, which returns to image+0x%llx", tag.entry,
-                          reinterpret_cast<unsigned long long>(tag.returns_to) - image);
-        } else {
-            std::snprintf(asker, sizeof(asker), "asked in %s, which returns to %p (not in the program's image)",
-                          tag.entry, tag.returns_to);
-        }
-    } else {
-        std::snprintf(asker, sizeof(asker),
-                      "no call of the program noted on this thread, and no frame in the program's image");
-        void* frames[16] = {};
-        const USHORT count = RtlCaptureStackBackTrace(0, 16, frames, nullptr);
-        for (USHORT i = 0; i < count; ++i) {
-            if (program_image::holds(frames[i])) {
-                std::snprintf(asker, sizeof(asker),
-                              "no call of the program noted on this thread; the first frame in the program's image "
-                              "returns to image+0x%llx",
-                              reinterpret_cast<unsigned long long>(frames[i]) - image);
-                break;
-            }
-        }
-    }
-    unsigned int pool_page = 0;
-    char record[64];
-    if (whiwhi_d3d12_view_page(address, &pool_page)) {
-        std::snprintf(record, sizeof(record), "yes (pool page %u)", pool_page);
-    } else {
-        std::snprintf(record, sizeof(record), "no");
-    }
-    char windows[160];
-    if (known) {
-        std::snprintf(windows, sizeof(windows), "state 0x%lx, type 0x%lx, protect 0x%lx, allocation from %p",
-                      info.State, info.Type, info.Protect, info.AllocationBase);
-    } else {
-        std::snprintf(windows, sizeof(windows), "nothing (VirtualQuery answered no)");
-    }
-    logf("[spans] a new part of the program's memory is opened on the PC device: %llu bytes at 0x%llx (as a part "
-         "from 0x%llx, %llu bytes), thread 0x%lx; %s; Windows says of its first page: %s; the page record names its "
-         "first page: %s\n",
-         bytes, address, base, span_bytes, GetCurrentThreadId(), asker, windows, record);
-}
-
 // The page record as the answer for bytes named in the view for the graphics side only (defined with the record,
 // at queue slot 31 below). place() marks the pages as lying under something placed through the record unless
 // `marking` is false; then mark() does it once the thing really lies there (a texture, after the fork has made it).
@@ -12408,9 +5952,6 @@ ID3D12Heap* span_heap(Wrap* device, unsigned long long address, unsigned long lo
             }
         }
     }
-    if (measuring()) {
-        note_new_part(address, bytes, base, span_bytes);
-    }
     ID3D12Heap* heap = nullptr;
     hr = device13->OpenExistingHeapFromAddress1(reinterpret_cast<void*>(base), span_bytes, __uuidof(ID3D12Heap),
                                                 reinterpret_cast<void**>(&heap));
@@ -12432,40 +5973,6 @@ ID3D12Heap* span_heap(Wrap* device, unsigned long long address, unsigned long lo
     ReleaseSRWLockExclusive(&g_spans_lock);
     offset = address - base;
     return heap;
-}
-
-// For the measuring notes: what kind of memory an address the program names lies in, as the weave knows it.
-const char* address_kind(unsigned long long address, unsigned long long bytes) {
-    bool opened = false;
-    AcquireSRWLockShared(&g_spans_lock);
-    for (const OpenedSpan& span : g_spans) {
-        if (address >= span.base && address + bytes <= span.base + span.bytes) {
-            opened = true;
-            break;
-        }
-    }
-    ReleaseSRWLockShared(&g_spans_lock);
-    if (opened) {
-        return "in the program's memory, a part already open on the PC device";
-    }
-    if (pool_open() && address >= reinterpret_cast<std::uintptr_t>(g_pool_address) &&
-        address + bytes <= reinterpret_cast<std::uintptr_t>(g_pool_address) + g_pool_bytes) {
-        return "in the program's page pool, open on the PC device";
-    }
-    unsigned int pool_page = 0;
-    if (whiwhi_d3d12_view_page(address, &pool_page)) {
-        return "in the view for the graphics side only, at a page the page record names";
-    }
-    MEMORY_BASIC_INFORMATION info{};
-    if (VirtualQuery(reinterpret_cast<const void*>(address), &info, sizeof(info)) == sizeof(info)) {
-        if (info.State == MEM_COMMIT && !(info.Protect & (PAGE_NOACCESS | PAGE_GUARD))) {
-            return "in the program's own readable memory, a part NOT open on the PC device";
-        }
-        if (info.State == MEM_RESERVE) {
-            return "in a reserved range with no memory behind it (no page record for it)";
-        }
-    }
-    return "at an address that is no memory of this process";
 }
 
 // The PC's address of bytes that lie in the program's memory. On the Windows console a buffer placed at an address
@@ -12541,7 +6048,6 @@ unsigned long long pc_address_of(Wrap* device, unsigned long long address, unsig
 // names (record_road; no run has shown constants there yet).
 void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC* description,
                                unsigned long long destination) {
-    const span_asker::Scope asker("device slot 17", _ReturnAddress());
     static std::atomic<unsigned long long> refused{0};
     D3D12_CONSTANT_BUFFER_VIEW_DESC pc{};
     const D3D12_CONSTANT_BUFFER_VIEW_DESC* given = nullptr;
@@ -12589,44 +6095,16 @@ void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC
             }
         }
     }
-    want(_ReturnAddress(), "4 device | slot 17, a constant-buffer view | handle %s; %s%s",
-         handle_place(destination).c_str(),
-         why[0] ? "not made: " : translated ? "made on the PC's address of the same bytes" : "handed on as given", why);
     if (why[0]) {
         const unsigned long long n = ++refused;
         if (n <= 4 || (n & (n - 1)) == 0) {
             logf("device slot 17: a constant-buffer view NOT made (time %llu): %s; its place is left as it is\n", n, why);
         }
-        if (writers::on()) {
-            writers::note_unanswered(destination, 17);
-        }
         return;
     }
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     static_cast<ID3D12Device*>(self->pc)->CreateConstantBufferView(given, at);
-    if (look::on()) {
-        look::Seen seen;
-        seen.source = "constants named at device slot 17";
-        if (description && description->BufferLocation) {
-            seen.kind = 3;
-            seen.address = description->BufferLocation;
-            seen.bytes = description->SizeInBytes;
-        } else {
-            seen.kind = 4;
-        }
-        look::note(at.ptr, seen);
-    }
-    if (writers::on() && description) {
-        char told[160];
-        std::snprintf(told, sizeof(told), "constants of %u bytes at the program's 0x%llx%s", description->SizeInBytes,
-                      static_cast<unsigned long long>(description->BufferLocation),
-                      translated ? "" : " (handed on as given)");
-        writers::tell(17, told, translated ? description->BufferLocation : 0, description->SizeInBytes);
-    }
     speak_slots(destination, 1, 17);
-    if (writers::on()) {
-        constants_measure::note(description, destination);
-    }
 }
 
 Wrap* wrap_kind(void* pc, int kind);
@@ -12695,36 +6173,6 @@ unsigned row_texture_pixel_bytes(DXGI_FORMAT f) {
     return b % 8 == 0 ? b / 8 : 0;
 }
 
-// A texture the program reads or writes in rows lies IN the program's memory, as on the console (ExCorvus,
-// 2026-11-28: the video's layers, written by the program frame after frame). The program lays out such a texture
-// as the texture layout library told it: row after row, nothing between the rows (xg_xs.cpp, the untiled layout).
-// Measured on this PC's driver (a probe, 2026-11-28): a one-channel texture in rows can be read straight from
-// memory the driver imports, with exactly those rows. So the PC texture is made on the program's memory at that
-// address by the fork (vkd3d_xbox_texture_on_memory), which asks the driver how it lays out the rows and refuses
-// the texture when they are not the program's rows. Only for a two-dimensional texture of one level and one slice,
-// not drawn into, that starts on a 4 KiB boundary; any other texture is answered as before, and the placement says
-// why (once for each reason and format).
-// An address whose pages the page record maps onto the pool (queue slot 31, record_road) has no memory of its own:
-// the bytes there are the pool's. Such a texture is made by the fork on the pool heap's own memory, at the pool pages
-// the record names (vkd3d_xbox_texture_on_heap): one memory, and the empty address range is not offered to the driver.
-// When the record names only some of its pages, or pages that do not follow each other, that is said and the texture
-// is a PC texture of its own, as before.
-// The lens (defined after the texture proof, further down): in a measuring run with the texture proof on, every
-// picture the weave has in rows is also shown to the helper's window. It only looks.
-namespace lens {
-bool on();
-void in_memory(unsigned long long address, unsigned width, unsigned height, unsigned format, unsigned element_bytes,
-               unsigned row_bytes);
-void placed(unsigned long long address, unsigned long long width, unsigned height, unsigned slices, unsigned format,
-            bool both_marks);
-void rows(const char* who, unsigned width, unsigned height, unsigned format, unsigned element_bytes, unsigned row_bytes,
-          const void* bytes, std::size_t count, unsigned long long address);
-void arranged(bool in_memory, unsigned layout, unsigned slices, unsigned levels, unsigned width, unsigned height,
-              unsigned format, unsigned element_bytes, unsigned row_bytes, const void* bytes, std::size_t count,
-              unsigned long long address);
-void video_playing(bool playing, double now);
-}  // namespace lens
-
 // Textures the program placed at an address of its own (device slot 133), by that address. On the Windows console a
 // view is an address and a description: a view the program asks for by address (device slot 70) of such a texture
 // shows what was pushed into that texture. Here the PC texture made for the address is that texture, so the view
@@ -12786,24 +6234,6 @@ bool any_at(unsigned long long address) {
     return found;
 }
 
-// The newest texture the program placed at exactly this address, in words ("" when none).
-std::string describe_at(unsigned long long address) {
-    std::string text;
-    AcquireSRWLockShared(&g_lock);
-    const auto range = g_by_address.equal_range(address);
-    if (range.first != range.second) {
-        auto it = range.second;
-        --it;
-        const D3D12_RESOURCE_DESC d = static_cast<ID3D12Resource*>(it->second->pc)->GetDesc();
-        char t[160];
-        std::snprintf(t, sizeof(t), "%llu x %u, format %u%s", static_cast<unsigned long long>(d.Width), d.Height,
-                      static_cast<unsigned>(d.Format),
-                      it->second->pool_bytes_at ? ", made on the pool's pages" : "");
-        text = t;
-    }
-    ReleaseSRWLockShared(&g_lock);
-    return text;
-}
 }  // namespace placed_textures
 
 // The textures that lie in the program's memory (address, bytes), for the measuring run's picture count.
@@ -12973,17 +6403,7 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
             wrapped->over_image_memory = true;
             wrapped->pool_bytes_at = pool_address;
             placed_textures::note(wrapped);
-            video_look::layer(on_pool, address, pool_address, static_cast<unsigned>(rows.Width), rows.Height,
-                              static_cast<int>(rows.Format));
             *out = wrapped;
-            if (measuring()) {
-                std::lock_guard<std::mutex> hold(g_in_memory_lock);
-                g_in_memory.emplace_back(pool_address, bytes);
-            }
-            if (lens::on()) {
-                lens::in_memory(pool_address, static_cast<unsigned>(rows.Width), rows.Height,
-                                static_cast<unsigned>(rows.Format), pixel, static_cast<unsigned>(rows.Width * pixel));
-            }
             static std::atomic<int> told{0};
             if (show || told.fetch_add(1) < 8 || first_for_format("lies on the pool's pages", static_cast<unsigned>(rows.Format))) {
                 logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d), at an address the page record maps "
@@ -13029,14 +6449,6 @@ HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned l
     wrapped->over_image_memory = true;
     placed_textures::note(wrapped);
     *out = wrapped;
-    if (measuring()) {
-        std::lock_guard<std::mutex> hold(g_in_memory_lock);
-        g_in_memory.emplace_back(address, bytes);
-    }
-    if (lens::on()) {
-        lens::in_memory(address, static_cast<unsigned>(rows.Width), rows.Height, static_cast<unsigned>(rows.Format), pixel,
-                        static_cast<unsigned>(rows.Width * pixel));
-    }
     static std::atomic<int> told{0};
     if (show || told.fetch_add(1) < 8 || first_for_format("lies in the program's memory", static_cast<unsigned>(rows.Format))) {
         logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d) lies in the program's memory, in rows of "
@@ -13213,11 +6625,6 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
     wrapped->console_layout = console_layout;
     placed_textures::note(wrapped);
     *out = wrapped;
-    written_eye::watch(resource, address, pc_desc, layout);
-    if (lens::on()) {
-        lens::placed(address, desc->Width, desc->Height, static_cast<unsigned>(desc->DepthOrArraySize),
-                     static_cast<unsigned>(desc->Format), wanted_writable);
-    }
     if (wanted_writable) {
         static std::atomic<int> told{0};
         if (told.fetch_add(1) < 8) {
@@ -13239,7 +6646,6 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
 
 HRESULT __stdcall w_device_slot133(Wrap* self, void* address_arg, const D3D12_RESOURCE_DESC* desc, void* state_arg,
                                    const D3D12_CLEAR_VALUE* clear, const GUID* riid, void** out, void*, void*) {
-    const span_asker::Scope asker("device slot 133", _ReturnAddress());
     const unsigned long long address = reinterpret_cast<std::uintptr_t>(address_arg);
     const unsigned state = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(state_arg));
     static std::atomic<int> shown{0};
@@ -13449,109 +6855,16 @@ ID3D12Resource* view_buffer(Wrap* device, unsigned long long address, unsigned l
     return resource;
 }
 
-// The texture arrangement proof (measuring run with WHIWHI_TEXTURE_PROOF=<file>; docs/BUILD-AND-RUN.md). Nearly all
-// archive textures carry layout number 0x105 (FINDINGS.md 2026-11-28), and AMD's public address library numbers its
-// arrangements so that 0x105 would be 0x100 plus its mode 5. To prove or refute that, a few such textures (two-
-// dimensional, one slice, block-compressed, 256 to 2048 pixels) are noted when their view is asked for; a thread of
-// its own waits until the program has filled them and sends their bytes, as they lie, through a pipe to the helper
-// texture_proof.exe, which asks AMD's library and shows the result. Memory to memory: nothing is written to disk
-// here, and the program is answered exactly as without the proof.
+// Reading the program's bytes for its textures (file_textures, follow): whether a format is block-compressed, a
+// guarded copy, how much is readable, and the bytes behind an address of the view for the graphics side only by the
+// program's page record. They were the texture proof's; the proof itself (WHIWHI_TEXTURE_PROOF and its helper
+// texture_proof.exe) is taken out (2026-12-03, "declutter").
 namespace texture_proof {
-
-const std::string& path() {
-    static const std::string value = [] {
-        char text[MAX_PATH] = {};
-        const DWORD n = GetEnvironmentVariableA("WHIWHI_TEXTURE_PROOF", text, MAX_PATH);
-        return n > 0 && n < MAX_PATH ? std::string(text) : std::string();
-    }();
-    return value;
-}
-
-struct Candidate {
-    unsigned long long address = 0;
-    unsigned width = 0, height = 0, levels = 0, format = 0, mode = 0;
-    int tries = 0;
-    bool done = false;
-};
-
-std::mutex lock;
-std::vector<Candidate> candidates;
-HANDLE pipe = nullptr;
-bool watching = false;
-// Two threads send to the helper (the proof's watcher and the lens), never a thread of the program: one lock around
-// each whole message, and one place that starts the helper.
-std::mutex pipe_lock;
-bool helper_asked = false, helper_there = false;
-bool start_helper();
-bool ensure_helper() {
-    std::lock_guard<std::mutex> hold(pipe_lock);
-    if (!helper_asked) {
-        helper_asked = true;
-        helper_there = start_helper();
-    }
-    return helper_there;
-}
 
 bool block_compressed(unsigned format, unsigned& block_bytes, bool& decoded) {
     decoded = format >= 70 && format <= 84;
     block_bytes = ((format >= 70 && format <= 72) || (format >= 79 && format <= 81)) ? 8 : 16;
     return decoded || (format >= 94 && format <= 99);
-}
-
-bool start_helper() {
-    HMODULE self = nullptr;
-    wchar_t helper[MAX_PATH] = {};
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(&start_helper), &self) ||
-        !GetModuleFileNameW(self, helper, MAX_PATH)) {
-        return false;
-    }
-    std::wstring file = helper;
-    file = file.substr(0, file.find_last_of(L"\\/") + 1) + L"texture_proof.exe";
-    // The helper's numbers go to the file the measuring run names; without one (the lens's eye on what the program's
-    // shaders write, in the port), beside the weave's other notes on this PC.
-    std::string numbers = path();
-    if (numbers.empty()) {
-        char base[MAX_PATH] = {};
-        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
-        if (n && n < MAX_PATH) {
-            numbers = std::string(base) + "\\whiwhi\\lens-numbers-" + std::to_string(GetCurrentProcessId()) + ".txt";
-        }
-    }
-    const std::wstring target(numbers.begin(), numbers.end());
-    std::wstring command = L"\"" + file + L"\" \"" + target + L"\"";
-    SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
-    HANDLE read_end = nullptr;
-    if (!CreatePipe(&read_end, &pipe, &inherit, 1 << 20)) {
-        return false;
-    }
-    SetHandleInformation(pipe, HANDLE_FLAG_INHERIT, 0);
-    SIZE_T size = 0;
-    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
-    std::vector<std::uint8_t> list(size);
-    auto* attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list.data());
-    InitializeProcThreadAttributeList(attributes, 1, 0, &size);
-    UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &read_end, sizeof(read_end), nullptr,
-                              nullptr);
-    STARTUPINFOEXW info{};
-    info.StartupInfo.cb = sizeof(info);
-    info.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    info.StartupInfo.hStdInput = read_end;
-    info.lpAttributeList = attributes;
-    PROCESS_INFORMATION process{};
-    const BOOL made = CreateProcessW(file.c_str(), &command[0], nullptr, nullptr, TRUE,
-                                     CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
-                                     &info.StartupInfo, &process);
-    DeleteProcThreadAttributeList(attributes);
-    CloseHandle(read_end);
-    if (!made) {
-        logf("[texture proof] the helper %ls could not be started (error %lu)\n", file.c_str(), GetLastError());
-        return false;
-    }
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    logf("[texture proof] helper started (process %lu), numbers in %s\n", process.dwProcessId, numbers.c_str());
-    return true;
 }
 
 bool guarded_copy(void* to, const void* from, std::size_t bytes) {
@@ -13616,458 +6929,7 @@ std::size_t through_page_record(unsigned long long address, std::size_t want, st
     return have;
 }
 
-void watcher() {
-    if (!ensure_helper()) {
-        return;
-    }
-    unsigned sent = 0;
-    // The first looks come at once and close together: in run 2026-11-29 00:16 the views of these textures were
-    // asked for less than a second before the run ended, and a first look after half a second came too late.
-    for (int round = 0; round < 600; ++round) {  // about two minutes at most
-        if (round) {
-            Sleep(round < 150 ? 20 : 250);
-        }
-        std::vector<Candidate> now;
-        {
-            std::lock_guard<std::mutex> hold(lock);
-            now = candidates;
-        }
-        for (std::size_t i = 0; i < now.size(); ++i) {
-            Candidate& c = now[i];
-            if (c.done) {
-                continue;
-            }
-            unsigned block_bytes = 0;
-            bool decoded = false;
-            block_compressed(c.format, block_bytes, decoded);
-            const std::size_t level0 = static_cast<std::size_t>((c.width + 3) / 4) * ((c.height + 3) / 4) * block_bytes;
-            // The whole texture with its smaller levels is somewhat larger than its largest level; twice that and a
-            // margin is asked for, the helper says when it was not enough.
-            const std::size_t want = level0 * 2 + (256u << 10);
-            // First by the program's page record; only when the record names nothing for the address, at the address
-            // itself (run 2026-11-29 00:22: reserved there, no memory).
-            std::vector<std::uint8_t> bytes;
-            unsigned named = 0;
-            bool in_a_row = true;
-            std::size_t have = through_page_record(c.address, want, bytes, named, in_a_row);
-            const bool by_record = named > 0;
-            bool read = by_record && have >= level0;
-            if (!by_record) {
-                have = readable(c.address, want);
-                bytes.assign(have, 0);
-                read = have >= level0 && guarded_copy(bytes.data(), reinterpret_cast<const void*>(c.address), have);
-            }
-            std::size_t not_zero = 0;
-            if (read) {
-                for (std::uint8_t b : bytes) {
-                    not_zero += b != 0;
-                }
-            }
-            if (!read || not_zero < level0 / 8) {
-                if (++c.tries == 1) {
-                    // What Windows says about the address, as given (state 0x1000 committed, 0x2000 reserved,
-                    // 0x10000 free).
-                    MEMORY_BASIC_INFORMATION info{};
-                    const SIZE_T asked = VirtualQuery(reinterpret_cast<const void*>(c.address), &info, sizeof(info));
-                    logf("[texture proof] candidate %zu (%u x %u, format %u) at the first look: %s (%zu of %zu bytes "
-                         "not zero); Windows about its address: %s, state 0x%lx, protection 0x%lx, type 0x%lx, region "
-                         "of 0x%llx bytes, %s a 64 KiB boundary\n",
-                         i + 1, c.width, c.height, c.format, read ? "nearly all zero" : "its memory cannot be read",
-                         not_zero, have, asked ? "known" : "not known", info.State, info.Protect, info.Type,
-                         static_cast<unsigned long long>(info.RegionSize), (c.address & 0xFFFF) ? "not on" : "on");
-                    logf("[texture proof] candidate %zu: the program's page record names %u page(s) from its address "
-                         "on (%zu bytes of the %zu looked for%s)\n",
-                         i + 1, named, by_record ? have : static_cast<std::size_t>(0), want,
-                         named > 1 ? (in_a_row ? ", their pool pages follow each other" : ", their pool pages do not "
-                                                                                          "follow each other")
-                                   : "");
-                }
-                if (c.tries >= 230) {
-                    c.done = true;
-                    logf("[texture proof] candidate %zu (%u x %u, format %u): %s after 20 s - not sent\n", i + 1,
-                         c.width, c.height, c.format, read ? "still nearly all zero" : "its memory cannot be read");
-                }
-            } else {
-                struct {
-                    std::uint32_t magic, width, height, levels, format, layout_number, slices, bytes;
-                    std::uint64_t address;
-                } header = {0x31505457u, c.width, c.height, c.levels, c.format, c.mode, 1,
-                            static_cast<std::uint32_t>(bytes.size()), c.address};
-                DWORD written = 0;
-                bool gone = false;
-                {
-                    std::lock_guard<std::mutex> one_message(pipe_lock);
-                    gone = !WriteFile(pipe, &header, sizeof(header), &written, nullptr) ||
-                           !WriteFile(pipe, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
-                }
-                if (gone) {
-                    logf("[texture proof] the pipe to the helper closed (error %lu)\n", GetLastError());
-                    return;
-                }
-                c.done = true;
-                ++sent;
-                logf("[texture proof] texture %u sent: %u x %u, %u level(s), format %u, layout number 0x%x; %zu bytes "
-                     "as they lie, %zu not zero; read %s\n",
-                     sent, c.width, c.height, c.levels, c.format, c.mode, bytes.size(), not_zero,
-                     by_record ? (in_a_row ? "by the program's page record (pool pages follow each other)"
-                                           : "by the program's page record (pool pages do not follow each other)")
-                               : "at the address itself");
-            }
-            std::lock_guard<std::mutex> hold(lock);
-            candidates[i].tries = c.tries;
-            candidates[i].done = c.done;
-        }
-    }
-}
-
-// From device slot 70, measuring run.
-void note(unsigned type, unsigned long long width, unsigned height, unsigned depth, unsigned levels, unsigned format,
-          unsigned mode, unsigned long long address) {
-    if (path().empty() || type != 3 || depth != 1 || mode != 0x105 || !address || (address & 0xFFF) || width < 256 ||
-        width > 2048 || height < 256 || height > 2048 || !levels || levels > 16) {
-        return;
-    }
-    unsigned block_bytes = 0;
-    bool decoded = false;
-    if (!block_compressed(format, block_bytes, decoded)) {
-        return;
-    }
-    std::lock_guard<std::mutex> hold(lock);
-    unsigned not_decoded = 0;
-    for (const Candidate& c : candidates) {
-        if (c.width == width && c.height == height && c.format == format) {
-            return;  // one of each kind
-        }
-        bool d = false;
-        unsigned b = 0;
-        block_compressed(c.format, b, d);
-        not_decoded += !d;
-    }
-    if (candidates.size() >= 4 || (!decoded && not_decoded >= 1)) {
-        return;
-    }
-    Candidate c;
-    c.address = address;
-    c.width = static_cast<unsigned>(width);
-    c.height = height;
-    c.levels = levels;
-    c.format = format;
-    c.mode = mode;
-    candidates.push_back(c);
-    if (!watching) {
-        watching = true;
-        std::thread(watcher).detach();
-    }
-}
-
 }  // namespace texture_proof
-
-// The lens (ExCorvus, 2026-11-29: "what this texture proof is only a decoder - i think it reveals what these idiots
-// lie about"). In a measuring run with the texture proof on (WHIWHI_MEASURE=1 and WHIWHI_TEXTURE_PROOF=<file>), every
-// picture the weave has in rows is also sent to the proof's helper window and shown as a tile with a line saying what
-// it is: an archive texture after AMD's rule, a texture the program made itself, the bytes the program writes into a
-// texture that lies in its own memory. What a thing looks like tells what it is, whatever its description says; what
-// is on the screen only the person in front of it can say.
-// It only looks. A copy of rows the weave already has, taken after the PC texture was made from them (never the
-// rows themselves), limited in number and size before it is taken; program memory is read only after Windows said
-// it can be read (a failed read would be written into the log as a fault). One thread of its own sends; no thread
-// of the program waits for the helper. Nothing reaches the graphics card, no answer of the weave changes, nothing
-// of the program is written to disk.
-namespace lens {
-
-bool on() {
-    static const bool value = measuring() && !texture_proof::path().empty();
-    return value;
-}
-
-struct Item {
-    std::string who;
-    unsigned width = 0, height = 0, format = 0, element_bytes = 0, row_bytes = 0;
-    unsigned long long address = 0;
-    std::vector<std::uint8_t> bytes;
-};
-
-struct Watched {
-    unsigned long long address = 0, width = 0;
-    unsigned height = 0, slices = 1, format = 0, element_bytes = 0, row_bytes = 0;
-    bool in_memory = false;  // the texture itself lies there (rows); else: the card holds it, the address is only named
-    bool both_marks = false;
-    std::uint64_t print = 0;
-    int looks = 0, sent = 0;
-};
-
-std::mutex g_lock;
-std::deque<Item> g_items;
-std::size_t g_waiting = 0;
-std::vector<Watched> g_watched;
-bool g_running = false;
-std::atomic<bool> g_gone{false};
-std::atomic<unsigned long long> g_taken{0}, g_sent{0}, g_left_out{0};
-
-const std::size_t kMostWaiting = 96u << 20, kMostOne = 24u << 20;
-
-// The list of the texture proof's kind (ExCorvus, 2026-12-03: "the textureproof textures are normals and masks and
-// that"; "you need to find them specifically, we can still compare them against the video"). With WHIWHI_LENS_ARRANGED
-// set as well, the lens takes only the textures in a block arrangement the program names, each numbered in the order
-// the program asked for it and with the time, its arrangement, slices and levels in its line (the helper adds a print
-// of its bytes, so the same texture is known again in another start); everything else the lens would show is left
-// out, so the window has room for them. Where the video look sees a video begin and stop playing, a small white tile
-// with a line saying so is put between them.
-bool arranged_only() {
-    static const bool value = [] {
-        char text[8] = {};
-        return on() && GetEnvironmentVariableA("WHIWHI_LENS_ARRANGED", text, sizeof(text)) > 0;
-    }();
-    return value;
-}
-
-unsigned long long most_pictures() {
-    return arranged_only() ? 1000 : 400;  // the helper keeps as many
-}
-
-void take(const char* who, unsigned width, unsigned height, unsigned format, unsigned element_bytes, unsigned row_bytes,
-          const void* bytes, std::size_t count, unsigned long long address);
-
-bool send(const Item& item) {
-    if (!texture_proof::ensure_helper()) {
-        return false;
-    }
-    struct {
-        std::uint32_t magic, width, height, format, row_bytes, caption_bytes, element_bytes, bytes;
-        std::uint64_t address;
-    } header = {0x314C5457u,  // 'WTL1'
-                item.width,
-                item.height,
-                item.format,
-                item.row_bytes,
-                static_cast<std::uint32_t>(item.who.size()),
-                item.element_bytes,
-                static_cast<std::uint32_t>(item.who.size() + item.bytes.size()),
-                item.address};
-    DWORD written = 0;
-    std::lock_guard<std::mutex> one_message(texture_proof::pipe_lock);
-    return WriteFile(texture_proof::pipe, &header, sizeof(header), &written, nullptr) &&
-           WriteFile(texture_proof::pipe, item.who.data(), static_cast<DWORD>(item.who.size()), &written, nullptr) &&
-           WriteFile(texture_proof::pipe, item.bytes.data(), static_cast<DWORD>(item.bytes.size()), &written, nullptr);
-}
-
-// Once a second: the textures the lens was told about. One that lies in the program's memory is read (after Windows
-// said it can be) and sent when its bytes are not what was sent before, three times at most. For one the card holds,
-// what is at the address the program chose is said once in the log, and shown when there are bytes.
-void look(std::vector<Item>& out) {
-    std::vector<Watched> now;
-    {
-        std::lock_guard<std::mutex> hold(g_lock);
-        now = g_watched;
-    }
-    for (std::size_t i = 0; i < now.size(); ++i) {
-        Watched& w = now[i];
-        if (w.sent >= 3 || (!w.in_memory && w.looks >= 1) || !w.height) {
-            continue;
-        }
-        // The first slice in rows; nothing to read when the weave does not know the format's element size.
-        const std::size_t want = !w.element_bytes || !w.row_bytes
-                                     ? 0
-                                     : static_cast<std::size_t>(w.height - 1) * w.row_bytes +
-                                           static_cast<std::size_t>(w.width) * w.element_bytes;
-        ++w.looks;
-        unsigned pool_page = 0;
-        const bool by_record = whiwhi_d3d12_view_page(w.address, &pool_page);
-        const std::size_t have = !want || by_record || want > kMostOne ? 0 : texture_proof::readable(w.address, want);
-        if (!w.in_memory) {
-            MEMORY_BASIC_INFORMATION info{};
-            const SIZE_T asked = VirtualQuery(reinterpret_cast<const void*>(w.address), &info, sizeof(info));
-            logf("[lens] %.1f s: the address 0x%llx the image chose for a texture the card holds (%llu x %u x %u, format "
-                 "%u%s): Windows about it: %s, state 0x%lx, protection 0x%lx; the image's page record %s; %s\n",
-                 flow::run_seconds(), w.address, w.width, w.height, w.slices, w.format,
-                 w.both_marks ? ", marked depth target and writable" : "", asked ? "known" : "not known", info.State,
-                 info.Protect, by_record ? "names a pool page there" : "names nothing there",
-                 want && have == want ? "its first slice can be read there as bytes" : "no bytes to read there");
-        }
-        if (want && have == want) {
-            Item item;
-            item.bytes.resize(want);
-            if (texture_proof::guarded_copy(item.bytes.data(), reinterpret_cast<const void*>(w.address), want)) {
-                std::uint64_t print = 1469598103934665603ull;
-                for (std::uint8_t b : item.bytes) {
-                    print = (print ^ b) * 1099511628211ull;
-                }
-                if (!w.sent || print != w.print) {
-                    char who[200];
-                    if (w.in_memory) {
-                        std::snprintf(who, sizeof(who), "the image writes here, in its own memory (look %d, %.1f s)", w.looks,
-                                      flow::run_seconds());
-                    } else {
-                        std::snprintf(who, sizeof(who), "bytes at the address of a texture the card holds%s, as they lie",
-                                      w.both_marks ? " (depth + writable)" : "");
-                    }
-                    item.who = who;
-                    item.width = static_cast<unsigned>(w.width);
-                    item.height = w.height;
-                    item.format = w.format;
-                    item.element_bytes = w.element_bytes;
-                    item.row_bytes = w.row_bytes;
-                    item.address = w.address;
-                    out.push_back(std::move(item));
-                    w.print = print;
-                    ++w.sent;
-                }
-            }
-        }
-        std::lock_guard<std::mutex> hold(g_lock);
-        g_watched[i].looks = w.looks;
-        g_watched[i].sent = w.sent;
-        g_watched[i].print = w.print;
-    }
-}
-
-void sender() {
-    for (unsigned round = 0;; ++round) {
-        Sleep(100);
-        std::vector<Item> items;
-        if (round % 10 == 5) {
-            look(items);
-        }
-        {
-            std::lock_guard<std::mutex> hold(g_lock);
-            while (!g_items.empty()) {
-                items.push_back(std::move(g_items.front()));
-                g_items.pop_front();
-            }
-            g_waiting = 0;
-        }
-        for (const Item& item : items) {
-            if (!send(item)) {
-                g_gone = true;
-                logf("[lens] the helper's window is gone; %llu picture(s) were sent, the lens stops looking\n", g_sent.load());
-                return;
-            }
-            const unsigned long long sent = ++g_sent;
-            if (sent >= 16 && (sent & (sent - 1)) == 0) {
-                logf("[lens] %.1f s: %llu picture(s) sent to the helper's window so far, %llu left out (too many or too "
-                     "large)\n",
-                     flow::run_seconds(), sent, g_left_out.load());
-            }
-        }
-    }
-}
-
-void start_locked() {
-    if (!g_running) {
-        g_running = true;
-        std::thread(sender).detach();
-    }
-}
-
-void rows(const char* who, unsigned width, unsigned height, unsigned format, unsigned element_bytes, unsigned row_bytes,
-          const void* bytes, std::size_t count, unsigned long long address) {
-    if (!on() || g_gone || !bytes || !count || arranged_only()) {
-        return;
-    }
-    take(who, width, height, format, element_bytes, row_bytes, bytes, count, address);
-}
-
-void take(const char* who, unsigned width, unsigned height, unsigned format, unsigned element_bytes, unsigned row_bytes,
-          const void* bytes, std::size_t count, unsigned long long address) {
-    std::lock_guard<std::mutex> hold(g_lock);
-    if (count > kMostOne || g_waiting + count > kMostWaiting || g_taken >= most_pictures()) {
-        ++g_left_out;
-        return;
-    }
-    ++g_taken;
-    Item item;
-    item.who = who;
-    item.width = width;
-    item.height = height;
-    item.format = format;
-    item.element_bytes = element_bytes;
-    item.row_bytes = row_bytes;
-    item.address = address;
-    item.bytes.assign(static_cast<const std::uint8_t*>(bytes), static_cast<const std::uint8_t*>(bytes) + count);
-    g_waiting += count;
-    g_items.push_back(std::move(item));
-    start_locked();
-}
-
-void arranged(bool in_memory, unsigned layout, unsigned slices, unsigned levels, unsigned width, unsigned height,
-              unsigned format, unsigned element_bytes, unsigned row_bytes, const void* bytes, std::size_t count,
-              unsigned long long address) {
-    if (!on() || g_gone || !bytes || !count) {
-        return;
-    }
-    static std::atomic<unsigned> asked{0};
-    char who[220];
-    if (arranged_only()) {
-        std::snprintf(who, sizeof(who), "arranged texture %u, %.1f s: %s, layout number 0x%x, %u slice(s), %u level(s)",
-                      ++asked, flow::run_seconds(), in_memory ? "in ordinary memory" : "from the archives", layout, slices,
-                      levels);
-    } else {
-        std::snprintf(who, sizeof(who), "%s, rearranged by AMD's rule (%u level%s)",
-                      in_memory ? "a texture in AMD's arrangement in ordinary memory" : "archive texture", levels,
-                      levels == 1 ? "" : "s");
-    }
-    take(who, width, height, format, element_bytes, row_bytes, bytes, count, address);
-}
-
-// Told by the video look at each of its looks (it runs only while its own switch is set).
-void video_playing(bool playing, double now) {
-    static std::atomic<int> last{-1};
-    if (!arranged_only() || g_gone || last.exchange(playing ? 1 : 0) == (playing ? 1 : 0) || (!playing && now < 1.0)) {
-        return;
-    }
-    static const std::vector<std::uint8_t> white(16 * 16 * 4, 0xFF);
-    char who[160];
-    std::snprintf(who, sizeof(who), "======== the video look, %.1f s: %s ========", now,
-                  playing ? "a video is playing from here" : "no video is playing from here");
-    take(who, 16, 16, 28, 4, 64, white.data(), white.size(), 0);
-}
-
-void watch(const Watched& w) {
-    if (!on() || g_gone || arranged_only()) {
-        return;
-    }
-    std::lock_guard<std::mutex> hold(g_lock);
-    if (g_watched.size() >= 96) {
-        return;
-    }
-    for (const Watched& known : g_watched) {
-        if (known.address == w.address && known.width == w.width && known.height == w.height &&
-            known.slices == w.slices && known.format == w.format) {
-            return;
-        }
-    }
-    g_watched.push_back(w);
-    start_locked();
-}
-
-void in_memory(unsigned long long address, unsigned width, unsigned height, unsigned format, unsigned element_bytes,
-               unsigned row_bytes) {
-    Watched w;
-    w.address = address;
-    w.width = width;
-    w.height = height;
-    w.format = format;
-    w.element_bytes = element_bytes;
-    w.row_bytes = row_bytes;
-    w.in_memory = true;
-    watch(w);
-}
-
-void placed(unsigned long long address, unsigned long long width, unsigned height, unsigned slices, unsigned format,
-            bool both_marks) {
-    Watched w;
-    w.address = address;
-    w.width = width;
-    w.height = height;
-    w.slices = slices;
-    w.format = format;
-    w.element_bytes = row_texture_pixel_bytes(static_cast<DXGI_FORMAT>(format));
-    w.row_bytes = static_cast<unsigned>(width) * w.element_bytes;
-    w.both_marks = both_marks;
-    watch(w);
-}
-
-}  // namespace lens
 
 void* xg_function(const char* name);  // a function of the weave's texture layout library, defined further down
 
@@ -14956,18 +7818,6 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
         made.pc = pc;
         made.bytes = rows_bytes;
         g_row_bytes += rows_bytes;
-        if (lens::on() && row_counts[0] && d.width) {  // its first slice's largest level, as it was handed to the card
-            char who[140];
-            std::snprintf(who, sizeof(who), "%s, handed on as it lies (type %u, %u slice%s, %u level%s)",
-                          by_record ? "rows behind the page record" : "made by the image itself", d.type, slices,
-                          slices == 1 ? "" : "s", mips, mips == 1 ? "" : "s");
-            lens::rows(who, static_cast<unsigned>(d.width), height, d.format,
-                       static_cast<unsigned>(row_sizes[0] / d.width), places[0].Footprint.RowPitch,
-                       rows.data() + places[0].Offset,
-                       static_cast<std::size_t>(row_counts[0] - 1) * places[0].Footprint.RowPitch +
-                           static_cast<std::size_t>(row_sizes[0]),
-                       address);
-        }
         ++g_own_made;
         g_own_zero += all_zero;
         if (by_record) {
@@ -14993,10 +7843,6 @@ bool own_rows(Wrap* self, const unsigned char* block_a, D3D12_SHADER_RESOURCE_VI
     }
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     device->CreateShaderResourceView(made.pc, &view, at);
-    look::note(at.ptr, look::of_resource(1, by_record ? "a texture in rows behind the page record, copied from its pages"
-                                                      : "a texture the program made itself, copied from its memory",
-                                         made.pc, static_cast<unsigned>(view.Format),
-                                         static_cast<unsigned>(view.ViewDimension), address));
     speak_slots(destination, 1, 70);
     ++g_answered;
     if (by_record) {
@@ -15208,10 +8054,6 @@ bool named_placed(Wrap* self, const std::vector<ID3D12Resource*>& placed, const 
         auto* device = static_cast<ID3D12Device*>(self->pc);
         const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
         device->CreateShaderResourceView(pc, &view, at);
-        video_look::view_named(pc);
-        look::note(at.ptr, look::of_resource(1, "the texture the program placed at this address", pc,
-                                             static_cast<unsigned>(view.Format), static_cast<unsigned>(view.ViewDimension),
-                                             address));
         speak_slots(destination, 1, 70);
         ++g_answered;
         ++g_placed_named;
@@ -15258,7 +8100,6 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
 
     std::lock_guard<std::mutex> hold(g_lock);
     const unsigned long long asked = ++g_asked;
-    video_look::view_asked(address);
     struct AtEnd {
         unsigned long long n;
         ~AtEnd() {
@@ -15287,9 +8128,6 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         auto* device = static_cast<ID3D12Device*>(self->pc);
         const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
         device->CreateShaderResourceView(nullptr, &view, at);
-        look::note(at.ptr, look::of_resource(1, "the program named no texture", nullptr,
-                                             static_cast<unsigned>(view.Format), static_cast<unsigned>(view.ViewDimension),
-                                             0));
         speak_slots(destination, 1, 70);
         ++g_answered;
         if (++g_null_views <= 4) {
@@ -15522,13 +8360,6 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         made.pc = pc;
         made.bytes = rows_bytes;
         g_row_bytes += rows_bytes;
-        if (lens::on() && row_counts[0]) {  // the largest level, as it was handed to the card
-            lens::arranged(in_memory, mode, slices, static_cast<unsigned>(mips), static_cast<unsigned>(width), height,
-                           format, element_size, places[0].Footprint.RowPitch, rows.data() + places[0].Offset,
-                           static_cast<std::size_t>(row_counts[0] - 1) * places[0].Footprint.RowPitch +
-                               static_cast<std::size_t>(row_sizes[0]),
-                           address);
-        }
         {
             std::lock_guard<std::mutex> pages(g_pages_lock);
             g_pages_under.insert(view_pages.begin(), view_pages.end());
@@ -15558,12 +8389,6 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
 
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     device->CreateShaderResourceView(made.pc, &view, at);
-    look::note(at.ptr, look::of_resource(1, in_memory ? "a texture in AMD's arrangement in ordinary memory"
-                                            : volume  ? "an archive volume"
-                                            : slices > 1 ? "an archive stack"
-                                                         : "an archive texture",
-                                         made.pc, static_cast<unsigned>(view.Format),
-                                         static_cast<unsigned>(view.ViewDimension), address));
     speak_slots(destination, 1, 70);
     if (in_memory) {
         static std::set<std::string> kinds;
@@ -15765,644 +8590,8 @@ void carry_mapped(Wrap* self) {
 
 }  // namespace file_textures
 
-// ---- the lens's eye on what the program's shaders write ---------------------------------------------------------
-//
-// ExCorvus, 2026-12-01: "can you test it by kinda extracting a frame from them?" What the program's shaders write and
-// draw lies on the card only, in a PC texture of the weave's own (device slot 133, "a PC texture of its own instead";
-// FINDINGS 2026-11-29: such targets "exist twice"), where the lens did not look. Here those textures (made at device
-// slot 133 with the mark 'writable by compute' or 'render target', not depth, two- or three-dimensional, one sample)
-// are copied back from the card after a submission of the program's that ran one of its own calculating jobs (queue
-// slot 35, the program's own way to submit; also the public one, which it does not use): on the same queue, after the
-// program's own lists, so that nothing runs beside the copy; at most every two seconds, at most
-// six textures each time, at most thirty times in a run. Where a texture is held on the card is followed from the
-// layout the program names when it makes it, through the barriers of list slot 26 (the newer kind of barrier does not
-// pass through the weave). The pictures go to the helper's window (texture_proof.exe): a volume as its slices side by
-// side with a black line between them, a large picture every second or fourth pixel. A picture that has shown content
-// is copied in every round and shown each time it has changed, twelve times at most; one that was empty is shown when
-// first copied and again when it has changed, four times at most. In memory only: nothing of the program is written to disk, and
-// nothing the program is answered changes. On when the file %LOCALAPPDATA%\whiwhi\lens-written exists, or in a
-// measuring run with the lens on.
-namespace written_eye {
-
-enum class Held { kCommon, kWritable, kTarget, kDepth };
-
-Held held_of_layout(unsigned layout) {
-    switch (layout) {
-    case D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS:
-    case D3D12_BARRIER_LAYOUT_DIRECT_QUEUE_UNORDERED_ACCESS:
-    case D3D12_BARRIER_LAYOUT_COMPUTE_QUEUE_UNORDERED_ACCESS:
-        return Held::kWritable;
-    case D3D12_BARRIER_LAYOUT_RENDER_TARGET:
-        return Held::kTarget;
-    case D3D12_BARRIER_LAYOUT_DEPTH_STENCIL_WRITE:
-    case D3D12_BARRIER_LAYOUT_DEPTH_STENCIL_READ:
-        return Held::kDepth;
-    default:
-        return Held::kCommon;
-    }
-}
-
-Held held_of_state(D3D12_RESOURCE_STATES s) {
-    if (s == D3D12_RESOURCE_STATE_UNORDERED_ACCESS) {
-        return Held::kWritable;
-    }
-    if (s == D3D12_RESOURCE_STATE_RENDER_TARGET) {
-        return Held::kTarget;
-    }
-    if (s & (D3D12_RESOURCE_STATE_DEPTH_WRITE | D3D12_RESOURCE_STATE_DEPTH_READ)) {
-        return Held::kDepth;
-    }
-    return Held::kCommon;
-}
-
-D3D12_RESOURCE_STATES state_of(Held h) {
-    return h == Held::kWritable ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS
-           : h == Held::kTarget ? D3D12_RESOURCE_STATE_RENDER_TARGET
-                                : D3D12_RESOURCE_STATE_COMMON;
-}
-
-struct Watched {
-    ID3D12Resource* pc = nullptr;
-    unsigned long long address = 0;
-    D3D12_RESOURCE_DESC desc{};
-    Held held = Held::kCommon;
-    bool gone = false;
-    bool content = false;  // a copy of it held a byte that is not zero: it is looked at again in every round
-    bool layer = false;    // a layer of the video (the video look): written by the video library, not by a shader
-    int copies = 0, sent = 0;
-    std::uint64_t print = 0;
-};
-
-// What a command list did that the eye follows, from its recording to its execution.
-struct Notes {
-    std::vector<std::pair<ID3D12Resource*, Held>> after;  // its transitions of watched textures, in order
-    bool ran_job = false;                                 // it ran a calculating job of the program's
-};
-
-struct Piece {
-    std::size_t index = 0;
-    ID3D12Resource* pc = nullptr;  // one reference of the eye's own while the copy is on its way
-    D3D12_RESOURCE_DESC desc{};
-    unsigned long long address = 0;
-    Held held = Held::kCommon;
-    D3D12_PLACED_SUBRESOURCE_FOOTPRINT place{};
-    UINT rows = 0;
-    bool ok = false;
-    bool layer = false;
-    int copy = 0;
-};
-
-// One list and allocator of the weave's own for each kind of queue the program's jobs run on (direct, compute).
-struct Ours {
-    bool tried = false, ready = false;
-    ID3D12CommandAllocator* allocator = nullptr;
-    ID3D12GraphicsCommandList* list = nullptr;
-};
-
-// A picture with content (ExCorvus, 2026-12-01: "the video shows them by turning around instead of folding them") is
-// copied in every round and shown each time it has changed, up to twelve times; an empty one is shown once, and again
-// only if it changes.
-constexpr int kMostRounds = 30, kMostPieces = 6, kMostSends = 4, kMostCopies = 10, kMostSendsContent = 12,
-              kMostCopiesContent = 30;
-
-bool looks_again(const Watched& w) {
-    return w.content ? (w.copies < kMostCopiesContent && w.sent < kMostSendsContent)
-                     : (w.copies < kMostCopies && w.sent < kMostSends);
-}
-constexpr unsigned long long kMostReadback = 192ull << 20, kMostPicture = 8ull << 20;
-
-SRWLOCK g_lock = SRWLOCK_INIT;
-std::vector<Watched> g_watched;
-std::unordered_map<const ID3D12Resource*, std::size_t> g_index;
-std::unordered_map<const void*, Notes> g_notes;
-Ours g_ours[2];
-ID3D12Fence* g_fence = nullptr;
-UINT64 g_value = 0;
-bool g_in_flight = false, g_off = false, g_thread = false;
-int g_rounds = 0;
-double g_last = -1.0;
-// The round on its way to the eye's thread.
-ID3D12Resource* g_readback = nullptr;
-UINT64 g_readback_bytes = 0;
-std::vector<Piece> g_pieces;
-UINT64 g_round_value = 0;
-double g_round_seconds = 0;
-
-bool lens_switch() {
-    static const bool value = [] {
-        if (lens::on()) {
-            return true;
-        }
-        char base[MAX_PATH] = {};
-        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
-        if (!n || n >= MAX_PATH) {
-            return false;
-        }
-        const std::string file = std::string(base) + "\\whiwhi\\lens-written";
-        const bool there = GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES;
-        if (there) {
-            logf("[lens] the eye on what the program's shaders write is on (%s is there)\n", file.c_str());
-        }
-        return there;
-    }();
-    return value;
-}
-
-// With the video look's switch and without the lens's own, the eye copies only the video's layers back from the card
-// (docs/readings/2026-12-03-the-video-picture-path.md, place 2): the pictures the program's shaders write are then
-// not watched. The copy off the card has a switch of its own beside the look's (ExCorvus, 2026-12-03: "now remove the
-// thing that captures it away from my card"): %LOCALAPPDATA%\whiwhi\video-look-card. Without it the look only reads
-// memory and nothing is copied off the card.
-bool only_layers() {
-    static const bool value = [] {
-        if (!video_look::on() || lens_switch()) {
-            return false;
-        }
-        char base[MAX_PATH] = {};
-        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
-        if (!n || n >= MAX_PATH) {
-            return false;
-        }
-        const std::string file = std::string(base) + "\\whiwhi\\video-look-card";
-        return GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES;
-    }();
-    return value;
-}
-
-bool on() {
-    static const bool value = lens_switch() || only_layers();
-    return value;
-}
-
-void watch(ID3D12Resource* pc, unsigned long long address, const D3D12_RESOURCE_DESC1& d, unsigned layout) {
-    if (!on() || !pc || only_layers()) {
-        return;
-    }
-    const unsigned flags = static_cast<unsigned>(d.Flags);
-    if (!(flags & (D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS | D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET)) ||
-        (flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) || d.SampleDesc.Count != 1 ||
-        (d.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D && d.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE3D) ||
-        !row_texture_pixel_bytes(d.Format)) {
-        return;
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    if (!g_off && g_watched.size() < 512 && !g_index.count(pc)) {
-        Watched w;
-        w.pc = pc;
-        w.address = address;
-        std::memcpy(&w.desc, &d, sizeof(D3D12_RESOURCE_DESC));
-        w.held = held_of_layout(layout);
-        g_index[pc] = g_watched.size();
-        g_watched.push_back(w);
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-// A layer of the video: watched whatever it may be used for, taken as held in the common state.
-void watch_layer(ID3D12Resource* pc, unsigned long long address) {
-    if (!on() || !pc) {
-        return;
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    if (!g_off && g_watched.size() < 512 && !g_index.count(pc)) {
-        Watched w;
-        w.pc = pc;
-        w.address = address;
-        w.desc = pc->GetDesc();
-        w.held = Held::kCommon;
-        w.layer = true;
-        g_index[pc] = g_watched.size();
-        g_watched.push_back(w);
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-void forget(const void* pc) {
-    if (!on() || !pc) {
-        return;
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    const auto it = g_index.find(static_cast<const ID3D12Resource*>(pc));
-    if (it != g_index.end()) {
-        g_watched[it->second].gone = true;
-        g_watched[it->second].pc = nullptr;
-        g_index.erase(it);
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-void note_barriers(const void* list, const D3D12_RESOURCE_BARRIER* pc, unsigned count) {
-    if (!on() || !pc) {
-        return;
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    if (!g_index.empty()) {
-        for (unsigned i = 0; i < count; ++i) {
-            if (pc[i].Type == D3D12_RESOURCE_BARRIER_TYPE_TRANSITION && g_index.count(pc[i].Transition.pResource)) {
-                g_notes[list].after.emplace_back(pc[i].Transition.pResource, held_of_state(pc[i].Transition.StateAfter));
-            }
-        }
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-void note_job(const void* list) {
-    if (!on() || !list) {
-        return;
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    g_notes[list].ran_job = true;
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-// The picture of a piece as the helper shows it: a volume's slices side by side with a black line between them, a
-// flat picture whole or every second or fourth pixel.
-bool picture(const Piece& p, const std::uint8_t* base, double at, lens::Item& item) {
-    const unsigned element = row_texture_pixel_bytes(p.desc.Format);
-    if (!element) {
-        return false;
-    }
-    const unsigned w = static_cast<unsigned>(p.desc.Width), h = p.desc.Height;
-    const std::size_t pitch = p.place.Footprint.RowPitch;
-    const std::uint8_t* from = base + p.place.Offset;
-    char who[240];
-    if (p.desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D) {
-        const unsigned depth = p.place.Footprint.Depth;
-        unsigned columns = 1;
-        while (columns * columns < depth) {
-            ++columns;
-        }
-        const unsigned rows = (depth + columns - 1) / columns;
-        const unsigned wide = columns * w + (columns - 1), high = rows * h + (rows - 1);
-        if (static_cast<unsigned long long>(wide) * high * element > kMostPicture) {
-            return false;
-        }
-        item.bytes.assign(static_cast<std::size_t>(wide) * high * element, 0);
-        for (unsigned z = 0; z < depth; ++z) {
-            const unsigned x0 = (z % columns) * (w + 1), y0 = (z / columns) * (h + 1);
-            for (unsigned y = 0; y < h; ++y) {
-                std::memcpy(item.bytes.data() + (static_cast<std::size_t>(y0 + y) * wide + x0) * element,
-                            from + (static_cast<std::size_t>(z) * p.rows + y) * pitch, static_cast<std::size_t>(w) * element);
-            }
-        }
-        std::snprintf(who, sizeof(who),
-                      "what the program's shaders wrote, copied back from the card: a volume %u x %u x %u, its %u "
-                      "slices side by side (copy %d, %.1f s)",
-                      w, h, depth, depth, p.copy, at);
-        item.width = wide;
-        item.height = high;
-    } else {
-        unsigned step = 1;
-        while (static_cast<unsigned long long>(w / step) * (h / step) * element > kMostPicture) {
-            step *= 2;
-        }
-        const unsigned wide = w / step, high = h / step;
-        if (!wide || !high) {
-            return false;
-        }
-        item.bytes.resize(static_cast<std::size_t>(wide) * high * element);
-        for (unsigned y = 0; y < high; ++y) {
-            for (unsigned x = 0; x < wide; ++x) {
-                std::memcpy(item.bytes.data() + (static_cast<std::size_t>(y) * wide + x) * element,
-                            from + static_cast<std::size_t>(y) * step * pitch + static_cast<std::size_t>(x) * step * element,
-                            element);
-            }
-        }
-        char every[40] = "";
-        if (step > 1) {
-            std::snprintf(every, sizeof(every), ", every %u. pixel", step);
-        }
-        if (p.layer) {
-            std::snprintf(who, sizeof(who), "a layer of the video, as the card holds it: %u x %u%s (copy %d, %.1f s)", w, h,
-                          every, p.copy, at);
-        } else {
-            std::snprintf(who, sizeof(who),
-                          "what the program's shaders %s, copied back from the card: %u x %u%s (copy %d, %.1f s)",
-                          (p.desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET) ? "draw into" : "write into", w, h, every,
-                          p.copy, at);
-        }
-        item.width = wide;
-        item.height = high;
-    }
-    item.who = who;
-    item.format = static_cast<unsigned>(p.desc.Format);
-    item.element_bytes = element;
-    item.row_bytes = item.width * element;
-    item.address = p.address;
-    return true;
-}
-
-void stop(const char* why, HRESULT hr) {
-    logf("[lens] the eye on what the program's shaders write stops: %s (0x%lx)\n", why, static_cast<unsigned long>(hr));
-    AcquireSRWLockExclusive(&g_lock);
-    g_off = true;
-    ReleaseSRWLockExclusive(&g_lock);
-}
-
-// The eye's own thread: waits until the card has done a round's copy, then shows each picture that is new or changed.
-void eye() {
-    for (;;) {
-        Sleep(50);
-        ID3D12Resource* readback = nullptr;
-        UINT64 value = 0, bytes = 0;
-        double at = 0;
-        AcquireSRWLockShared(&g_lock);
-        readback = g_readback;
-        value = g_round_value;
-        bytes = g_readback_bytes;
-        at = g_round_seconds;
-        ReleaseSRWLockShared(&g_lock);
-        if (!readback) {
-            continue;
-        }
-        for (int waited = 0; g_fence->GetCompletedValue() < value && waited < 400; ++waited) {
-            Sleep(50);
-        }
-        const UINT64 reached = g_fence->GetCompletedValue();
-        if (reached < value || reached == ~0ull) {
-            // The card is not done (or the device is gone): the buffer and the textures' references stay, unused.
-            stop(reached == ~0ull ? "the graphics device is gone" : "the card did not finish a copy within 20 s",
-                 0x80004005L);
-            return;
-        }
-        std::vector<Piece> pieces;
-        AcquireSRWLockExclusive(&g_lock);
-        pieces = std::move(g_pieces);
-        g_pieces.clear();
-        g_readback = nullptr;
-        ReleaseSRWLockExclusive(&g_lock);
-        void* mapped = nullptr;
-        const D3D12_RANGE all{0, static_cast<SIZE_T>(bytes)};
-        const HRESULT hr = readback->Map(0, &all, &mapped);
-        unsigned shown = 0, copied = 0;
-        bool helper_gone = false;
-        for (Piece& p : pieces) {
-            lens::Item item;
-            if (hr == 0 && mapped && p.ok && picture(p, static_cast<const std::uint8_t*>(mapped), at, item)) {
-                ++copied;
-                std::uint64_t print = 1469598103934665603ull;
-                for (std::uint8_t b : item.bytes) {
-                    print = (print ^ b) * 1099511628211ull;
-                }
-                const bool has = std::any_of(item.bytes.begin(), item.bytes.end(), [](std::uint8_t b) { return b != 0; });
-                bool send = false;
-                AcquireSRWLockExclusive(&g_lock);
-                Watched& w = g_watched[p.index];
-                w.content = w.content || has;
-                if (w.sent < (w.content ? kMostSendsContent : kMostSends) && (w.sent == 0 || print != w.print)) {
-                    w.print = print;
-                    ++w.sent;
-                    send = true;
-                }
-                ReleaseSRWLockExclusive(&g_lock);
-                if (send && !helper_gone) {
-                    if (lens::send(item)) {
-                        ++shown;
-                    } else {
-                        helper_gone = true;
-                    }
-                }
-            }
-            p.pc->Release();
-        }
-        if (mapped) {
-            const D3D12_RANGE none{0, 0};
-            readback->Unmap(0, &none);
-        }
-        readback->Release();
-        logf("[lens] %.1f s: %u of %zu picture(s) of the program's copied back from the card after one of its "
-             "calculating jobs ran; %u shown in the helper's window (new or changed)\n",
-             at, copied, pieces.size(), shown);
-        if (helper_gone) {
-            stop("the helper's window is gone", 0);
-        }
-        AcquireSRWLockExclusive(&g_lock);
-        g_in_flight = false;
-        ++g_rounds;
-        g_last = flow::run_seconds();
-        const bool off = g_off;
-        ReleaseSRWLockExclusive(&g_lock);
-        if (off) {
-            return;
-        }
-    }
-}
-
-// Records and submits one round: each piece moved from where it is held to a copy source, copied into a buffer the
-// CPU can read, moved back; then the fence, which the eye's thread waits for.
-void submit(ID3D12CommandQueue* queue, std::vector<Piece> pieces) {
-    const auto let_go = [&](const char* why, HRESULT hr) {
-        for (Piece& p : pieces) {
-            p.pc->Release();
-        }
-        AcquireSRWLockExclusive(&g_lock);
-        g_in_flight = false;
-        ReleaseSRWLockExclusive(&g_lock);
-        if (why) {
-            stop(why, hr);
-        }
-    };
-    const D3D12_COMMAND_QUEUE_DESC qd = queue->GetDesc();
-    const bool direct = qd.Type == D3D12_COMMAND_LIST_TYPE_DIRECT;
-    if (!direct && qd.Type != D3D12_COMMAND_LIST_TYPE_COMPUTE) {
-        return let_go(nullptr, 0);
-    }
-    ID3D12Device* device = nullptr;
-    HRESULT hr = queue->GetDevice(IID_PPV_ARGS(&device));
-    if (hr != 0 || !device) {
-        return let_go("the program's queue names no device", hr);
-    }
-    Ours& o = g_ours[direct ? 0 : 1];
-    if (!o.tried) {
-        o.tried = true;
-        hr = device->CreateCommandAllocator(qd.Type, IID_PPV_ARGS(&o.allocator));
-        if (hr == 0) {
-            hr = device->CreateCommandList(0, qd.Type, o.allocator, nullptr, IID_PPV_ARGS(&o.list));
-        }
-        if (hr == 0) {
-            hr = o.list->Close();
-        }
-        o.ready = hr == 0;
-    }
-    if (o.ready && !g_fence) {
-        hr = device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&g_fence));
-    }
-    if (!o.ready || !g_fence) {
-        device->Release();
-        return let_go("no list of the weave's own for the copy", hr);
-    }
-    UINT64 total = 0;
-    for (Piece& p : pieces) {
-        // A render target cannot be moved on a compute queue's list; a depth target is not watched.
-        if (!direct && p.held == Held::kTarget) {
-            continue;
-        }
-        UINT64 row_bytes = 0, bytes = 0;
-        device->GetCopyableFootprints(&p.desc, 0, 1, total, &p.place, &p.rows, &row_bytes, &bytes);
-        if (bytes == 0 || bytes == ~0ull || total + bytes > kMostReadback) {
-            continue;
-        }
-        p.ok = true;
-        total = (total + bytes + 511) & ~511ull;
-    }
-    if (!total) {
-        device->Release();
-        return let_go(nullptr, 0);
-    }
-    D3D12_HEAP_PROPERTIES readable{};
-    readable.Type = D3D12_HEAP_TYPE_READBACK;
-    D3D12_RESOURCE_DESC buffer{};
-    buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-    buffer.Width = total;
-    buffer.Height = 1;
-    buffer.DepthOrArraySize = 1;
-    buffer.MipLevels = 1;
-    buffer.SampleDesc.Count = 1;
-    buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-    ID3D12Resource* readback = nullptr;
-    hr = device->CreateCommittedResource(&readable, D3D12_HEAP_FLAG_NONE, &buffer, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-                                         IID_PPV_ARGS(&readback));
-    device->Release();
-    if (hr != 0 || !readback) {
-        return let_go("the PC device made no buffer to copy into", hr);
-    }
-    hr = o.allocator->Reset();
-    if (hr == 0) {
-        hr = o.list->Reset(o.allocator, nullptr);
-    }
-    if (hr != 0) {
-        readback->Release();
-        return let_go("the weave's own list could not be opened", hr);
-    }
-    for (Piece& p : pieces) {
-        if (!p.ok) {
-            continue;
-        }
-        D3D12_RESOURCE_BARRIER move{};
-        move.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        move.Transition.pResource = p.pc;
-        move.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-        move.Transition.StateBefore = state_of(p.held);
-        move.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
-        o.list->ResourceBarrier(1, &move);
-        D3D12_TEXTURE_COPY_LOCATION to{}, from{};
-        to.pResource = readback;
-        to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-        to.PlacedFootprint = p.place;
-        from.pResource = p.pc;
-        from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-        from.SubresourceIndex = 0;
-        o.list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
-        std::swap(move.Transition.StateBefore, move.Transition.StateAfter);
-        o.list->ResourceBarrier(1, &move);
-    }
-    hr = o.list->Close();
-    if (hr != 0) {
-        readback->Release();
-        return let_go("the weave's own list could not be closed", hr);
-    }
-    ID3D12CommandList* const lists[] = {o.list};
-    queue->ExecuteCommandLists(1, lists);
-    hr = queue->Signal(g_fence, ++g_value);
-    if (hr != 0) {
-        // The copy is on the queue: the buffer and the references stay, unused.
-        stop("the program's queue took no fence after the copy", hr);
-        return;
-    }
-    AcquireSRWLockExclusive(&g_lock);
-    g_readback = readback;
-    g_readback_bytes = total;
-    g_pieces = std::move(pieces);
-    g_round_value = g_value;
-    g_round_seconds = flow::run_seconds();
-    const bool start = !g_thread;
-    g_thread = true;
-    ReleaseSRWLockExclusive(&g_lock);
-    if (start) {
-        std::thread(eye).detach();
-    }
-}
-
-// After the program's lists went to a queue: their transitions of watched textures are taken as done, in the order
-// the lists were handed over; and when one of them ran a calculating job of the program's, a round may be copied.
-void after_execute(ID3D12CommandQueue* queue, unsigned count, void* const* lists) {
-    if (!on() || !queue || !lists) {
-        return;
-    }
-    bool ran = false;
-    std::vector<Piece> pieces;
-    AcquireSRWLockExclusive(&g_lock);
-    for (unsigned i = 0; i < count; ++i) {
-        const auto it = g_notes.find(lists[i]);
-        if (it == g_notes.end()) {
-            continue;
-        }
-        for (const auto& t : it->second.after) {
-            const auto w = g_index.find(t.first);
-            if (w != g_index.end()) {
-                g_watched[w->second].held = t.second;
-            }
-        }
-        ran = ran || it->second.ran_job;
-        g_notes.erase(it);
-    }
-    ran = ran || only_layers();  // the video's layers are written by the video library: no job of the program's is waited for
-    const double now = flow::run_seconds();
-    if (ran && !g_off && !g_in_flight && g_rounds < kMostRounds && (g_last < 0 || now - g_last >= 2.0)) {
-        // Pictures with content first, in every round; then never copied, then the fewest copies; volumes before flat
-        // pictures; the small before the large.
-        std::vector<std::size_t> order;
-        for (std::size_t i = 0; i < g_watched.size(); ++i) {
-            const Watched& w = g_watched[i];
-            if (!w.gone && w.pc && w.held != Held::kDepth && looks_again(w)) {
-                order.push_back(i);
-            }
-        }
-        std::stable_sort(order.begin(), order.end(), [](std::size_t a, std::size_t b) {
-            const Watched& x = g_watched[a];
-            const Watched& y = g_watched[b];
-            if (x.layer && y.layer && x.desc.Width != y.desc.Width) {
-                return x.desc.Width > y.desc.Width;  // of the video's layers the large ones (brightness) first
-            }
-            if (x.content != y.content) {
-                return x.content;
-            }
-            if (x.copies != y.copies) {
-                return x.copies < y.copies;
-            }
-            const bool vx = x.desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
-            const bool vy = y.desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
-            if (vx != vy) {
-                return vx;
-            }
-            return x.desc.Width * x.desc.Height < y.desc.Width * y.desc.Height;
-        });
-        for (std::size_t k = 0; k < order.size() && pieces.size() < static_cast<std::size_t>(kMostPieces); ++k) {
-            Watched& w = g_watched[order[k]];
-            Piece p;
-            p.index = order[k];
-            p.pc = w.pc;
-            p.desc = w.desc;
-            p.address = w.address;
-            p.held = w.held;
-            p.layer = w.layer;
-            p.copy = ++w.copies;
-            p.pc->AddRef();
-            pieces.push_back(p);
-        }
-        g_in_flight = !pieces.empty();
-    }
-    ReleaseSRWLockExclusive(&g_lock);
-    if (!pieces.empty()) {
-        submit(queue, std::move(pieces));
-    }
-}
-
-}  // namespace written_eye
-
 void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const unsigned char* block_b,
                                unsigned long long destination) {
-    const span_asker::Scope asker("device slot 70", _ReturnAddress());
     static std::atomic<int> shown{0};
     static std::atomic<int> textures{0};
     if (!block_a || !block_b) {
@@ -16417,124 +8606,11 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
                      "[file textures] line)\n",
                      type);
             }
-            if (writers::on()) {
-                writers::note_unanswered(destination, 70);
-            }
         }
         // Measuring run: which texture views are asked for - the texture's description (block A, the same
         // structure the texture layout library is handed; old map, not re-read), the view's dimension,
         // and whether the texture's address lies on a 4 KiB boundary. Each different one once, with a count at the
         // end of every power of two of requests. Nothing is answered differently.
-        if (measuring() && can_read(block_a, 0x38) && can_read(block_b, 0x30)) {
-            unsigned long long width = 0, at = 0;
-            unsigned height = 0, format = 0, mode = 0, flags = 0, view_format = 0, view_dimension = 0;
-            unsigned short depth = 0, mips = 0;
-            std::memcpy(&width, block_a + 0x10, 8);
-            std::memcpy(&height, block_a + 0x18, 4);
-            std::memcpy(&depth, block_a + 0x1c, 2);
-            std::memcpy(&mips, block_a + 0x1e, 2);
-            std::memcpy(&format, block_a + 0x20, 4);
-            std::memcpy(&mode, block_a + 0x2c, 4);
-            std::memcpy(&flags, block_a + 0x30, 4);
-            std::memcpy(&view_format, block_b, 4);
-            std::memcpy(&view_dimension, block_b + 4, 4);
-            std::memcpy(&at, block_b + 0x28, 8);
-            texture_proof::note(type, width, height, depth, mips, format, mode, at);
-            char key[240];
-            std::snprintf(key, sizeof(key),
-                          "type %u, %llu x %u x %u, %u mips, format %u, layout number 0x%x, flags 0x%x; view dimension "
-                          "%u, format %u; its address %s",
-                          type, width, height, static_cast<unsigned>(depth), static_cast<unsigned>(mips), format, mode,
-                          flags, view_dimension, view_format,
-                          !at ? "is 0" : (at & 0xFFFull) ? "is not on a 4 KiB boundary" : "is on a 4 KiB boundary");
-            // What each kind really is (ExCorvus, 2026-11-29: "even the descriptions of the kinds of textures are
-            // wrong ... we need to analyze what these liars really are"): how often it is asked, from where in the
-            // image, where its bytes lie and what they hold when it is first asked. Read only, into the log only.
-            struct Kind {
-                unsigned long long count = 0;
-                unsigned number = 0;
-                std::set<void*> callers;
-            };
-            static std::mutex lock;
-            static std::map<std::string, Kind> kinds;
-            static unsigned long long asked = 0;
-            void* const caller = _ReturnAddress();
-            std::lock_guard<std::mutex> hold(lock);
-            const unsigned long long n = ++asked;
-            Kind& kind = kinds[key];
-            const bool first = ++kind.count == 1;
-            if (kind.callers.size() < 4) {
-                kind.callers.insert(caller);
-            }
-            if (first && kinds.size() <= 96) {
-                kind.number = static_cast<unsigned>(kinds.size());
-                logf("[texture views] request %llu, a new kind: %s\n", n, key);
-                unsigned block = 0;
-                bool decoded = false;
-                const bool blocks = texture_proof::block_compressed(format, block, decoded);
-                const unsigned long long element = blocks ? block : element_bytes(format);
-                const unsigned long long elements =
-                    blocks ? ((width + 3) / 4) * ((height + 3) / 4) : width * static_cast<unsigned long long>(height);
-                const unsigned long long level0 = elements * element * (depth ? depth : 1);
-                const std::size_t want = static_cast<std::size_t>((std::min)(level0 ? level0 : 64ull, 4096ull));
-                std::vector<std::uint8_t> bytes;
-                unsigned named = 0;
-                bool in_a_row = true;
-                std::size_t have = at ? texture_proof::through_page_record(at, want, bytes, named, in_a_row) : 0;
-                const char* lies = "found by the image's page record";
-                if (!have && at && can_read(reinterpret_cast<const void*>(at), want)) {
-                    bytes.resize(want);
-                    have = texture_proof::guarded_copy(bytes.data(), reinterpret_cast<const void*>(at), want) ? want : 0;
-                    lies = "in ordinary memory of the process";
-                }
-                if (!have) {
-                    logf("[texture views]   kind %u (returns to %p): level 0 would be %llu bytes; nothing can be read "
-                         "at its address 0x%llx (no page shown, no memory)\n",
-                         kind.number, caller, level0, at);
-                } else {
-                    std::size_t not_zero = 0;
-                    std::set<std::uint32_t> words;
-                    for (std::size_t i = 0; i < have; ++i) {
-                        not_zero += bytes[i] != 0;
-                    }
-                    for (std::size_t i = 0; i + 4 <= have && words.size() < 9; i += 4) {
-                        std::uint32_t w = 0;
-                        std::memcpy(&w, bytes.data() + i, 4);
-                        words.insert(w);
-                    }
-                    char start[100] = {};
-                    int used = 0;
-                    for (std::size_t i = 0; i < have && i < 24 && used < 90; ++i) {
-                        used += std::snprintf(start + used, sizeof(start) - used, "%02x%s", bytes[i],
-                                              (i & 3) == 3 ? " " : "");
-                    }
-                    logf("[texture views]   kind %u (returns to %p): level 0 would be %llu bytes; its bytes are %s at "
-                         "0x%llx; of the first %zu, %zu are not zero, %s%zu different 32-bit value(s); they start %s\n",
-                         kind.number, caller, level0, lies, at, have, not_zero, words.size() >= 9 ? "at least " : "",
-                         words.size(), start);
-                }
-            }
-            if ((n & (n - 1)) == 0) {
-                logf("[texture views] %llu asked so far, %zu different kinds\n", n, kinds.size());
-                if (n >= 64) {
-                    std::vector<const std::pair<const std::string, Kind>*> by_count;
-                    for (const auto& k : kinds) {
-                        by_count.push_back(&k);
-                    }
-                    std::sort(by_count.begin(), by_count.end(),
-                              [](const auto* a, const auto* b) { return a->second.count > b->second.count; });
-                    for (std::size_t i = 0; i < by_count.size() && i < 24; ++i) {
-                        char from[120] = {};
-                        int used = 0;
-                        for (void* c : by_count[i]->second.callers) {
-                            used += std::snprintf(from + used, sizeof(from) - used, " %p", c);
-                        }
-                        logf("[texture views]   asked %llu time(s), from%s: kind %u = %.110s\n",
-                             by_count[i]->second.count, from, by_count[i]->second.number, by_count[i]->first.c_str());
-                    }
-                }
-            }
-        }
         return;
     }
     unsigned long long bytes = 0;
@@ -16571,16 +8647,6 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
     }
     const D3D12_CPU_DESCRIPTOR_HANDLE at{static_cast<SIZE_T>(handle_to_pc(destination, false))};
     static_cast<ID3D12Device*>(self->pc)->CreateShaderResourceView(resource, &view, at);
-    if (look::on()) {
-        look::Seen seen;
-        seen.kind = 1;
-        seen.source = "a buffer view of the program's memory (device slot 70)";
-        seen.view_format = static_cast<unsigned>(view.Format);
-        seen.view_dimension = static_cast<unsigned>(view.ViewDimension);
-        seen.address = address;
-        seen.bytes = bytes;
-        look::note(at.ptr, seen);
-    }
     speak_slots(destination, 1, 70);
     if (few(shown, 8)) {
         logf("device slot 70: a buffer view of the image's memory at 0x%llx (%llu bytes, format %u, first element "
@@ -16632,104 +8698,6 @@ void* xg_function(const char* name) {
     }();
     return xg ? reinterpret_cast<void*>(GetProcAddress(xg, name)) : nullptr;
 }
-
-// Device slot 25, GetResourceAllocationInfo(visible mask, count, descriptions): returns a 16-byte structure, so
-// the place for it comes first and the device second (measured).
-//
-// What the image does with the answer (measured, the texture creation function at +0x193de10 and the function at
-// +0x343e80 that makes this call): it sets aside that many bytes of its OWN memory with that alignment, has the
-// texture layout library copy the texture's rows into that memory, and later names the memory's address in the
-// views it creates. For a texture with starting data no resource object is created at all: on the console a
-// texture is memory plus a description. It asks for alignment 0x1000 first when its own estimate is small and
-// asks again without it unless the answer's alignment is 0x1000; it stops itself when the size does not fit in
-// 32 bits.
-//
-// So for a texture the answer has to be the size of the texture's bytes in the layout those bytes will have in
-// the image's memory, which is the texture library's layout for the description (xg_xs.h): for a description in
-// one of AMD's block modes (layout number 0x101 to 0x11f) the Windows console's own arrangement and size, since
-// 2026-11-30; for rows (0x100) the library's untiled layout. A description whose layout field is 0 (the public
-// "layout unknown": the device chooses) gets, since 2026-11-30 evening (ExCorvus: "let's do the textures, yes"),
-// the arrangement the Windows console's device chooses - AMD's public address library's own chooser, asked through
-// the texture library (whiwhi_xg_device_layout) - and the size of that arrangement. Until then it was answered with
-// rows, the PC's answer, and the image then asked its archive for a quarter of a packed piece and stopped itself at
-// its own check (FINDINGS 2026-11-30, "where the length of the range at the stop comes from"). The answer is that
-// library's total for the description, rounded up to the alignment: 0x1000 when the image asks for it, 64 KiB
-// otherwise, and never less than the arrangement's own (64 KiB for a 64 KiB block mode). It is not what the PC device
-// would need for a texture of its own. A description the texture library does not answer gets the public failure
-// value (a size of all ones). A buffer has no layout; its description goes to the PC device, without the console-only
-// flag bits.
-// The size readings (ExCorvus, 2026-12-01: "i think the textureproof textzres might be the key to this. let's test it";
-// "no, exactly let's buld it"). As a Series S the program's texture pool (fn 0x2473e20) stops itself because the
-// textures it plans need more than its room, though no answer is out of the ordinary. Every texture size answer of
-// this library is written, one line each, to %LOCALAPPDATA%\whiwhi\sizes\sizes-<process>.txt on this PC (descriptions
-// and numbers only, nothing of the program's bytes): the time, the thread, which slot asked, the description, the
-// arrangement the program named and the one answered, what kind of texture it is (one in a block arrangement the
-// program names, the texture proof's kind; one whose arrangement the device chooses; one in rows), what it is used as
-// (drawn into, depth, written by shaders, read only), the program's own flag bits, the size and alignment answered,
-// and its plain rows. Each line is written out at once, so the lines before a stop are kept.
-// Since 2026-12-02 evening only in a measuring run (WHIWHI_MEASURE=1): it ran in every port start, 48,789 lines and
-// 6 MB in the last one, under a lock inside each of the program's size questions (AGENTS.md rule 13).
-namespace size_readings {
-std::mutex g_lock;
-FILE* g_file = nullptr;
-bool g_tried = false;
-
-void note(const char* where, const D3D12_RESOURCE_DESC& d, unsigned program_layout, unsigned answered_layout,
-          unsigned long long bytes, unsigned long long alignment, unsigned long long rows) {
-    if (!measuring()) {
-        return;  // a file of every size answer, written inside the program's call: for a measuring run only (rule 13)
-    }
-    std::lock_guard<std::mutex> hold(g_lock);
-    if (!g_tried) {
-        g_tried = true;
-        char base[MAX_PATH] = {};
-        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
-        if (n && n < MAX_PATH) {
-            const std::string folder = std::string(base) + "\\whiwhi\\sizes";
-            CreateDirectoryA(folder.c_str(), nullptr);
-            const std::string path = folder + "\\sizes-" + std::to_string(GetCurrentProcessId()) + ".txt";
-            g_file = std::fopen(path.c_str(), "w");
-            if (g_file) {
-                std::fprintf(g_file, "seconds\tthread\tasked at\tdimension\twidth\theight\tdepth or slices\tlevels\t"
-                                     "format\tsamples\tprogram's layout\tanswered layout\tkind\tused as\tflags\tbytes\t"
-                                     "alignment\tin rows\n");
-                std::fflush(g_file);
-            }
-            logf("[sizes] every texture size answer is written to %s%s\n", path.c_str(),
-                 g_file ? "" : " - the file could not be made, nothing is written");
-        }
-    }
-    if (!g_file) {
-        return;
-    }
-    const char* kind = program_layout == 0                                ? "the device chooses"
-                       : program_layout == 0x100                          ? "rows"
-                       : program_layout > 0x100 && program_layout < 0x120 ? "a block arrangement the program names (the texture proof's kind)"
-                                                                          : "another layout number";
-    const unsigned f = static_cast<unsigned>(d.Flags);
-    std::string used;
-    if (f & 0x1) {
-        used += "drawn into ";
-    }
-    if (f & 0x2) {
-        used += "depth ";
-    }
-    if (f & 0x4) {
-        used += "written by shaders ";
-    }
-    if (used.empty()) {
-        used = "read only";
-    } else {
-        used.pop_back();
-    }
-    std::fprintf(g_file, "%.3f\t%lu\t%s\t%d\t%llu\t%u\t%u\t%u\t%d\t%u\t0x%x\t0x%x\t%s\t%s\t0x%x\t%llu\t0x%llx\t%llu\n",
-                 flow::run_seconds(), GetCurrentThreadId(), where, static_cast<int>(d.Dimension),
-                 static_cast<unsigned long long>(d.Width), d.Height, static_cast<unsigned>(d.DepthOrArraySize),
-                 static_cast<unsigned>(d.MipLevels), static_cast<int>(d.Format), d.SampleDesc.Count, program_layout,
-                 answered_layout, kind, used.c_str(), f, bytes, alignment, rows);
-    std::fflush(g_file);
-}
-}  // namespace size_readings
 
 D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int visible_mask, unsigned int count,
                                                      const void* descs, std::size_t stride,
@@ -16796,36 +8764,6 @@ D3D12_RESOURCE_ALLOCATION_INFO weave_allocation_info(Wrap* self, unsigned int vi
             // Both readings ask the texture library a second time, for the same texture in plain rows, only to
             // compare: a measurement inside the program's size question. Since 2026-12-02 evening they are made only
             // in a measuring run (AGENTS.md rule 13); the answer itself does not use them.
-            if (measuring() && bytes && total_bytes) {
-                WhiwhiXgDescription plain = asked;
-                plain.layout = 0x100;
-                const unsigned long long rows = total_bytes(&plain);
-                size_readings::note(where, d, program_layout, asked.layout,
-                                    (bytes + alignment - 1) / alignment * alignment, alignment, rows);
-                if (alignment > 0x10000 || (rows && bytes > 2 * rows && bytes - rows >= (1ull << 20))) {
-                    static std::mutex odd_lock;
-                    static std::set<std::string> odd_seen;
-                    char key[160];
-                    std::snprintf(key, sizeof(key), "%d %llu %u %u %u %d %x %x", static_cast<int>(d.Dimension),
-                                  static_cast<unsigned long long>(d.Width), d.Height,
-                                  static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels),
-                                  static_cast<int>(d.Format), asked.layout, static_cast<unsigned>(d.Flags));
-                    bool first = false;
-                    {
-                        std::lock_guard<std::mutex> hold(odd_lock);
-                        first = odd_seen.size() < 128 && odd_seen.insert(key).second;
-                    }
-                    if (first) {
-                        logf("%s: AN ANSWER OUT OF THE ORDINARY: a texture of dimension %d, %llu x %u x %u, %u mips, "
-                             "format %d, %u samples, layout number 0x%x, flags 0x%x takes %llu bytes with alignment "
-                             "0x%llx (its arrangement's own 0x%llx); in rows it would take %llu bytes\n",
-                             where, static_cast<int>(d.Dimension), static_cast<unsigned long long>(d.Width), d.Height,
-                             static_cast<unsigned>(d.DepthOrArraySize), static_cast<unsigned>(d.MipLevels),
-                             static_cast<int>(d.Format), d.SampleDesc.Count, asked.layout,
-                             static_cast<unsigned>(d.Flags), bytes, alignment, arrangement, rows);
-                    }
-                }
-            }
             if (bytes == 0) {
                 failed = true;
                 logf("%s: no size for a texture of dimension %d, %llu x %u x %u, %u mips, format %d, %u samples, "
@@ -17123,14 +9061,11 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
         wrapped->over_image_memory = true;
         wrapped->pool_bytes_at = pool_bytes_at;
         placed_textures::note(wrapped);
-        video_look::surface(block, pool_bytes_at ? pool_bytes_at : block, static_cast<unsigned>(desc->Width), desc->Height,
-                            static_cast<int>(desc->Format));
     }
     *out = wrapped;
     if (block) {
         // The lens's eye watches the screen surfaces too (ExCorvus, 2026-12-01: "start it", to see the HDR scene plane
         // on its own): only looked at, nothing changes.
-        written_eye::watch(resource, block, pc_desc, layout);
     }
     if (block) {
         // Every screen surface says where it lies (the program makes two).
@@ -18213,271 +10148,6 @@ bool presenter_start(Presenter& p, Wrap* queue, const D3D12_RESOURCE_DESC& surfa
     return true;
 }
 
-// Measurement (ExCorvus, 2026-11-27: the program may expect a particular first picture, down to the exact shade):
-// for the first presents and then at 2, 4, 8, ... presents, the exact values of the picture the program presented
-// are counted where it lies, in the program's own memory: the five most frequent pixel values with their counts and
-// the number of different values (counted up to 65,536). Numbers only; nothing of the picture is kept or written.
-// The window's focus at that moment is logged with it.
-void log_picture_numbers(Wrap* surface, const D3D12_RESOURCE_DESC& desc, unsigned long long token,
-                         unsigned long long shown, HWND window, const unsigned char* read_back = nullptr,
-                         unsigned long long row_pitch = 0) {
-    if (!measuring()) {
-        return;
-    }
-    unsigned bytes_per_pixel = 0;
-    switch (desc.Format) {
-    case DXGI_FORMAT_R16G16B16A16_FLOAT:
-        bytes_per_pixel = 8;
-        break;
-    case DXGI_FORMAT_R10G10B10A2_UNORM:
-    case DXGI_FORMAT_R11G11B10_FLOAT:
-    case DXGI_FORMAT_R8G8B8A8_UNORM:
-    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
-    case DXGI_FORMAT_B8G8R8A8_UNORM:
-    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
-        bytes_per_pixel = 4;
-        break;
-    default:
-        break;
-    }
-    const HWND front = GetForegroundWindow();
-    const char* focus = front == window ? "has the focus" : "does not have the focus";
-    const unsigned long long pixels = desc.Width * desc.Height;
-    const unsigned long long bytes = pixels * bytes_per_pixel;
-    const auto* base = read_back ? read_back : reinterpret_cast<const unsigned char*>(surface->title_address);
-    const unsigned long long pitch = read_back ? row_pitch : desc.Width * bytes_per_pixel;
-    if (!bytes_per_pixel || !base || (!read_back && !can_read(base, bytes))) {
-        logf("[picture] present %llu (frame token %llu): format %u, %s - the picture's values are not counted (%s)\n",
-             shown, token, static_cast<unsigned>(desc.Format), focus,
-             !bytes_per_pixel ? "a format not counted here"
-             : !base         ? "the surface does not lie in the program's memory"
-                             : "its memory cannot be read");
-        return;
-    }
-    std::unordered_map<unsigned long long, unsigned long long> counts;
-    counts.reserve(4096);
-    bool capped = false;
-    for (unsigned long long i = 0; i < pixels; ++i) {
-        unsigned long long value = 0;
-        std::memcpy(&value, base + (i / desc.Width) * pitch + (i % desc.Width) * bytes_per_pixel, bytes_per_pixel);
-        auto found = counts.find(value);
-        if (found != counts.end()) {
-            ++found->second;
-        } else if (counts.size() < 65536) {
-            counts.emplace(value, 1);
-        } else {
-            capped = true;
-        }
-    }
-    std::vector<std::pair<unsigned long long, unsigned long long>> top(counts.begin(), counts.end());
-    std::partial_sort(top.begin(), top.begin() + std::min<std::size_t>(5, top.size()), top.end(),
-                      [](const auto& a, const auto& b) { return a.second > b.second; });
-    char line[512] = {};
-    int at = 0;
-    for (std::size_t i = 0; i < top.size() && i < 5; ++i) {
-        at += std::snprintf(line + at, sizeof(line) - at, "%s0x%0*llx x %llu", i ? ", " : "",
-                            static_cast<int>(bytes_per_pixel * 2), top[i].first, top[i].second);
-    }
-    logf("[picture] present %llu (frame token %llu): %llu x %u, format %u, %s, %s; %s%zu different values; most "
-         "frequent: %s (of %llu pixels)\n",
-         shown, token, desc.Width, desc.Height, static_cast<unsigned>(desc.Format), focus,
-         read_back ? "read back from the graphics library's memory" : "read in the program's memory",
-         capped ? "at least " : "", counts.size(), line, pixels);
-    // What the program has written into the textures that lie in its memory (the video's layers): bytes not zero.
-    std::vector<std::pair<unsigned long long, unsigned long long>> layers;
-    {
-        std::lock_guard<std::mutex> hold(g_in_memory_lock);
-        layers = g_in_memory;
-    }
-    for (const auto& [at, size] : layers) {
-        const auto* p = reinterpret_cast<const unsigned char*>(at);
-        if (!can_read(p, size)) {
-            continue;
-        }
-        unsigned long long written = 0;
-        for (unsigned long long i = 0; i < size; ++i) {
-            written += p[i] != 0;
-        }
-        logf("[picture] present %llu: the texture in the program's memory at 0x%llx (%llu bytes): %llu bytes not zero\n",
-             shown, at, size, written);
-    }
-}
-
-// ---- who else is there in the first frames (ExCorvus, 2026-11-29) ------------------------------------------------
-//
-// Twice (2026-11-28 20:44, 2026-11-29 00:51) the PC's graphics device was lost in the first frames, in runs that do
-// the same steps in the same order as the runs that go through: this library's log does not tell them apart. So
-// every run writes down, at its first pictures (1, 2, 4, 8, 16) and at the moment the device is found lost, what
-// this library does not do itself: which libraries are in the process that are neither Windows' own files nor the
-// weave's (drivers, and whatever attaches itself to a program that draws - overlays, recorders, capture hooks), and
-// where the program's window stands (in front or not, over its whole screen or not). Read only, a few lines per
-// run; nothing is switched off or changed.
-namespace attached {
-
-std::mutex lock;
-std::set<std::wstring> seen;
-bool lost_said = false;
-ID3D12Device* device = nullptr;
-
-std::wstring lowered(std::wstring text) {
-    for (wchar_t& c : text) {
-        c = static_cast<wchar_t>(towlower(c));
-    }
-    return text;
-}
-
-// The libraries that came into the process since the last look. Called with the lock held.
-void libraries(const char* when) {
-    static const std::wstring windows = [] {
-        wchar_t text[MAX_PATH] = {};
-        GetWindowsDirectoryW(text, MAX_PATH);
-        return lowered(text) + L"\\";
-    }();
-    static const std::wstring own = [] {
-        HMODULE self = nullptr;
-        wchar_t text[MAX_PATH] = {};
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCWSTR>(&lowered), &self);
-        GetModuleFileNameW(self, text, MAX_PATH);
-        std::wstring folder = lowered(text);
-        return folder.substr(0, folder.find_last_of(L'\\') + 1);
-    }();
-    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) {
-        logf("[attached] %s: the list of libraries could not be read (error %lu)\n", when, GetLastError());
-        return;
-    }
-    unsigned all = 0, fresh = 0;
-    MODULEENTRY32W entry{};
-    entry.dwSize = sizeof(entry);
-    for (BOOL more = Module32FirstW(snapshot, &entry); more; more = Module32NextW(snapshot, &entry)) {
-        ++all;
-        const std::wstring path = lowered(entry.szExePath);
-        const bool of_windows = path.compare(0, windows.size(), windows) == 0 &&
-                                path.find(L"\\driverstore\\") == std::wstring::npos;
-        const bool of_weave = path.compare(0, own.size(), own) == 0;
-        if (of_windows || of_weave || !seen.insert(path).second) {
-            continue;
-        }
-        if (++fresh <= 80) {
-            logf("[attached] %s: in the process, not Windows' own and not the weave's: %ls\n", when, entry.szExePath);
-        }
-    }
-    CloseHandle(snapshot);
-    logf("[attached] %s: %u libraries in the process, %u of them new on this list (%zu on it so far)\n", when, all,
-         fresh, seen.size());
-}
-
-void window_place(const char* when, HWND window) {
-    const HWND front = GetForegroundWindow();
-    char front_class[64] = "none";
-    DWORD front_process = 0;
-    if (front) {
-        GetClassNameA(front, front_class, sizeof(front_class));
-        GetWindowThreadProcessId(front, &front_process);
-    }
-    RECT r{};
-    GetWindowRect(window, &r);
-    MONITORINFO screen{};
-    screen.cbSize = sizeof(screen);
-    GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &screen);
-    const bool whole = EqualRect(&r, &screen.rcMonitor) != 0;
-    logf("[attached] %s: the program's window is %s, %s; in front is %s (class %s, process %lu%s); style 0x%lx, "
-         "extended style 0x%lx\n",
-         when, front == window ? "in front" : "not in front",
-         whole ? "over its whole screen" : "not over its whole screen",
-         front == window ? "itself" : (front ? "another window" : "nothing"), front_class, front_process,
-         front_process == GetCurrentProcessId() ? ", this process" : "",
-         static_cast<unsigned long>(GetWindowLongPtrW(window, GWL_STYLE)),
-         static_cast<unsigned long>(GetWindowLongPtrW(window, GWL_EXSTYLE)));
-}
-
-// From PresentX, after each picture; `any` is an object of the PC device.
-void note(unsigned long long shown, HWND window, ID3D12DeviceChild* any) {
-    if (!measuring()) {
-        return;  // asked at every picture handed over; for a measuring run only (AGENTS.md rule 13)
-    }
-    std::lock_guard<std::mutex> hold(lock);
-    if (!device && any) {
-        any->GetDevice(IID_PPV_ARGS(&device));  // kept for the run
-    }
-    const HRESULT reason = device ? device->GetDeviceRemovedReason() : 0;
-    if (reason != 0 && !lost_said) {
-        lost_said = true;
-        logf("[attached] THE PC DEVICE IS LOST, found after picture %llu: reason 0x%lx\n", shown,
-             static_cast<unsigned long>(reason));
-        libraries("at the loss");
-        window_place("at the loss", window);
-        return;
-    }
-    if (shown <= 16 && (shown & (shown - 1)) == 0) {
-        char when[32];
-        std::snprintf(when, sizeof(when), "picture %llu", shown);
-        libraries(when);
-        window_place(when, window);
-    }
-}
-
-}  // namespace attached
-
-// Measuring runs: what the image itself says, with each picture it hands over, about how that picture goes onto the
-// screen. These are the fields of the call this library does not use yet (see the comment above the presentation
-// part): the rectangle of the picture, the 16 bytes behind the pointer at +0x20, the number at +0x28, the rest of the
-// plane record, and the first words of the present parameters. Written down as given, not interpreted; a line at
-// the first pictures and whenever one of these values is new.
-void note_present_fields(const unsigned char* planes, unsigned int plane_count, const void* parameters,
-                         const D3D12_RESOURCE_DESC& picture) {
-    static std::atomic<unsigned long long> last{0};
-    static std::atomic<int> lines{0};
-    int rectangle[4] = {}, more[4] = {};
-    unsigned long long rest[4] = {}, words[8] = {};
-    const void* at_rectangle = nullptr;
-    const void* at_more = nullptr;
-    std::memcpy(&at_rectangle, planes + 0x18, 8);
-    std::memcpy(&at_more, planes + 0x20, 8);
-    std::memcpy(rest, planes + 0x28, sizeof(rest));
-    const bool has_rectangle = can_read(at_rectangle, 16), has_more = can_read(at_more, 16);
-    if (has_rectangle) {
-        std::memcpy(rectangle, at_rectangle, 16);
-    }
-    if (has_more) {
-        std::memcpy(more, at_more, 16);
-    }
-    const bool has_words = can_read(parameters, sizeof(words));
-    if (has_words) {
-        std::memcpy(words, parameters, sizeof(words));
-    }
-    unsigned long long print = 1469598103934665603ull;
-    const auto mix = [&print](const void* data, std::size_t bytes) {
-        const auto* b = static_cast<const unsigned char*>(data);
-        for (std::size_t i = 0; i < bytes; ++i) {
-            print = (print ^ b[i]) * 1099511628211ull;
-        }
-    };
-    mix(rectangle, sizeof(rectangle));
-    mix(more, sizeof(more));
-    mix(rest, sizeof(rest));
-    mix(words, sizeof(words));
-    mix(&plane_count, sizeof(plane_count));
-    if (last.exchange(print) == print || lines.fetch_add(1) >= 32) {
-        return;
-    }
-    char rect_text[96] = "its rectangle cannot be read", more_text[96] = "nothing readable there";
-    if (has_rectangle) {
-        std::snprintf(rect_text, sizeof(rect_text), "%d, %d, %d, %d", rectangle[0], rectangle[1], rectangle[2], rectangle[3]);
-    }
-    if (has_more) {
-        std::snprintf(more_text, sizeof(more_text), "%d, %d, %d, %d", more[0], more[1], more[2], more[3]);
-    }
-    logf("[present fields] %.2f s of the process: the image hands over a picture of %llu x %u (format %d), %u plane(s); as "
-         "given: rectangle {%s}; the 16 bytes behind +0x20 (%s) {%s}; from +0x28 on 0x%llx 0x%llx 0x%llx 0x%llx; the "
-         "present parameters%s 0x%llx 0x%llx 0x%llx 0x%llx 0x%llx 0x%llx 0x%llx 0x%llx\n",
-         flow::run_seconds(), static_cast<unsigned long long>(picture.Width), picture.Height, static_cast<int>(picture.Format),
-         plane_count, rect_text, at_more ? "a pointer" : "no pointer", more_text, rest[0], rest[1], rest[2], rest[3],
-         has_words ? ", their first words" : " cannot be read:", words[0], words[1], words[2], words[3], words[4], words[5],
-         words[6], words[7]);
-}
-
 // The planes of one present laid as the Windows console's display lays them (ExCorvus, 2026-12-01: "it continuously
 // folders them to the front of the screen"; "if the answer is correct, we still have to use the correct answer xP").
 // As a Series S the program presents two planes at every present: plane 0 (1920 x 1080) and plane 1 (3840 x 2160, its
@@ -18723,7 +10393,6 @@ void record(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resourc
 
 HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigned char* planes,
                              const void* parameters) {
-    rhythm::note_present();
     static std::atomic<int> refused{0}, more_planes{0};
     const unsigned long long kPlaneBytes = 0x48;
     void* surface = nullptr;
@@ -18842,10 +10511,6 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
         // the intro was empty; the start of 03:17 on 2026-12-03 showed it had not been playing then.
         shown_desc.Format = desc.Format;
     }
-    if (measuring()) {
-        note_present_fields(planes, plane_count, parameters, desc);
-    }
-    look::present(static_cast<const Wrap*>(surface));
 
     Presenter& p = g_presenter;
     std::lock_guard<std::mutex> guard(p.lock);
@@ -18943,37 +10608,6 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
     ID3D12Resource* read_back = nullptr;
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
     const unsigned long long next_shown = p.shown + 1;
-    if (measuring() && (next_shown <= 3 || (next_shown & (next_shown - 1)) == 0)) {
-        ID3D12Device* device = nullptr;
-        if (source->GetDevice(IID_PPV_ARGS(&device)) == 0 && device) {
-            unsigned long long total = 0;
-            device->GetCopyableFootprints(&desc, 0, 1, 0, &footprint, nullptr, nullptr, &total);
-            D3D12_HEAP_PROPERTIES heap{};
-            heap.Type = D3D12_HEAP_TYPE_READBACK;
-            D3D12_RESOURCE_DESC buffer{};
-            buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-            buffer.Width = total;
-            buffer.Height = 1;
-            buffer.DepthOrArraySize = 1;
-            buffer.MipLevels = 1;
-            buffer.SampleDesc.Count = 1;
-            buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-            if (total && device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer,
-                                                         D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
-                                                         IID_PPV_ARGS(&read_back)) == 0) {
-                D3D12_TEXTURE_COPY_LOCATION to{};
-                to.pResource = read_back;
-                to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-                to.PlacedFootprint = footprint;
-                D3D12_TEXTURE_COPY_LOCATION from{};
-                from.pResource = source;
-                from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-                from.SubresourceIndex = 0;
-                p.list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
-            }
-            device->Release();
-        }
-    }
     hr = p.list->Close();
     back->Release();
     if (hr != 0) {
@@ -19024,9 +10658,6 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
             const D3D12_RANGE whole{0, static_cast<SIZE_T>(footprint.Offset + footprint.Footprint.RowPitch *
                                                            static_cast<unsigned long long>(desc.Height))};
             if (p.fence->GetCompletedValue() >= p.copies && read_back->Map(0, &whole, &mapped) == 0 && mapped) {
-                log_picture_numbers(static_cast<Wrap*>(surface), desc, token, p.shown, p.window,
-                                    static_cast<const unsigned char*>(mapped) + footprint.Offset,
-                                    footprint.Footprint.RowPitch);
                 const D3D12_RANGE nothing{0, 0};
                 read_back->Unmap(0, &nothing);
             } else {
@@ -19034,7 +10665,6 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
                      p.shown);
             }
         } else if (p.shown <= 3 || (p.shown & (p.shown - 1)) == 0) {
-            log_picture_numbers(static_cast<Wrap*>(surface), desc, token, p.shown, p.window);
         }
     }
     if (read_back) {
@@ -19048,7 +10678,6 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
              IsWindowVisible(p.window) ? "visible" : "still hidden", GetWindowThreadProcessId(p.window, nullptr),
              GetCurrentThreadId());
     }
-    attached::note(p.shown, p.window, p.fence);
     return hr;
 }
 
@@ -19093,7 +10722,6 @@ HMODULE pc_d3d12() {
             // "fault" (ExCorvus, 2026-12-02: "do it"): after a lost device vkd3d asks the driver what failed
             // (VK_KHR_device_fault: the kind of failure, the card's address, the driver's own words) and writes it;
             // the device lost at the port start of 2026-12-02 01:41 came with no word of where. Only a report.
-            video_look::start();
             if (GetEnvironmentVariableA("VKD3D_CONFIG", nullptr, 0) == 0) {
                 SetEnvironmentVariableA("VKD3D_CONFIG", "no_default_heap_robustness,fault");
                 logf("vkd3d's configuration: no_default_heap_robustness (the slots of a heap start at its memory), fault "
@@ -19222,13 +10850,6 @@ long __stdcall D3D12XboxCreateDevice(IUnknown* adapter, const void* parameters, 
          {79, reinterpret_cast<void*>(&w_schedule_frame_event)},
          {80, reinterpret_cast<void*>(&w_wait_frame_event)},
          {81, reinterpret_cast<void*>(&w_device_slot81)}});
-    if (first_way::on()) {
-        g_device->vt[55] = reinterpret_cast<void*>(&first_way::slot55);
-        g_device->vt[57] = reinterpret_cast<void*>(&first_way::slot57);
-        g_device->vt[67] = reinterpret_cast<void*>(&first_way::slot67);
-        logf("[first way] WHIWHI_FIRST_WAY=1, a trial: device slots 57, 67 and 55 are accepted in this run - the "
-             "finished code is kept unchanged, nothing is translated, and draws with it are held and counted\n");
-    }
     *device = g_device;
     logf("D3D12XboxCreateDevice: PC device created, wrapper returned\n");
     return 0;
@@ -19273,9 +10894,6 @@ void __stdcall whiwhi_d3d12_report_last_frames(void) {
 
 unsigned long long __stdcall whiwhi_d3d12_report_image_writes(void) {
     log_pipeline_refusals();
-    log_ray_census();
-    write_shader_check();
-    write_wants();
     // Per kind of object: which offsets of the image's area are not zero in at least one live object.
     std::map<std::string, std::pair<std::size_t, std::vector<bool>>> by_kind;
     AcquireSRWLockShared(&g_wraps_lock);
@@ -19415,623 +11033,6 @@ extern "C" __declspec(dllexport) long __stdcall D3D12CreateRootSignatureDeserial
         return 0x80004005L;
     }
     return fn(data, size, riid, out);
-}
-
-
-// The look at the program's video manager (ExCorvus, 2026-12-03: "find it out, it needs to be perfect"; "Yes, build
-// it"). The reading docs/readings/2026-12-03-the-video-manager-whole.md names a chain of five links between the
-// program's set-up and the video library's "open", and says the executable cannot tell which link is the first that
-// does not hold in a start: that lies in the program's memory at fixed places. This reads those places, once a second,
-// on a thread of the weave's own, and writes a line when something has changed. It only reads, and nothing the
-// program is answered changes (AGENTS.md rule 13); the one part that stands in a call of the program's is said at
-// the layers below. On only while the switch
-// %LOCALAPPDATA%\whiwhi\video-look exists, and only in a process whose program is the one the reading was made on
-// (two instructions are compared first). It is taken out again when it has answered.
-namespace video_look {
-
-const std::uintptr_t kSwitch = 0x91874b2, kRecords = 0x9165b98, kCount = 0x9187418, kRecordBytes = 0x940,
-                     kTableGroups = 0x9165908, kTableOther = 0x916590c, kTable = 0x9165910, kRingWaiting = 0x9dd6e80;
-const int kMostRecords = 58;
-
-bool on() {
-    static const bool value = [] {
-        char base[MAX_PATH] = {};
-        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
-        if (!n || n >= MAX_PATH) {
-            return false;
-        }
-        const std::string file = std::string(base) + "\\whiwhi\\video-look";
-        return GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES;
-    }();
-    return value;
-}
-
-template <typename T>
-bool get(std::uintptr_t address, T& value) {
-    value = T{};
-    return address > 0x10000 && texture_proof::guarded_copy(&value, reinterpret_cast<const void*>(address), sizeof(T));
-}
-
-// A text of the program's as it may be written into a log: printable characters only, cut at `most`.
-std::string plain(const char* raw, std::size_t most) {
-    std::string out;
-    for (std::size_t i = 0; i < most && raw[i]; ++i) {
-        const unsigned char c = static_cast<unsigned char>(raw[i]);
-        out += (c >= 0x20 && c < 0x7f) ? static_cast<char>(c) : '?';
-    }
-    return out;
-}
-
-std::string text_at(std::uintptr_t address, std::size_t most) {
-    char raw[96] = {};
-    if (most > sizeof(raw) - 1) {
-        most = sizeof(raw) - 1;
-    }
-    if (address <= 0x10000 || !texture_proof::guarded_copy(raw, reinterpret_cast<const void*>(address), most)) {
-        return "(not readable)";
-    }
-    return plain(raw, most);
-}
-
-// One of the two texts of a table entry: 16 bytes that hold the text itself when the last byte's top bit is set,
-// else the address of the text (read from fn 0x1a3f700).
-std::string entry_text(std::uintptr_t address) {
-    unsigned char raw[16] = {};
-    if (!texture_proof::guarded_copy(raw, reinterpret_cast<const void*>(address), sizeof(raw))) {
-        return "(not readable)";
-    }
-    if (raw[15] & 0x80) {
-        return plain(reinterpret_cast<const char*>(raw), 15);
-    }
-    std::uintptr_t pointer = 0;
-    std::memcpy(&pointer, raw, sizeof(pointer));
-    return pointer ? text_at(pointer, 80) : std::string();
-}
-
-const char* state_word(unsigned state) {
-    static const char* const words[] = {"fresh",
-                                        "asked for",
-                                        "a request of kind 2 lies in the ring",
-                                        "prepared",
-                                        "a request to open lies in the ring",
-                                        "the opener has come back",
-                                        "ready for its pictures",
-                                        "the second opener has run",
-                                        "state 8",
-                                        "playing",
-                                        "being closed",
-                                        "failed or ended"};
-    return state < 12 ? words[state] : "a state the reading does not know";
-}
-
-// The table of known videos: how many entries are in use, and the first few by their texts.
-std::string table(std::uintptr_t image, bool with_names) {
-    std::uint32_t groups = 0, other = 0;
-    std::uintptr_t at = 0;
-    get(image + kTableGroups, groups);
-    get(image + kTableOther, other);
-    get(image + kTable, at);
-    char head[160];
-    if (!groups || !at || groups > 4096) {
-        std::snprintf(head, sizeof(head), "the table of known videos: not made (its size %u, its address 0x%llx)", groups,
-                      static_cast<unsigned long long>(at));
-        return head;
-    }
-    unsigned used = 0;
-    std::string names;
-    for (std::uint32_t g = 0; g < groups; ++g) {
-        unsigned char control[16] = {};
-        const std::uintptr_t group = at + static_cast<std::uintptr_t>(g) * 0x290;
-        if (!texture_proof::guarded_copy(control, reinterpret_cast<const void*>(group), sizeof(control))) {
-            return "the table of known videos: its memory cannot be read";
-        }
-        for (unsigned k = 0; k < 16; ++k) {
-            if (control[k] & 0x80) {
-                continue;
-            }
-            ++used;
-            if (with_names && used <= 24) {
-                std::uint32_t hash = 0;
-                const std::uintptr_t slot = group + 0x10 + k * 0x28;
-                get(slot, hash);
-                char one[260];
-                std::snprintf(one, sizeof(one), "%s%08x \"%s\" \"%s\"", names.empty() ? "" : "; ", hash,
-                              entry_text(slot + 0x08).c_str(), entry_text(slot + 0x18).c_str());
-                names += one;
-            }
-        }
-    }
-    std::snprintf(head, sizeof(head), "the table of known videos: %u in use (%u groups of 16; the number beside it %u)",
-                  used, groups, other);
-    return std::string(head) + (names.empty() ? "" : std::string(" - the first: ") + names);
-}
-
-std::string record(std::uintptr_t image, int index) {
-    const std::uintptr_t r = image + kRecords + static_cast<std::uintptr_t>(index) * kRecordBytes;
-    std::uintptr_t object = 0;
-    get(r + 8, object);
-    if (!object) {
-        return std::string();
-    }
-    std::uint32_t number = 0, hash = 0, users = 0;
-    std::int32_t part = 0;
-    std::uint16_t kind = 0;
-    std::uint8_t set_up = 0, parts_flag = 0, f50e = 0, at_once = 0, f5f0 = 0, f5f1 = 0, own_source = 0, state = 0xff,
-                 opened = 0, f23e = 0;
-    get(r + 0x4c8, number);
-    get(r + 0x4cc, hash);
-    get(r + 0x4fc, users);
-    get(r + 0x5f4, part);
-    get(r + 0x520, kind);
-    get(r + 0x694, set_up);
-    get(r + 0x50d, parts_flag);
-    get(r + 0x50e, f50e);
-    get(r + 0x5c0, at_once);
-    get(r + 0x5f0, f5f0);
-    get(r + 0x5f1, f5f1);
-    get(r + 0x5f2, own_source);
-    const bool object_read = get(object + 0x1c4, state);
-    get(object + 0x23d, opened);
-    get(object + 0x23e, f23e);
-    std::string handles;
-    for (std::uintptr_t h = 0x570; h <= 0x598; h += 8) {
-        std::uint32_t value = 0;
-        get(r + h, value);
-        char one[64];
-        std::snprintf(one, sizeof(one), " +0x%llx=%08x%s", static_cast<unsigned long long>(h), value,
-                      !(value & 0x10000000) ? "" : (value & 0x40000000) ? "(loaded)" : "(asked, not loaded)");
-        handles += one;
-    }
-    char line[900];
-    std::snprintf(line, sizeof(line),
-                  "record %d: \"%s\" / \"%s\", number 0x%x, name hash %08x, kind 0x%x, %u user(s), set up %u; its object: %s%s "
-                  "(state %u), opener's answer %u, +0x23e %u; in parts %u, +0x50e %u, at once %u, +0x5f0 %u, +0x5f1 %u, own "
-                  "source %u, part now %d; handles:%s",
-                  index, text_at(r + 0x698, 80).c_str(), text_at(r + 0x798, 80).c_str(), number, hash, kind, users, set_up,
-                  object_read ? "" : "(not readable) ", object_read ? state_word(state) : "", state, opened, f23e, parts_flag,
-                  f50e, at_once, f5f0, f5f1, own_source, part, handles.c_str());
-    return line;
-}
-
-// The video's layers (docs/readings/2026-12-03-the-video-picture-path.md): one-channel textures the program places on
-// the pool's own pages, into which the video library's threads write each decoded frame. Noted when they are made
-// (only while the switch is set); the look's thread then reads a sample of each one's bytes once a second, and two
-// counters say how often a view was asked at a layer's address and how often such a view named the layer's texture.
-// The noting and the two counters are the only part of the look that stands in a call of the program's: a few
-// comparisons each, and only while the switch is set.
-struct Layer {
-    const void* pc = nullptr;
-    unsigned long long address = 0, pool = 0;
-    unsigned width = 0, height = 0;
-    std::atomic<unsigned long long> asked{0}, named{0}, direct{0};
-    std::string last;
-};
-const int kMostLayers = 24;
-Layer g_layers[kMostLayers];
-std::atomic<int> g_layer_count{0};
-std::mutex g_layer_lock;
-
-void layer(const void* pc, unsigned long long address, unsigned long long pool_address, unsigned width, unsigned height,
-           int format) {
-    if (!on() || format != 61 || width < 960) {
-        return;
-    }
-    std::lock_guard<std::mutex> hold(g_layer_lock);
-    const int n = g_layer_count.load();
-    if (n >= kMostLayers) {
-        return;
-    }
-    g_layers[n].pc = pc;
-    g_layers[n].address = address;
-    g_layers[n].pool = pool_address;
-    g_layers[n].width = width;
-    g_layers[n].height = height;
-    g_layer_count.store(n + 1);
-    // Place 2: the lens's eye copies this layer back from the card while the look is on, and shows it.
-    if (written_eye::only_layers()) {
-        written_eye::watch_layer(static_cast<ID3D12Resource*>(const_cast<void*>(pc)), address);
-    }
-}
-
-void view_asked(unsigned long long address) {
-    if (!on()) {
-        return;
-    }
-    const int n = g_layer_count.load();
-    for (int i = 0; i < n; ++i) {
-        Layer& l = g_layers[i];
-        if (address >= l.address && address < l.address + static_cast<unsigned long long>(l.width) * l.height) {
-            ++l.asked;
-        }
-    }
-}
-
-void view_named(const void* pc) {
-    if (!on()) {
-        return;
-    }
-    const int n = g_layer_count.load();
-    for (int i = 0; i < n; ++i) {
-        if (g_layers[i].pc == pc) {
-            ++g_layers[i].named;
-        }
-    }
-}
-
-// The other road for a view: asked by the texture itself (device slot 18).
-void view_by_texture(const void* pc) {
-    if (!on() || !pc) {
-        return;
-    }
-    const int n = g_layer_count.load();
-    for (int i = 0; i < n; ++i) {
-        if (g_layers[i].pc == pc) {
-            ++g_layers[i].direct;
-        }
-    }
-}
-
-// The drawing pipelines answered "no" while the look is on (docs/readings/2026-12-03-the-video-draw.md): the program
-// asks again after a "no", so a request that comes back in every frame is a draw the program wants now and leaves
-// out. Each different request is kept by its print with its reason and how often it came; the look's thread writes
-// each one when it is first seen, and once a second which ones came in that second and how often. The noting stands
-// in the program's call of device slot 86, one small table under a lock, only while the switch is set.
-struct Refused {
-    unsigned number = 0;
-    unsigned long long size = 0, times = 0, in_second = 0;
-    std::string types, reason;
-    bool told = false;
-};
-std::mutex g_refused_lock;
-std::map<unsigned long long, Refused> g_refused;
-
-void refused(unsigned long long print, unsigned long long size, const char* types, const char* reason) {
-    std::lock_guard<std::mutex> hold(g_refused_lock);
-    if (g_refused.size() >= 4096 && !g_refused.count(print)) {
-        return;
-    }
-    Refused& r = g_refused[print];
-    if (!r.number) {
-        r.number = static_cast<unsigned>(g_refused.size());
-        r.size = size;
-        r.types = types;
-        r.reason = reason;
-    }
-    ++r.times;
-    ++r.in_second;
-}
-
-// What the look writes about them at one look: each request not told yet (at most `room` lines), then one line for the
-// second. Returns the number of lines written.
-int refused_lines(double now, int room) {
-    std::vector<std::string> fresh;
-    std::vector<std::pair<unsigned long long, unsigned>> came;  // how often in this second, the request's number
-    unsigned long long all = 0;
-    {
-        std::lock_guard<std::mutex> hold(g_refused_lock);
-        for (auto& item : g_refused) {
-            Refused& r = item.second;
-            if (!r.told && static_cast<int>(fresh.size()) < room) {
-                r.told = true;
-                char line[700];
-                std::snprintf(line, sizeof(line),
-                              "a drawing pipeline answered \"no\", request %u (print %016llx, %llu bytes, subobject types "
-                              "%s): %s",
-                              r.number, item.first, r.size, r.types.c_str(), r.reason.c_str());
-                fresh.emplace_back(line);
-            }
-            if (r.in_second) {
-                came.emplace_back(r.in_second, r.number);
-                all += r.in_second;
-                r.in_second = 0;
-            }
-        }
-    }
-    for (const std::string& line : fresh) {
-        logf("[video look] %.1f s: %s\n", now, line.c_str());
-    }
-    int written = static_cast<int>(fresh.size());
-    if (!came.empty()) {
-        std::sort(came.rbegin(), came.rend());
-        std::string list;
-        for (std::size_t i = 0; i < came.size() && i < 16; ++i) {
-            list += (i ? ", " : "") + std::string("request ") + std::to_string(came[i].second) + " " +
-                    std::to_string(came[i].first) + " time(s)";
-        }
-        logf("[video look] %.1f s: in this second %llu answer(s) \"no\" to %zu different drawing pipeline(s): %s%s\n", now,
-             all, came.size(), list.c_str(), came.size() > 16 ? ", and more" : "");
-        ++written;
-    }
-    return written;
-}
-
-// The program's screen surfaces (docs/readings/2026-12-03-the-video-draw.md): the large ones are the plane the intro
-// has to be drawn into. Each lies on a memory block of its own, as one memory with the card's picture, so what is
-// drawn into it can be read from that memory by the look's thread: nothing is copied off the card. For each surface:
-// how many of the pixels looked at have a colour, how the transparency values lie, and whether the content has
-// changed since the last look.
-struct Surface {
-    unsigned long long address = 0, bytes_at = 0;
-    unsigned width = 0, height = 0;
-    int format = 0;
-    unsigned long long print = 0;
-    bool looked = false;
-    std::string kind;
-};
-const int kMostSurfaces = 8;
-Surface g_surfaces[kMostSurfaces];
-std::atomic<int> g_surface_count{0};
-
-void surface(unsigned long long address, unsigned long long bytes_at, unsigned width, unsigned height, int format) {
-    if (!on()) {
-        return;
-    }
-    std::lock_guard<std::mutex> hold(g_layer_lock);
-    const int n = g_surface_count.load();
-    if (n >= kMostSurfaces) {
-        return;
-    }
-    g_surfaces[n].address = address;
-    g_surfaces[n].bytes_at = bytes_at;
-    g_surfaces[n].width = width;
-    g_surfaces[n].height = height;
-    g_surfaces[n].format = format;
-    g_surface_count.store(n + 1);
-}
-
-// One line about a surface: every sixteenth row, every thirteenth pixel of it (four bytes a pixel: red, green, blue,
-// transparency). `kind` is the line without what changes from frame to frame, to tell a new state from a new frame.
-std::string surface_line(int index, std::string& kind, bool& changed) {
-    Surface& s = g_surfaces[index];
-    std::vector<unsigned char> row(static_cast<std::size_t>(s.width) * 4);
-    unsigned long long looked = 0, coloured = 0, clear = 0, solid = 0, between = 0, sum = 0;
-    unsigned brightest = 0;
-    bool readable = true;
-    for (unsigned y = 0; y < s.height; y += 16) {
-        const void* from = reinterpret_cast<const void*>(s.bytes_at + static_cast<unsigned long long>(y) * row.size());
-        if (!texture_proof::guarded_copy(row.data(), from, row.size())) {
-            readable = false;
-            break;
-        }
-        for (unsigned x = 0; x < s.width; x += 13) {
-            const unsigned char* px = &row[static_cast<std::size_t>(x) * 4];
-            ++looked;
-            coloured += (px[0] | px[1] | px[2]) != 0;
-            const unsigned most = px[0] > px[1] ? (px[0] > px[2] ? px[0] : px[2]) : (px[1] > px[2] ? px[1] : px[2]);
-            brightest = most > brightest ? most : brightest;
-            clear += px[3] == 0;
-            solid += px[3] == 255;
-            between += px[3] != 0 && px[3] != 255;
-            sum = sum * 31 + px[0] + 7u * px[1] + 13u * px[2] + 17u * px[3];
-        }
-    }
-    char head[200], line[520];
-    std::snprintf(head, sizeof(head), "screen surface %d (%u x %u, format %d, the program's 0x%llx)", index, s.width,
-                  s.height, s.format, s.address);
-    if (!readable) {
-        kind = std::string(head) + ": its bytes cannot be read";
-        changed = false;
-        return kind;
-    }
-    changed = s.looked && sum != s.print;
-    s.print = sum;
-    s.looked = true;
-    const auto share = [&](unsigned long long n) { return looked ? static_cast<unsigned>((n * 100 + looked / 2) / looked) : 0u; };
-    char state[200];
-    std::snprintf(state, sizeof(state), "%s; transparency %s", coloured == 0 ? "no pixel has a colour" : "pixels have colour",
-                  clear == looked ? "0 in every pixel" : solid == looked ? "255 in every pixel" : "mixed");
-    kind = std::string(head) + ": " + state;
-    std::snprintf(line, sizeof(line),
-                  "%s: of %llu pixels looked at %u%% have a colour (brightest value %u); transparency 0 in %u%%, 255 in "
-                  "%u%%, between in %u%%; %s since the last look",
-                  head, looked, share(coloured), brightest, share(clear), share(solid), share(between),
-                  changed ? "changed" : "the same");
-    return line;
-}
-
-// A sample of one layer's bytes where the video library writes them: every eighth row, every seventh byte of it.
-std::string layer_line(int index) {
-    Layer& l = g_layers[index];
-    std::vector<unsigned char> row(l.width);
-    unsigned long long looked = 0, not_zero = 0, sum = 0;
-    unsigned smallest = 255, largest = 0;
-    bool readable = true;
-    for (unsigned y = 0; y < l.height && readable; y += 8) {
-        const void* from = reinterpret_cast<const void*>(l.pool + static_cast<unsigned long long>(y) * l.width);
-        if (!texture_proof::guarded_copy(row.data(), from, row.size())) {
-            readable = false;
-            break;
-        }
-        for (unsigned x = 0; x < l.width; x += 7) {
-            const unsigned v = row[x];
-            ++looked;
-            not_zero += v != 0;
-            sum = sum * 31 + v;
-            smallest = v < smallest ? v : smallest;
-            largest = v > largest ? v : largest;
-        }
-    }
-    char line[560];
-    if (!readable) {
-        std::snprintf(line, sizeof(line),
-                      "layer %d (%u x %u, the program's 0x%llx, pool pages at 0x%llx): its bytes cannot be read; views asked "
-                      "at its address %llu, of them naming its texture %llu",
-                      index, l.width, l.height, l.address, l.pool, l.asked.load(), l.named.load());
-    } else {
-        std::snprintf(line, sizeof(line),
-                      "layer %d (%u x %u, the program's 0x%llx, pool pages at 0x%llx): of %llu bytes looked at %llu are not "
-                      "zero, smallest %u, largest %u, their print %016llx; views asked at its address %llu, of them naming "
-                      "its texture %llu; views asked by the texture itself %llu",
-                      index, l.width, l.height, l.address, l.pool, looked, not_zero, looked ? smallest : 0u, largest, sum,
-                      l.asked.load(), l.named.load(), l.direct.load());
-    }
-    return line;
-}
-
-void look() {
-    const std::uintptr_t image = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
-    // The reading was made on one program file. Two of its instructions, as read: the set-up's write of the switch
-    // and the walk's test of it.
-    static const unsigned char kSetUp[] = {0xC6, 0x05, 0x04, 0x7B, 0xA0, 0x03, 0x01};
-    static const unsigned char kWalk[] = {0x80, 0x3D, 0xF2, 0xC5, 0x76, 0x05, 0x01};
-    unsigned char a[7] = {}, b[7] = {};
-    if (!image || !texture_proof::guarded_copy(a, reinterpret_cast<const void*>(image + 0x577f9a7), sizeof(a)) ||
-        !texture_proof::guarded_copy(b, reinterpret_cast<const void*>(image + 0x3a1aeb9), sizeof(b)) ||
-        std::memcmp(a, kSetUp, sizeof(a)) != 0 || std::memcmp(b, kWalk, sizeof(b)) != 0) {
-        logf("[video look] this process's program is not the one the reading was made on (the two instructions compared "
-             "are not there): the look reads nothing\n");
-        return;
-    }
-    logf("[video look] on: once a second, from beside the program, the video manager's switch, its table of known "
-         "videos, its records and its ring are read; a line is written when something has changed\n");
-    std::string last_head, last_table;
-    std::vector<std::string> last_records(kMostRecords);
-    int lines = 0;
-    for (unsigned tick = 0; lines < 6000; ++tick) {
-        std::uint8_t the_switch = 0;
-        std::int32_t count = 0, waiting = 0;
-        get(image + kSwitch, the_switch);
-        get(image + kCount, count);
-        get(image + kRingWaiting, waiting);
-        const double now = flow::run_seconds();
-        char head[200];
-        std::snprintf(head, sizeof(head), "the manager's switch is %u, %d record(s) counted, %d request(s) wait in the ring",
-                      the_switch, count, waiting);
-        if (last_head != head) {
-            last_head = head;
-            logf("[video look] %.1f s: %s\n", now, head);
-            ++lines;
-        }
-        // The state the program's frames take FSR's per-frame work from, and the watchdog's own state, read from
-        // beside the program and written when they change (docs/readings/2026-12-03-what-decides-fsrs-per-frame-
-        // work.md): the record kept at image+0x74f8ab8 (its byte +0x8, its reason bits +0xc, the flag for each of the
-        // two threads +0x10 and +0x11, and +0x14, +0x18, +0x19) and the watchdog's pause, kick, open scopes and stop.
-        // FSR's own object is not read (ExCorvus, 2026-12-03: "you cannot help yourself but create loops that write
-        // down the commands FSR is supposed to get").
-        {
-            static std::string last_state;
-            std::uintptr_t record = 0;
-            std::uint8_t made = 0, flag_a = 0, flag_b = 0, held = 0, copied = 0, pause = 0, kick = 0, stop = 0;
-            std::uint32_t reasons = 0, counted = 0;
-            std::int32_t scopes = 0;
-            get(image + 0x74f8ab8, record);
-            if (record) {
-                get(record + 0x8, made);
-                get(record + 0xc, reasons);
-                get(record + 0x10, flag_a);
-                get(record + 0x11, flag_b);
-                get(record + 0x14, counted);
-                get(record + 0x18, held);
-                get(record + 0x19, copied);
-            }
-            get(image + 0x71b6330, pause);
-            get(image + 0x71b6331, kick);
-            get(image + 0x71b6334, scopes);
-            get(image + 0x71b6340, stop);
-            char state[400];
-            std::snprintf(state, sizeof(state),
-                          "the record of the frames' flag is %s: byte +0x8 %u, reason bits 0x%x, the flag %u and %u, +0x14 %u, "
-                          "+0x18 %u, +0x19 %u; the watchdog: pause %u, kick %u, %d scope(s) open, stop %u",
-                          record ? "there" : "not there", made, reasons, flag_a, flag_b, counted, held, copied, pause,
-                          kick, scopes, stop);
-            if (last_state != state) {
-                last_state = state;
-                logf("[video look] %.1f s: %s\n", now, state);
-                ++lines;
-            }
-        }
-        const std::string known = table(image, false);
-        if (known != last_table) {
-            last_table = known;
-            logf("[video look] %.1f s: %s\n", now, table(image, true).c_str());
-            ++lines;
-        }
-        const int n = count < 0 ? 0 : count > kMostRecords ? kMostRecords : count;
-        for (int i = 0; i < n; ++i) {
-            const std::string one = record(image, i);
-            if (one != last_records[i]) {
-                last_records[i] = one;
-                logf("[video look] %.1f s: %s\n", now, one.empty() ? ("record " + std::to_string(i) + ": empty").c_str()
-                                                                  : one.c_str());
-                ++lines;
-            }
-        }
-        const int layers = g_layer_count.load();
-        for (int i = 0; i < layers; ++i) {
-            const std::string one = layer_line(i);
-            if (one != g_layers[i].last) {
-                g_layers[i].last = one;
-                logf("[video look] %.1f s: %s\n", now, one.c_str());
-                ++lines;
-            }
-        }
-        lines += refused_lines(now, 40);
-        // The screen surfaces: a line when a surface's state is new, at every look while a video is playing, and
-        // otherwise at every tenth look.
-        bool playing = false;
-        for (int i = 0; i < n && !playing; ++i) {
-            std::uintptr_t object = 0;
-            std::uint8_t state = 0;
-            get(image + kRecords + static_cast<std::uintptr_t>(i) * kRecordBytes + 8, object);
-            playing = object && get(object + 0x1c4, state) && state == 9;
-        }
-        lens::video_playing(playing, now);
-        const int surfaces = g_surface_count.load();
-        for (int i = 0; i < surfaces; ++i) {
-            std::string kind;
-            bool changed = false;
-            const std::string one = surface_line(i, kind, changed);
-            if (kind != g_surfaces[i].kind || playing || tick % 10 == 0) {
-                g_surfaces[i].kind = kind;
-                logf("[video look] %.1f s%s: %s\n", now, playing ? " (a video is playing)" : "", one.c_str());
-                ++lines;
-            }
-        }
-        if (tick && tick % 30 == 0) {
-            logf("[video look] %.1f s: as before (%s)\n", now, head);
-            ++lines;
-        }
-        Sleep(1000);  // one look a second
-    }
-    logf("[video look] 6000 lines written: the look ends here\n");
-}
-
-void start() {
-    static std::once_flag once;
-    std::call_once(once, [] {
-        if (on()) {
-            std::thread(look).detach();
-        }
-    });
-}
-
-}  // namespace video_look
-
-
-
-// The shader store is loaded when this library starts (ExCorvus, 2026-11-30: "the shaders draw the first frame..."):
-// Windows' loader starts the library before the program's entry point when the program file is started by itself,
-// and the boot tool's loader starts it while it connects the program's imports, so in both ways of starting the
-// shaders written in earlier runs are there before the program's clock begins (AGENTS.md rule 5). Here, under the
-// loader's lock, only one file is read and the library's own table is filled. A failed load never stops the start:
-// the shaders are then written as the program asks for them, as before.
-extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
-    if (reason == DLL_PROCESS_ATTACH) {
-        bool loaded = true;
-        try {
-            load_shader_store();
-        } catch (...) {
-            loaded = false;
-        }
-        if (!loaded) {
-            try {
-                logf("[shader store] not loaded: taking it into memory failed; the shaders are written as the program "
-                     "asks for them\n");
-            } catch (...) {
-            }
-        }
-    }
-    return TRUE;
 }
 
 // FSR redirect (ExCorvus, 2026-12-03: "you need to redirect them, not WRITE THEM DOWN"; "THEY ARE PC OBJECTS THERE

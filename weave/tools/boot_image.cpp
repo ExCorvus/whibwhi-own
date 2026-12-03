@@ -9,7 +9,6 @@
 #include "host_libraries.hpp"
 #include "image.hpp"
 #include "loader.hpp"
-#include "offline.hpp"
 #include "thread_block.h"
 #include "xmem.h"
 
@@ -138,7 +137,6 @@ void report_last_watch() {
 void end_of_run_report() {
     report_last_watch();
     write_call_ledger();
-    offline_report();
     if (const HMODULE graphics = GetModuleHandleA("d3d12_xs.dll")) {
         if (const auto report = reinterpret_cast<unsigned long long(__stdcall*)(void)>(
                 GetProcAddress(graphics, "whiwhi_d3d12_report_image_writes"))) {
