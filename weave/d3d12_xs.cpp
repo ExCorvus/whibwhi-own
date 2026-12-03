@@ -20534,19 +20534,32 @@ void look() {
         // The module whose part fn 0x4fd1b20 calls the frame function only in its mode 5 (docs/readings/2026-12-03-
         // what-switches-a-view-on.md): its mode number (image+0x7453ed0), its on-switch (image+0x7453ee0) and the byte
         // that keeps it from moving on from mode 1 (image+0x7453ebd), read from beside the program, a line when they
-        // change.
+        // change. With them what leaving mode 2 and entering a record's mode wait for (the same reading, its last part):
+        // the two request flags at image+0x7453f08 and +0x7453f09 (set together by fn 0x1cd70a0, cleared when the mode
+        // is left by fn 0x5b2ac00), the two words fn 0x5b2ac50 needs at 0 (image+0x7455640, +0x7455650), and the two
+        // words fn 0x2754dc0 needs at 0 before it enters a record's mode (image+0xa210d60, +0xa210d70).
         {
             static std::string last_mode;
             std::int32_t mode = 0;
-            std::uint8_t on_switch = 0, held_in_one = 0;
+            std::uint8_t on_switch = 0, held_in_one = 0, asked_a = 0, asked_b = 0;
+            std::uint64_t leave_a = 0, leave_b = 0, enter_a = 0, enter_b = 0;
             get(image + 0x7453ed0, mode);
             get(image + 0x7453ee0, on_switch);
             get(image + 0x7453ebd, held_in_one);
-            char state[200];
+            get(image + 0x7453f08, asked_a);
+            get(image + 0x7453f09, asked_b);
+            get(image + 0x7455640, leave_a);
+            get(image + 0x7455650, leave_b);
+            get(image + 0xa210d60, enter_a);
+            get(image + 0xa210d70, enter_b);
+            char state[420];
             std::snprintf(state, sizeof(state),
                           "the module of the third view-drawer: mode %d (it draws a view with FSR in mode 5), on-switch %u, "
-                          "the byte at 0x7453ebd %u",
-                          mode, on_switch, held_in_one);
+                          "the byte at 0x7453ebd %u; leaving the mode asked: 0x7453f08 %u, 0x7453f09 %u; the words that must "
+                          "be 0 to leave it: 0x%llx 0x%llx; the words that must be 0 to enter a record's mode: 0x%llx 0x%llx",
+                          mode, on_switch, held_in_one, asked_a, asked_b, static_cast<unsigned long long>(leave_a),
+                          static_cast<unsigned long long>(leave_b), static_cast<unsigned long long>(enter_a),
+                          static_cast<unsigned long long>(enter_b));
             if (last_mode != state) {
                 last_mode = state;
                 logf("[video look] %.1f s: %s\n", now, state);
