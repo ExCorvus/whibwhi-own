@@ -12894,6 +12894,10 @@ void placed(unsigned long long address, unsigned long long width, unsigned heigh
             bool both_marks);
 void rows(const char* who, unsigned width, unsigned height, unsigned format, unsigned element_bytes, unsigned row_bytes,
           const void* bytes, std::size_t count, unsigned long long address);
+void arranged(bool in_memory, unsigned layout, unsigned slices, unsigned levels, unsigned width, unsigned height,
+              unsigned format, unsigned element_bytes, unsigned row_bytes, const void* bytes, std::size_t count,
+              unsigned long long address);
+void video_playing(bool playing, double now);
 }  // namespace lens
 
 // Textures the program placed at an address of its own (device slot 133), by that address. On the Windows console a
@@ -13948,7 +13952,28 @@ std::atomic<bool> g_gone{false};
 std::atomic<unsigned long long> g_taken{0}, g_sent{0}, g_left_out{0};
 
 const std::size_t kMostWaiting = 96u << 20, kMostOne = 24u << 20;
-const unsigned long long kMostPictures = 400;
+
+// The list of the texture proof's kind (ExCorvus, 2026-12-03: "the textureproof textures are normals and masks and
+// that"; "you need to find them specifically, we can still compare them against the video"). With WHIWHI_LENS_ARRANGED
+// set as well, the lens takes only the textures in a block arrangement the program names, each numbered in the order
+// the program asked for it and with the time, its arrangement, slices and levels in its line (the helper adds a print
+// of its bytes, so the same texture is known again in another start); everything else the lens would show is left
+// out, so the window has room for them. Where the video look sees a video begin and stop playing, a small white tile
+// with a line saying so is put between them.
+bool arranged_only() {
+    static const bool value = [] {
+        char text[8] = {};
+        return on() && GetEnvironmentVariableA("WHIWHI_LENS_ARRANGED", text, sizeof(text)) > 0;
+    }();
+    return value;
+}
+
+unsigned long long most_pictures() {
+    return arranged_only() ? 1000 : 400;  // the helper keeps as many
+}
+
+void take(const char* who, unsigned width, unsigned height, unsigned format, unsigned element_bytes, unsigned row_bytes,
+          const void* bytes, std::size_t count, unsigned long long address);
 
 bool send(const Item& item) {
     if (!texture_proof::ensure_helper()) {
@@ -14083,11 +14108,16 @@ void start_locked() {
 
 void rows(const char* who, unsigned width, unsigned height, unsigned format, unsigned element_bytes, unsigned row_bytes,
           const void* bytes, std::size_t count, unsigned long long address) {
-    if (!on() || g_gone || !bytes || !count) {
+    if (!on() || g_gone || !bytes || !count || arranged_only()) {
         return;
     }
+    take(who, width, height, format, element_bytes, row_bytes, bytes, count, address);
+}
+
+void take(const char* who, unsigned width, unsigned height, unsigned format, unsigned element_bytes, unsigned row_bytes,
+          const void* bytes, std::size_t count, unsigned long long address) {
     std::lock_guard<std::mutex> hold(g_lock);
-    if (count > kMostOne || g_waiting + count > kMostWaiting || g_taken >= kMostPictures) {
+    if (count > kMostOne || g_waiting + count > kMostWaiting || g_taken >= most_pictures()) {
         ++g_left_out;
         return;
     }
@@ -14106,8 +14136,41 @@ void rows(const char* who, unsigned width, unsigned height, unsigned format, uns
     start_locked();
 }
 
+void arranged(bool in_memory, unsigned layout, unsigned slices, unsigned levels, unsigned width, unsigned height,
+              unsigned format, unsigned element_bytes, unsigned row_bytes, const void* bytes, std::size_t count,
+              unsigned long long address) {
+    if (!on() || g_gone || !bytes || !count) {
+        return;
+    }
+    static std::atomic<unsigned> asked{0};
+    char who[220];
+    if (arranged_only()) {
+        std::snprintf(who, sizeof(who), "arranged texture %u, %.1f s: %s, layout number 0x%x, %u slice(s), %u level(s)",
+                      ++asked, flow::run_seconds(), in_memory ? "in ordinary memory" : "from the archives", layout, slices,
+                      levels);
+    } else {
+        std::snprintf(who, sizeof(who), "%s, rearranged by AMD's rule (%u level%s)",
+                      in_memory ? "a texture in AMD's arrangement in ordinary memory" : "archive texture", levels,
+                      levels == 1 ? "" : "s");
+    }
+    take(who, width, height, format, element_bytes, row_bytes, bytes, count, address);
+}
+
+// Told by the video look at each of its looks (it runs only while its own switch is set).
+void video_playing(bool playing, double now) {
+    static std::atomic<int> last{-1};
+    if (!arranged_only() || g_gone || last.exchange(playing ? 1 : 0) == (playing ? 1 : 0) || (!playing && now < 1.0)) {
+        return;
+    }
+    static const std::vector<std::uint8_t> white(16 * 16 * 4, 0xFF);
+    char who[160];
+    std::snprintf(who, sizeof(who), "======== the video look, %.1f s: %s ========", now,
+                  playing ? "a video is playing from here" : "no video is playing from here");
+    take(who, 16, 16, 28, 4, 64, white.data(), white.size(), 0);
+}
+
 void watch(const Watched& w) {
-    if (!on() || g_gone) {
+    if (!on() || g_gone || arranged_only()) {
         return;
     }
     std::lock_guard<std::mutex> hold(g_lock);
@@ -15607,15 +15670,11 @@ bool answer(Wrap* self, const unsigned char* block_a, const unsigned char* block
         made.bytes = rows_bytes;
         g_row_bytes += rows_bytes;
         if (lens::on() && row_counts[0]) {  // the largest level, as it was handed to the card
-            char who[120];
-            std::snprintf(who, sizeof(who), "%s, rearranged by AMD's rule (%u level%s)",
-                          in_memory ? "a texture in AMD's arrangement in ordinary memory" : "archive texture",
-                          static_cast<unsigned>(mips), mips == 1 ? "" : "s");
-            lens::rows(who, static_cast<unsigned>(width), height, format, element_size, places[0].Footprint.RowPitch,
-                       rows.data() + places[0].Offset,
-                       static_cast<std::size_t>(row_counts[0] - 1) * places[0].Footprint.RowPitch +
-                           static_cast<std::size_t>(row_sizes[0]),
-                       address);
+            lens::arranged(in_memory, mode, slices, static_cast<unsigned>(mips), static_cast<unsigned>(width), height,
+                           format, element_size, places[0].Footprint.RowPitch, rows.data() + places[0].Offset,
+                           static_cast<std::size_t>(row_counts[0] - 1) * places[0].Footprint.RowPitch +
+                               static_cast<std::size_t>(row_sizes[0]),
+                           address);
         }
         {
             std::lock_guard<std::mutex> pages(g_pages_lock);
@@ -20507,6 +20566,7 @@ void look() {
             get(image + kRecords + static_cast<std::uintptr_t>(i) * kRecordBytes + 8, object);
             playing = object && get(object + 0x1c4, state) && state == 9;
         }
+        lens::video_playing(playing, now);
         const int surfaces = g_surface_count.load();
         for (int i = 0; i < surfaces; ++i) {
             std::string kind;
