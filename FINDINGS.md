@@ -10300,3 +10300,11 @@ ExCorvus: "i started and let the intro play". Run: [runs/2026-12-03-1404-port](r
 - 0xa210d60 holds image+0x4fd1ad0 while the module runs (from 13.8 s): the module's own part, handed over at its start. It is the reason a record's mode cannot be entered while the module is in a mode, as the reading says.
 - The first answer that is not full is again device slot 67 (12.4 s). From about 91 s the graphics library writes 22,547 lines "Cannot deduce pipeline type from shader" (not read line by line).
 - Not read: who calls fn 0x1cd70a0 on the console (in the file, fn 0x2b1cbb0) and when the scripts call their leave command. Nothing built.
+
+## 2026-12-03 - what asks to leave mode 2: the end of a timed event with a colour
+
+ExCorvus: "read it". Reading: the last part of [docs/readings/2026-12-03-what-switches-a-view-on.md](docs/readings/2026-12-03-what-switches-a-view-on.md).
+
+- The flags that ask to leave the mode are set only by fn 0x1cd70a0, called only from fn 0x2b1cbb0, which is the work of a begin/end pair (fn 0x2b1c950 / fn 0x2b1c9c0) in a table of such pairs written at 0x5ba94c0.
+- The end asks to leave the mode when its object's +0x34 is 0 and the byte 0x98f84aa is 0 (first time only, byte 0x7bd5688), and starts something with a colour (fn 0x1d87eb0). The begin puts the module back into a mode (3) and can set a colour from its description.
+- In the port that end is not reached in a way that asks to leave. Not read: who plays these events, and the value of 0x98f84aa in a start. Nothing built.
