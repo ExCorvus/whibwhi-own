@@ -13078,9 +13078,15 @@ HRESULT __stdcall w_device_slot133(Wrap* self, void* address_arg, const D3D12_RE
     if (desc->Dimension != D3D12_RESOURCE_DIMENSION_BUFFER) {
         return placed_texture(self, address, desc, state, clear, out, show);
     }
+    // The Windows console's resource flag 0x20000 says "the video is written here" (ExCorvus, 2026-12-03: "it is the
+    // media creation tool"; "the video gets assembled live"; "the console is windows"). Windows' Direct3D 12 has the
+    // same number, 0x20000, as a state: D3D12_RESOURCE_STATE_VIDEO_DECODE_WRITE. The console says it in the buffer's
+    // flags when the buffer is made, the PC in the buffer's state; so it is given to the PC device as the state.
+    constexpr unsigned kConsoleVideoWritten = 0x20000;
+    const bool video_written = (static_cast<unsigned>(desc->Flags) & kConsoleVideoWritten) != 0;
     D3D12_RESOURCE_DESC pc_desc = *desc;
     pc_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(
-        public_resource_flags(static_cast<unsigned>(desc->Flags), "device slot 133"));
+        public_resource_flags(static_cast<unsigned>(desc->Flags) & ~kConsoleVideoWritten, "device slot 133"));
     // The PC library marks a heap opened over existing memory as a cross-adapter heap and asks for the matching
     // flag on every resource placed in it.
     pc_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(static_cast<unsigned>(pc_desc.Flags) |
@@ -13103,20 +13109,36 @@ HRESULT __stdcall w_device_slot133(Wrap* self, void* address_arg, const D3D12_RE
     }
     // The number 0xffffffff is the public "undefined layout" value of the newer resource calls (see slot 127); a
     // buffer has no layout, and a PC buffer made with this older call starts in the common state.
-    const D3D12_RESOURCE_STATES pc_state =
+    // A buffer marked "the video is written here" starts in Windows' state for it; a state the program names itself
+    // stays the program's.
+    D3D12_RESOURCE_STATES pc_state =
         state == 0xFFFFFFFFu ? D3D12_RESOURCE_STATE_COMMON : static_cast<D3D12_RESOURCE_STATES>(state);
+    if (video_written && state == 0xFFFFFFFFu) {
+        pc_state = D3D12_RESOURCE_STATE_VIDEO_DECODE_WRITE;
+    }
+    if (video_written && show) {
+        if (state == 0xFFFFFFFFu) {
+            logf("device slot 133: the buffer at 0x%llx carries the console's flag 0x20000 (the video is written "
+                 "here); the PC device has it in Windows' form, the buffer's state VIDEO_DECODE_WRITE (0x20000)\n",
+                 address);
+        } else {
+            logf("device slot 133: the buffer at 0x%llx carries the console's flag 0x20000 (the video is written "
+                 "here) and the program names its own state 0x%x; the buffer starts in the program's state\n",
+                 address, state);
+        }
+    }
     ID3D12Resource* resource = nullptr;
     hr = static_cast<ID3D12Device*>(self->pc)->CreatePlacedResource(heap, offset, &pc_desc, pc_state, clear,
                                                                     __uuidof(ID3D12Resource),
                                                                     reinterpret_cast<void**>(&resource));
     if (hr != 0 || !resource) {
         logf("device slot 133: the PC device refused the buffer placed at 0x%llx (0x%lx): width %llu, alignment "
-             "0x%llx, format %d, layout %d, flags 0x%x (as given 0x%x), state 0x%x, offset 0x%llx in the opened "
-             "memory\n",
+             "0x%llx, format %d, layout %d, flags 0x%x (as given 0x%x), state 0x%x (as given 0x%x), offset 0x%llx "
+             "in the opened memory\n",
              address, static_cast<unsigned long>(hr), static_cast<unsigned long long>(desc->Width),
              static_cast<unsigned long long>(desc->Alignment), static_cast<int>(desc->Format),
              static_cast<int>(desc->Layout), static_cast<unsigned>(pc_desc.Flags),
-             static_cast<unsigned>(desc->Flags), state, offset);
+             static_cast<unsigned>(desc->Flags), static_cast<unsigned>(pc_state), state, offset);
         return hr ? hr : 0x80004005L;
     }
     Wrap* wrapped = wrap_kind(resource, kResource);
