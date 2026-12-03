@@ -10806,3 +10806,15 @@ The port started at 18:44:33 through its package (`scripts/start_package.ps1`). 
 - **The door's counts at the same marks differ from 17:54** (at 2,048 seen: 707 written, 1,341 stopped; in 17:54 all 2,048 written). Not explained.
 - **The port:** started through its program file, the process is an ordinary program for Windows again and everything is answered as before this step; the weave asks Windows each start. The package stays registered (`scripts/register_package.ps1 -Remove` takes it away).
 - Filed: `runs/2026-12-03-1844-port`. **Not built further.**
+
+## 2026-12-03 - how Windows takes a folder for a PC game: Microsoft's own documentation (read, no build; ExCorvus: "Yes, read it")
+
+Read on Microsoft Learn (the Microsoft Game Development Kit's pages: "MicrosoftGame.config overview", "Executable element", "Application Management (wdapp.exe)", "Utilizing GDK tools to install and launch your PC title").
+
+- **The identity file decides.** A PC game is registered from the folder that holds its `MicrosoftGame.config`; Microsoft's tools read it and generate the package manifest themselves (`wdapp register <folder>`, developer mode required). What registration records is kept in Windows' app repository. Without the file the game runs "with no integration of Gaming Runtime features".
+- **The executable's device family.** `TargetDeviceFamily` on the `Executable` element is `XboxOne`, `Scarlett` or `PC`. Microsoft's table: `PC`, or no value, on a PC gives "Launch as a Win32 x64 with identity on PC". What a PC does with `Scarlett` is not in the table. The installation's file says `Scarlett`, so its executable is described for the console, not for the PC.
+- **Starting it.** Started through its app entry (Start menu, `wdapp launch`, the app's id) the game has its context; since June 2022 the pages also say the executable may be started directly once registered. The two pages do not agree fully on the second.
+- **Not stated:** where `wdapp register` writes the manifest it generates; whether it does more than Windows' own registration (for Gaming Services); a package with its files in another folder; the code 0x8924010d.
+- **Laid beside start 18:44:** of the three differences, the device family is the one Microsoft's pages name as what gives a PC game its identity. The other two (the external location, registration through Windows alone) are not ruled in or out by the pages.
+- **Microsoft's tools are public:** the Microsoft Game Development Kit is published by Microsoft on GitHub (`microsoft/GDK`, release October 2026, `GDK_2610.0.9661.zip`, 1.36 GB). It holds `wdapp`. Not downloaded.
+- **Not built.**
