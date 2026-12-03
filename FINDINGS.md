@@ -9865,3 +9865,12 @@ ExCorvus: "ok it wasn't that". Start filed as `runs/2026-12-03-0331-port`, no me
 
 - The look does not keep the intro off the screen. Its switch stays off (`set-aside-lensideo-look`).
 - Open as before: the program's draw of the video's layers into the large plane.
+
+## 2026-12-03 - looking in the program for the draw of the video's layers: not found (read; nothing built)
+
+ExCorvus: "Yes, read it". Written down in `docs/readings/2026-12-03-the-video-draw-in-the-program.md`.
+
+- After decoding, the program writes the layers' bytes out of the processor's cache (fn 0x532f140, `clwb`) and notes the frame's number for the set (video object +0x1a8). It asks nothing more of the graphics library for a frame.
+- The function that takes the layers for drawing was not found, and the program file holds no name of a video shader.
+- Log of 03:27: draws of the program's own that read textures through samplers begin in the second the layers are made. The large surfaces are made both to be drawn into and to be written by a calculating shader (flags 0xc00005).
+- Open, as on 2026-12-01: a drawing pipeline answered "no" once and not asked again, or a calculating shader that writes into the plane and is not run. Neither is shown.
