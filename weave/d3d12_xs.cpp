@@ -428,37 +428,14 @@ void note_handed(int slot, const std::uint8_t* code, std::size_t bytes) {
 void* xmem_function(const char* name);  // defined below
 
 // Where a piece handed to slot 57 or 67 lies (ExCorvus, 2026-11-28: some shaders are handed over, some are
-// "heaped" - already in the program's memory). Named by what holds the place: one of the memory library's regions
-// (its kind, size, and the type, protect and attributes words as the program gave them, not read further), or what
-// Windows reports for it (private, mapped, or a loaded file and its module). The first time a region is named is
-// kept, on the process clock.
+// "heaped" - already in the program's memory). Named by what Windows reports for it (private, mapped, or a loaded
+// file and its module); the memory library keeps no record of the program's memory beside Windows' own. The first
+// time a place is named is kept, on the process clock.
 namespace code_place {
 std::mutex lock;
-std::vector<WhiwhiXmemRegion> regions;
 std::map<std::string, double> first_seen;
 
 std::string of(unsigned long long address) {
-    std::lock_guard<std::mutex> hold(lock);
-    using Regions = unsigned long long (*)(WhiwhiXmemRegion*, unsigned long long);
-    static const auto list = reinterpret_cast<Regions>(xmem_function("whiwhi_xmem_regions"));
-    for (int pass = 0; pass < 2; ++pass) {
-        for (const WhiwhiXmemRegion& r : regions) {
-            const auto base = reinterpret_cast<unsigned long long>(r.base);
-            if (address >= base && address < base + r.bytes) {
-                char text[220];
-                std::snprintf(text, sizeof(text),
-                              "memory library region kind %lu at 0x%llx, 0x%llx bytes, type 0x%lx, protect 0x%lx, "
-                              "attributes 0x%llx",
-                              r.kind, base, r.bytes, r.type, r.protect, r.attributes);
-                return text;
-            }
-        }
-        if (pass == 0 && list) {
-            regions.resize(static_cast<std::size_t>(list(nullptr, 0)) + 256);
-            regions.resize(static_cast<std::size_t>(std::min<unsigned long long>(
-                list(regions.data(), regions.size()), regions.size())));
-        }
-    }
     MEMORY_BASIC_INFORMATION info{};
     if (!VirtualQuery(reinterpret_cast<void*>(address), &info, sizeof(info))) {
         return "no memory Windows knows";
@@ -470,8 +447,8 @@ std::string of(unsigned long long address) {
         const char* name = std::strrchr(file, '\\');
         std::snprintf(text, sizeof(text), "a loaded file, %s (protect 0x%lx)", name ? name + 1 : file, info.Protect);
     } else {
-        std::snprintf(text, sizeof(text), "Windows memory type 0x%lx from 0x%llx (not the memory library's), protect 0x%lx",
-                      info.Type, reinterpret_cast<unsigned long long>(info.AllocationBase), info.Protect);
+        std::snprintf(text, sizeof(text), "Windows memory type 0x%lx, state 0x%lx, from 0x%llx, protect 0x%lx",
+                      info.Type, info.State, reinterpret_cast<unsigned long long>(info.AllocationBase), info.Protect);
     }
     return text;
 }
@@ -12639,8 +12616,9 @@ bool first_for_format(const std::string& what, unsigned format) {
 }
 
 // What the memory at a texture's address is, when the PC device refused to take it over: what Windows answers for
-// the first piece of the range (and whether the range goes on past that piece), and which of the memory library's
-// regions holds the address, as the program asked for it. Only read; nothing is changed.
+// the first piece of the range (and whether the range goes on past that piece), and, when the address lies in one of
+// the memory library's ranges for pages, that range with the protection the program named for it. Only read; nothing
+// is changed.
 std::string memory_at(unsigned long long address, unsigned long long bytes) {
     std::string text;
     char item[240];
@@ -12657,26 +12635,19 @@ std::string memory_at(unsigned long long address, unsigned long long bytes) {
     } else {
         text = "Windows knows no memory there";
     }
-    using Regions = unsigned long long (*)(WhiwhiXmemRegion*, unsigned long long);
-    if (const auto regions = reinterpret_cast<Regions>(xmem_function("whiwhi_xmem_regions"))) {
-        std::vector<WhiwhiXmemRegion> list(static_cast<std::size_t>(regions(nullptr, 0)) + 256);
-        const unsigned long long count = regions(list.data(), list.size());
-        bool found = false;
+    using Ranges = unsigned long long (*)(WhiwhiXmemPageRange*, unsigned long long);
+    if (const auto ranges = reinterpret_cast<Ranges>(xmem_function("whiwhi_xmem_page_ranges"))) {
+        std::vector<WhiwhiXmemPageRange> list(static_cast<std::size_t>(ranges(nullptr, 0)) + 256);
+        const unsigned long long count = ranges(list.data(), list.size());
         for (unsigned long long i = 0; i < count && i < list.size(); ++i) {
             const auto base = reinterpret_cast<unsigned long long>(list[i].base);
             if (address >= base && address < base + list[i].bytes) {
                 std::snprintf(item, sizeof(item),
-                              "; the memory library's region kind %lu, 0x%llx bytes from 0x%llx, type 0x%lx, protect "
-                              "0x%lx, attributes 0x%llx, %llu pages mapped",
-                              list[i].kind, list[i].bytes, base, list[i].type, list[i].protect, list[i].attributes,
-                              list[i].mapped_pages);
+                              "; the memory library's range for pages, 0x%llx bytes from 0x%llx, protect 0x%lx",
+                              list[i].bytes, base, list[i].protect);
                 text += item;
-                found = true;
                 break;
             }
-        }
-        if (!found) {
-            text += "; in none of the memory library's regions";
         }
     }
     return text;
@@ -17492,19 +17463,16 @@ std::vector<View> g_views;
 std::atomic<bool> g_made{false};
 unsigned long g_protect = 0;  // written once, under g_lock
 
-std::vector<WhiwhiXmemRegion> page_regions() {
-    using Regions = unsigned long long (*)(WhiwhiXmemRegion*, unsigned long long);
-    static const auto list = reinterpret_cast<Regions>(xmem_function("whiwhi_xmem_regions"));
-    std::vector<WhiwhiXmemRegion> regions;
+std::vector<WhiwhiXmemPageRange> page_regions() {
+    using Ranges = unsigned long long (*)(WhiwhiXmemPageRange*, unsigned long long);
+    static const auto list = reinterpret_cast<Ranges>(xmem_function("whiwhi_xmem_page_ranges"));
+    std::vector<WhiwhiXmemPageRange> regions;
     if (!list) {
         return regions;
     }
     regions.resize(static_cast<std::size_t>(list(nullptr, 0)) + 256);
     regions.resize(static_cast<std::size_t>(
         std::min<unsigned long long>(list(regions.data(), regions.size()), regions.size())));
-    regions.erase(std::remove_if(regions.begin(), regions.end(),
-                                 [](const WhiwhiXmemRegion& r) { return r.kind != WHIWHI_XMEM_PAGES; }),
-                  regions.end());
     return regions;
 }
 
@@ -17562,7 +17530,7 @@ void make_view(unsigned long long base, unsigned long long bytes, unsigned long 
 // The views, made the first time the program's page table names a page: the region that page lies in and every
 // region of 64 KiB pages with the same protection. Later regions are made when a page-table call names them.
 void make_views_for(const WhiwhiPageBatch* batches, unsigned count) {
-    std::vector<WhiwhiXmemRegion> regions;
+    std::vector<WhiwhiXmemPageRange> regions;
     AcquireSRWLockExclusive(&g_lock);
     for (unsigned b = 0; b < count; ++b) {
         const unsigned long long at = batches[b].destination;
@@ -17576,14 +17544,14 @@ void make_views_for(const WhiwhiPageBatch* batches, unsigned count) {
         if (regions.empty()) {
             regions = page_regions();
         }
-        for (const WhiwhiXmemRegion& r : regions) {
+        for (const WhiwhiXmemPageRange& r : regions) {
             const auto base = reinterpret_cast<unsigned long long>(r.base);
             if (at < base || at >= base + r.bytes) {
                 continue;
             }
             if (!g_made.exchange(true)) {
                 g_protect = r.protect;
-                for (const WhiwhiXmemRegion& same : regions) {
+                for (const WhiwhiXmemPageRange& same : regions) {
                     if (same.protect == r.protect) {
                         make_view(reinterpret_cast<unsigned long long>(same.base), same.bytes, same.protect);
                     }
@@ -19043,43 +19011,11 @@ unsigned long long __stdcall whiwhi_d3d12_view_pages_shown(void) {
     return shown;
 }
 
-// A measurement at the end of a run, numbers only: the memory the image holds through the memory library, grouped
-// by what it asked for - the kind of request, its type, its protection with the graphics bits above the low byte,
-// and its attributes. It shows which memory the image means for the graphics side.
-void log_memory_kinds() {
-    using Regions = unsigned long long (*)(WhiwhiXmemRegion*, unsigned long long);
-    const auto regions = reinterpret_cast<Regions>(xmem_function("whiwhi_xmem_regions"));
-    if (!regions) {
-        return;
-    }
-    std::vector<WhiwhiXmemRegion> list(static_cast<std::size_t>(regions(nullptr, 0)) + 256);
-    const unsigned long long count = regions(list.data(), list.size());
-    list.resize(static_cast<std::size_t>(std::min<unsigned long long>(count, list.size())));
-    struct Total {
-        unsigned long long regions = 0, bytes = 0, mapped_pages = 0;
-    };
-    std::map<std::tuple<unsigned long, unsigned long, unsigned long, unsigned long long>, Total> kinds;
-    for (const WhiwhiXmemRegion& r : list) {
-        Total& t = kinds[std::make_tuple(r.kind, r.type, r.protect, r.attributes)];
-        ++t.regions;
-        t.bytes += r.bytes;
-        t.mapped_pages += r.mapped_pages;
-    }
-    for (const auto& item : kinds) {
-        logf("memory the image holds: kind %lu, type 0x%lx, protect 0x%lx (graphics bits 0x%lx), attributes 0x%llx: "
-             "%llu regions, %llu bytes, %llu pages mapped\n",
-             std::get<0>(item.first), std::get<1>(item.first), std::get<2>(item.first),
-             std::get<2>(item.first) & ~0xFFul, std::get<3>(item.first), item.second.regions, item.second.bytes,
-             item.second.mapped_pages);
-    }
-}
-
 void __stdcall whiwhi_d3d12_report_last_frames(void) {
     report_last_frames();
 }
 
 unsigned long long __stdcall whiwhi_d3d12_report_image_writes(void) {
-    log_memory_kinds();
     log_pipeline_refusals();
     log_ray_census();
     write_shader_check();
