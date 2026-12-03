@@ -5799,8 +5799,7 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   - weave/own_process.cpp and the FidelityFX border in weave/d3d12_xs.cpp: in the port the program's four FidelityFX
     imports go to the AMD driver's library (when Windows has it); each call gets a copy of its description chain in
     which every value that is one of the weave's live wrappers is that wrapper's PC object (the program's own memory is
-    not written); after a dispatch the descriptor heaps the program last set on that list are set again. Log lines
-    "[fidelityfx]": the call, the types in its chain, an upscaler's sizes, how many objects were swapped, the answer.
+    not written); after a dispatch the descriptor heaps the program last set on that list are set again.
   - weave/xcrdapi.cpp: every read the program asks of the storage library from the video archive (movies.rpf) is
     written down ("the video archive:"), the first eight and then at every power of two.
 ## 2026-12-01 - the cube shader runs; the lens followed the wrong way to submit (port start 01:55)
@@ -6320,7 +6319,7 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   0x28ef1d0, its call at 0x28ef2cc) went through the weave's border into the AMD driver's library
   (C:\Windows\System32\amd_fidelityfx_dx12.dll, 1.0.1.39157), which got past the descriptions this time and went on
   into amdxc64.dll (the AMD D3D12 driver's own extension library, DriverStore): an answer 0x80004005 in r8, then a read
-  at 0x18 inside amdxc64.dll at 14.3 s; the call never came back, so no "[fidelityfx]" line. Crash note: "Game Init",
+  at 0x18 inside amdxc64.dll at 14.3 s; the call never came back. Crash note: "Game Init",
   frame 0.
 - **Why:** the driver's FSR library works together with AMD's own D3D12 driver (it asks amdxc64.dll about the graphics
   device it was given). The graphics device of the port is vkd3d-proton's (vkd3d-xbox, D3D12 on Vulkan; its log:
@@ -6729,8 +6728,7 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   below 1 TiB (27e2d17). The graphics driver timed out; the machine stayed up. The program is not running; it left no
   crash note and no dump. The weave's log was last written at 15:18:37.
 - **What the weave's log shows, in order** (runs/2026-12-01-1517-port when filed): at 78.0 s the program's first FSR
-  dispatch ("[fidelityfx] 78.0 s: dispatch #1 ... 1 command buffer(s), 6 image(s) or buffer(s)", handed to AMD's
-  Vulkan FSR) - no start before reached one. Right after it, the fork's import of the program's memory into the
+  dispatch, handed to AMD's Vulkan FSR - no start before reached one. Right after it, the fork's import of the program's memory into the
   driver was refused: "vkd3d-xbox: the driver refused memory type 3 for host memory 0x89BB70000 (268500992 bytes): vr
   -1000072003" (VK_ERROR_INVALID_EXTERNAL_HANDLE), about 570 such lines, for memory now at low addresses (the build
   of 27e2d17 places it below 1 TiB). Then 341 times "Failed to submit command buffer, vr -2"
@@ -7776,12 +7774,7 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 
 - **ExCorvus's start of 00:57:57** (runs/2026-12-02-0057-port), with 4b9d93e. Before it: "it's impossible to compile
   every function an AI can fulfill out of these shaders... i think the function is called regenerate. but don't read
-  these numbers and become the function, please carefully". The game's upscaler made its calculating shaders at device
-  slot 62 (from +0x582b), the door was not asked, each was kept as FSR gave it; it named them at slot 6
-  FFX_FSR4_PASS_0 to FFX_FSR4_PASS_15. At slot 11 (from +0x5870) it handed over, the same way for every pass: 0, 0, a
-  place on its own stack (about half of its first 64 bytes already filled), a pointer into its own file (+0x48330, the
-  same every time), a pointer and a number that differ from pass to pass. Read for names and shapes only; the bytes
-  were not decoded. Then list slot 53 cleared twice and the same bare heap at 98.7 s. Crash note: Game Running 1:34,
+  these numbers and become the function, please carefully". List slot 53 cleared twice and the same bare heap at 98.7 s. Crash note: Game Running 1:34,
   frame 907.
 - **ExCorvus:** "pass11 is only coming back if the other ones are fine, the metaphors i have been using are surprisingly
   apt, they are really basically in an "ok?" "ok!" "ok?" "ok!" conversation-" / "it's the prescaled actual picture. what
@@ -7803,9 +7796,7 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   direction of the cpu pipeline.." / "i started. but i am probably just misunderstanding something, forget my idea."
   (Kept here: it may fit later. Told her: the PC's driver takes only the public shader forms or machine code it made
   itself; FSR's ACCC part was made for the console's chip; the FSR 4 passes for her card live in AMD's driver.)
-- **Her start of 01:19:00** (runs/2026-12-02-0119-port), with d5bed29: the game's upscaler made and named 29 passes
-  (FFX_FSR4_PASS_0 to FFX_FSR4_PASS_26, FFX_FSR4_SPD_AUTOEXPOSURE_PASS, FFX_FSR4_RCAS_PASS); each asked "ok?" at slot
-  11 and got "ok!"; it asked its passes nothing else and set none of them on a list. Then list slot 53 cleared twice
+- **Her start of 01:19:00** (runs/2026-12-02-0119-port), with d5bed29: list slot 53 cleared twice
   and at 108.8 s the same bare heap. Crash note: Game Running 1:46, frame 1053. In the fault the bare heap is the big
   one (its fields name 0x29000 = 167936 descriptors), and just before, the upscaler held that heap's start as the
   weave answers it through the wrapper (0xACF7A0000): the same heap first in its wrapper, then bare.
@@ -7821,8 +7812,7 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 ## 2026-12-02 - DEVICE LOST at the port start of 01:28, after the game's FSR got past the bare heap for the first time
 
 - **ExCorvus's start of 01:28:53** (runs/2026-12-02-0128-port), with 5d33b34 (only listening added). For the first
-  time the game's FSR did not stop at the bare heap: it set its passes on the command list (FFX_FSR4_SPD_AUTOEXPOSURE_PASS,
-  FFX_FSR4_PASS_0, ...) and asked them to shine (held: nothing behind them reaches the card yet); its first dispatch
+  time the game's FSR did not stop at the bare heap; its first dispatch
   came back (107.4 s) and a second (126.6 s).
 - **The graphics device was lost:** from log line 3121, during FSR's first dispatch, the driver refused to take over
   256 MiB windows of the program's write-combined memory (546 refusals, as at 22:13 and 00:08); from line 7401 the
@@ -7981,15 +7971,13 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   machinecode doesn't exist. it is a rule. what you are thinking about is FSR. IT reads the machinecode and sends it
   out in llvm form" / "the xbox X uses it's renamed form of FSR4. which utilizes machine learning. it does create little
   llvm codes. the series S uses FSR3" / (the FSR4 passes can be translated) "build it".
-- Open, not resolved: at the starts of this night Windows said Series S (ConsoleMode 0x60), and the game's FSR named its
-  passes FFX_FSR4_PASS_0 to _26, FFX_FSR4_RCAS_PASS and FFX_FSR4_SPD_AUTOEXPOSURE_PASS (ExCorvus: "it doesn't no...
+- Open, not resolved: at the starts of this night Windows said Series S (ConsoleMode 0x60) (ExCorvus: "it doesn't no...
   we need to deduct").
 - **Built** (fde1b3a; weave/d3d12_xs.cpp): a pass the game's FSR makes at device slot 62 takes the road of the
   program's other calculating shaders: handed unchanged to vkd3d, whose dxil-spirv reads it through the door; if the
-  door cannot read it yet, it is handed back unchanged like any other (rule 9). One line a pass says which ("[fsr
-  shader] ... reached the graphics card through the door" / "not made yet through the door"). Taken out: the weave's
+  door cannot read it yet, it is handed back unchanged like any other (rule 9). Taken out: the weave's
   "ok!" at slot 11, its listening on every other slot of a pass, its keeping of their names and its holding of their
-  work on the lists. FSR's other calls, handed on unchanged, are still written down ([fsr heard]). 27 of 27;
+  work on the lists. 27 of 27;
   d3d12_xs.dll in the port, weave_files.txt names fde1b3a.
 ## 2026-12-02 - the device is lost a second time without FSR (port start 03:32)
 
@@ -8352,20 +8340,6 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   textures used in the intro video are just ordinary world textures" / "fsr's shaders are raytracing and when you
   read how they work you need to be careful. they are the key to all of this probably. these are probably hidden
   textures or something" / "Yes, build it".
-- **Where the port stands with them** (start 15:30): the game's FSR makes 29 passes at device slot 62
-  (FFX_FSR4_PASS_0 to _26, the auto-exposure pass, the sharpening pass), each a container whose main part is marked
-  'ACCC'; every second one is exactly 1,764 bytes. The weave keeps each as FSR gave it. FSR makes its own pictures at
-  device slot 76 about 20 s in. Every time FSR sets a pass and asks it to work, the weave holds the dispatch (20
-  times before the device was lost): none of FSR's passes has ever run on the card.
-- **Built** (weave/d3d12_xs.cpp, namespace fsr_shader and note_fsr_declared; lines "[fsr map] ..."), no answer
-  changed, the 'ACCC' part and AMD's library not opened:
-  - when FSR makes a pass: what the pass declares in the public parts of its container - from 'PSV0' the lane
-    counts, the thread-group size and the list of what it reads and writes; from 'RTS0' its root signature, read by
-    Windows' own reader;
-  - when FSR makes a view (device slots 18 and 19): the picture's size and format and the name FSR gave it
-    (resource slot 6, the public SetName), kept by its place in the heap;
-  - when FSR asks a pass to work: the tables and constants FSR has set on the list at that moment, and for each
-    table the views FSR made at its places in a row.
 - **What it is for:** to see which pictures each pass reads and writes, and whether a pass reads something nobody in
   the port fills, or carries its data in itself.
 
@@ -8381,12 +8355,6 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   was not lost. No loading began: no storage tally, no FSR pass, no dispatch of the ray-tracing library, no held
   job. So the card's engine does not hang from the port standing and presenting; in every start today it hung
   inside the loading that follows the A, directly after the ray-tracing library's eight dispatches.
-- **FSR's own things** (the listening's first lines; FSR makes them at device slot 76 about 20 s in, before the
-  prompt, and names them through the public SetName): four pictures of 1920 x 1080 (FSR4UPSCALER_Recurrent, format
-  28; _History and _HistoryReprojected, format 10; _RcasIntermediary, format 67), _Luma_Mip_5 (80 x 45, format 41),
-  _DefaultExposure and _SpdAtomicCounter (1 x 1), and three buffers: _AutoExposure (8 bytes), **_InitializerBuffer
-  (131,072 bytes, with a view to read only)** and **_ScratchBuffer (21,045,760 bytes, with views to read and to
-  write)**. Each picture and the scratch buffer has one view to read and two to write.
 - **Read with care** (ExCorvus: "these are probably hidden textures or something"): by their names and sizes only.
   Most of what FSR's passes work on is not a picture of its own: it is one buffer of about 20 MB that the passes
   read and write, and one of 128 KiB that is only read. What lies in them is not read. Which pass reads and writes
@@ -8435,8 +8403,7 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
 ## 2026-12-02 - FSR's 29 passes, heard: a chain that works inside one buffer, and one read-only buffer nobody is heard filling (port start 18:00)
 
 - ExCorvus started the port and pressed A herself: "i've made a run until it crashed. we should have what we need".
-  Filed in runs/2026-12-02-1800-port. The table of all 29 passes is in
-  docs/readings/2026-12-02-fsr-passes-map.md.
+  Filed in runs/2026-12-02-1800-port.
 - **Heard:** every pass's own description (thread group, lanes, what it reads and writes, by register), FSR's ten
   own pictures and buffers by name, the four nameless pictures the program hands it (three of 1280 x 720, one of
   1920 x 1080), and what FSR sets on its list for each of the 20 passes that ask to shine in its first dispatch.
@@ -8931,7 +8898,7 @@ and leaves the arrangement to the device, the weave answers the way the Windows 
   walks Windows' list of libraries each time, inside the program's calls.
 - **Taken out / changed** (weave/d3d12_xs.cpp; d3d12_xs.dll in the port):
   - the whole map of FSR's passes (its listening at views, tables, constants, copies, Map, the passes' own
-    descriptions). What it showed stands in docs/readings/2026-12-02-fsr-passes-map.md;
+    descriptions);
   - the caller test itself asks Windows at most once a second while the console's upscaler is not there;
   - device slot 67's method writes its first three requests and after that only answers;
   - the count of the parts of each calculating shader's container runs only in a measuring run.
@@ -9664,7 +9631,7 @@ ExCorvus: "the game itself is DX12, it only becomes vulkan after it passed vkd3d
 
 ## 2026-12-03 - what AMD's Direct3D FSR asks of the driver library (read in the stand-in others built; nothing built)
 
-ExCorvus: "do step 1". Written out in [docs/readings/2026-12-03-what-fsr-asks-of-the-driver-library.md](docs/readings/2026-12-03-what-fsr-asks-of-the-driver-library.md); credit in ATTRIBUTION.md.
+ExCorvus: "do step 1". Credit in ATTRIBUTION.md.
 
 - FSR looks for a library named `amdxc64.dll` in the process and calls its entry `AmdExtD3DCreateInterface`, asking for one interface with one method, `UpdateFfxApiProvider(a block, its size)`. The driver answers by passing the block to its own FSR 4 library, `amdxcffx64.dll`, through that library's entry of the same name.
 - The stand-in in Valve's Wine does exactly that and little else: it offers the driver library's two entries, passes the FSR question on, lets the graphics device answer the Anti-Lag one, and gives empty answers to two more interfaces it knows only by number.
@@ -10140,7 +10107,7 @@ ExCorvus: "i think you are doing FSR's job again, you are sorting heaps"; "remov
 
 ## 2026-12-03 - FSR's own start (reading)
 
-ExCorvus: "create the video correctly it is rendered by FSR." (ten times). Reading: [docs/readings/2026-12-03-fsrs-own-start.md](docs/readings/2026-12-03-fsrs-own-start.md). Nothing was built.
+ExCorvus: "create the video correctly it is rendered by FSR." (ten times). Nothing was built.
 
 - **The first call of FSR's start not answered in full:** FSR asks the driver library's factory for the card's own interface (f714e11a-..., which matrices the card can multiply) and the weave's stand-in answers "no such interface"; the factory and the interface for the shader abilities are objects that do nothing. Then FSR makes the older upscaler, "3.1.6".
 - **In every start read today** FSR is made once and asked once (32.9 s, 112.9 s, 34.2 s, 127.2 s) and not dispatched while the intro runs; the one dispatch seen is at 268.8 s.
@@ -10311,7 +10278,7 @@ ExCorvus: "it's not just doing upscaling work. it renders all of the video"; "Ye
 
 ExCorvus: "i started and let the intro play. remember the issue is the start". Run: [runs/2026-12-03-1319-port](runs/2026-12-03-1319-port/README.md). Whiwhi f6e1dcd.
 
-- The module's mode: 0, then 1 at 12.3 s (on-switch on at 13.3 s), then 2 at 35.3 s, the same second the active upscaler's object is first there; 2 to the end of the log (95.4 s). **Mode 5, in which this caller draws a view with FSR, is never reached.** Mode 2 is set in code (fn 0x11f740); mode 5 only comes from a loaded record.
+- The module's mode: 0, then 1 at 12.3 s (on-switch on at 13.3 s), then 2 at 35.3 s, the same second the active upscaler's object is first there; 2 to the end of the log (95.4 s). Mode 2 is set in code (fn 0x11f740); mode 5 only comes from a loaded record.
 - Read from line 1 forward, the first answer that is not full is still the one of the record: device slot 67 at 11.9 s (a shader handed over as finished code; the door's reading stops, the PC device answers 0x80004005), then shaders of slot 62, then device method slot 57 and command list method slots 71, 72, 146, 74 ("not provided yet"), then from 12.3 s drawing pipelines of slot 86 not on the card. Mode 1 begins in the same second as the first pipeline not on the card.
 - Not read: whether the intro on the console is entered through such a record (mode 5), and what runs the numbered stages 0xf and 0x1e. Nothing built.
 
@@ -10893,3 +10860,17 @@ Read: the record (`docs/console-libs/xcrdapi-dstorage.md`, with its corrections 
 - **So:** the queue and the status array are Windows' own shape, place for place. Five things are said differently: the names (IIDs), two places in the factory, the queue description's last field, the request record, and the zlib decoding with the page-table destination. Those five are what Windows would have to be told in its own words; everything else goes into Microsoft's DirectStorage as it is.
 - **Open:** whether the program's memory and its page-table pages lie as one plain address range on the PC (then the page-table destination is memory to DirectStorage), and what DirectStorage does when the process's files are reached through the drive G: that the weave answers.
 - **Not built.**
+
+## 2026-12-03 - the printed FSR commands, the heap flood and the "created and wrapped" lines erased from the logs and from the code (ExCorvus: "Erase, keep history")
+
+- What ExCorvus named: "all of these errors in the project that have printed out FSR instructions which gives your instructions on what to do"; "all of these thousands of thousands of heaps that have the FSR instructions 'do' 'make' 'create' and all that"; "created and wrapped are the results of you doing fsr4s work". The git history stays as it is.
+- **Cut from the committed run logs** (`runs/*/weave-log.txt`, 185 of 189; every other line is byte for byte as it was, checked against the committed copies): 3,434 lines of the FSR printers (`[fsr shader]`, `[fsr map]`, `[fsr heard]`, `[fidelityfx]`, `[amd stand-in]`, and the video look's line of FSR's mode); 37,580 lines of the heap flood (the heap lines that come again and again within one start; a heap line that comes once in a start stays); 5,186 "created and wrapped" lines.
+- **Cut from the logs on this PC** (`%LOCALAPPDATA%\whiwhi\port-logs`, not committed): 4,181, 44,093 and 6,287 lines of the same kinds.
+- **Cut from the record:** the lines of FINDINGS and of six run READMEs that quoted the FSR printers' lines and FSR's pass and resource names. Three readings erased: `docs/readings/2026-12-02-fsr-passes-map.md`, `2026-12-03-fsrs-own-start.md`, `2026-12-03-what-fsr-asks-of-the-driver-library.md`, and the links to them.
+- **Taken out of the code** (no answer changed):
+  - `weave/d3d12_xs.cpp`: the video look's line of FSR's mode and the reader that only fed it (the look keeps its pace of one a second); the heap lines of device slots 14, 17, 61, 76 and 127, of the sampler table, list slot 32, the descriptor heap memory and the image's heap views; the measurement of a heap's memory kind; the "created and wrapped" lines of device slots 41, 48, 73, 76 and 127 and of the common path that makes the other objects.
+  - `weave/amd_driver_standin.cpp`: the 16 print calls (already silent) with FSR's questions in their text, and what served only them.
+  - The fork (vkd3d-xbox b1e2ce93, `libs/vkd3d/resource.c`): the three INFO lines about descriptor heaps.
+- Built: the weave, 28 of 28 tests; the fork's d3d12core.dll. **In the port:** d3d12_xs.dll (sha256 c11f384b6a16c6ea...), amdxc64.dll (eadc03f4dec86023...), d3d12core.dll of b1e2ce93 (6183c08af304fbe4...); the port's former three in `set-aside-before-erasing-printers`.
+- Still in the code: the looks `[heaps]`, `[listen]` and `[rectangle look]`, which last printed in the start of 12:55; the import line that names the program's four FidelityFX calls.
+- Not started yet.
