@@ -9771,3 +9771,12 @@ ExCorvus: "it takes pretty long to load, so these times are not exactly correct,
 - So of the four places between the video library and the screen, the first holds: the decoded intro lies in the pool pages the program got from Map, frame after frame.
 - **Place 3 is not answered, by the agent's own gap:** the counter of views stands only at device slot 70 (a view asked by address) and counted 0. A view asked by the texture itself goes through device slot 18, which the weave passes on without a line. "None by address" is all that can be said.
 - Places 2 and 4 are not looked at yet. The look's switch is off again.
+
+## 2026-12-03 - the video look: the second road for a view, and the layers as the card holds them (in the port, not yet seen)
+
+ExCorvus: "Yes, build it". whiwhi cb83cb1, `weave/d3d12_xs.cpp`.
+
+- **Place 3, the gap closed:** a third counter for each layer, the views asked by the texture itself (device slot 18), beside the two at device slot 70. One comparison in the program's line, only while the switch is set.
+- **Place 2:** while the video look's switch is set and the lens's own is not, the lens's eye watches only the video's layers. About every two seconds, after the program handed lists to a queue, it copies up to six of them back from the card (the large ones first) on a list of the weave's own, and the helper's window shows each one that is new or changed, with the caption "a layer of the video, as the card holds it"; the helper's numbers say how much of each is not zero. At most thirty rounds. The pictures the program's shaders write are not watched in this mode.
+- The copy takes a layer as held in the common state. The layers are textures on imported memory, which the eye has not copied before: if the driver or the device fails in that start, it is written down here first.
+- The switch `video-look` is set for the next start. 28 sample tests pass.
