@@ -11275,28 +11275,134 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
 // per-frame function (fn 0x162ddb0) no longer asks its own list of names (fn 0x25f3a60) and writes "no" each frame.
 // By its shape and by the names in Microsoft's open topic index this is the device's "set a driver hint"
 // (ID3D12Device::SetDriverHintX; D3D12XBOX_DRIVER_HINT: "hints passed to the driver to enable specific functions"):
-// a hint and its value. The index gives no numbers, so the name is a match by shape, not proven. The console's
-// driver is not on a PC: the hint is given to the weave. It is taken, which for a hint means kept: the device's
-// hints are remembered here and written. What the console's driver does with hint 0x11f is not known; that function
-// is not built, and the log says so.
+// a hint and its value. Microsoft's public page "Dynamic Power States" names it in the open:
+// SetDriverHintX(UINT feature, UINT value), 1 on and 0 off; the one feature it gives is the dynamic power state
+// (0xEFF1C1E7). No public page gives 0x11f.
+//
+// Hint 0x11f goes to the PC's driver as AMD Fluid Motion Frames, the driver's frame generation (ExCorvus,
+// 2026-12-03: "Fluid Motion Frames"; "Yes, build it"). On the PC the driver takes a program's switch for its own
+// functions through AMD's settings library, ADLX (amdadlx64.dll, installed with AMD's driver); Windows' Direct3D 12
+// and vkd3d have no driver hints. The setting is the driver's for the whole PC: it stays as switched when the program
+// ends. The driver is asked on a thread of the weave's own, beside the program's flow (AGENTS.md rule 13); the
+// program's call returns at once, and the program does not look at what comes back. A hint whose function is not
+// known is answered "not yet".
 namespace driver_hints {
-std::mutex lock;
-std::map<unsigned, unsigned> given;  // hint -> value, as the program gave them
+constexpr unsigned kFluidMotionFrames = 0x11f;
+
+// AMD's settings library in its own layout, as AMD's public SDK gives it (GPUOpen-LibrariesAndSDKs/ADLX: ADLX.h,
+// ISystem.h, I3DSettings.h, I3DSettings1.h); nothing of AMD's headers is in the repository. Exports (C):
+// ADLXQueryFullVersion(uint64*), ADLXInitialize(uint64 version, IADLXSystem**), ADLXTerminate(). Virtual method
+// places, from 0:
+//   IADLXInterface               0 Acquire, 1 Release, 2 QueryInterface(const wchar_t* name, void**)
+//   IADLXSystem (no base)        7 Get3DSettingsServices(IADLX3DSettingsServices**)
+//   IADLX3DSettingsServices1     17 GetAMDFluidMotionFrames(IADLX3DAMDFluidMotionFrames**) (after the 17 places of
+//                                IADLX3DSettingsServices; asked for by its name L"IADLX3DSettingsServices1")
+//   IADLX3DAMDFluidMotionFrames  3 IsSupported(bool*), 4 IsEnabled(bool*), 5 SetEnabled(bool)
+// ADLX_RESULT: ADLX_OK is 0.
+using AdlxResult = int;
+
+template <typename... A>
+AdlxResult adlx(void* object, int place, A... args) {
+    using Method = AdlxResult (*)(void*, A...);
+    return (*reinterpret_cast<Method**>(object))[place](object, args...);
+}
+
+void adlx_release(void* object) {
+    if (object) {
+        using Release = long (*)(void*);
+        (*reinterpret_cast<Release**>(object))[1](object);
+    }
+}
+
+void fluid_motion_frames(unsigned value) {
+    const bool on = value != 0;
+    const HMODULE library = LoadLibraryExW(L"amdadlx64.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!library) {
+        logf("device slot 49: hint 0x11f (value %u), Fluid Motion Frames: AMD's settings library amdadlx64.dll is not "
+             "in System32 (error %lu); the driver was not asked\n",
+             value, GetLastError());
+        return;
+    }
+    using QueryFullVersion = AdlxResult (*)(unsigned long long*);
+    using Initialize = AdlxResult (*)(unsigned long long, void**);
+    using Terminate = AdlxResult (*)();
+    const auto query = reinterpret_cast<QueryFullVersion>(GetProcAddress(library, "ADLXQueryFullVersion"));
+    const auto initialize = reinterpret_cast<Initialize>(GetProcAddress(library, "ADLXInitialize"));
+    const auto terminate = reinterpret_cast<Terminate>(GetProcAddress(library, "ADLXTerminate"));
+    unsigned long long version = 0;
+    AdlxResult r = (query && initialize && terminate) ? query(&version) : -1;
+    void* system = nullptr;
+    if (r == 0) {
+        r = initialize(version, &system);
+    }
+    if (r != 0 || !system) {
+        logf("device slot 49: hint 0x11f (value %u), Fluid Motion Frames: AMD's settings library (version "
+             "0x%llx) did not start (ADLX answer %d); the driver was not asked\n",
+             value, version, r);
+        return;
+    }
+    void* services = nullptr;
+    void* services1 = nullptr;
+    void* frames = nullptr;
+    bool supported = false;
+    bool enabled = false;
+    const char* step = "the 3D settings";
+    r = adlx(system, 7, &services);
+    if (r == 0 && services) {
+        step = "the 3D settings with Fluid Motion Frames";
+        r = adlx(services, 2, L"IADLX3DSettingsServices1", &services1);
+    }
+    if (r == 0 && services1) {
+        step = "Fluid Motion Frames";
+        r = adlx(services1, 17, &frames);
+    }
+    if (r == 0 && frames) {
+        step = "whether Fluid Motion Frames is supported";
+        r = adlx(frames, 3, &supported);
+    }
+    if (r == 0 && frames && supported) {
+        step = "whether Fluid Motion Frames is on";
+        r = adlx(frames, 4, &enabled);
+    }
+    AdlxResult set = 0;
+    const bool change = r == 0 && frames && supported && enabled != on;
+    if (change) {
+        set = adlx(frames, 5, on);
+    }
+    if (r != 0 || !frames) {
+        logf("device slot 49: hint 0x11f (value %u), Fluid Motion Frames: AMD's settings library answered %d at %s\n",
+             value, r, step);
+    } else if (!supported) {
+        logf("device slot 49: hint 0x11f (value %u), Fluid Motion Frames: AMD's driver says it is not supported on "
+             "this graphics card\n",
+             value);
+    } else if (!change) {
+        logf("device slot 49: hint 0x11f (value %u), Fluid Motion Frames: AMD's driver has it %s already\n", value,
+             on ? "on" : "off");
+    } else {
+        logf("device slot 49: hint 0x11f (value %u), Fluid Motion Frames: AMD's driver had it %s; switched %s, "
+             "AMD's answer %d\n",
+             value, enabled ? "on" : "off", on ? "on" : "off", set);
+    }
+    adlx_release(frames);
+    adlx_release(services1);
+    adlx_release(services);
+    terminate();
+}
 }  // namespace driver_hints
 
 HRESULT __stdcall w_device_driver_hint(Wrap* self, unsigned hint, unsigned value) {
-    static std::atomic<int> shown{0};
-    {
-        std::lock_guard<std::mutex> hold(driver_hints::lock);
-        driver_hints::given[hint] = value;
+    if (hint == driver_hints::kFluidMotionFrames) {
+        std::thread(driver_hints::fluid_motion_frames, value).detach();
+        return 0;
     }
+    static std::atomic<int> shown{0};
     if (few(shown)) {
-        logf("device slot 49: the program gives the driver a hint (hint 0x%x, value %u; returns to %p; by its shape "
-             "the console's \"set a driver hint\") - taken and kept on device %p; the function the console's driver "
-             "switches on with this hint is not known and not built yet\n",
+        logf("device slot 49: the program gives the driver hint 0x%x (value %u; returns to %p; device %p); which of "
+             "the driver's functions it switches is not known - answered \"not yet\" (E_PENDING)\n",
              hint, value, _ReturnAddress(), static_cast<void*>(self));
     }
-    return 0;
+    return static_cast<HRESULT>(0x8000000AL);  // E_PENDING
 }
 
 // Device slot 48 is a second queue-creating call the console device has (on the PC device that slot is another
