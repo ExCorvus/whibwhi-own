@@ -52,47 +52,11 @@ long __stdcall game_input_create(void** out) {
     return current ? current(out) : static_cast<long>(0x80004005L);
 }
 
-// FidelityFX (ExCorvus, 2026-12-01: "vulkan FSR"): the program's FidelityFX calls go to AMD's Vulkan FSR (its signed
-// amd_fidelityfx_loader_vk.dll and amd_fidelityfx_upscaler_vk.dll from AMD's FSR SDK, beside the program), through the
-// graphics library's border (d3d12_xs.dll, whiwhi_ffx_*), which hands FSR the Vulkan objects behind the PC's D3D12 ones
-// in place of the Windows console's ones the program names. The driver's D3D12 FSR (amd_fidelityfx_dx12.dll in
-// System32), the border's partner from 2026-12-01 morning, works only with AMD's own D3D12 driver and not with the
-// port's device (FINDINGS 2026-12-01 "the driver's FSR and the port's device do not meet"). From 2026-12-01 night
-// (ExCorvus: "the game and the weave both need to talk to the same FSR. think of it as their agent"; "the agent is our
-// fsr"; "let's try") AMD's D3D12 FSR from the same kit (amd_fidelityfx_loader_dx12.dll and
-// amd_fidelityfx_upscaler_dx12.dll) is the partner when it lies beside the program, before vkd3d. Only when one of
-// the two loaders lies beside the program; otherwise the installation's own loader (amd_fidelityfx_loader_xbox.dll)
-// answers, as Windows connected it.
-void* fidelityfx_answer(const std::string& function) {
-    if (function != "ffxCreateContext" && function != "ffxDestroyContext" && function != "ffxDispatch" &&
-        function != "ffxQuery" && function != "ffxConfigure") {
-        return nullptr;
-    }
-    char program[MAX_PATH] = {};
-    const DWORD n = GetModuleFileNameA(nullptr, program, MAX_PATH);
-    if (!n || n >= MAX_PATH) {
-        return nullptr;
-    }
-    std::string folder(program, n);
-    folder.erase(folder.find_last_of("\\/") + 1);
-    if (GetFileAttributesA((folder + "amd_fidelityfx_loader_dx12.dll").c_str()) == INVALID_FILE_ATTRIBUTES &&
-        GetFileAttributesA((folder + "amd_fidelityfx_loader_vk.dll").c_str()) == INVALID_FILE_ATTRIBUTES) {
-        return nullptr;
-    }
-    const HMODULE graphics = GetModuleHandleA("d3d12_xs.dll");
-    return graphics ? reinterpret_cast<void*>(GetProcAddress(graphics, ("whiwhi_ffx_" + function).c_str())) : nullptr;
-}
-
 void* answer_for(const std::string& library, const ImportedFunction& fn, void* connected_by_windows) {
     const std::string name = lower(library.c_str());
     if (name == "gameinput.dll" && (fn.by_ordinal ? fn.ordinal == 1 : fn.name == "GameInputCreate")) {
         g_windows_game_input = reinterpret_cast<GameInputCreateFn>(connected_by_windows);
         return reinterpret_cast<void*>(&game_input_create);
-    }
-    if (name == "amd_fidelityfx_loader_xbox.dll" && !fn.by_ordinal) {
-        if (void* border = fidelityfx_answer(fn.name)) {
-            return border;
-        }
     }
     return weave_answer_in_own_process(library, fn);
 }
