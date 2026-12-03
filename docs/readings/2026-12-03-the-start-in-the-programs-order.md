@@ -51,3 +51,26 @@ By rule C the reading stops at the first call that is not answered in full. Walk
 - What the third and fourth numbers of a queue's description ask, and the three numbers of a list's.
 - What the flag bits 0x20000, 0x300000 and 0xc00000 ask.
 - Whether any of these is why the picture is missing. They are the first unanswered calls of the start; that they matter for the picture is not shown.
+
+## Passed over in the table above: the heaps are sorted at the start
+
+ExCorvus, on this reading: "i think you are doing FSR's job again, you are sorting heaps". The table left these lines out because each ends in "made". Read again, in full:
+
+- **Line 90, before the device is handed to the program:** "heaps of types 0 and 1 are made on the memory library's memory (one memory)". The rule is set there: which heaps get one memory is decided by their type.
+- **Lines 154 to 167, the six heaps the program makes:**
+
+| Heap | Flags | Where the program sees it | Where the PC heap is |
+|---|---|---|---|
+| type 0, 1,245,184 places | 0x1 | 0x1b6200000 | the same place (one memory) |
+| type 1, 128 places | 0x1 | 0x100010000 | the same place (one memory) |
+| type 1, 128 places | 0x0 | 0x100020000 | somewhere else (held twice) |
+| type 2, 4,096 places | 0x0 | 0x100030000 | somewhere else (held twice) |
+| type 3, 2,048 places | 0x0 | 0x100050000 | somewhere else (held twice) |
+
+- **From then on, through the whole run:** the log's own words for it are "heaps held twice", "resource heaps shaders do not see", "resource heaps shaders see", "sampler heaps shaders do not see", "sampler heaps shaders see", and slots "spoken into the program's memory".
+
+So at the start the weave and the graphics library sort the program's heaps into two kinds, by type and by the flag: those that are one memory with the card's, and those kept a second time elsewhere and carried across. That is a sorting of heaps (rule 11: not sorted artificially; "they are all meant to go into the cpu togehter").
+
+A second place sorts as well, in the door: where a shader takes a description from the resource heap by number, the door wants to know whether it is read-only or writable before it goes on, and stops where it cannot tell (346 different drawing shaders in the measuring start of 11:03).
+
+Not established: what the picture loses through either sorting. Nothing was built.
