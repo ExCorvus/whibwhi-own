@@ -653,6 +653,48 @@ int main() {
         }
         std::string refused;
         CHECK(rectangle_geometry_shader(gs.data(), 8, &refused).empty() && !refused.empty());
+
+        // The same three outputs named in an 'OSG1' part (eight words an element, as the program's own containers
+        // carry it), in a hand-made container with only that part: the same geometry shader comes out.
+        std::vector<std::uint8_t> part;
+        const auto word = [&part](std::uint32_t v) {
+            for (int i = 0; i < 4; ++i) {
+                part.push_back(static_cast<std::uint8_t>(v >> (8 * i)));
+            }
+        };
+        const char names[] = "SV_Position\0TEXCOORD";
+        const std::uint32_t names_at = 8 + 3 * 32;
+        word(3);
+        word(8);
+        const std::uint32_t rows[3][6] = {{names_at, 0, 1, 3, 0, 0xF}, {names_at + 12, 0, 0, 3, 1, 0x3},
+                                          {names_at + 12, 1, 0, 1, 2, 0x1}};
+        for (const auto& row : rows) {
+            word(0);  // the stream
+            for (const std::uint32_t v : row) {
+                word(v);
+            }
+            word(0);  // the minimum precision
+        }
+        part.insert(part.end(), names, names + sizeof(names));
+        while (part.size() % 4 != 0) {
+            part.push_back(0);
+        }
+        std::vector<std::uint8_t> container(0x24 + 8, 0);
+        std::memcpy(container.data(), "DXBC", 4);
+        const std::uint32_t one = 1, part_at = 0x24, part_bytes = static_cast<std::uint32_t>(part.size());
+        std::memcpy(container.data() + 0x1c, &one, 4);
+        std::memcpy(container.data() + 0x20, &part_at, 4);
+        std::memcpy(container.data() + 0x24, "OSG1", 4);
+        std::memcpy(container.data() + 0x28, &part_bytes, 4);
+        container.insert(container.end(), part.begin(), part.end());
+        std::string why1;
+        const std::vector<std::uint8_t> gs1 = rectangle_geometry_shader(container.data(), container.size(), &why1);
+        CHECK(!gs1.empty());
+        CHECK(gs1 == gs);
+        // An output in another stream is not carried.
+        container[0x24 + 8 + 8] = 1;
+        std::string why2;
+        CHECK(rectangle_geometry_shader(container.data(), container.size(), &why2).empty() && !why2.empty());
     }
 
     if (failures == 0) {
