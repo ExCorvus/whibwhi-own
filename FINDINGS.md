@@ -10747,3 +10747,26 @@ No build of the port and no start. No game data was read.
   3. What the door's writer does with a field after the reader has read it, and how registers are counted at the start. This afternoon's lane read was of this kind.
 - **So far:** the door's table (entry above) and the door's reading of plain instructions both agree with the public readings. Nothing found here explains a wrongly painted picture. The places not compared are exactly the kinds where this afternoon's two misreadings were.
 - **Not built.**
+
+## 2026-12-03 - what the program asks for at its start, who answers it, and what Windows or Microsoft has for it (a list; read, no build, no start; ExCorvus: "we should stil install such things if the game itself needs it, because when it installs, it expects that from windows"; "Yes, make it")
+
+Read from the first lines of the start of 17:54, the port's folder (who signed each library, read only) and what is installed on this PC. The installation's manifest (`appxmanifest.xml`) names no package it depends on: only Windows itself (10.0.18362 or newer) and internet access.
+
+| What the program asks for | Who answers today | What Windows or Microsoft has on this PC |
+|---|---|---|
+| Windows' ordinary libraries | Windows. The weave stands in front of 14 calls: the file calls (the package drive G: is the port's folder), VirtualFree, MoveFileExW, the window (made as on the console) | all there |
+| The C++ runtime (msvcp140, vcruntime140, concrt140, vcomp140, vccorlib140) | the installation's own copies, 14.29, signed by Microsoft | also installed system-wide, 14.52 |
+| The game runtime (xgameruntime.dll) | Windows' own runtime in System32 (Gaming Services 39.119) for its base object, task queues, package, display mode, speech, system and network parts. The weave's own answers: the user (as on an account with no Xbox user), permanent local storage (a folder), the title's number, questions about a server | installed. Windows' runtime also has the user and the storage; the user needs an Xbox sign-in (safety rule 3), the storage needs the program to be an installed package |
+| Controller input (GameInput.dll) | Microsoft's installed GameInput 4.0 | installed |
+| File loading (xcrdapi.dll, the console's DirectStorage) | **the weave's own factory** | **Microsoft's DirectStorage for Windows exists as a redistributable (dstorage.dll, dstoragecore.dll). Not on this PC** |
+| Direct3D 12 (d3d12_xs.dll, the console's form) | **the weave, then vkd3d on Vulkan** (d3d12_vk.dll, d3d12core.dll of the fork, with the door) | **Windows' own Direct3D 12 is installed (d3d12.dll, D3D12Core.dll 10.0.26100.9818). The port does not use it** |
+| Texture layout (xg_xs.dll), memory (xmem.dll), chad.dll | the weave (console only) | nothing of that name |
+| Sound hardware (AcpHal.dll, xapu.dll) | the weave (console only) | Windows' XAudio2 9 is installed; these two are the console's hardware interface, not XAudio2 |
+| FSR (amd_fidelityfx_loader_xbox.dll) | redirected to AMD's Direct3D loader and upscaler beside the program (signed by AMD); the weave's stand-in amdxc64.dll (on purpose, READ-FIRST section 2) | AMD's own amdxc64.dll comes with the graphics driver |
+| Video (Bink2Scarlett.dll), ray tracing (XboxBvhBuilder.dll), web (XCurl.dll, libHttpClient.GDK.dll) | the installation's own libraries | - |
+
+- **Also in the port's folder and not from the installation:** avcodec-63.dll, avutil-61.dll, opus.dll (unsigned, dated after the installation). Who asks for them was not checked here.
+- **Not installed on this PC:** Windows' Direct3D debug layer (d3d12SDKLayers.dll, the optional feature "Graphics Tools"). It only reports; the program does not need it.
+- **One thing no library line shows:** the program is not installed on this PC the way Windows installs a game. The port is a folder; Windows knows no package for it. The program says of itself "a packaged app" (its flag word 0xa), and the weave wakes Windows' runtime "as an ordinary PC program" (0x2) in its place. What Windows gives an installed package (its identity, its storage place, its user) the weave answers itself.
+- **Marked, in the order of the start:** (1) the program is not an installed package for Windows; (2) the console's DirectStorage is answered by the weave although Microsoft has DirectStorage for Windows; (3) Direct3D 12 goes to vkd3d on Vulkan although Windows has Direct3D 12.
+- **Not built.** This is a list; no step follows from it by itself.
