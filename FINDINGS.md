@@ -9941,3 +9941,16 @@ ExCorvus: "Yes, run it". vulkaninfo of the Vulkan SDK 1.4.363.0, no game, no sta
 - **A lane count can be asked for the fragment, compute, task and mesh stages. Not for the vertex stage.**
 - So: a pixel shader can be given the lane count the program made it for, 32 or 64, as the calculating shaders are. A vertex shader runs with the ordinary 64: one the program made for 64 lanes fits, one made for 32 lanes cannot be given its count.
 - The record of 2026-12-01 has the program's shaders as the 64-lane kind.
+
+## 2026-12-03 - the door for the drawing shaders: the lane count (built, tried without the game; not in the port)
+
+ExCorvus: "Yes, build it". Piece D10 of the plan of 2026-12-02, brought before the switch (dxil-spirv-xbox 753d621f and vkd3d-xbox 88b49113, both on a branch `door-drawing`).
+
+- **Built, in three places:** the door no longer stops a drawing shader that changes its lane mask; it names the lane count the program made the shader for as the shader's wave size, as for the calculating shaders. The converter hands a vertex or pixel shader's wave size on (until now only a calculating stage's). The graphics library sets such a drawing stage up with it: the driver is asked for that count where it takes the wish (the fragment stage), and the stage does not run with a varying count. A drawing stage that names no wave size is set up as before.
+- **Vertex shaders:** the driver takes no wish for them; they run with the ordinary count (64 on AMD). One made for another count is "not yet", by name.
+- **Reached now:** the throwing away of a pixel at an export that names the live pixels (written with D7).
+- **Door test:** a pixel shader that changes its lane mask is made, the pixel thrown away there; a vertex shader in the 64-lane form made, one in the 32-lane form not yet; all as expected, every SPIR-V file valid.
+- **Not tried:** the graphics library's part. It compiles; it is first used when a drawing pipeline goes through the door, which is the switch.
+- **Not established:** whether the pixels the card runs only for their neighbours' sake count as lanes the way the chip's do.
+- The port is untouched: both working folders are back on `port-notes` and the fork is built from it again.
+- **Left before the switch:** nothing in the door. Then W1 to W5 in the weave (slot 86 hands the stages over unchanged; a pipeline the door cannot read is held, "not yet"). After it: D8 sampling in a pixel shader, D9, D11, and what the door's reasons name.
