@@ -10237,3 +10237,11 @@ ExCorvus: "ok, they are there, i think what is missing is the color". Run: [runs
 - **What the program's shaders write, copied back from the card in the same start: 85 of 86 pictures are all zero.** Only the 33 x 33 x 33 volume has bytes. These are the volumes and targets the program marks writable by shaders.
 - So, as the start states it: what goes in (the normals, masks and the other archive textures) is there; what the program's own shaders make from it on the card is empty. Her word for what is missing: the colour.
 - In this start the video stops after 17 s; in the ordinary start of 12:22 it was still playing at 173 s. Not looked into.
+
+## 2026-12-03 - FSR's per-frame work is called from drawing a view of the scene, and from nowhere else
+
+ExCorvus: "shaders... does FSR ADD the colors?"; "Yes, read it". Reading: the last part of [docs/readings/2026-12-03-what-decides-fsrs-per-frame-work.md](docs/readings/2026-12-03-what-decides-fsrs-per-frame-work.md).
+
+- From the frame function (fn 0x17bd7f0) down to FSR's dispatch there is no condition besides the flag: the upscaler's number is always 6 or 7, and the FSR object's per-frame method (fn 0x28ef700) reaches the dispatch once it is called. The object's byte +0x98 is not a condition (corrected).
+- So with the flag off and no dispatch, as in every start of today's intro, the frame function is not called. Its three callers are parts of drawing a view of the scene, each behind conditions of its own (two bits of an object's +0x15e4; the byte 0x9fd62ed; a kind number and the two-plane byte).
+- Not read: what switches a view on, and whether the intro draws one on the console. Nothing built.
