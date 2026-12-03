@@ -9629,3 +9629,16 @@ ExCorvus: "ok next step" (piece 2 of "the correct FSR is the Direct3D one").
 - **Checked without the game** (weave/tests/test_amd_driver_standin.cpp): the two entries are there by name; FSR's interface is given and its question, with no driver's library to hand it to, is answered "no such interface"; Anti-Lag is asked of the device; the two unknown interfaces are given; an interface it does not know is refused and the caller's place is cleared. 28 of 28 sample tests pass. The driver's own library is not loaded in the test.
 - **Not in the port.** Alone it could only disturb: AMD's other libraries in the process also look for a library of this name. It goes in together with the border speaking Direct3D again and AMD's Direct3D FSR beside the program (pieces 3 and 4).
 - **Still not known:** whether the real driver library, which the record shows coming into the process around the first picture (FINDINGS 2026-11-29), would be found by name before or after this one. That decides where in the start the stand-in has to be loaded.
+
+## 2026-12-03 - AMD's Direct3D FSR beside the program again, with the stand-in under the driver library's name (in the port, not yet seen)
+
+ExCorvus: "ok nexr" (pieces 3 and 4 of "the correct FSR is the Direct3D one").
+
+- **Piece 3 needed no new code at the border.** The weave's border has carried both ways since 2026-12-01 night: when AMD's Direct3D loader lies beside the program it is the partner, with the PC's Direct3D objects and the device description under AMD's public Direct3D number; otherwise the Vulkan one. So the border speaks Direct3D again as soon as the Direct3D loader is there.
+- **Built** (weave/xmem_start.cpp): when AMD's Direct3D loader and the stand-in lie beside the program, the stand-in is brought into the process at the weave's very start, by its full path, before anything can bring the real driver library in. One line says whether Windows loaded it and whether a library of that name was already there. With the Vulkan FSR beside the program nothing is loaded and nothing changes.
+- **In the port:** AMD's signed Direct3D loader (2.3.0) and Direct3D upscaler library (4.1.2) from the SDK 2.4.0 beside the program; the weave's `amdxc64.dll` and the new `xmem.dll`; AMD's Vulkan loader and upscaler set aside in `C:\whiwhi-alpha\set-aside-vulkan-fsr`. The switch folder of the look at FSR's pictures is taken away for this start, so that one thing is seen at a time; the look's code stays.
+- **What a start shows**, at the game's "make FSR" at about 30 s: whether the call comes back at all (on 2026-12-01 and 2026-12-02 it did not), what the stand-in was asked, what the driver's own FSR 4 library answered, and the name FSR gives itself.
+- **Risks said beforehand:** AMD's other libraries in the process may find the stand-in where they look for the driver library, and ask it things it answers with "no such interface"; and FSR's own passes now go through our graphics library's ordinary road for PC shaders.
+- docs/BUILD-AND-RUN.md and NOTICE.md still describe the Vulkan FSR; they are changed only if this holds.
+
+Checked without the game: it builds, 28 of 28 sample tests pass.
