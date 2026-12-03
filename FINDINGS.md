@@ -10631,3 +10631,19 @@ ExCorvus: "Yes, build it". So that one shader asked again and again does not tak
 - **Door test:** all as expected.
 - **Graphics library** (vkd3d-xbox d99f7b51). d3d12core.dll in the port (built 17:21); the one before (8bb0adbb) in `game\set-aside-before-door-stop-lines`. vkd3d's pipeline cache is emptied by the new build.
 - Not started yet.
+
+## 2026-12-03 - start 17:22 ended with a fault at 186.3 s (written first, safety rule 6)
+
+- Started by the agent at 17:22:36 (ExCorvus: "Yes, start it"); log `20261203-172236-40788.log`, with the line "[fault] at 186.306 s of the process, on thread 24416:" (about 17:25:42). The window closed; the desktop was on screen at about 3:50.
+- Windows' application log has no application error or error report for it (read at about 17:27). The PC went on working. Not read further (rule B).
+
+## 2026-12-03 - start 17:22 with the door's stop line once for each shader: what slot 67 stops at from 37.6 s
+
+d3d12core.dll of vkd3d-xbox d99f7b51 (built 17:21) in the port; vkd3d's pipeline cache empty for the new build. Started and watched by the agent. Run: [runs/2026-12-03-1722-port](runs/2026-12-03-1722-port/README.md).
+
+- **Read from the first line forward.** Device slot 67 at 13.2 s: 16, then 32 asked, all on the graphics card (as at 17:13, there at 12.0 s). The first slot 67 answers that are not full come at **37.6 s**, three of them, each right after a line of the door's (by their order in the log; the log does not tie a door line to a request):
+  1. shader 8d25e84afce69df0 (1,632 bytes): "the program reads a register at its start that its setup words do not give it" (s12, first read by a VOP2 instruction at 0xe8);
+  2. shader 15196cf22481d3b6 (2,856 bytes, at 0x1b0) and 3. 80c0810d1c91b65e (2,856 bytes, at 0x1a4): "a packed 16-bit vector operation (VOP3P opcode 33)". By LLVM's public AMDGPU description (`VOP3PInstructions.td`), VOP3P 0x21 of this generation is v_fma_mixlo_f16; 0x20 (opcode 32, 18 stops in this start, on the second road) is v_fma_mix_f32.
+- At 2,048 asked: 298 on the card, 1,750 by the second road (the same as 17:13).
+- **The door's stops in this start by reason** (each shader once): a packed 16-bit vector operation 18; a register at the start the setup words do not give 15; a descriptor whose words do not come from one table place 11; a drawing shader that reads a scalar register beyond its user registers 10; a sampler from no sampler table 3; a buffer access with 16-bit data 3; others 4.
+- **The screen** (about 45 s, 1:50, 2:40, 3:20): black, then from before 1:50 one of the game's loading artworks, still on screen at about 3:00; the desktop at about 3:50 after the fault.
