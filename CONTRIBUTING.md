@@ -32,6 +32,9 @@ required when the work is reused.
 
 ## Commits
 
-- One file per commit. The message says what the file is, in plain words.
+- One commit per step, in documentary form (ExCorvus, 2026-12-03): the message is the step's account (first line:
+  date, time and what happened; then Asked, Before, Built, Seen, Files). GitHub gets the step's documents and how the
+  change works in words; the code stays on the PC (branch `pc`, never pushed). Written out in
+  [AGENTS.md](AGENTS.md), "How work is done". Until 2026-12-03 every commit held one file and the code went up too.
 - There is no pull-request workflow; commits go straight to the GitHub repository.
 - Record what was done and found in [FINDINGS.md](FINDINGS.md).
