@@ -10013,3 +10013,16 @@ ExCorvus: "Yes, build it". dxil-spirv-xbox 65d84fb6, vkd3d-xbox 906a51ac (branch
 - **The door's line** now names the kind of buffer where it still has no element size (a constant buffer, a read-only buffer, a writable buffer; a root buffer).
 - **Door test:** four words and one word of an element of a constant buffer, made; all as expected, every SPIR-V file valid.
 - **In the port:** `d3d12core.dll` of 906a51ac; the library of 896df14a is kept in `C:\whiwhi-alpha\set-aside-d3d12core-896df14a`. The weave is unchanged (72ad11f). Not yet seen in a start.
+
+## 2026-12-03 - the start with the switch, from its first call on (reading; port starts 10:40 and 10:49)
+
+ExCorvus, after her start of 10:49 with the door reading a constant buffer by element number: "i have still no picutre. do the same research now for it, before we get lost again. don't apply the fix where the issue is they belong to the start. make this viable, synthesie a perfect start. make no mistakes". Reading: [docs/readings/2026-12-03-the-start-with-the-switch.md](docs/readings/2026-12-03-the-start-with-the-switch.md). Nothing was built.
+
+- **The constant-buffer load is answered:** 25,795 stops at 10:34, none at 10:49. At request 54,301: 50,205 pipelines on the card, 4,096 held.
+- **No rectangle draw reaches the card.** The first rectangle pipeline is asked at the first draw and held; its draw is held in the next frame. Why it is held is not in the log: the door sums up only at every doubling, and its last sum is before that request.
+- **2,930 held pipelines never reach the door:** their stream names type 24 where the vertex shader stands, and the graphics library reads 24 as an amplification shader. Read in the program file (fn 0x86f090): the program writes 24 over the 1 when bits 56 and 57 of the value at +0x50 of the vertex shader's record are both set. What that mark means on the Windows console is not established.
+- **The first wave stands in the program's line** where the graphics library has no cache: 1,428 and 2,377 beats between the first two presents with a new library, 45 with the cache of the start before, 21 before the switch.
+- **The first call of the chain without an answer** is device slot 57 at load time ("not implemented"); only therefore does every drawing pipeline come to slot 86, the rectangle one at the first draw.
+- **The ten shaders in the program file:** the door makes seven; three pixel shaders stop at an export to a colour output that is not float.
+- **Not established:** what the rectangle pipeline's shader stops at; what the mark 24 says; what the 910 other pipelines held after request 47,452 stop at; whether the pipelines on the card draw rightly.
+- One measuring start of the port would name every reason, with nothing built.
