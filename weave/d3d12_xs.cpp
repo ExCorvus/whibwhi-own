@@ -1999,9 +1999,10 @@ void* xmem_function(const char* name) {
 // ofc"; measured at 17:02: the program's memory and the PC heap held different things in the same slot). On the
 // Windows console the graphics library asks the memory library for a heap's memory, and the program's own routine
 // answers with the address it chose (see "descriptor heaps" above). vkd3d-xbox takes the same way when it is given
-// the memory library: vkd3d_xbox_set_descriptor_heap_memory (d3d12core.dll). Its heaps of types 0 and 1 are then
+// the memory library: vkd3d_xbox_set_descriptor_heap_memory (d3d12core.dll). Its heaps are then
 // made on memory from XMemAlloc, called inside the creating call, and that memory is the heap: the CPU sees the
-// slots at the address the memory library gave, the GPU reads the heaps shaders see from it.
+// slots at the address the memory library gave, the GPU reads the heaps shaders see from it. Since 2026-12-03 that
+// holds for every heap, of every type, whether shaders see it or not: the heaps are not sorted.
 namespace heap_memory {
 bool g_on = false;
 thread_local void* t_given = nullptr;
@@ -2046,7 +2047,7 @@ void attach(ID3D12Device* pc) {
     }
     const HRESULT hr = set(pc, &allocate, &release, nullptr);
     g_on = hr == 0;
-    logf("descriptor heap memory: handed to the graphics library: 0x%lx - heaps of types 0 and 1 are %s\n",
+    logf("descriptor heap memory: handed to the graphics library: 0x%lx - every heap is %s\n",
          static_cast<unsigned long>(hr), g_on ? "made on the memory library's memory (one memory)" : "held twice");
 }
 }  // namespace heap_memory
@@ -11559,10 +11560,10 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
     }
     ID3D12Device* device = static_cast<ID3D12Device*>(self->pc);
     ID3D12DescriptorHeap* heap = nullptr;
-    // Heaps shaders see only: those the GPU reads. The others keep vkd3d's own bookkeeping beside their slots
-    // (planar metadata), which the program's request for exactly the slots' size has no room for.
-    const bool one_memory = heap_memory::g_on && static_cast<unsigned>(desc->Type) <= 1u &&
-                            (desc->Flags & D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE) != 0;
+    // Every heap the program makes is one memory with the PC heap, whatever its type and whether shaders see it
+    // (ExCorvus, 2026-12-03: "you are sorting heaps"; "remove them"). Until then only the heaps of types 0 and 1 that
+    // shaders see were; the others were kept a second time in the graphics library's own memory.
+    const bool one_memory = heap_memory::g_on;
     heap_memory::t_given = nullptr;
     heap_memory::t_given_bytes = 0;
     const HRESULT hr = device->CreateDescriptorHeap(desc, __uuidof(ID3D12DescriptorHeap), reinterpret_cast<void**>(&heap));
