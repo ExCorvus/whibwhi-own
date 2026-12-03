@@ -72,3 +72,14 @@ After the starts of 13:19 and 13:47: the module goes 0 -> 1 -> 2 and stays in mo
   - fn 0x6ae580, the counterpart of fn 0x2754dc0, which leaves a record's mode that was entered.
 - **What it says:** in the port nothing leaves mode 2. By the file, leaving it is either a command of the game's scripts or the flags at 0x7453f08 and 0x7453f09; which of them does it on the console is not in the file. ExCorvus's reading: the A prompt is drawn in mode 2 and A leads to mode 5. The code agrees in shape: from mode 2 the way to 5 goes through 0.
 - **Not read:** which of the three ways leaves mode 2 on the console, and what the game's scripts are waiting for in the port. Nothing built.
+
+## Read on: what asks to leave mode 2 (ExCorvus: "read it")
+
+After the start of 14:04, in which the two flags that ask to leave the mode (0x7453f08, 0x7453f09) stayed 0 throughout.
+
+- **The flags are set only by fn 0x1cd70a0, and it is called only from fn 0x2b1cbb0.** fn 0x2b1cbb0 has two callers, fn 0x2b1c950 (it passes 1) and fn 0x2b1c9c0 (it passes 0); neither is called directly. Both are written into one table of pairs by code at 0x5ba94c0 to 0x5ba953e (a "begin" at +0x18 and an "end" at +0x50 of the same entry; the other entries are fn 0x2b1c750, 0x2b1c7f0, 0x2b1ca30, 0x2b1cb20 and 0x59d4aa0). The function that fills the table has no entry of its own in the program's unwind table, so its start and its caller were not found in this reading.
+- **The "end" (fn 0x2b1c9c0, passing 0) is the one that asks to leave the mode.** In fn 0x2b1cbb0 with 0: when the object's +0x34 is 0 and the byte 0x98f84aa is 0, then, if the byte 0x7bd5688 is 0, fn 0x1cd70a0 sets the two flags; the byte 0x7bd5688 is set to 1, and fn 0x1d87eb0 is called with the description's +0x8, a colour kept at 0x7bd568c and 2.
+- **The "begin" (fn 0x2b1c950, passing 1):** when the description's +0x18 is 1 and the byte 0x7bd5688 is 1, the module is put into its current mode or 3 (fn 0x1d67570) and 0x7bd5688 is set back to 0; when the object's +0x34 is 1, a colour is made from the description's +0xc, +0x10 and +0x14 (each held to 0..255, full opacity), kept at 0x7bd568c and handed to fn 0x3ddc2b0 with its +0x8 and +0x20.
+- **By its shape** this is the pair of a timed event with a colour: its end asks the loading mode to be left and starts something with that colour; its begin brings the module back. That is a reading of the shape, not a name found in the file.
+- **What it says:** in the port, the "end" of this event is never reached, or is reached with the object's +0x34 not 0 or with the byte 0x98f84aa not 0. The byte 0x98f84aa is written by fn 0x21b6e20, fn 0x29deb90 and fn 0x5b4c030.
+- **Not read:** which list of events this table serves and who plays it; what writes the event's object. Nothing built.
