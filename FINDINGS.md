@@ -9829,3 +9829,14 @@ ExCorvus: "Yes, build it".
 - It tells three cases apart for the large plane while the intro plays: nothing is drawn there; a picture is drawn with transparency 0; a picture is drawn and solid, and is lost after that.
 - A check on the look itself: at the press-A screen the large surfaces hold the background the program draws there. If the look reads them as empty then, it does not see what the card draws, and its lines about the intro mean nothing.
 - The switch `video-look` is set for the next start; `video-look-card` is not. 28 sample tests pass.
+
+## 2026-12-03 03:17 - the large screen surfaces hold a solid picture while the intro is held as playing; she sees black (ExCorvus's start)
+
+ExCorvus: "it's still black. i think you are not putting the layers correctly. you need to work from inside out". The start is filed as `runs/2026-12-03-0317-port`. No fault, no device lost; the log ends at 103.5 s.
+
+- The look sees what the card draws: the two 3840 x 2160 surfaces (plane 1) read empty up to 62 s, and from 68.4 s, the look at which the intro's object is first held as playing, full of colour with transparency 255 in every pixel.
+- What they hold by the second: the same bright picture 68.4 s to 81.4 s; a dark one (brightest value 17 to 44) 82.4 s to 98.5 s, changing only to 86.4 s; empty at 99.5 s; bright and changed at every look 100.5 s to 103.5 s. The intro's object leaves playing for state 6 at 93.5 s and is playing again at 99.5 s.
+- The two 1920 x 1080 surfaces (plane 0) read empty with transparency 0 in the whole start.
+- So "drawn with transparency 0" is not what happens to the large plane. What the pictures are, and what reached the window, the log does not say.
+- The weave lays plane 1 at the bottom, opaque, and plane 0 over it with its own transparency (built 2026-12-01). With these readings that laying would show plane 1; she saw black. Where the two part is not known.
+- Her word for what comes next: the layers are not put correctly; work from inside out.
