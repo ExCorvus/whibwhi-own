@@ -15,7 +15,8 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   `game\set-aside-before-door-copy-across-blocks`.
 - d3d12_xs.dll of whiwhi 20f5cd46 (8eb76155125adc70...: slot 133's 0x20000 as the state VIDEO_DECODE_WRITE; slot 49's
   hint 0x11f to AMD's driver as Fluid Motion Frames, which the driver has on for the whole PC).
-- xmem.dll of whiwhi c6dcb5e9 (14002d81488f09ba...: straight into Windows).
+- xmem.dll (dda58e535d225007...: straight into Windows; the working-set answer game limit, game used, tools limit,
+  tools used against this PC).
 - xcrdapi.dll (39d25598c5c904b1...) with Microsoft's DirectStorage for Windows beside it.
 - Every start since 20:32 ends at about two minutes with the graphics driver reset (LiveKernelEvent 141), written
   first each time, not read further.
@@ -10981,3 +10982,16 @@ Read: the record (`docs/console-libs/xcrdapi-dstorage.md`, with its corrections 
 - **Read in the program's import table and code** (the port's copy, read-only): of the memory library it imports `XMemGetWorkingSetStatistics` and `XMemTransferMemory`, and no instruction calls either directly; none of the starts 21:14 to 21:55 has a line of either (the memory library writes one when they are called). Of Windows it imports `GlobalMemoryStatusEx`, called from one place, image+0x55fdeb3. Windows answers it itself; the weave is not in between.
 - **What that answer is on each machine:** on the Windows console a title runs in its own part of the system, and Windows' answers about memory are about that part (as a Series S about 8 GB for games, by Microsoft's public figures). On this PC Windows answers with the whole machine: 39.2 GiB installed, about 20 GiB free when read.
 - **Not read yet:** whether that place is asked in the start, and what the program does with the answer.
+
+## 2026-12-03 - port start 22:09: the graphics driver stopped answering and was recovered, LiveKernelEvent 117 (written first, safety rule 6)
+
+- At 137.349 s the weave's log has a fault (exception 0xc0000005, a read at 0x60200000059, outside the program's image), and before it four "device lost" lines of the graphics library. Windows wrote at 22:12:19 a LiveKernelEvent of code **117** (the graphics driver stopped answering and Windows recovered it) and one of code a1000001, not the 141 of the starts before. At 22:12:20 another program on the PC, the board maker's control center (GCC.exe), stopped with a .NET error. The screen was an even dark grey at about 145 s and 165 s; the desktop came back with a black background. The machine kept running. Not read further (rules A and B). Run: [runs/2026-12-03-2209-port](runs/2026-12-03-2209-port/README.md).
+
+## 2026-12-03 - the working-set answer: game limit, game used, tools limit, tools used, against this PC (ExCorvus: "my gf's agent has said something that we need to account for game limit because it's structured by what the game uses, but we are using total memory"; "game limit, game used, tools limit, tools used"; "yes, map it against my hardware, so it can use all of the ram and the vram if it needs")
+
+- **Before:** `XMemGetWorkingSetStatistics` cleared 0x78 bytes and wrote the machine's totals (installed memory, free memory, the page file's size and free part), meanings guessed. Microsoft's public index says the first argument is a set of partition flags (title, tools, thread stacks, kernel pool, page table); the block's layout is not on a page that can be read (its page forwards to Microsoft's developer site).
+- **Built (`weave/xmem.cpp`, `weave/xmem.h`):** four 64-bit byte counts in ExCorvus's order, nothing written past them. Against this PC, RAM and the card's memory together (rule 11): game used = this process's own committed memory (Windows' private usage) + the program's physical pages handed out (Windows sections) + what the process uses of the card's memory; game limit = game used in RAM + Windows' free physical memory + the card's memory budget Windows gives the process (Windows' own dxgi.dll, the hardware adapter with the most memory of its own). Tools limit and tools used 0 (a PC has no tools partition). The partition flags are not read. Written once in the log when asked.
+- **On this PC, in the test:** game limit 37,335,822,336 bytes (21.2 GB of free RAM and the card's 16.2 GB budget), tools 0 and 0. The weave, 28 of 28 tests.
+- **In the port:** xmem.dll (sha256 dda58e535d225007...); the former one (14002d81488f09ba...) in `set-aside-before-game-limit`.
+- **Start 22:09:32, started and watched by the agent:** the program did not ask for the working-set numbers (no line). The intro's pictures and the loading screen were on the screen again.
+- **Seen beside it, not changed:** `XMemIsToolsMemAvailable` answers "yes" ("a PC has no reserved tools slice"), which does not agree with tools limit 0. Not asked in any start either.
