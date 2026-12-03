@@ -115,8 +115,7 @@ In the earlier attempt (code not in this repository):
 - **The stand-in for AMD's driver library in Valve's Wine for Proton** (`dlls/amdxc64`, by Etaash Mathamsetty,
   LGPL 2.1 or later; https://github.com/ValveSoftware/wine) and **vkd3d-proton** (Hans-Kristian Arntzen and
   contributors; https://github.com/HansKristian-Work/vkd3d-proton), whose own comment names the problem. Read on
-  2026-12-03 for what AMD's Direct3D FSR asks of the driver library; nothing of either is copied here
-  (docs/readings/2026-12-03-what-fsr-asks-of-the-driver-library.md).
+  2026-12-03 for what AMD's Direct3D FSR asks of the driver library; nothing of either is copied here.
 
 ## Shared / verified facts
 
