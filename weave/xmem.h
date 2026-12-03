@@ -74,10 +74,11 @@ WHIWHI_XMEM_API void XMemFree(void* pointer, unsigned long long attributes);
 WHIWHI_XMEM_API void* XMemAllocDefault(unsigned long long size, unsigned long long attributes);
 WHIWHI_XMEM_API void XMemFreeDefault(void* pointer, unsigned long long attributes);
 
-// Answered with the PC's own numbers: a PC has no reserved "tools" memory slice, so tools memory is available,
-// and the working set is the machine's (GlobalMemoryStatusEx). The field meanings of the statistics block are not
-// known, so it is filled with the machine's totals and the rest zeroed.
-WHIWHI_XMEM_API int XMemGetWorkingSetStatistics(unsigned long kind, void* statistics);
+// XMemGetWorkingSetStatistics writes four 64-bit byte counts, game limit, game used, tools limit, tools used
+// (ExCorvus, 2026-12-03), mapped against this PC: the game's limit is all the RAM and card memory Windows can give
+// it, its use what it holds of both; a PC has no tools partition (0 and 0). Nothing is written past the four.
+// XMemIsToolsMemAvailable and XMemTransferMemory are answered with the PC's own numbers.
+WHIWHI_XMEM_API int XMemGetWorkingSetStatistics(unsigned long flags, void* statistics);
 WHIWHI_XMEM_API int XMemIsToolsMemAvailable(void);
 WHIWHI_XMEM_API int XMemTransferMemory(unsigned long kind, unsigned long long bytes);
 
