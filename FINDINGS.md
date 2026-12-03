@@ -10054,3 +10054,12 @@ ExCorvus's measuring start of 11:18:31 with the graphics library of 12a30d0e and
 - **Where:** directly after dispatches of the installation's ray-tracing library in the Windows console's form (list slot 80), the place READ-FIRST section 4 names for every loading start since 2026-12-02.
 - **New in that neighbourhood, not shown to be the cause:** about twenty lines before the first failure the log holds the first rectangle pipeline made on the door's road and the first rectangle draw passed on through it ("draw 1 (plain, 12 and 1 as numbers)"). Before the switch hundreds of rectangle draws went through without a lost device; this is the first one whose vertex shader the door wrote. Nearness in the log is not a cause.
 - **The banned Vulkan path** (sparse buffers with the capture-replay bit) is not used by anything built today.
+
+## 2026-12-03 - what the door's two lines say in the measuring start of 11:18 (reading)
+
+`runs/2026-12-03-1118-port`; the driver failure of that start is the entry above. Reading: the last part of [docs/readings/2026-12-03-what-stops-the-drawing-shaders.md](docs/readings/2026-12-03-what-stops-the-drawing-shaders.md). Nothing was built for it.
+
+- **The sampler from no table is built in the code:** its four registers are each written by a plain move right before the sample, in both pixel shaders read. It is not a fixed sampler loaded from a table.
+- **The start register is the one the door's rule expects** (s9 after a table ending at s8 with 9 user registers; s11 with 11), first read by a plain move. The door accepts it only where every read is a move into M0, so at least one read is something else. Where the move goes and whether a second instruction reads it is not in the line.
+- **At the first draws** the door sees one pixel shader stopped at a sampler built in the code, five vertex shaders made, and nine pixel shaders stopped at the start register. The first rectangle request lies there; which of the ten is its own is not said.
+- **In this start a rectangle pipeline was made on the door's road and one rectangle draw passed on,** about twenty lines before the device was lost.
