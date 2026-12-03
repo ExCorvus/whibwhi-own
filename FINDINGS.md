@@ -10872,3 +10872,24 @@ At 159.837 s the program's thread 41328 faulted: exception 0xc0000005 (a read at
 - **On the screen:** a loading artwork at full brightness at about 1:40, earlier than in any start before; an even dark grey at about 2:20.
 - **Later in the start, unchanged:** device slot 67 at 2,048 asked: 320 on the card, 1,728 by the second road; the door's counts as in 18:44 to 19:08.
 - Filed: `runs/2026-12-03-1913-port`. **Not built further.**
+
+## 2026-12-03 - the program's DirectStorage beside Microsoft's DirectStorage for Windows, call by call (read, no build; ExCorvus: "read it, we might have to tell to windows it is whibwhi or something")
+
+Read: the record (`docs/console-libs/xcrdapi-dstorage.md`, with its corrections of 2026-11-29, 11-30 and 12-01) and Microsoft's public package `Microsoft.Direct3D.DirectStorage` 1.4.0 from NuGet (`E:\dstorage-ref`, its `dstorage.h`; `dstorage.dll` and `dstoragecore.dll` signed by Microsoft, both named redistributable in the package). Nothing built, nothing put into the port.
+
+| What the program does | Microsoft's DirectStorage for Windows | Same? |
+|---|---|---|
+| `DStorageGetFactory` with the factory IID {62959d11-...} | `DStorageGetFactory`; its factory is {6924ea0c-...}, the program's IID is not one of its own | **the name differs** |
+| factory +0x20 OpenFile, +0x28 CreateStatusArray | +0x20 OpenFile, +0x28 CreateStatusArray | yes |
+| factory +0x40 with one value, 32 MiB (the staging buffer size) | +0x38 SetStagingBufferSize; +0x40 is CreateQueue1 (three values) | **one place apart** |
+| factory +0x50 CreateQueue(description, IID, out) | +0x18 CreateQueue; nothing at +0x50 | **another place** |
+| queue description: +0 source type (8 bytes), +8 capacity (16 bits), +0xa priority 0/1/2, +0x10 name, +0x18 the value 1 | `DSTORAGE_QUEUE_DESC`: +0 SourceType (UINT64), +8 Capacity (UINT16), +0xa Priority (INT8: 0 normal, 1 high, 2 realtime), +0x10 Name, **+0x18 Device (a Direct3D 12 device; "may be null" when every destination is memory)** | the same shape; **the last field: 1 is no device pointer** |
+| queue +0x18 EnqueueRequest, +0x20 EnqueueStatus, +0x30 Submit, +0x40 Close | +0x18 EnqueueRequest, +0x20 EnqueueStatus, +0x28 EnqueueSignal, +0x30 Submit, +0x38 CancelRequestsWithTag, +0x40 Close | **yes, every place** |
+| status array: IsComplete | +0x18 IsComplete, +0x20 GetHResult | yes (IIDs differ: file, queue, status array each has another number) |
+| the request, 0x40 bytes: +0 one options word (bit 0 zlib, bit 22 the source is memory, 0x200000 the destination named by a page-table entry), +8 the destination, +0x10 the place in the page, +0x18 the source, +0x28 the source's size | `DSTORAGE_REQUEST`: +0 options in two words (compression format in the first byte; source and destination type in the second word), +0x10 source (file, offset, size), then the destination (memory: address and size), the uncompressed size, a cancellation tag, a name | **another record** |
+| zlib (the console's decoding hardware) | its own formats: none, GDeflate, Zstandard; any other format is "custom" (0x80 on), handed to the program's side through `IDStorageCustomDecompressionQueue` | **zlib is not Windows'**; its decoding is the console's hardware |
+| destination: the program's memory, or physical pages named by its page table | memory (one address and a size), buffers and textures of a Direct3D 12 device | memory yes; **pages named by a page table: no such destination** |
+
+- **So:** the queue and the status array are Windows' own shape, place for place. Five things are said differently: the names (IIDs), two places in the factory, the queue description's last field, the request record, and the zlib decoding with the page-table destination. Those five are what Windows would have to be told in its own words; everything else goes into Microsoft's DirectStorage as it is.
+- **Open:** whether the program's memory and its page-table pages lie as one plain address range on the PC (then the page-table destination is memory to DirectStorage), and what DirectStorage does when the process's files are reached through the drive G: that the weave answers.
+- **Not built.**
