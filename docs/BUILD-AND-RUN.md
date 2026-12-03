@@ -60,7 +60,8 @@ the tools.
 ctest --test-dir weave\build --output-on-failure
 ```
 
-27 tests, no GPU and no game files needed (all inputs are made up). They check pieces and are a build check
+28 tests, no GPU and no game files needed (all inputs are made up; the storage test needs Microsoft's DirectStorage
+libraries beside it, see below). They check pieces and are a build check
 only; they are not proof that the weave works with the game (AGENTS.md rule 11). That is the game test:
 
 ## The game test (the real game, from your copy)
@@ -272,6 +273,22 @@ The other roads stay in the weave: without the D3D12 loader, AMD's Vulkan FSR (`
 installation's own loader (`amd_fidelityfx_loader_xbox.dll`) answers as Windows connects it. AMD's own D3D12 upscaler
 asks AMD's own D3D12 driver (amdxc64.dll) about the device, and the port's device is vkd3d's (FINDINGS 2026-12-02,
 "AMD's D3D12 FSR of the SDK meets the same wall as the driver's").
+
+## The program's reads: Microsoft's DirectStorage for Windows
+
+The program reads its files through the console's DirectStorage; on the PC, Microsoft's DirectStorage for Windows
+answers (since 2026-12-03; `weave/xcrdapi.cpp`). It is not part of Windows. Take Microsoft's NuGet package
+`Microsoft.Direct3D.DirectStorage` 1.4.0 (a `.nupkg` is a zip) and unpack it beside the project:
+
+```
+E:\dstorage-ref\pkg\native\bin\x64\dstorage.dll
+E:\dstorage-ref\pkg\native\bin\x64\dstoragecore.dll
+```
+
+Both are signed by Microsoft and named redistributable in the package. Copy the two files beside the game's program
+file (next to `xcrdapi.dll`). `weave\build.cmd` copies them beside the tests from `WHIWHI_DSTORAGE_DIR` (by default
+`..\..\dstorage-ref\pkg\native\bin\x64`, seen from `weave\`); without them the storage test fails, and in the
+program `DStorageGetFactory` answers "not yet". Nothing of the package is in the repository.
 
 ## BCPack: bcpack-rs
 
