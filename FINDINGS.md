@@ -9743,3 +9743,12 @@ ExCorvus: "i started it and let it run for the duration the video should play in
 - Not shown: whether the video library was asked for frames while the video played, where their pictures went, and when ExCorvus pressed A.
 - The look's switch is taken off again; its code is still in the library.
 - **Her eyes and ears on this start (ExCorvus, asked afterwards): "Black, with sound".** So the intro's sound plays while the video manager holds it as playing, and the screen stays black: the video runs, its picture does not reach the screen.
+
+## 2026-12-03 - the way of the video's picture: four places between the video library and the screen (read; nothing built)
+
+ExCorvus: "Yes, read it". The reading: `docs/readings/2026-12-03-the-video-picture-path.md`.
+
+- **The program, for each frame of a playing video (fn 0x2ef0e0):** it opens the frame's layers through its own texture-open function (fn 0x5121690, Map), hands their addresses to the video library (BinkRegisterFrameBuffers), and asks the library to decode on the library's own threads. The picture is written on the processor, straight into the memory Map gave.
+- **The start of 02:22:** at 71.5 s the nine layers are placed on the pool's own pages (three of 3840 x 2160, six of 1920 x 1080, format 61), and the program's Map of them is answered with those pages. So everything up to the decoding is there.
+- **Four places are left, in order:** (1) the library's threads write the frame into those pool pages; (2) the card's texture on the same pages shows it; (3) the program's draw is handed the layers as views; (4) that draw lands in the presented picture. The log says nothing about any of the four: nothing counts the bytes in the layers, and no line shows a view of a layer (the lines are limited, so that is no proof).
+- Not read: the program's draw that composes the three layers.
