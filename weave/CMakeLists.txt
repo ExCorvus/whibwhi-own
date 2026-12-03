@@ -49,6 +49,12 @@ string(SUBSTRING "${WHIWHI_TRANSLATOR_HASH}" 0 16 WHIWHI_TRANSLATOR_HASH)
 target_compile_definitions(d3d12_xs PRIVATE WHIWHI_TRANSLATOR_HASH="${WHIWHI_TRANSLATOR_HASH}")
 message(STATUS "shader store: translator ${WHIWHI_TRANSLATOR_HASH}")
 
+# The weave's stand-in under the name of AMD's Direct3D 12 driver library: it hands what AMD's Direct3D FSR asks of
+# that library to the driver's own FSR 4 library, writing nothing down (amd_driver_standin.cpp). In the port only
+# together with AMD's Direct3D FSR.
+add_library(amd_driver_standin SHARED amd_driver_standin.cpp)
+set_target_properties(amd_driver_standin PROPERTIES OUTPUT_NAME amdxc64)
+
 # The console's texture-computer library and ray-tracing builder library, as honest skeletons.
 add_library(xg_xs SHARED xg_xs.cpp)
 target_compile_definitions(xg_xs PRIVATE WHIWHI_XG_XS_BUILD)
@@ -274,3 +280,6 @@ add_test(NAME gfx_stubs COMMAND test_gfx_stubs)
 add_executable(test_xg tests/test_xg.cpp)
 add_dependencies(test_xg xg_xs)
 add_test(NAME xg COMMAND test_xg)
+add_executable(test_amd_driver_standin tests/test_amd_driver_standin.cpp)
+add_dependencies(test_amd_driver_standin amd_driver_standin)
+add_test(NAME amd_driver_standin COMMAND test_amd_driver_standin)
