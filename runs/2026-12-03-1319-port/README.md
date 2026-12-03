@@ -4,7 +4,7 @@ ExCorvus started the port and let the intro play (whiwhi f6e1dcd, the graphics l
 
 **How it ended, written first:** no fault line, no lost device; the graphics driver did not fail. The log ends at 95.4 s.
 
-**The module of the third view-drawer** (it draws a view with FSR only in mode 5; docs/readings/2026-12-03-what-switches-a-view-on.md):
+**The module of the third view-drawer** (docs/readings/2026-12-03-what-switches-a-view-on.md):
 
 - 2.2 s: mode 0, on-switch 0, the byte at 0x7453ebd 0.
 - 12.3 s: mode 1, the byte at 0x7453ebd 1.
