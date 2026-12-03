@@ -9670,3 +9670,13 @@ So what FSR asked at 34 s and got "no such interface" for was: which matrices ca
 **What is on our side already** (read in our fork, libs/vkd3d): the graphics library asks the Vulkan driver exactly this (its cooperative-matrix properties: 16-bit float matrices of 16 x 16 x 16 into 32-bit floats, the 8-bit kinds, the 8-bit float) and decides from it whether it can offer that ability; and it has a question of its own on its device, "does this device support this AMD ability", with two entries for the matrix ability with 8-bit floats. So the card's answer exists in the port's graphics library. Nothing carries it to the place where FSR asks.
 
 Not known: exactly what FSR expects in the list, entry by entry, and what it then asks of "check support" and "enable".
+
+## 2026-12-03 - back to the first wrong picture: press-A, then black (the lens's eye set for one start)
+
+ExCorvus: "the ending still ends in a lost device because the start is where the music plays. did you fix things at the fault again?" / "the first real picture is the loading, hey, hey fixes aren't supposed to be where the fault is." / asked what she sees: "Press-A, then black" / "Yes, set it".
+
+- **Answered yes, in part.** Of this night's work, the shadow pictures, list slot 80, the look at FSR's pictures and the agent's last recommendation (a start through to the stop) were at the place of the fault. The door's corrections, the tables by register and the Direct3D FSR with its stand-in were at the start.
+- **The first real picture is the loading, not the world at the end.** The agent had placed it at the end and built the shadow step on that.
+- **What the record already says about "press-A, then black"** (FINDINGS 2026-12-01, "what the frames run is complete"): each frame in the black is complete for what the program does, three calculating jobs and one rectangle over the whole picture, all three jobs on the card, nothing refused, nothing held; and the picture is black. So the shaders the door turns away are not what the loading's frames wait for. The agent was about to say they are; the record says otherwise.
+- **Where the record stopped:** the pictures those jobs write were found empty (about 70 copied off the card, 2 with anything in them); the order of the two display layers and HDR were tried and the intro stayed empty; then the work moved to the stop at the end of the loading and stayed there for two days.
+- **Set for one start:** the lens's eye on what the program's shaders write (the switch `%LOCALAPPDATA%\whiwhi\lens-written`, which also turns on the rectangle look). Nothing is built. ExCorvus presses A, waits about 30 seconds in the black, and closes.
