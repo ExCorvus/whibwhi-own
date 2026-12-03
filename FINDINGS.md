@@ -10093,3 +10093,14 @@ ExCorvus: "create the video correctly it is rendered by FSR." (ten times). Readi
 - **The first call of FSR's start not answered in full:** FSR asks the driver library's factory for the card's own interface (f714e11a-..., which matrices the card can multiply) and the weave's stand-in answers "no such interface"; the factory and the interface for the shader abilities are objects that do nothing. Then FSR makes the older upscaler, "3.1.6".
 - **In every start read today** FSR is made once and asked once (32.9 s, 112.9 s, 34.2 s, 127.2 s) and not dispatched while the intro runs; the one dispatch seen is at 268.8 s.
 - **Not established:** the layout FSR expects in the answer; that 3.1.6 follows from the refusal; why the game does not dispatch FSR during the intro.
+
+## 2026-12-03 - FSR is given what it asks of the card (built; in the port since 11:48; not yet seen in a start)
+
+ExCorvus: "HOW FSR DOES IT'S JOB IS NOT YOUR BUSINESS, all you are supposed to do is give it what it needs"; "create the video correctly it is rendered by FSR". Weave 65b7cb8 (`weave/amd_driver_standin.cpp`), vkd3d-xbox 9431d902.
+
+- **The call and its answer:** at its start FSR asks the driver library's factory for the card's own interface and asks it which matrices the card can multiply. That is the card's to answer. The stand-in now gives that interface and passes on the Vulkan driver's own list, which it gets from the port's graphics library (a new entry there; nothing is decided on the way). Until now: "no such interface".
+- **The shader abilities:** "check support" for a numbered ability is answered with the graphics device's own answer for that ability; "enable" has nothing to switch and says so. Until now these methods did nothing and returned nothing.
+- **Still "not implemented", said in the log where it happens:** "get info" (its block's layout is in no public description) and the thirteen methods of the card's interface no description names.
+- **Read for it:** a public description of the interfaces' methods and of the layout of one matrix kind (the OptiScaler project's header of AMD's driver interfaces). Nothing copied; nothing inside FSR was opened, and what FSR does with the answers was not read.
+- **Tried without the game:** it builds, the weave's 28 tests pass. **Not tried:** FSR itself asks only in a start.
+- **In the port:** `amdxc64.dll` and `d3d12core.dll`; the two from before are kept in `C:\whiwhi-alpha\set-aside-before-fsr-card-answer`. The graphics library is new again: the long first wave.
