@@ -99,6 +99,9 @@ void layer(const void* pc, unsigned long long address, unsigned long long pool_a
 void view_asked(unsigned long long address);
 void view_named(const void* pc);
 void view_by_texture(const void* pc);
+// A drawing pipeline answered "no" at device slot 86: the request by a print of its shaders, its size, its
+// subobject types and the reason.
+void refused(unsigned long long print, unsigned long long size, const char* types, const char* reason);
 bool on();
 }
 
@@ -11338,6 +11341,16 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
     }
     if (!reason.empty()) {
         note_pipeline_refusal(reason);
+        if (video_look::on()) {
+            // The request by the prints of its shaders (already taken above) and its size: the same request asked
+            // again has the same print.
+            unsigned long long print = 1469598103934665603ull ^ size;
+            for (const auto& named : shader_named_at) {
+                print = (print ^ named.second) * 1099511628211ull;
+                print = (print ^ named.first) * 1099511628211ull;
+            }
+            video_look::refused(print, size, types.c_str(), reason.c_str());
+        }
         if (hr == 0) {
             hr = 0x80004001L;  // E_NOTIMPL
         }
@@ -15855,14 +15868,27 @@ bool lens_switch() {
 
 // With the video look's switch and without the lens's own, the eye copies only the video's layers back from the card
 // (docs/readings/2026-12-03-the-video-picture-path.md, place 2): the pictures the program's shaders write are then
-// not watched.
-bool on() {
-    static const bool value = lens_switch() || video_look::on();
+// not watched. The copy off the card has a switch of its own beside the look's (ExCorvus, 2026-12-03: "now remove the
+// thing that captures it away from my card"): %LOCALAPPDATA%\whiwhi\video-look-card. Without it the look only reads
+// memory and nothing is copied off the card.
+bool only_layers() {
+    static const bool value = [] {
+        if (!video_look::on() || lens_switch()) {
+            return false;
+        }
+        char base[MAX_PATH] = {};
+        const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+        if (!n || n >= MAX_PATH) {
+            return false;
+        }
+        const std::string file = std::string(base) + "\\whiwhi\\video-look-card";
+        return GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES;
+    }();
     return value;
 }
 
-bool only_layers() {
-    static const bool value = video_look::on() && !lens_switch();
+bool on() {
+    static const bool value = lens_switch() || only_layers();
     return value;
 }
 
@@ -19994,7 +20020,9 @@ void layer(const void* pc, unsigned long long address, unsigned long long pool_a
     g_layers[n].height = height;
     g_layer_count.store(n + 1);
     // Place 2: the lens's eye copies this layer back from the card while the look is on, and shows it.
-    written_eye::watch_layer(static_cast<ID3D12Resource*>(const_cast<void*>(pc)), address);
+    if (written_eye::only_layers()) {
+        written_eye::watch_layer(static_cast<ID3D12Resource*>(const_cast<void*>(pc)), address);
+    }
 }
 
 void view_asked(unsigned long long address) {
@@ -20033,6 +20061,80 @@ void view_by_texture(const void* pc) {
             ++g_layers[i].direct;
         }
     }
+}
+
+// The drawing pipelines answered "no" while the look is on (docs/readings/2026-12-03-the-video-draw.md): the program
+// asks again after a "no", so a request that comes back in every frame is a draw the program wants now and leaves
+// out. Each different request is kept by its print with its reason and how often it came; the look's thread writes
+// each one when it is first seen, and once a second which ones came in that second and how often. The noting stands
+// in the program's call of device slot 86, one small table under a lock, only while the switch is set.
+struct Refused {
+    unsigned number = 0;
+    unsigned long long size = 0, times = 0, in_second = 0;
+    std::string types, reason;
+    bool told = false;
+};
+std::mutex g_refused_lock;
+std::map<unsigned long long, Refused> g_refused;
+
+void refused(unsigned long long print, unsigned long long size, const char* types, const char* reason) {
+    std::lock_guard<std::mutex> hold(g_refused_lock);
+    if (g_refused.size() >= 4096 && !g_refused.count(print)) {
+        return;
+    }
+    Refused& r = g_refused[print];
+    if (!r.number) {
+        r.number = static_cast<unsigned>(g_refused.size());
+        r.size = size;
+        r.types = types;
+        r.reason = reason;
+    }
+    ++r.times;
+    ++r.in_second;
+}
+
+// What the look writes about them at one look: each request not told yet (at most `room` lines), then one line for the
+// second. Returns the number of lines written.
+int refused_lines(double now, int room) {
+    std::vector<std::string> fresh;
+    std::vector<std::pair<unsigned long long, unsigned>> came;  // how often in this second, the request's number
+    unsigned long long all = 0;
+    {
+        std::lock_guard<std::mutex> hold(g_refused_lock);
+        for (auto& item : g_refused) {
+            Refused& r = item.second;
+            if (!r.told && static_cast<int>(fresh.size()) < room) {
+                r.told = true;
+                char line[700];
+                std::snprintf(line, sizeof(line),
+                              "a drawing pipeline answered \"no\", request %u (print %016llx, %llu bytes, subobject types "
+                              "%s): %s",
+                              r.number, item.first, r.size, r.types.c_str(), r.reason.c_str());
+                fresh.emplace_back(line);
+            }
+            if (r.in_second) {
+                came.emplace_back(r.in_second, r.number);
+                all += r.in_second;
+                r.in_second = 0;
+            }
+        }
+    }
+    for (const std::string& line : fresh) {
+        logf("[video look] %.1f s: %s\n", now, line.c_str());
+    }
+    int written = static_cast<int>(fresh.size());
+    if (!came.empty()) {
+        std::sort(came.rbegin(), came.rend());
+        std::string list;
+        for (std::size_t i = 0; i < came.size() && i < 16; ++i) {
+            list += (i ? ", " : "") + std::string("request ") + std::to_string(came[i].second) + " " +
+                    std::to_string(came[i].first) + " time(s)";
+        }
+        logf("[video look] %.1f s: in this second %llu answer(s) \"no\" to %zu different drawing pipeline(s): %s%s\n", now,
+             all, came.size(), list.c_str(), came.size() > 16 ? ", and more" : "");
+        ++written;
+    }
+    return written;
 }
 
 // A sample of one layer's bytes where the video library writes them: every eighth row, every seventh byte of it.
@@ -20093,7 +20195,7 @@ void look() {
     std::string last_head, last_table;
     std::vector<std::string> last_records(kMostRecords);
     int lines = 0;
-    for (unsigned tick = 0; lines < 1500; ++tick) {
+    for (unsigned tick = 0; lines < 4000; ++tick) {
         std::uint8_t the_switch = 0;
         std::int32_t count = 0, waiting = 0;
         get(image + kSwitch, the_switch);
@@ -20133,13 +20235,14 @@ void look() {
                 ++lines;
             }
         }
+        lines += refused_lines(now, 40);
         if (tick && tick % 30 == 0) {
             logf("[video look] %.1f s: as before (%s)\n", now, head);
             ++lines;
         }
         Sleep(1000);
     }
-    logf("[video look] 1500 lines written: the look ends here\n");
+    logf("[video look] 4000 lines written: the look ends here\n");
 }
 
 void start() {
