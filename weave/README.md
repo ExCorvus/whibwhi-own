@@ -80,9 +80,11 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   `XCRDAPI.dll`.
 - `xgameruntime.h` / `xgameruntime.cpp` → `xgameruntime.dll`. The runtime library the game loads at start:
   its end and the interfaces measured with Windows' own runtime are passed to that runtime unchanged; at its
-  start the program's word "this process is a packaged app" is kept by the weave, and Windows' own runtime is
-  woken as an ordinary PC program, which is what the process is for Windows (woken as a package it refuses every
-  part that hangs on one; `WHIWHI_START_AS_PACKAGED=1` hands the word on as given);
+  start the program's word "this process is a packaged app" goes to Windows' own runtime as given when Windows knows
+  the process as a package (the port registered with `scriptsegister_package.ps1` and started with
+  `scripts\start_package.ps1`), and Windows then also answers the title's number and the permanent local storage;
+  started through its program file, the process is an ordinary PC program for Windows and the runtime is woken as
+  one (woken as a package it would refuse every part that hangs on one);
   the program's network part is the weave's own object in front of Windows' (what the connection is and the local
   port are Windows' answers; questions about a server stay with the weave and end as a request that could not
   connect; sending stays closed); the user is the local Windows user and the saves are kept on the PC, both answered
