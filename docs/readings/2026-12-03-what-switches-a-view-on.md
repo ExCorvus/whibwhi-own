@@ -96,3 +96,14 @@ After the start of 14:16, in which the event's end was never played although its
   - fn 0x3cdee60 begins it and fn 0x3ce15f0 ends it, from fn 0x3cd6350 and fn 0x3cd38f0, which have no caller or reference in the program's code (by their shape, commands the game's scripts call through a list kept in data).
 - **What it says:** the end that asks to leave mode 2 is played either by the game's own state machine for named screens (fn 0x2afc890), by fn 0x28bbf90, or by a command of the game's scripts. In the start of 14:16 none of them ended kind 3.
 - **Not read:** which of the three plays it on the console after the A prompt; the state of fn 0x2afc890's machine in a start; the number at 0x98f828c in a start. Nothing built.
+
+## Read on: what is drawn in mode 2, and where an even colour can come from (ExCorvus: "yes, read it. maybe it is switching between modes there")
+
+After the watched start of 14:39: an even dark grey (17 of 255) where the A prompt and the intro should be, then the loading pictures.
+
+- **The module itself does nothing for the picture in mode 2.** In modes 2 to 5, fn 0x11f740 goes to fn 0x1cfb220, which only keeps the time in milliseconds (fn 0x4e4ba80) at 0x7453ecc.
+- **The third view-drawer in mode 2** (fn 0x4fd1b20, everything but mode 5) clears with an opaque black (the four numbers at 0x6520df0: 0, 0, 0, 1; fn 0x11f830 -> fn 0x1209b0) and hands its screens on (fn 0x11fb90). Black, not grey.
+- **The colour event can cover the screen with one even colour.** Its begin (fn 0x2b1c950) makes a colour from three numbers of its description, held to 0..255, with full opacity (0xff000000), keeps it at 0x7bd568c and hands it to fn 0x3ddc2b0; its end hands the same kept colour to fn 0x1d87eb0 with 2 and asks to leave mode 2. By that shape: begin = cover with the colour, end = take the cover away and leave the loading mode. In the starts of 14:32 and 14:39 the end is played only at 160.5 s and 168.6 s, after the grey and long into the loading pictures.
+- **On "switching between modes":** the look reads once a second, so a mode held for less than a second is not seen. The byte that says the end has asked (0x7bd5688) stays 1 until the next begin sets it back, so an end is seen even when it is short; a begin followed by an end inside one second is not.
+- **What it says:** the even grey fits the colour event's cover, held until its end. It is a shape, not a measurement: the colour kept at 0x7bd568c has not been read in a start.
+- **Not read:** what fn 0x3ddc2b0 and fn 0x1d87eb0 do with the colour; the colour's value in a start. Nothing built.
