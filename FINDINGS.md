@@ -10450,3 +10450,12 @@ ExCorvus: "Yes, build it". Fork 4cdd0dfb (vkd3d-xbox, branch door-drawing): a st
 - No fault at 12 to 13 s. Mode 1 at 13.3 s, mode 2 from about 57 s. From about 106 s the weave's look reports a video playing; the large screen surface coloured.
 - On screen (screenshots): black, then dark grey, then from about 2:00 the game's own full-screen artworks, one after another with dark screens between them.
 - At about 3:00 the program ended by itself. ExCorvus: "the driver didn't die, the game just stopped". Windows wrote no crash for it. Not read further (rule B).
+
+## 2026-12-03 - the door carries a sampler built in the code across the program's blocks (built, in the port)
+
+ExCorvus: "what is your idea how we can improve it?"; "Yes, build it". The first call of the start without its full answer: device slot 67 at 12.0 s, where in the start of 15:51 38 of the first 64 shaders stopped at a sampler built in the code ("s12 holds nothing known, last written by s_movk_i32"). The door knew that move, but worked the sampler's words out only from the sample's own block; there the words are put together in a block before a branch.
+
+- **Door** (dxil-spirv-xbox ee992ae7, branch door-drawing): the constants in the scalar registers at the start of each block are worked out along every way into it, known only where every way brings the same value, nothing at the program's start; the sample's block goes on from there with the same instructions as before. A sampler that differs between the ways is still not made, with the door's line.
+- **Door test** (ccc98b3c): a sampler put together before a branch and sampled where both ways meet, made; the same with one way writing another value, not made with its line; all as expected.
+- **Graphics library** (vkd3d-xbox 19e7cab0, the door at ee992ae7). d3d12core.dll in the port; the one before in `game\set-aside-before-door-blocks`. vkd3d's pipeline cache is emptied by the new build, so the next start begins with an empty cache.
+- Not started yet.
