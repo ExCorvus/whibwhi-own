@@ -110,6 +110,12 @@ In the earlier attempt (code not in this repository):
   reached from a Vulkan program on a Direct3D 12 device beside it, where the native Vulkan choices are the older
   FSR. That is why the port asks the FSR beside the program which one it is (FINDINGS 2026-12-03).
 
+- **The stand-in for AMD's driver library in Valve's Wine for Proton** (`dlls/amdxc64`, by Etaash Mathamsetty,
+  LGPL 2.1 or later; https://github.com/ValveSoftware/wine) and **vkd3d-proton** (Hans-Kristian Arntzen and
+  contributors; https://github.com/HansKristian-Work/vkd3d-proton), whose own comment names the problem. Read on
+  2026-12-03 for what AMD's Direct3D FSR asks of the driver library; nothing of either is copied here
+  (docs/readings/2026-12-03-what-fsr-asks-of-the-driver-library.md).
+
 ## Shared / verified facts
 
 - The game keeps one linear pool of 64 KiB pages, shown in a CPU view and a GPU-only view; there is no
