@@ -10599,3 +10599,16 @@ ExCorvus: "update them and let's tackle it"; "Yes, build it". The first call of 
 - **Door test** (0177014c): the wave64 shader with v_cmp_class_f16 in place of its compare, its VOP3 form on the high half with abs and neg, and v_cmpx_class_f16, each made; spirv-val passes; all as expected.
 - **Graphics library** (vkd3d-xbox 8bb0adbb). d3d12core.dll in the port (built 17:12, sha256 8e850fe0ce05...); the one before (e17f2996, 3075379a07df...) in `game\set-aside-before-door-class-f16`. vkd3d's pipeline cache is emptied by the new build.
 - Not started yet.
+
+## 2026-12-03 - start 17:13 ended with a fault at 197.9 s, inside Windows' ntdll.dll (written first, safety rule 6)
+
+- Started by the agent at 17:13:25 (ExCorvus: "Yes, start it"); log `20261203-171325-17828.log`, its last line "[fault] at 197.876 s of the process, on thread 14792:".
+- Windows' application log, 17:16:46: game_scarlett_master.exe (process 0x45A4 = 17828) faulted in `ntdll.dll` 10.0.26100.9974, exception 0xc0000005, offset 0x16aad7: the same module and offset as the end of the start of 16:48 (at 210.5 s). The PC went on working. Not read further (rule B).
+
+## 2026-12-03 - start 17:13 with the door that reads the 16-bit class test: slot 67's stop at 12.1 s is gone; its first "not yet" is now at 36.5 s
+
+d3d12core.dll of vkd3d-xbox 8bb0adbb (built 17:12) in the port; vkd3d's pipeline cache empty for the new build. Started and watched by the agent. Run: [runs/2026-12-03-1713-port](runs/2026-12-03-1713-port/README.md).
+
+- **Read from the first line forward.** Device slot 67 at 12.0 s: 16, then 32 asked, all on the graphics card. No slot 67 "not yet" at 12.1 s any more (at 16:48 its first came there, at opcode 143). The first slot 67 answer that is not full comes at **36.5 s**: "the door's reading stopped (the PC device answered 0x80004005; the door's own line says where)", three such lines. At the counts after it: 64 asked, 48 on the card, 16 by the second road; at 2,048 asked, 298 on the card, 1,750 by the second road (16:48: 273 and 1,775).
+- **The door's own lines:** at 65,536 shaders seen (written before 36.5 s), 65,482 written and 54 where the reading stops (16:48: 65,470 and 66), all 54 one reason, a drawing shader that reads a scalar register at its start beyond its user registers (one shader, 078c2d5f4b0270d4, asked again and again). No line of "a vector compare this door does not read" in the whole start. For the slot 67 stops at 36.5 s the log has no door line naming where its reading stopped: which instruction it is is not in this log.
+- **The screen** (screenshots at about 45 s, 1:30, 3:00, 3:40): black, then at about 3 min one of the game's loading artworks, then black again before the fault. The intro not seen.
