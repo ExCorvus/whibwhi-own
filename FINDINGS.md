@@ -10796,3 +10796,13 @@ Step (1) of her decision. Not started yet.
 ## 2026-12-03 - start 18:44 (through the package) ended with a fault inside the graphics driver at 176.8 s (written first, safety rule 6)
 
 The port started at 18:44:33 through its package (`scripts/start_package.ps1`). At 176.824 s the program's thread 42876 faulted: exception 0xc0000005 (a read at 0x9), the stack words naming `amdvlk64.dll`, AMD's Vulkan driver. The window closed, the desktop came back; the PC went on working. No sparse buffer was involved. Not read further (rules A and B).
+
+## 2026-12-03 - start 18:44: Windows knows the program as a package, and its runtime still refuses the parts that hang on one (read from the first line; no build)
+
+- **Answered:** `[xgameruntime] Windows knows this process as a package: yes`. The start word 0xa went to Windows' runtime as given and was answered 0x00000000. The title's number came from Windows' runtime itself.
+- **The first call not answered in full (rule C), 0.0 s after the runtime's start:** the network part. Windows' runtime gave no object, 0x8924010d. Then the package interface (three times), permanent local storage, display mode, speech and the pair {b884675d-...}: all 0x8924010d. That is the same refusal as on 2026-11-29 and 30, when the word 0xa reached Windows' runtime with no package known. So Windows' runtime does not take this package for the program's. Before this start (word 0x2) four of these parts were answered by Windows and storage by the weave; in this start the program got Windows' refusal for all of them, storage included.
+- **Not known, and not guessed further:** what Windows' runtime looks at to take a package for a game. Three differences from a game Windows installs from the store or Microsoft's PC game kit are visible from here: the package lies with its files in another folder (an external location); the installation's `MicrosoftGame.Config` names its executable for the device family `Scarlett`, not `PC`; and the package was registered with Windows alone, not made known to Gaming Services the way Microsoft's own tools for PC games register a game.
+- **Seen on the screen:** a loading artwork at about 2:30, dim and tinted as in 17:54. The run ended with a fault inside AMD's Vulkan driver at 176.8 s (entry above).
+- **The door's counts at the same marks differ from 17:54** (at 2,048 seen: 707 written, 1,341 stopped; in 17:54 all 2,048 written). Not explained.
+- **The port:** started through its program file, the process is an ordinary program for Windows again and everything is answered as before this step; the weave asks Windows each start. The package stays registered (`scripts/register_package.ps1 -Remove` takes it away).
+- Filed: `runs/2026-12-03-1844-port`. **Not built further.**
