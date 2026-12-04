@@ -16,12 +16,15 @@
 #include "llvm_copysign_fxd.hpp"
 #include "microsoft_tools.hpp"
 #include "module_head_fxd.hpp"
+#include "xbox_arithmetic_fxd.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <regex>
 #include <set>
 #include <string>
 #include <vector>
@@ -518,6 +521,278 @@ void read_the_note(const std::string &text, NoteTally &tally)
         tally.names[name]++;
 }
 
+// The forms of the program's own "xbox." functions, read from Microsoft's disassembly in memory (ExCorvus,
+// 2026-12-04: "Yes, write them"): each declaration's types and attributes, and for the eleven arithmetic forms how
+// their calls are made: which operands are constants (of the first, DXIL's place for the number of the operation, its
+// values), what makes their operands of pair types, and what takes their results. Only types, numbers and the names
+// of operations; none of the program's own text.
+const char *const kArithmetic[] = {"xbox.V_CNDMASK_B32", "xbox.BFI",          "xbox.Min3_F32",       "xbox.Max3_F32",
+                                   "xbox.Med3_F32",      "xbox.Min3_U32",     "xbox.Max3_U32",       "xbox.Med3_U32",
+                                   "xbox.V_ALIGNBYTE_B32", "xbox.V_PK_MIN_F16", "xbox.V_PK_MAX_F16"};
+
+struct XboxTally
+{
+    std::map<std::string, unsigned> declarations;        // "xbox.BFI: i32 (i32, i32, i32, i32) nounwind" -> shaders
+    std::map<std::string, unsigned> calls;               // name -> calls
+    std::map<std::string, std::set<std::string>> ops;    // name -> the values of its first operand
+    std::map<std::string, unsigned> operands;            // "xbox.BFI operand 1 (i32): a constant" -> calls
+    std::map<std::string, unsigned> made_by;             // "... operand 2 ({ i32, i32 }): insertvalue" -> times
+    std::map<std::string, unsigned> taken_by;            // "xbox.V_PK_MIN_F16's result: extractvalue" -> times
+    std::map<std::string, unsigned> with_halves;         // the shader flags of the shaders with V_PK_* -> shaders
+    std::map<std::string, unsigned> shapes;              // a call's shape (names %v, numbers K) -> calls
+};
+
+// The arguments inside the parentheses that open at `open`, split at the commas of their own level.
+std::vector<std::string> arguments_at(const std::string &line, size_t open)
+{
+    std::vector<std::string> arguments;
+    std::string current;
+    int depth = 0;
+    bool in_string = false;
+    for (size_t i = open + 1; i < line.size(); ++i)
+    {
+        const char c = line[i];
+        if (in_string)
+        {
+            current += c;
+            in_string = c != '"';
+            continue;
+        }
+        if (c == '"')
+        {
+            in_string = true;
+            current += c;
+            continue;
+        }
+        if (c == ')' && depth == 0)
+            break;
+        if (c == '{' || c == '(' || c == '<' || c == '[')
+            depth++;
+        if (c == '}' || c == ')' || c == '>' || c == ']')
+            depth--;
+        if (c == ',' && depth == 0)
+        {
+            arguments.push_back(current);
+            current.clear();
+            continue;
+        }
+        current += c;
+    }
+    if (!current.empty())
+        arguments.push_back(current);
+    for (std::string &argument : arguments)
+    {
+        const size_t first = argument.find_first_not_of(' ');
+        const size_t last = argument.find_last_not_of(' ');
+        argument = first == std::string::npos ? std::string() : argument.substr(first, last - first + 1);
+    }
+    return arguments;
+}
+
+// An argument's type and value ("{ i32, i32 } %12" -> "{ i32, i32 }", "%12").
+void type_and_value(const std::string &argument, std::string &type, std::string &value)
+{
+    size_t end = 0;
+    if (!argument.empty() && (argument[0] == '{' || argument[0] == '<'))
+    {
+        int depth = 0;
+        for (; end < argument.size(); ++end)
+        {
+            if (argument[end] == '{' || argument[end] == '<')
+                depth++;
+            if ((argument[end] == '}' || argument[end] == '>') && --depth == 0)
+            {
+                ++end;
+                break;
+            }
+        }
+    }
+    else
+    {
+        end = argument.find(' ');
+        if (end == std::string::npos)
+            end = argument.size();
+    }
+    type = argument.substr(0, end);
+    value = end < argument.size() ? argument.substr(end + 1) : std::string();
+}
+
+// The name of the operation of an instruction line ("%3 = insertvalue ..." -> "insertvalue"; a call -> "call @name").
+std::string operation_of(const std::string &line)
+{
+    const size_t equals = line.find(" = ");
+    size_t at = line.find_first_not_of(' ', equals == std::string::npos ? 0 : equals + 3);
+    if (at == std::string::npos)
+        return "?";
+    if (line.compare(at, 5, "tail ") == 0)
+        at += 5;
+    const size_t end = line.find(' ', at);
+    const std::string word = line.substr(at, end == std::string::npos ? std::string::npos : end - at);
+    if (word != "call")
+        return word;
+    const size_t callee = line.find('@', at);
+    const size_t open = callee == std::string::npos ? std::string::npos : line.find('(', callee);
+    return callee == std::string::npos ? "call (indirect)" : "call @" + line.substr(callee + 1, open - callee - 1);
+}
+
+bool names_value(const std::string &line, const std::string &name)
+{
+    size_t at = 0;
+    while ((at = line.find(name, at)) != std::string::npos)
+    {
+        const size_t after = at + name.size();
+        const char c = after < line.size() ? line[after] : ' ';
+        if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '$' || c == '-'))
+            return true;
+        at = after;
+    }
+    return false;
+}
+
+// The shape of a call line: every value name written %v and every number K, so that only its form shows.
+std::string shape_of(const std::string &line)
+{
+    static const std::regex names(R"(%[-a-zA-Z$._0-9]+|%"[^"]*")");
+    static const std::regex numbers(R"(\b(0x[0-9A-Fa-f]+|-?[0-9]+(\.[0-9]+)?(e[-+][0-9]+)?)\b)");
+    return std::regex_replace(std::regex_replace(line, names, "%v"), numbers, "K");
+}
+
+void read_xbox_forms(const std::string &text, XboxTally &tally)
+{
+    std::vector<std::string> lines;
+    for (size_t start = 0; start < text.size();)
+    {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos)
+            end = text.size();
+        lines.push_back(text.substr(start, end - start));
+        start = end + 1;
+    }
+    std::map<std::string, std::string> attribute_groups; // "#0" -> "nounwind readnone"
+    std::map<std::string, size_t> defined_at;            // "%12" -> its line
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        const std::string &line = lines[i];
+        if (line.rfind("attributes #", 0) == 0)
+        {
+            const size_t equals = line.find(" = { ");
+            if (equals != std::string::npos)
+                attribute_groups[line.substr(11, equals - 11)] = line.substr(equals + 5, line.size() - equals - 7);
+        }
+        if (line.rfind("  %", 0) == 0)
+        {
+            const size_t equals = line.find(" = ");
+            if (equals != std::string::npos)
+                defined_at[line.substr(2, equals - 2)] = i;
+        }
+    }
+    bool halves = false;
+    std::set<std::string> declared;
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        const std::string &line = lines[i];
+        const size_t at = line.find("@xbox.");
+        if (at == std::string::npos)
+            continue;
+        const size_t open = line.find('(', at);
+        const std::string name = line.substr(at + 1, open - at - 1);
+        if (line.rfind("declare ", 0) == 0)
+        {
+            // declare <return type> @name(<types>) <attributes>
+            std::string signature = name + ": " + line.substr(8, at - 9) + " (";
+            const std::vector<std::string> types = arguments_at(line, open);
+            for (size_t t = 0; t < types.size(); ++t)
+                signature += (t ? ", " : "") + types[t];
+            signature += ")";
+            size_t close = open;
+            for (int depth = 0; close < line.size(); ++close)
+            {
+                if (line[close] == '(')
+                    depth++;
+                if (line[close] == ')' && --depth == 0)
+                    break;
+            }
+            std::string rest = close + 1 < line.size() ? line.substr(close + 1) : std::string();
+            const size_t group = rest.find('#');
+            if (group != std::string::npos)
+                rest = rest.substr(0, group) + attribute_groups[rest.substr(group)];
+            tally.declarations[signature + rest]++;
+            continue;
+        }
+        bool arithmetic = false;
+        for (const char *known : kArithmetic)
+            arithmetic = arithmetic || name == known;
+        if (!arithmetic)
+            continue;
+        tally.calls[name]++;
+        tally.shapes[shape_of(line)]++;
+        halves = halves || name.find("V_PK_") != std::string::npos;
+        const std::vector<std::string> arguments = arguments_at(line, open);
+        for (size_t a = 0; a < arguments.size(); ++a)
+        {
+            std::string type, value;
+            type_and_value(arguments[a], type, value);
+            const std::string place = name + " operand " + std::to_string(a) + " (" + type + ")";
+            if (value.empty() || value[0] != '%')
+            {
+                tally.operands[place + ": " + (value == "undef" ? "undef" : "a constant")]++;
+                if (a == 0)
+                    tally.ops[name].insert(value);
+                continue;
+            }
+            tally.operands[place + ": a value"]++;
+            if (type[0] == '{' || type[0] == '<')
+            {
+                const auto definition = defined_at.find(value);
+                tally.made_by[place + ": " + (definition == defined_at.end() ? std::string("(an argument)")
+                                                                             : operation_of(lines[definition->second]))]++;
+            }
+        }
+        // What takes the result.
+        const size_t equals = line.find(" = ");
+        if (equals != std::string::npos)
+        {
+            const std::string result = line.substr(line.find('%'), equals - line.find('%'));
+            for (size_t u = 0; u < lines.size(); ++u)
+            {
+                if (u != i && lines[u].rfind("  ", 0) == 0 && names_value(lines[u], result))
+                    tally.taken_by[name + "'s result: " + operation_of(lines[u])]++;
+            }
+        }
+    }
+    const bool cndmask = tally.calls.count("xbox.V_CNDMASK_B32") && text.find("@xbox.V_CNDMASK_B32(i32") != std::string::npos;
+    if (halves || cndmask)
+    {
+        const Metadata metadata = read_metadata(text);
+        std::string flags = "(none)";
+        const auto entries = metadata.named.find("dx.entryPoints");
+        if (entries != metadata.named.end() && !entries->second.empty())
+        {
+            const auto entry = metadata.nodes.find(entries->second[0]);
+            if (entry != metadata.nodes.end() && entry->second.size() >= 5)
+            {
+                const auto properties = metadata.nodes.find(entry->second[4]);
+                for (size_t p = 0; properties != metadata.nodes.end() && p + 1 < properties->second.size(); p += 2)
+                {
+                    if (number_of(properties->second[p]) == "0")
+                    {
+                        char hex[32];
+                        std::snprintf(hex, sizeof(hex), "0x%llx",
+                                      static_cast<unsigned long long>(std::stoll(number_of(properties->second[p + 1]))));
+                        flags = hex;
+                    }
+                }
+            }
+        }
+        if (halves)
+            tally.with_halves["with the packed half forms: shader flags " + flags]++;
+        if (cndmask)
+            tally.with_halves[std::string("with V_CNDMASK_B32") +
+                              (text.find("@xbox.Ballot64(") != std::string::npos ? " and Ballot64" : "") +
+                              ": shader flags " + flags]++;
+    }
+}
+
 void print_tally(const char *title, const std::map<std::string, Tally> &tally)
 {
     std::printf("%s\n", title);
@@ -539,7 +814,8 @@ int main(int argc, char **argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const bool note_only = argc > 1 && std::string(argv[1]) == "--note";
-    const int library_arg = note_only ? 2 : 1;
+    const bool xbox_only = argc > 1 && std::string(argv[1]) == "--xbox";
+    const int library_arg = note_only || xbox_only ? 2 : 1;
     const std::string library = argc > library_arg ? argv[library_arg] : "C:\\whiwhi-alpha\\game\\XboxBvhBuilder.dll";
     std::vector<uint8_t> bytes;
     {
@@ -564,6 +840,47 @@ int main(int argc, char **argv)
     Microsoft tools;
     if (!load_microsoft(tools))
         return 3;
+
+    if (xbox_only)
+    {
+        XboxTally xbox;
+        for (const Container &container : containers)
+        {
+            IDxcBlob *original = blob_of(tools, bytes.data() + container.offset, container.size);
+            std::string text = disassemble(tools, original);
+            release(original);
+            read_xbox_forms(text, xbox);
+            std::fill(text.begin(), text.end(), '\0');
+            text.clear();
+        }
+        std::printf("the declarations of the \"xbox.\" functions (types and attributes):\n");
+        for (const auto &row : xbox.declarations)
+            std::printf("   %3u shader(s): %s\n", row.second, row.first.c_str());
+        std::printf("the calls of the eleven arithmetic forms, and the values of their first operand:\n");
+        for (const auto &row : xbox.calls)
+        {
+            std::string ops;
+            for (const std::string &op : xbox.ops[row.first])
+                ops += (ops.empty() ? "" : ", ") + op;
+            std::printf("   %4u: %s (%s)\n", row.second, row.first.c_str(), ops.c_str());
+        }
+        std::printf("their operands:\n");
+        for (const auto &row : xbox.operands)
+            std::printf("   %4u: %s\n", row.second, row.first.c_str());
+        std::printf("what makes their operands of pair types:\n");
+        for (const auto &row : xbox.made_by)
+            std::printf("   %4u: %s\n", row.second, row.first.c_str());
+        std::printf("what takes their results:\n");
+        for (const auto &row : xbox.taken_by)
+            std::printf("   %4u: %s\n", row.second, row.first.c_str());
+        std::printf("the shapes of their calls (names %%v, numbers K):\n");
+        for (const auto &row : xbox.shapes)
+            std::printf("   %4u: %s\n", row.second, row.first.c_str());
+        std::printf("the shader flags of the shaders with the packed half forms and with V_CNDMASK_B32:\n");
+        for (const auto &row : xbox.with_halves)
+            std::printf("   %3u shader(s): %s\n", row.second, row.first.c_str());
+        return 0;
+    }
 
     if (note_only)
     {
@@ -639,6 +956,9 @@ int main(int argc, char **argv)
     unsigned targets = 0, with_note = 0, notes_out = 0, wave32 = 0, lanes = 0, raised = 0, handles = 0;
     unsigned valid_with_lanes = 0;
     std::map<std::string, unsigned> head_not_yet; // module_head_fxd's words -> shaders
+    std::map<std::string, unsigned> arithmetic_written, arithmetic_not_yet, arithmetic_words;
+    unsigned with_arithmetic = 0, pairs_read = 0, pairs_extracted = 0, pair_lines_removed = 0;
+    unsigned arithmetic_declarations = 0, wave_flags = 0;
     std::map<std::string, unsigned> not_disassembled;
 
     for (const Container &container : containers)
@@ -684,6 +1004,24 @@ int main(int argc, char **argv)
             start = end == std::string::npos ? head.not_yet.size() : end + 1;
         }
 
+        const door::ArithmeticFxd arithmetic = door::xbox_arithmetic_fxd(text);
+        with_arithmetic += arithmetic.written.empty() && arithmetic.not_yet.empty() ? 0 : 1;
+        for (const auto &n : arithmetic.written)
+            arithmetic_written[n.first] += n.second;
+        for (const auto &n : arithmetic.not_yet)
+            arithmetic_not_yet[n.first] += n.second;
+        pairs_read += arithmetic.pairs_read;
+        pairs_extracted += arithmetic.pairs_extracted;
+        pair_lines_removed += arithmetic.pair_lines_removed;
+        arithmetic_declarations += arithmetic.declarations_removed;
+        wave_flags += arithmetic.wave_flag_added ? 1 : 0;
+        for (size_t start = 0; start < arithmetic.not_yet_words.size();)
+        {
+            const size_t end = arithmetic.not_yet_words.find('\n', start);
+            arithmetic_words[arithmetic.not_yet_words.substr(start, end - start)]++;
+            start = end == std::string::npos ? arithmetic.not_yet_words.size() : end + 1;
+        }
+
         IDxcBlob *container_written = assemble(tools, text, words);
         std::fill(text.begin(), text.end(), '\0');
         text.clear();
@@ -716,6 +1054,15 @@ int main(int argc, char **argv)
                 "32 lanes asked in %u, written in %u (said as 6.6 in %u); %u handle(s) made the 6.6 way\n",
                 targets, notes_out, with_note, wave32, lanes, raised, handles);
     for (const auto &words : head_not_yet)
+        std::printf("   not written yet, in %u shader(s): %s\n", words.second, words.first.c_str());
+    std::printf("   xbox_arithmetic_fxd, in %u shader(s): pairs read %u, with extractvalue %u; pair lines taken out %u; "
+                "declarations taken out %u; the wave operations flag added in %u\n",
+                with_arithmetic, pairs_read, pairs_extracted, pair_lines_removed, arithmetic_declarations, wave_flags);
+    for (const auto &n : arithmetic_written)
+        std::printf("   %4u call(s) of %s written with DXIL's own operations\n", n.second, n.first.c_str());
+    for (const auto &n : arithmetic_not_yet)
+        std::printf("   %4u call(s) of %s not written yet\n", n.second, n.first.c_str());
+    for (const auto &words : arithmetic_words)
         std::printf("   not written yet, in %u shader(s): %s\n", words.second, words.first.c_str());
     std::printf("4. Microsoft's assembler made a container of %u of %u texts\n", assembled, disassembled);
     print_tally("   its messages where it made none, by kind:", not_assembled);

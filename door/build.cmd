@@ -5,6 +5,8 @@ rem     shader compiler and validator from the Windows SDK and Windows' own Dire
 rem     Microsoft's Agility SDK (NuGet package Microsoft.Direct3D.D3D12) copied beside the check. Always run.
 rem   head_check.exe: module_head_fxd on a module written in the check (no game data), the same way, run on the card.
 rem     Run with "build.cmd head".
+rem   arith_check.exe: xbox_arithmetic_fxd on modules written in the check (no game data), run on the card and
+rem     compared with AMD's definitions of the instructions. Run with "build.cmd arith".
 rem   builder_check.exe: the ray-tracing builder's own DXIL (the port's XboxBvhBuilder.dll, read only, in memory)
 rem     through Microsoft's tools, llvm.copysign.fxd and module_head_fxd. Run with "build.cmd builder"; "build.cmd
 rem     note" reads the shaders' note 'xbox.compiler.options' (its shape and the names of its options only);
@@ -26,14 +28,20 @@ cl %FLAGS% "%~dp0llvm_copysign_fxd.cpp" "%~dp0tests\fxd_check.cpp" /Fo"%OUT%\\" 
 if errorlevel 1 exit /b 1
 cl %FLAGS% "%~dp0module_head_fxd.cpp" "%~dp0tests\head_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\head_check.exe" ole32.lib
 if errorlevel 1 exit /b 1
-cl %FLAGS% "%~dp0llvm_copysign_fxd.cpp" "%~dp0module_head_fxd.cpp" "%~dp0tests\builder_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\builder_check.exe" ole32.lib
+cl %FLAGS% "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_fxd.cpp" "%~dp0tests\arith_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\arith_check.exe" ole32.lib
+if errorlevel 1 exit /b 1
+cl %FLAGS% "%~dp0llvm_copysign_fxd.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_fxd.cpp" "%~dp0tests\builder_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\builder_check.exe" ole32.lib
 if errorlevel 1 exit /b 1
 if /i "%~1"=="builder" (
     "%OUT%\builder_check.exe"
 ) else if /i "%~1"=="head" (
     "%OUT%\head_check.exe"
+) else if /i "%~1"=="arith" (
+    "%OUT%\arith_check.exe"
 ) else if /i "%~1"=="note" (
     "%OUT%\builder_check.exe" --note
+) else if /i "%~1"=="xbox" (
+    "%OUT%\builder_check.exe" --xbox
 ) else if /i "%~1"=="only" (
     rem built, nothing run
 ) else (
