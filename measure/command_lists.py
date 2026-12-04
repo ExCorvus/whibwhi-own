@@ -6,7 +6,7 @@
 - the record words it writes when there is room (0xc000b600, 0xc000b800, 0x4001b700), and that 0xc000b600 is
   written in one place only;
 - the method slots it calls, at each place they are called: the public-shaped ones (Close, CopyBufferRegion,
-  ResourceBarrier, ExecuteIndirect), the "emit this record" ones, and the four console-only ones.
+  ResourceBarrier, ExecuteIndirect), the "emit this record" ones, and the four beyond the public interface.
 
 What the slots mean on the PC is not checked here: most of it is marked unknown in the map.
 
@@ -193,7 +193,7 @@ emit = {
 c.same("each emit method at the map's place, through the slot and in the function it names (40 places)",
        {s: (method_offset(s), exe.function_of(s)[0]) for s in emit}, emit)
 
-# --- section 2.2: the four console-only slots ---------------------------------------------------------------
+# --- section 2.2: the four slots beyond the public interface ---------------------------------------------------------------
 c.same("+0x458 at 0x2474cce in fn 0x2474cc0, a negative result stops the program at 0x2474ce1",
        (method_offset(0x2474CCE), exe.function_of(0x2474CCE)[0], exe.at(0x2474CE1).mnemonic),
        (0x458, 0x2474CC0, "int3"))

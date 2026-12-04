@@ -29,8 +29,9 @@ What works today, and where a run currently stops, is in the **Current state** b
 ## The rules for the work
 
 The first three rules are one rule said three ways (ExCorvus, 2026-12-03: "THE PROBLEM IS NOT THE CRASH THE START IS
-THE ISSUE"; "i want you to put this as the 3 first rules in different mannerisms"). They stand before all the others.
-They carry letters so that the numbers of the rules below, which the code and the record name, stay as they are.
+THE ISSUE"; "i want you to put this as the 3 first rules in different mannerisms"). They stand before all the others,
+with rule D beside them (ExCorvus, 2026-12-04: "it is one of the highest rules"). They carry letters so that the
+numbers of the rules below, which the code and the record name, stay as they are.
 
 A. **The problem is not the crash. The start is the issue.** Whatever a run ends in (a crash, a lost device, a black
    screen, a held draw), that end is not what is wrong. What is wrong happened at the start, and that is what is
@@ -42,6 +43,12 @@ B. **Never read, analyse or fix the place where it fails.** Not the crash, not t
 C. **Before anything else, ask: which call of the start did not get its correct answer?** Read a run from its first
    line forward, in the order the program asks, and stop at the first call that is not answered in full. That call is
    the work. Everything later in the run waits for it.
+D. **Nothing is "console-only".** The console is a Windows PC (READ-FIRST section 1): whatever the program asks,
+   Windows has in its own form, and the work is to find that form. No log of the weave, no page of the record and no
+   agent says that something is "console-only", exists only on the console, or that the PC has no such thing
+   (ExCorvus, 2026-12-04: "there is no only console has them. it is windows, so we have to have the same one"; "none
+   of the weave's log must produce "console only" context. it is one of the highest rules not to say that, because it
+   makes you create detours"). Where the Windows form is not found yet, that is what is said: not found yet.
 
 1. **Attach every call to its correct answer.** Each call of the program is answered by whoever answers it on the
    Windows console, in its PC form:
@@ -205,7 +212,7 @@ C. **Before anything else, ask: which call of the start did not get its correct 
 - [FINDINGS.md](FINDINGS.md) — current state and the dated record of what was done and found.
 - [`runs/`](runs/) — the files of port starts: the weave's log and the program's own crash note, one folder each.
 - [docs/readings/](docs/readings/) — readings of the program written during the work, as they were written.
-- [docs/console-libs/](docs/console-libs/) — what the executable asks of each console-only library.
+- [docs/console-libs/](docs/console-libs/) — what the executable asks of each system library it expects beside it.
 - [docs/SHADER-TRANSLATOR.md](docs/SHADER-TRANSLATOR.md) — the shader translation.
 - [docs/HOW-AGENTS-ARE-USED.md](docs/HOW-AGENTS-ARE-USED.md) — how and for what ExCorvus uses agents.
 - [`measure/`](measure/) — scripts that repeat earlier readings of the executable on anyone's own copy, read-only

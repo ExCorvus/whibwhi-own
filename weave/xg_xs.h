@@ -45,7 +45,7 @@ typedef struct WhiwhiXgDescription {
     unsigned layout;               // +0x2c  the arrangement's number: 0x100 + a swizzle mode of AMD's public address
                                    //        library (0x100 rows, 0x105 the archive textures'), written by the image
                                    //        or by XGSuggestSwizzleMode
-    unsigned flags;                // +0x30  the public resource flags plus console-only bits
+    unsigned flags;                // +0x30  the public resource flags plus bits the public list does not name
     unsigned not_written_34;       // +0x34
 } WhiwhiXgDescription;
 

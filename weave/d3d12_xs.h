@@ -19,7 +19,7 @@ extern "C" {
 
 // Creates the device. `parameters` is the console's creation block (logged, not interpreted); `riid` is the
 // interface asked for. The device returned in *device is the weave's: a standard PC D3D12 device behind a
-// wrapper that answers the console-only vtable slots itself.
+// wrapper that answers the vtable slots beyond the public interface itself.
 WHIWHI_D3D12_XS_API long __stdcall D3D12XboxCreateDevice(IUnknown* adapter, const void* parameters,
                                                           const GUID* riid, void** device);
 

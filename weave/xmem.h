@@ -37,8 +37,8 @@ extern "C" {
 //   address null, MEM_64K_PAGES | MEM_RESERVE                        a range for physical pages
 //   address null, MEM_64K_PAGES or MEM_LARGE_PAGES, with MEM_COMMIT  committed memory (64 KiB or 2 MiB aligned)
 // Windows is given the access part of `protect` (no access, read-only, read-write) and its caching bits. The
-// graphics bits have no place in desktop Windows: for a range for pages the whole protection is kept with the
-// range; `attributes` has no Windows counterpart.
+// graphics bits are not among the bits Windows' VirtualAlloc takes: for a range for pages the whole protection
+// is kept with the range; `attributes` is not among VirtualAlloc's arguments.
 WHIWHI_XMEM_API void* XMemVirtualAlloc(void* address, unsigned long long size, unsigned long type,
                                        unsigned long attributes, unsigned long protect);
 
@@ -60,8 +60,8 @@ WHIWHI_XMEM_API int XMemMapPhysicalPagesScatter(void* const* addresses, unsigned
                                                 const unsigned long long* entries);
 
 // XMemAllocDefault is the allocation itself: Windows' committed memory, zero-filled, aligned to 64 KiB, freed by
-// Windows (XMemFreeDefault). `attributes` has no Windows counterpart; its layout is not known beyond what the
-// image's own routines read from it.
+// Windows (XMemFreeDefault). `attributes` is not among the arguments Windows' allocation takes; its layout is not
+// known beyond what the image's own routines read from it.
 //
 // XMemAlloc and XMemFree go through the image's allocation routines when the image has them (see
 // whiwhi_xmem_set_allocation_hooks below), and are the same as the Default pair when it has not. An image

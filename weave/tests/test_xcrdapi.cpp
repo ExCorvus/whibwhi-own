@@ -180,7 +180,7 @@ int main() {
     CHECK(result() < 0);
     CHECK(dest3[0] == 0 && dest3[0x3f] == 0);
 
-    // 9. A part of the console's hardware not carried out yet (a swizzle mode): nothing is written, the status says so.
+    // 9. Options not carried out yet (a swizzle mode): nothing is written, the status says so.
     make(request, 1ull << 5, dest3, 0x40, file, 0, 0x40);
     enqueue(request);
     status_at(0);

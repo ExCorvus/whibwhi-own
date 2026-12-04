@@ -12,6 +12,11 @@ in practice.
 
 - **The console is a Windows PC in a less fancy coat.** "it is the same." Do not reason your way to a different
   machine, a different chip, or a special ability the PC lacks.
+- **Nothing is "console-only"** (AGENTS.md rule D). ExCorvus, 2026-12-04: "there is no only console has them. it is
+  windows, so we have to have the same one"; "none of the weave's log must produce "console only" context. it is one
+  of the highest rules not to say that, because it makes you create detours". The weave's logs and comments no longer
+  say it (2026-12-04). Older pages of the record and of docs/ still say "console-only", "only the console" or "no PC
+  place": read that as "no public Windows name found then", never as a reason to stop looking for the Windows form.
 - **The driver knows the memory.** "it just knows, it knows how my gpu behaves and my cpu." The weave does not place,
   size or hand out memory for the card, and does not act as the driver. This takes in the program's device creation
   block (ExCorvus, 2026-12-04: "Yes, move on"; "we need to test if the driver accepts it., and adapt if necessary").

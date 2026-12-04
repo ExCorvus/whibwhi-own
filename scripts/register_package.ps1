@@ -3,8 +3,8 @@
 #
 # The installation says what the program is for Windows in its identity file MicrosoftGame.Config: its package name,
 # publisher and version, its title number, its executable, its languages and its permanent local storage. That is the
-# PC description of the same game. The installation's appxmanifest.xml is the console's (it depends on the console-only
-# OS package Microsoft.GameOs), so Windows on the PC does not register it; it stays untouched in the port folder.
+# PC description of the same game. The installation's appxmanifest.xml is the console's (it depends on the
+# OS package Microsoft.GameOs, which is not registered on this PC), so Windows does not register it; it stays untouched in the port folder.
 #
 # What this script does, on this PC only (nothing of it is committed but the script itself):
 #   1. makes a folder beside the port (default C:\whiwhi-alpha\package) and copies into it the installation's

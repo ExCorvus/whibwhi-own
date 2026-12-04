@@ -13,12 +13,13 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   d7d6ac55, which follows the copy of the interpolation register through the blocks; the fork takes Windows' video
   states, 4116a163). The build the intro ran with (bf712256, 9b6acfe93a45047e...) is in
   `game\set-aside-before-door-copy-across-blocks`.
-- d3d12_xs.dll (01ab7db210362e9c..., decluttered: the page pool open on the card as heaps of at most 2 GiB; slot 133's 0x20000 as the state VIDEO_DECODE_WRITE; slot 49's
+- d3d12_xs.dll (876c56f0bbc7a863..., since 2026-12-04 03:49 with the log wording of rule D; before it 01ab7db210362e9c..., decluttered: the page pool open on the card as heaps of at most 2 GiB; slot 133's 0x20000 as the state VIDEO_DECODE_WRITE; slot 49's
   hint 0x11f to AMD's driver as Fluid Motion Frames, which the driver has on for the whole PC).
 - xmem.dll (9e408d232400256b..., decluttered: straight into Windows; the working-set answer's four counts each their own number,
   game limit and game used the RAM, tools limit and tools used the card's own memory, read from the PC it runs on;
   the tools memory's yes only when the card gives more than is used).
-- xcrdapi.dll (39d25598c5c904b1...) with Microsoft's DirectStorage for Windows beside it.
+- xcrdapi.dll (ece9fc8d0107bbfc..., since 2026-12-04 03:49 with the log wording of rule D; before it 39d25598c5c904b1...) with
+  Microsoft's DirectStorage for Windows beside it.
 - Every start since 20:32 ends at about two minutes with the graphics driver reset (LiveKernelEvent 141), written
   first each time, not read further.
 - **The start in the program's order, read again from the start of 2026-12-04 01:33** (entry "the start of 01:33 in
@@ -51,9 +52,9 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   setting stays as long as ExCorvus keeps it. Next in the start's order: the same row of SEQUENCE.md, the lists'
   numbers of device slot 73.
 - **Device slot 73's lists, read** (ExCorvus: "yes"; entry "device slot 73, the lists' numbers, read"): the list type
-  (the first number) is applied; the other three numbers (2 or 6, 1, 0) have no place in Windows' list creation and
-  no public name, the title's own fixed values like the creation block. The five frame lists ask for the console's own
-  list interface; what the program calls on them is answered. The three numbers count as the driver's business, as
+  (the first number) is applied; the other three numbers (2 or 6, 1, 0) are not named by Windows' public list
+  creation, the title's own fixed values like the creation block. The five frame lists ask for a list interface
+  whose identifier is not public; what the program calls on them is answered. The three numbers count as the driver's business, as
   the creation block does (ExCorvus, 2026-12-04: "Yes, move on"). Next in the same row: the step between two places
   of a heap of type 4.
 - **The step of a heap of type 4, read and tested** (entry "the step of a heap of type 4"): the program asks it once
@@ -11245,3 +11246,12 @@ Read in the record (workbench/refusals/refusal-reports/V73.md and the entries it
 - **What it gets:** the weave passes the call on by the public order. The graphics library gives the public types their steps and answers 0 for type 4, with its line "Unhandled type 0x4" (log of 01:33, line 131).
 - **Tested outside the game** (measure/device_caps.py, which now asks it, on the port's path and with --windows): Windows' own Direct3D 12 with the card's own D3D12 driver answers 0 for type 4 as well. For type 0, the one the program keeps, both give the same step.
 - **What the reading says:** the call is answered as Windows answers it (rule 1), and the answer for type 4 reaches nothing in the program. Answered in full; nothing to build.
+
+## 2026-12-04 - the weave's logs say nothing is console-only: four log lines and the comments worded as states; the rule written as AGENTS.md rule D (built, in the port, a start's log checked; ExCorvus: "there is no only console has them. it is windows, so we have to have the same one"; "none of the weave's log must produce "console only" context. it is one of the highest rules not to say that, because it makes you create detours")
+
+- **Before:** the agent called the program's resource flag bits 0xc00000 and 0x300000 "console-only" in its answer, as the weave's own log line said ("resource flag bits 0x... are console-only; they are not understood and not applied"). Three more log lines said a type "is not one a PC device has" (device slots 14, 48 and 73), one that a layout number "is a console tiling number", and the storage library's one that options are "a part of the console's hardware". In the start of 03:18 the log had the first 6 times and the tiling one 4 times.
+- **Built:** the weave's log lines now state what happens and nothing more: "resource flag bits 0x... are not handed to the PC device yet"; "descriptor heap type N: answered not implemented" (and the same for queue and list types); "the program's texture layout number 0x... is not handed on; the PC texture gets the PC device's own layout"; "options 0x...: not carried out by this library yet". The weave's comments say "beyond the public interface" for the methods Microsoft's public interfaces do not list, and "whose Windows form is not found yet" for the flag bits; the same in measure/command_lists.py and the package script. Nothing the weave does changed: the same bits are taken off, the same answers given. The two device slots 14 and 73 still answer "not implemented" for a type above 3, as before (never asked in the starts read).
+- **The rule:** AGENTS.md rule D, beside A to C: nothing is "console-only"; the console is a Windows PC, whatever the program asks Windows has in its own form, and the work is to find it; where it is not found yet, that is what is said. READ-FIRST section 1 says the same, and that older pages of the record still say "console-only": read as "no public Windows name found then".
+- **Into the port:** d3d12_xs.dll and XCRDAPI.dll built anew from the weave's code with only this change (sha256 876c56f0bbc7a863... and ece9fc8d0107bbfc...); the ones before in `game\set-aside-before-no-console-only`. The weave's 19 sample tests pass.
+- **Seen:** the start of 03:49:24, started by the agent: its log has none of the old wordings and the new lines where they were. The agent ended the program at about 59 s once the log was read; no graphics driver report. Run: [runs/2026-12-04-0349-port](runs/2026-12-04-0349-port/README.md).
+- **Today's pages:** the current state and SEQUENCE.md no longer call the frame lists' interface the console's own; its identifier is not public.

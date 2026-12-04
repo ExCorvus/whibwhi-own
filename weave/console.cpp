@@ -30,7 +30,7 @@ HMODULE WINAPI shim_GetModuleHandleW(LPCWSTR name) {
 // ---- the package drive ---------------------------------------------------------------------------------
 //
 // The console mounts the game's package as drive G: and the image asks for its files there (measured: the first
-// file call of a run is GetFileAttributesW("G:\appdata0.rpf")). A PC has no such drive, so the weave answers
+// file call of a run is GetFileAttributesW("G:\appdata0.rpf")). Here it is a folder, so the weave answers
 // the image's file calls for G:\ from the package folder. The package is read-only on the console and stays
 // read-only here: a call that would create, change or delete something under G:\ is refused with
 // ERROR_ACCESS_DENIED and never reaches Windows.

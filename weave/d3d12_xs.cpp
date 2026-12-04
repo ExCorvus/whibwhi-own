@@ -1,7 +1,8 @@
 // Implementation of our d3d12_xs.dll. See d3d12_xs.h.
 //
 // The device the game gets is a wrapper around a real PC D3D12 device (D3D12CreateDevice from d3d12.dll). The
-// wrapper's vtable forwards the standard slots to the PC object and answers the console-only slots itself.
+// wrapper's vtable forwards the standard slots to the PC object and answers the slots beyond the public
+// interface itself.
 // Every slot the game calls is logged the first time, so a boot shows exactly which slots it uses and in what
 // order; the ones not implemented return E_NOTIMPL. Implemented beyond forwarding:
 //
@@ -33,7 +34,7 @@
 //
 // The slot numbers are the public D3D12 method indices, which is what the image's own calls use (its call sites
 // were read and matched: 8 queue, 9 allocator, 14 descriptor heap, 26 custom heap properties, 41 command
-// signature, and the console-only methods above slot 43). From the old map (deleted 2026-11-30), not read again.
+// signature, and the methods above slot 43, beyond the public interface). From the old map (deleted 2026-11-30), not read again.
 #include "d3d12_xs.h"
 #include "addr_bridge.h"         // the weave's own interface of whiwhi_addr.dll (AMD's address library, built on the PC)
 #include "shader_container.hpp"  // the chunks of a shader container
@@ -964,7 +965,7 @@ Wrap* wrap_object(void* pc, int kind_id, const char* kind, int forward_last,
     return w;
 }
 
-// ---- the console-only slots that are implemented ------------------------------------------------------
+// ---- the slots beyond the public interfaces that are implemented ------------------------------------------------------
 
 HRESULT __stdcall w_presentx(Wrap*, unsigned int, const unsigned char*, const void*);
 HRESULT __stdcall w_queue_slot31(Wrap*, void*, void*, void*, void*, void*, void*, void*, void*);
@@ -2956,7 +2957,7 @@ HRESULT __stdcall w_queue_timestamp_frequency(Wrap* self, unsigned long long* fr
     return hr;
 }
 
-// Command allocator slot 9 (console-only): measured at the image's call (+0x1884fe): (allocator, a function of
+// Command allocator slot 9 (beyond the public interface): measured at the image's call (+0x1884fe): (allocator, a function of
 // the image, the image's rendering context); the result is not looked at. The function named (+0x555df10) takes
 // a byte count and an alignment, cuts that much out of the context's frame memory and returns it: on the console
 // the allocator gets its memory from the image through it.
@@ -2976,7 +2977,7 @@ HRESULT __stdcall w_allocator_memory_function(Wrap* self, void* function, void* 
     return 0;
 }
 
-// Command list slot 148 (console-only): upload memory. Read in the installation's XboxBvhBuilder.dll, which calls it
+// Command list slot 148 (beyond the public interface): upload memory. Read in the installation's XboxBvhBuilder.dll, which calls it
 // in four places (+0x114a2, +0x14af1, +0x1ce97, +0x20ec9): (list, a byte count, an alignment of 8 or 16); the result
 // is a pointer, checked against 0 (the library has its own way for 0). The library writes its records through the
 // pointer and then names the same number to the list as a graphics address (slot 43): on the Windows console the
@@ -2987,7 +2988,7 @@ HRESULT __stdcall w_allocator_memory_function(Wrap* self, void* function, void* 
 // of the context's frame memory (+0x4d9f450), holds the page it lies on and lets go of the one it handed out before.
 // Its other arguments it does not read. So the answer is the program's own memory, cut by the program's own function,
 // kept alive by the program's own frame.
-// Command list slots 132 and 131 (console-only), measured at the program's one call of each (+0x2478b9e and
+// Command list slots 132 and 131 (beyond the public interface), measured at the program's one call of each (+0x2478b9e and
 // +0x2478bbf), right after it makes its first frame list (device slot 73): slot 132 with (0x700000, 0, 0,
 // 0xffffffffff00), slot 131 with (0xc3c0, 0x80020000, 0, 0xffffffffff00). The program does not look at what comes
 // back. Read as the sizes it names for the list's own memory (not proven: only the program's side can be read). A PC
@@ -3041,7 +3042,7 @@ void* __stdcall w_list_upload_memory(Wrap* self, unsigned bytes, unsigned alignm
     return memory;
 }
 
-// Command list slot 139 (console-only): measured at the image's one call (+0x2474cce): (list, command allocator,
+// Command list slot 139 (beyond the public interface): measured at the image's one call (+0x2474cce): (list, command allocator,
 // 0, 0), a negative result stops the image. The image calls it when it hands a list to a thread for recording,
 // after the list was closed at creation, and never calls the public Reset (slot 10): this is how a console list
 // starts recording with an allocator. Answered with the PC list's Reset(allocator, no pipeline state). A third
@@ -3110,7 +3111,7 @@ HRESULT __stdcall w_list_close(Wrap* self) {
 
 // ---- fences ---------------------------------------------------------------------------------------------------
 //
-// Fence slot 12 (console-only), measured at the image's one call (+0x4fb0aec): called with the fence alone, and
+// Fence slot 12 (beyond the public interface), measured at the image's one call (+0x4fb0aec): called with the fence alone, and
 // the result is used as the ADDRESS of a 64-bit number. The image then reads that number again and again without
 // calling anything: it waits for a write to the address with the processor's monitor and wait instructions and
 // sleeps between looks, until the number has reached the value it wants (all ones means the device is lost). So
@@ -3209,7 +3210,7 @@ HRESULT __stdcall w_queue_signal(Wrap* self, void* fence, unsigned long long val
     return hr;
 }
 
-// Queue slot 35 (console-only), measured at the image's call (+0x2482689): (queue, count, array of command
+// Queue slot 35 (beyond the public interface), measured at the image's call (+0x2482689): (queue, count, array of command
 // lists, the frame token the frame clock handed out, a 32-bit 0); the result is not looked at. It is how the
 // image submits lists: the public ExecuteCommandLists is never called.
 //
@@ -4707,7 +4708,7 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
                 D3D12_CACHED_PIPELINE_STATE cached;
                 std::memcpy(&cached, payload, sizeof(cached));
                 if (cached.pCachedBlob || cached.CachedBlobSizeInBytes) {
-                    reason = "the stream names a cached pipeline (the console's)";
+                    reason = "the stream names a cached pipeline the program brought";
                 }
                 break;
             }
@@ -4833,7 +4834,8 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
 
 // Device slot 14, CreateDescriptorHeap(description, identifier, out). The description is the public 16-byte one
 // (type, count, flags, node mask; measured at the image's call). See "descriptor heaps" above for the address
-// the image sees. Heap type 4 exists only on the console and is refused.
+// the image sees. Heap type 4 is not in the public list of heap types; a heap of it is answered not implemented
+// (the program makes none in the starts read).
 HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* desc, const GUID*, void** out, void*,
                                   void*, void*, void*, void*) {
     if (!desc || !out) {
@@ -4841,7 +4843,7 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
     }
     *out = nullptr;
     if (static_cast<unsigned>(desc->Type) > 3u) {
-        logf("device slot 14: descriptor heap type %u is not one a PC device has; answered not implemented\n",
+        logf("device slot 14: descriptor heap type %u: answered not implemented\n",
              static_cast<unsigned>(desc->Type));
         return 0x80004001L;  // E_NOTIMPL
     }
@@ -4903,7 +4905,7 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
     return 0;
 }
 
-// Device slot 49 (console-only), read at the program's one call of it (+0x2478698, in fn 0x2478440, right after the
+// Device slot 49 (beyond the public interface), read at the program's one call of it (+0x2478698, in fn 0x2478440, right after the
 // device is made): two numbers, 0x11f and 1, and the program does not look at what comes back. It is made only when
 // the program presents a second plane of its own size (the byte at 0xa9438f4, in its display record: seen only as a
 // Series S, which presents a 1920 x 1080 plane and a 3840 x 2160 plane, with HDR and without) and the system's
@@ -5055,7 +5057,7 @@ HRESULT __stdcall w_device_slot48(Wrap* self, const unsigned int* desc, void* ri
     }
     *pp = nullptr;
     if (desc[0] > 3u) {
-        logf("device slot 48: queue type %u is not one a PC queue has; answered not implemented\n", desc[0]);
+        logf("device slot 48: queue type %u: answered not implemented\n", desc[0]);
         return 0x80004001L;  // E_NOTIMPL
     }
     D3D12_COMMAND_QUEUE_DESC pc_desc{};
@@ -5077,8 +5079,8 @@ HRESULT __stdcall w_device_slot48(Wrap* self, const unsigned int* desc, void* ri
 }
 
 // Device slot 73 is the console's command-list creation (measured at its first call: the device, a 16-byte
-// description, the allocator, a fourth argument that was 0, a console list identifier, a place for the result;
-// the image then calls two console-only list methods and Close). The description's first number is the list
+// description, the allocator, a fourth argument that was 0, a list identifier that is not public, a place for the result;
+// the image then calls two list methods beyond the public interface and Close). The description's first number is the list
 // type as in the public D3D12_COMMAND_LIST_TYPE (0 for the first list, 2 for the lists made with compute
 // allocators); what its other three numbers ask of the console is not known. Answer: a real PC command list of
 // that type on that allocator, created open as the PC call does. The fourth argument is taken as the initial
@@ -5091,7 +5093,7 @@ HRESULT __stdcall w_device_slot73(Wrap* self, const unsigned int* desc, void* al
     }
     *out = nullptr;
     if (desc[0] > 3u) {
-        logf("device slot 73: list type %u is not one a PC list has; answered not implemented\n", desc[0]);
+        logf("device slot 73: list type %u: answered not implemented\n", desc[0]);
         return 0x80004001L;  // E_NOTIMPL
     }
     void* initial_state = nullptr;
@@ -6110,7 +6112,7 @@ void __stdcall w_device_slot17(Wrap* self, const D3D12_CONSTANT_BUFFER_VIEW_DESC
 Wrap* wrap_kind(void* pc, int kind);
 unsigned public_resource_flags(unsigned flags, const char* where);
 
-// The image writes console tiling numbers (0x100 and up; 0x105 for a volume) where the public description has
+// The image writes its own tiling numbers (0x100 and up; 0x105 for a volume) where the public description has
 // its texture layout. A PC device chooses the layout of its own textures, so such a number is replaced by the
 // public "unknown" (0); each new number is logged once.
 D3D12_TEXTURE_LAYOUT public_texture_layout(unsigned layout, const char* where) {
@@ -6125,7 +6127,7 @@ D3D12_TEXTURE_LAYOUT public_texture_layout(unsigned layout, const char* where) {
         first = seen.insert(layout).second;
     }
     if (first) {
-        logf("%s: texture layout number 0x%x is a console tiling number; the PC texture gets the PC device's own "
+        logf("%s: the program's texture layout number 0x%x is not handed on; the PC texture gets the PC device's own "
              "layout\n",
              where, layout);
     }
@@ -6144,7 +6146,7 @@ ID3D12Device13* pc_device13(Wrap* self);
 // description (a committed one), remembered as standing at that address. The pixels are in the PC device's
 // memory. The bytes at the image's address are NOT the texture's pixels and nothing copies between the two here;
 // code of the image that read or wrote those bytes directly would not see or change the picture.
-// Dropped from the description: the console layout number and the console-only flag bits.
+// Taken off the description: the program's layout number and the flag bits whose Windows form is not found yet.
 void* xg_function(const char* name);  // a function of the weave's texture layout library, defined further down
 
 // Bytes per pixel of a texture that can lie in plain rows: the texture layout library's own number, the one that
@@ -8656,9 +8658,9 @@ void __stdcall w_device_slot70(Wrap* self, const unsigned char* block_a, const u
     }
 }
 
-// The image sets resource flag bits above the ones the public D3D12_RESOURCE_FLAGS has. What they ask of the
-// console is not known; they are taken off before the PC device sees the description, and each new set of such
-// bits is logged once.
+// The image sets resource flag bits above the ones Windows' public D3D12_RESOURCE_FLAGS names. Their Windows form
+// is not found yet; they are taken off before the PC device sees the description, and each new set of such bits
+// is logged once.
 unsigned public_resource_flags(unsigned flags, const char* where) {
     const unsigned known = 0x1FF;
     const unsigned extra = flags & ~known;
@@ -8671,7 +8673,7 @@ unsigned public_resource_flags(unsigned flags, const char* where) {
             first = seen.insert(extra).second;
         }
         if (first) {
-            logf("%s: resource flag bits 0x%x are console-only; they are not understood and not applied\n", where,
+            logf("%s: resource flag bits 0x%x are not handed to the PC device yet\n", where,
                  extra);
         }
     }
@@ -9094,8 +9096,8 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
 // installation's own upscaler (amd_fidelityfx_upscaler_xbox.dll, from its context creation; port starts 2026-12-01
 // 23:02): a description 0x30 bytes behind the heap properties on its stack, state 8 (public: written by shaders), no
 // clear value, the identifier in the library's own data. No start had the program itself call this slot. Answered by
-// the PC device's CreateCommittedResource, the road of device slot 27, with the description's console layout number
-// and console-only flag bits taken off as at slot 127. Where a piece does not check out the answer is "not yet"
+// the PC device's CreateCommittedResource, the road of device slot 27, with the description's layout number
+// and the flag bits whose Windows form is not found yet taken off as at slot 127. Where a piece does not check out the answer is "not yet"
 // (E_PENDING) with the reason in the log.
 HRESULT __stdcall w_device_slot76(Wrap* self, const D3D12_HEAP_PROPERTIES* properties, unsigned int heap_flags,
                                   const D3D12_RESOURCE_DESC* desc, unsigned int state, const D3D12_CLEAR_VALUE* clear,

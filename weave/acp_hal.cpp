@@ -11,7 +11,7 @@
 //     answers 0 and logs, because a truncated identity would be a lie).
 // AcpHalCreate hands out the sound chip (acp_chip.cpp): it decodes the program's XMA2 voices into their rings
 // through FFmpeg's XMA2 decoder; without FFmpeg it answers not implemented and writes no handle. (An earlier
-// comment here said the program waits on a status word only the console's driver writes; measured, it does not:
+// comment here said the program waits on a status word a driver writes; measured, it does not:
 // the status word is written only by the program, FINDINGS.md 2026-11-27.)
 // WHIWHI_ACP_TRACE=1 logs every call, not only the first of each.
 #include "acp_hal.h"

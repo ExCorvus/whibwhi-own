@@ -391,7 +391,7 @@ bool entries_named(const Order& o) {
 long carry_out(const Order& o, const MsDecodingRequest& r) {
     const unsigned long long other = o.options & ~(kOptionZlib | kOptionsBcpack | kOptionPageEntry | kOptionSourceMemory);
     if (other) {
-        say_once("other options", "options 0x%llx: a part of the console's hardware this library does not carry out yet "
+        say_once("other options", "options 0x%llx: not carried out by this library yet "
                                   "(swizzle, or a source in physical pages); the request's status says so",
                  o.options);
         return kNotYet;
