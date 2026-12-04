@@ -62,6 +62,12 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
    D3D12_RESOURCE_FLAG_USE_TIGHT_ALIGNMENT): a placed buffer at its own address, in steps as small as 8 bytes. The
    port's graphics library knows it (tier 1 on this card) in steps of 256 bytes: enough for the first view
    (0x6200), not for the second (0x1c80, 128 past a step).
+6. **The eight list slots answered "not implemented"** (FINDINGS, "night finding 6"), from the record. The console
+   list's order above slot 61 is not the public one, so they can be named only by their shapes. **List slot 70**:
+   two floats, by default 0.0 and 1.0, is the shape of Windows' OMSetDepthBounds(min, max); both the port's device
+   and Windows' own give the depth-bounds test (checked tonight). **List slot 75**, one flag from the program's
+   pipeline record beside it, fits the depth-bounds test's on and off, which Windows keeps in the pipeline; not
+   established. **List slots 71, 72, 74, 126, 142 and 146**: Windows' forms not found yet.
 
 ## For ExCorvus in the morning
 
@@ -75,3 +81,5 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
 5. Slot 70's two views: building their answer would be the weave placing view buffers with tight alignment at the
    view's own address, and the graphics library placing tight buffers in the card's own steps instead of 256 bytes.
    Yours to say.
+6. List slot 70 as the depth bounds (and slot 75 as its on and off): answering them as Windows' OMSetDepthBounds
+   and the pipeline's depth-bounds flag would be a step of its own. Yours to say.
