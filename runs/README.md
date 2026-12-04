@@ -204,3 +204,4 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-03-2358-port` | started and watched by the agent: chad as the convolution reverb (its client connected, no stream); the graphics driver reset about 12 s in (LiveKernelEvent 141) and the start ended at about 62 s |
 | `2026-12-04-0000-port` | started and watched by the agent: the same build again; chad's client connected, no stream; the intro's painted picture and the loading screen; the graphics driver reset at about 139 s |
 | `2026-12-04-0133-port` | started and watched by the agent: chad reads an impulse response both ways (its client connected, no stream); the intro's painted picture, the loading screen and a second loading picture; the graphics driver reset, the log ends at about 144 s |
+| `2026-12-04-0318-port` | started and watched by the agent: Windows' GPU timeout at 60 seconds, the port as at 01:33; a loading picture; the graphics driver reset, the log ends at about 126 s, as before |

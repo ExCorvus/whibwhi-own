@@ -73,7 +73,7 @@ FINDINGS of 2026-12-02; that is where they stay.
 
 About two and a half minutes in, directly after the dispatches of the installation's ray-tracing library, the
 device is lost and the graphics driver fails (Windows writes LiveKernelEvent 141). It is the same with every FSR
-set-up tried. A start to the account prompt or the loading screen does not reach it. Do not ask ExCorvus for a
+set-up tried, and with Windows' GPU timeout at 60 seconds instead of 2 (2026-12-04 03:18, FINDINGS). A start to the account prompt or the loading screen does not reach it. Do not ask ExCorvus for a
 start that runs into it unless the step cannot be seen any other way.
 
 ## 5. Left in the port from 2026-12-02 and not decided
