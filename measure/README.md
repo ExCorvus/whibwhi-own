@@ -99,6 +99,19 @@ python measure/device_caps.py "<the port's folder>"
 python measure/device_caps.py --windows
 ```
 
+`card_memory.cpp` (a program, not a script) makes each kind of memory the weave's memory library gives the program
+(committed memory, the sections that hold its physical pages, ranges for pages) and asks Windows' own Direct3D 12
+with the Agility SDK's runtime to open each for the graphics card; on each heap Windows opens, the card copies bytes
+out and in, and the program compares them at the program's address and through a second view of the same memory
+(FINDINGS 2026-12-04, "which of the program's memory Windows' own Direct3D 12 opens for the card"). It reads no file
+of the game and prints the PC's answers. The folder `D3D12` beside it holds the Agility SDK's `D3D12Core.dll` and
+`d3d12SDKLayers.dll` (docs/BUILD-AND-RUN.md). Build it in a Visual Studio x64 prompt and run it:
+
+```
+cl /std:c++17 /EHsc /O2 /W4 measure\card_memory.cpp onecore.lib dxgi.lib
+card_memory.exe
+```
+
 `texture_sizes.py` asks a PC device how much memory textures like the program's need (GetResourceAllocationInfo,
 the question the program asks at device slot 25): its screen surfaces, a render target, a depth target and a
 block-compressed texture, each with and without the public usage bits. With `--windows` it asks Windows' own

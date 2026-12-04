@@ -90,6 +90,13 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   validator, all at shader model 6.6, 42 of them with 32 lanes and 10 with 64; nothing is left for the door there.
   For the window over the program's memory the weave gives the views and says their base and first place when it
   makes a pipeline (road step 4).
+- **The start's gap behind device slot 133, and Windows' form for it** (ExCorvus: "Yes, that step"; entry "which of
+  the program's memory Windows' own Direct3D 12 opens for the card"): at its memory start-up, before the device, the
+  program asks for memory with Windows' own graphics page flags, and the memory library gives Windows the processor's
+  part only; slot 133 at 2.5 s is where that shows. Checked outside the game: Windows' own Direct3D 12 opens for the
+  card the program's committed memory and the sections that hold its physical pages (by their handles), and the card
+  reads and writes the program's own bytes there; it does not open a range of single page views as one heap. The
+  card's side of such a range is Windows' own tile mapping, page by page; not built yet.
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11591,3 +11598,19 @@ Read in the program and the installation's ray-tracing library (read-only), and 
 - **Checked before it went up:** the no-game-data gate over the 36 files: clean. The personal name and the PC account's name in those files and in the 87 commit messages: none. No file of keys or settings.
 - **The forks:** their newest commits were already on GitHub, the same as on the PC: branch door-drawing of vkd3d-xbox (d46d5b2a) and of dxil-spirv-xbox (d7d6ac55).
 - AGENTS.md ("Commits") says it now: `pc` goes up as its own public branch when ExCorvus decides that it is worth uploading.
+
+## 2026-12-04 - which of the program's memory Windows' own Direct3D 12 opens for the card, checked outside the game (ExCorvus: "Yes, that step"; "you should also consider opengpu for that, btw. and the debug layer is a good idea anyways")
+
+- **ExCorvus:** "take a deep breath and relay the real next step to me. you were woven in by all the code"; to the step "the program's graphics memory gets its graphics half where the program asks for it, in Windows' own form": "Yes, that step"; then "you should also consider opengpu for that, btw. and the debug layer is a good idea anyways"; "carefuly, don't dive into FSR's instructions too much".
+- **The start, read again from its first line (rules A to C):** before the device, the program's memory start-up asks for memory with Windows' own graphics page flags (PAGE_GRAPHICS_*, entry of 2026-11-26 "which memory the program holds for the graphics side"). The memory library gives Windows only the processor's part of each; the graphics part stays in its own record (weave/xmem.cpp, access_of). The Vulkan road gave the card that memory late, at each place it was used (the spans of device slot 133, the page pool at slot 74, the view for the graphics side only). On Windows' own Direct3D 12 that shows at slot 133, 2.5 s in. In the start of 18:04 the bytes slot 133 names were not inside committed memory of the program's own (the log has no line of the whole stretch opened at once), so they lie in memory of another kind.
+- **The check** (measure/card_memory.cpp, a program outside the game; nothing of the game loaded or read): each kind of memory made the way the memory library makes it for the program, opened with Windows' own calls on Windows' own Direct3D 12 (the process runs the Agility SDK's runtime 1.621 from the folder D3D12 beside it), a buffer placed at the start of each heap Windows opened, the card copying bytes out of it and into it:
+  - **committed memory, read-write and write-combined:** opened (OpenExistingHeapFromAddress1), as a whole and as a part from inside it. The card reads what the processor wrote at the program's address, and the processor reads there what the card wrote, every word.
+  - **committed memory with no-cache:** refused (0x80070057). The program asks for no such memory (none of the protections of 2026-11-26 carries 0x200).
+  - **the section that holds physical pages** (256 MiB, pagefile-backed, as the memory library makes 4,096 pages at a time): opened by its handle (OpenExistingHeapFromFileMapping) and through one view of it by its address. The card reads and writes it, and what the card wrote is there through a second view of the same section too: two addresses, one memory (rule 11).
+  - **one page's view (64 KiB):** opened, the same.
+  - **a range for pages** (a placeholder whose 64 KiB steps are each a view of one page): refused as one heap (0x80070057; the older call, which takes a whole region, takes only the first view's 64 KiB). Refused also with no-access views, the form of the program's view for the graphics side only, and with no page mapped yet.
+  - Each heap Windows opened is system memory (L0) with the flags for memory shared across adapters (0x421): the card reaches it over the bus.
+- **So, Windows' form:** the program's pages are the card's through the sections that hold them, opened by their handles, and not through the program's ranges. The card's side of a range for pages is a range of the card's own where each page is set as the program maps it there (Windows' tile mappings, UpdateTileMappings); not built yet. Committed graphics memory opens as it is.
+- **Also asked of the card:** heaps from existing memory (D3D12_FEATURE_EXISTING_HEAPS): yes. The card's own memory open to the processor (GPU upload heaps; AMD's GPUOpen names it as the way for memory both sides use at full speed, AMD's Smart Access Memory): yes. One memory for both (UMA): no.
+- **Windows' debug layer did not start:** asked three ways (D3D12GetDebugInterface, D3D12GetInterface with CLSID_D3D12Debug, the Agility SDK's own device factory), each answer "an SDK component is missing" (0x887A002D), with the package's d3d12SDKLayers.dll beside its runtime. Microsoft names Windows' optional feature "Graphics Tools" for the debug layer; the debug layer it puts into System32 is not on the PC. Installing it is ExCorvus's to decide. The debug layer belongs in checks outside the game: FSR does not run there.
+- Nothing in the port changed; no port start.
