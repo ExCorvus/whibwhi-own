@@ -73,11 +73,13 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   Windows' own Direct3D 12 with Microsoft's Agility SDK"): so that the two compute lanes get "no GPU timeout" per
   queue, the way Windows gives it. The first step is the door writing DXIL. Until the road carries the program's
   pipelines, the port runs on the graphics library over Vulkan as before, and Windows' GPU timeout stays at 60
-  seconds. First piece done: llvm.copysign.fxd, checked on Windows' own Direct3D 12 (entry "llvm.copysign.fxd").
-  The road needs no SPIR-V: Microsoft's assembler makes the container from the door's text, and its validator signs
-  it. AMD's shader compiler needs llvm.ident in every module. The program's own DXIL (the ray-tracing builder's 52
-  shaders) goes through Microsoft's disassembler and assembler; what is left for the door there is listed in the
-  entry "the ray-tracing builder's own DXIL through Microsoft's tools".
+  seconds. First pieces done, each checked on Windows' own Direct3D 12: llvm.copysign.fxd (entry
+  "llvm.copysign.fxd") and module_head_fxd, the head of the program's shaders in Windows' form (entry
+  "module_head_fxd"). The road needs no SPIR-V: Microsoft's assembler makes the container from the door's text, and
+  its validator signs it. AMD's shader compiler needs llvm.ident in every module. Of the program's own DXIL (the
+  ray-tracing builder's 52 shaders), 9 now pass Microsoft's validator, at shader model 6.6 with 32 lanes; what is
+  left for the door there is the 33 functions named "xbox." and two form rules (entry "the ray-tracing builder's own
+  DXIL through Microsoft's tools").
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11415,3 +11417,27 @@ Read in the program and the installation's ray-tracing library (read-only), and 
 - **The 52 containers have the shape it gives:** all 52 hold the parts SFI0 ISG1 OSG1 PSV0 RTS0 STAT ILDN HASH DXIL (read in memory, four-letter names only), and their modules carry no `dx.source.*` notes. ILDN is the name of the PDB beside the shader: Microsoft's compiler writes it exactly when debug information goes to a PDB of its own (`-Zi` or `-Zs` with `-Fd`), and it adds ILDB only when the PDB is embedded (`-Qembed_debug`), which the 52 do not have. So the source the note names is in the PDB beside each shader, not in the container.
 - **The program is the same with it and without it:** on a hand-made shader (no game data), the program part (DXIL), STAT and HASH that Microsoft's compiler makes are the same bytes with and without `-Qsource_in_debug_module`, and without any debug information. The option lives in the PDB only, and so has no place in the program Windows runs.
 - **So both of the note's options have their Windows form:** `__XBOX_ENABLE_WAVE32` as DXIL's lane count (entry property tag 11, shader model 6.6), and `__XBOX_INLINE_SOURCE` as `-Qsource_in_debug_module`, on the PDB's side. Nothing of the note is left without one.
+
+## 2026-12-04 - module_head_fxd: the head of the program's shaders written in Windows' form; 9 of the ray-tracing builder's 52 shaders pass Microsoft's validator (built, checked outside the game and in memory; ExCorvus: "Yes, write it"; "are you ok, can you continue?")
+
+- **What it is** (`door/module_head_fxd.hpp`, `door/module_head_fxd.cpp`; it stays on the PC): a function on a module in LLVM's text form, as llvm.copysign.fxd is. It writes the head the program's shaders come with in Windows' form:
+  - the target name 'dxil-ms-xb2' as 'dxil-ms-dx';
+  - `__XBOX_ENABLE_WAVE32` = "1" as DXIL's lane count. The module is said as shader model 6.6 and DXIL 1.6, and every createHandle is made the 6.6 way: createHandleFromBinding with the resource's range from dx.resources, then annotateHandle with the resource's properties. The entry's properties get tag 11 with 32. The new values go into metadata nodes of their own, since LLVM may share one node between several notes;
+  - `__XBOX_INLINE_SOURCE` has its form on the PDB's side and nothing to write in the program.
+
+  Once every option has its form written, the note goes, with its nodes. The lane count is written whole or not at all: a module with a handle it does not write yet keeps its model, its handles and the note, and the function names what is not written yet. Written now: constant buffers, and raw and structured buffers to read and to write, with a UAV's globally coherent, counter and rasterizer-ordered flags. Samplers and typed resources are not written yet; the builder's shaders have none.
+- **Microsoft's forms, read first on hand-made shaders** (Microsoft's compiler of the Windows SDK at cs_6_5 and cs_6_6, no game data):
+  - The binding is { lower bound, upper bound, space, class }, with the index exactly as createHandle has it.
+  - The properties are {13, size in bytes} for a constant buffer, {11, 0} for a raw buffer, and {12, element stride} for a structured buffer.
+  - A UAV adds bit 12, bit 14 when it is globally coherent, and bit 15 for a counter. A written raw buffer is {4107, 0}; a globally coherent structured buffer of 4-byte elements is {20492, 4}.
+- **Checked outside the game** (door/tests/head_check.cpp, run by "door/build.cmd head"). The module is made by Microsoft's compiler from a hand-made shader with the kinds of resources the builder's shaders declare, plus a range of buffers picked per lane. Its head is written the way the program's shaders come.
+  1. As it comes, Microsoft's validator names exactly two things: "Unknown target triple 'dxil-ms-xb2'." and "Named metadata 'xbox.compiler.options' is unknown."
+  2. module_head_fxd writes the target, the lane count at 6.6 and 7 handles, and takes the note out. The module is then valid and signed. Each handle is the one Microsoft's compiler writes for the same shader at 6.6. The container's parts for the features, the signatures and the pipeline (SFI0, ISG1, OSG1, PSV0) are the same bytes as Microsoft's, and its pipeline part names 32 to 32 lanes.
+  3. Windows' own Direct3D 12, with the Agility SDK's runtime 621, made the pipeline on the card and ran it with 32 lanes. 832 of 832 values are what the shader writes, through each of its seven handles.
+  4. For comparison: with 64 named, the card ran 64 lanes; with no lane count, AMD's driver chose 64 for this shader. The tag is what gives these shaders the 32 lanes they are made for.
+- **The ray-tracing builder's 52 shaders** (in memory, "door/build.cmd builder"; nothing of the program written or printed):
+  - The target name was written in all 52, and the note taken out of all 52.
+  - The 42 that ask for 32 lanes were written at 6.6, with 147 handles made the 6.6 way. Nothing was left unwritten.
+  - Microsoft's validator no longer names the target or the note, and names nothing new. **9 of the 52 are valid**, all 9 at shader model 6.6 with 32 lanes: the program's own DXIL in Windows' form.
+  - In the other 43 the validator names what the entry "the ray-tracing builder's own DXIL" lists: the 33 functions named "xbox." and the two form rules.
+- **Not read yet:** the lane count the 10 shaders without `__XBOX_ENABLE_WAVE32` run with on the console. They keep shader model 6.5 and the driver's own choice of lanes.
