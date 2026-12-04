@@ -585,6 +585,25 @@ std::string joined(const std::vector<std::string> &operands)
     return text;
 }
 
+bool shader_model_at_least(const std::vector<std::string> &lines, long long major, long long minor)
+{
+    const size_t named = metadata_line(lines, "!dx.shaderModel");
+    if (named == lines.size())
+        return false;
+    size_t close = 0;
+    const std::vector<std::string> nodes = list_operands(lines[named], lines[named].find("!{"), close);
+    if (nodes.size() != 1)
+        return false;
+    const size_t at = metadata_line(lines, nodes[0]);
+    if (at == lines.size())
+        return false;
+    const std::vector<std::string> model = list_operands(lines[at], lines[at].find("!{"), close);
+    long long said_major = 0, said_minor = 0;
+    return model.size() == 3 && starts_with(model[1], "i32 ") && starts_with(model[2], "i32 ") &&
+           integer_of(model[1].substr(4), said_major) && integer_of(model[2].substr(4), said_minor) &&
+           (said_major > major || (said_major == major && said_minor >= minor));
+}
+
 bool set_shader_flags(std::vector<std::string> &lines, uint64_t bits, uint64_t &added)
 {
     const size_t named = metadata_line(lines, "!dx.entryPoints");

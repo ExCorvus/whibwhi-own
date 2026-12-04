@@ -9,12 +9,16 @@ rem   arith_check.exe: xbox_arithmetic_fxd on modules written in the check (no g
 rem     compared with AMD's definitions of the instructions. Run with "build.cmd arith".
 rem   lane_check.exe: xbox_lane_fxd on modules written in the check (no game data), run on the card in each lane form
 rem     and compared with AMD's definitions of the instructions. Run with "build.cmd lanecheck".
+rem   memory_check.exe: xbox_memory_fxd the same way, on a buffer that plays the program's memory. Run with
+rem     "build.cmd memcheck".
+rem   typed_check.exe: xbox_typed_fxd the same way, on a raw view of bytes. Run with "build.cmd typedcheck".
 rem   builder_check.exe: the ray-tracing builder's own DXIL (the port's XboxBvhBuilder.dll, read only, in memory)
 rem     through Microsoft's tools, llvm.copysign.fxd, module_head_fxd (with the vendor's lane form: the file
-rem     %LOCALAPPDATA%\whiwhi\lanes-nvidia switches it from AMD to NVIDIA), xbox_arithmetic_fxd and xbox_lane_fxd. Run
-rem     with "build.cmd builder"; "build.cmd note" reads the shaders' note 'xbox.compiler.options' (its shape and the
-rem     names of its options only); "xbox" and "lanes" the shapes of the arithmetic and lane functions' calls (numbers
-rem     and names only); "list" one line per shader; "build.cmd only" builds.
+rem     %LOCALAPPDATA%\whiwhi\lanes-nvidia switches it from AMD to NVIDIA), xbox_arithmetic_fxd, xbox_lane_fxd,
+rem     xbox_memory_fxd and xbox_typed_fxd. Run with "build.cmd builder"; "build.cmd note" reads the shaders' note
+rem     'xbox.compiler.options' (its shape and the names of its options only); "xbox", "lanes", "memory" and "typed" the
+rem     shapes of the arithmetic, lane, memory and typed load functions' calls (numbers and names only); "list" one line
+rem     per shader; "build.cmd only" builds.
 rem WHIWHI_AGILITY_DIR names the folder of the package's x64 runtime (D3D12Core.dll); WHIWHI_DXC_DIR the folder of
 rem dxcompiler.dll and dxil.dll (by default the Windows SDK's).
 setlocal
@@ -38,7 +42,9 @@ cl %FLAGS% "%~dp0fxd_text.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_
 if errorlevel 1 exit /b 1
 cl %FLAGS% "%~dp0fxd_text.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_fxd.cpp" "%~dp0xbox_lane_fxd.cpp" "%~dp0xbox_memory_fxd.cpp" "%~dp0tests\memory_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\memory_check.exe" ole32.lib
 if errorlevel 1 exit /b 1
-cl %FLAGS% "%~dp0fxd_text.cpp" "%~dp0llvm_copysign_fxd.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_fxd.cpp" "%~dp0xbox_lane_fxd.cpp" "%~dp0xbox_memory_fxd.cpp" "%~dp0tests\builder_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\builder_check.exe" ole32.lib
+cl %FLAGS% "%~dp0fxd_text.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_typed_fxd.cpp" "%~dp0tests\typed_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\typed_check.exe" ole32.lib
+if errorlevel 1 exit /b 1
+cl %FLAGS% "%~dp0fxd_text.cpp" "%~dp0llvm_copysign_fxd.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_fxd.cpp" "%~dp0xbox_lane_fxd.cpp" "%~dp0xbox_memory_fxd.cpp" "%~dp0xbox_typed_fxd.cpp" "%~dp0tests\builder_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\builder_check.exe" ole32.lib
 if errorlevel 1 exit /b 1
 if /i "%~1"=="builder" (
     "%OUT%\builder_check.exe"
@@ -50,6 +56,8 @@ if /i "%~1"=="builder" (
     "%OUT%\memory_check.exe"
 ) else if /i "%~1"=="lanecheck" (
     "%OUT%\lane_check.exe"
+) else if /i "%~1"=="typedcheck" (
+    "%OUT%\typed_check.exe"
 ) else if /i "%~1"=="note" (
     "%OUT%\builder_check.exe" --note
 ) else if /i "%~1"=="xbox" (
@@ -60,6 +68,8 @@ if /i "%~1"=="builder" (
     "%OUT%\builder_check.exe" --list
 ) else if /i "%~1"=="memory" (
     "%OUT%\builder_check.exe" --memory
+) else if /i "%~1"=="typed" (
+    "%OUT%\builder_check.exe" --typed
 ) else if /i "%~1"=="only" (
     rem built, nothing run
 ) else (

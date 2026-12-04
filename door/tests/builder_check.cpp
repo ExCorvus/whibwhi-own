@@ -19,6 +19,7 @@
 #include "xbox_arithmetic_fxd.hpp"
 #include "xbox_lane_fxd.hpp"
 #include "xbox_memory_fxd.hpp"
+#include "xbox_typed_fxd.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -986,6 +987,118 @@ void read_memory_forms(const std::string &text, MemoryTally &tally)
     }
 }
 
+// The typed load ("build.cmd typed"), in a shader that calls it: the declaration's types, the shader's resources and
+// how its handles are made, and of every call its line, what its value operands are made of, the DXIL operations that
+// make its handle, and the lines that read its result, two steps on. Value names are written %v; numbers and DXIL's
+// names are kept. `title` says which form of the text this is.
+void read_typed_loads(const std::string &text, const char *title)
+{
+    // Value names; DXIL's own type names (%dx.types.*) are kept.
+    static const std::regex value_names(R"(%(?!dx\.types\.)[-a-zA-Z$._0-9]+|%"[^"]*")");
+    const auto line_shape = [](const std::string &line) {
+        return std::regex_replace(line.substr(0, line.find("  ;")), value_names, "%v");
+    };
+    std::vector<std::string> lines;
+    for (size_t start = 0; start < text.size();)
+    {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos)
+            end = text.size();
+        lines.push_back(text.substr(start, end - start));
+        start = end + 1;
+    }
+    std::map<std::string, size_t> defined_at;
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        if (lines[i].rfind("  %", 0) == 0)
+        {
+            const size_t equals = lines[i].find(" = ");
+            if (equals != std::string::npos)
+                defined_at[lines[i].substr(2, equals - 2)] = i;
+        }
+    }
+    const auto result_of = [](const std::string &line) {
+        const size_t equals = line.find(" = ");
+        const size_t name = line.find('%');
+        return equals == std::string::npos || name > equals ? std::string() : line.substr(name, equals - name);
+    };
+    std::printf("   %s\n", title);
+    for (const std::string &line : lines)
+    {
+        if (line.rfind("declare ", 0) == 0 && line.find("@xbox.TypedLoad") != std::string::npos)
+            std::printf("      declared: %s\n", line_shape(line).c_str());
+    }
+    const Metadata metadata = read_metadata(text);
+    NoteTally resources;
+    read_resources(metadata, text, resources);
+    for (const auto &r : resources.resources)
+        std::printf("      resource: %u x %s\n", r.second, r.first.c_str());
+    for (const auto &h : resources.handle_calls)
+        std::printf("      handles: %u x %s\n", h.second, h.first.c_str());
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        const std::string &line = lines[i];
+        const size_t at = line.find("@xbox.TypedLoad");
+        if (at == std::string::npos || line.rfind("declare ", 0) == 0)
+            continue;
+        std::printf("      call: %s\n", line_shape(line).c_str());
+        const std::vector<std::string> arguments = arguments_at(line, line.find('(', at));
+        for (size_t a = 0; a < arguments.size(); ++a)
+        {
+            std::string type, value;
+            type_and_value(arguments[a], type, value);
+            if (value.empty() || value[0] != '%')
+                continue;
+            std::printf("         operand %zu (%s): %s\n", a, type.c_str(),
+                        expression_of(lines, defined_at, value, 6).c_str());
+            // The DXIL operations that make it, back through the handles they take.
+            std::string current = value;
+            for (int depth = 0; depth < 3; ++depth)
+            {
+                const auto made = defined_at.find(current);
+                if (made == defined_at.end() || operation_of(lines[made->second]).rfind("call @dx.op.", 0) != 0)
+                    break;
+                const std::string &maker = lines[made->second];
+                std::printf("            made by: %s\n", line_shape(maker).c_str());
+                const size_t handle = maker.find("%dx.types.Handle %");
+                if (handle == std::string::npos)
+                    break;
+                const size_t from = handle + std::strlen("%dx.types.Handle ");
+                const size_t end = maker.find_first_of(",)", from);
+                current = maker.substr(from, end - from);
+            }
+        }
+        const std::string result = result_of(line);
+        if (result.empty())
+            continue;
+        for (size_t u = 0; u < lines.size(); ++u)
+        {
+            if (u == i || lines[u].rfind("  ", 0) != 0 || !names_value(lines[u], result))
+                continue;
+            std::printf("         read by: %s\n", line_shape(lines[u]).c_str());
+            const std::string second = result_of(lines[u]);
+            if (second.empty())
+                continue;
+            for (size_t v = 0; v < lines.size(); ++v)
+            {
+                if (v == u || lines[v].rfind("  ", 0) != 0 || !names_value(lines[v], second))
+                    continue;
+                std::printf("            then: %s\n", line_shape(lines[v]).c_str());
+                const std::string third = result_of(lines[v]);
+                if (third.empty())
+                    continue;
+                std::string next;
+                for (size_t x = 0; x < lines.size(); ++x)
+                {
+                    if (x != v && lines[x].rfind("  ", 0) == 0 && names_value(lines[x], third))
+                        next += (next.empty() ? "" : ", ") + operation_of(lines[x]);
+                }
+                std::printf("               and that is read by: %s\n", next.empty() ? "(nothing)" : next.c_str());
+            }
+        }
+    }
+}
+
 void read_xbox_forms(const std::string &text, XboxTally &tally, bool lanes = false)
 {
     std::vector<std::string> lines;
@@ -1183,8 +1296,9 @@ int main(int argc, char **argv)
     const bool lanes_only = argc > 1 && std::string(argv[1]) == "--lanes";
     const bool list_only = argc > 1 && std::string(argv[1]) == "--list";
     const bool memory_only = argc > 1 && std::string(argv[1]) == "--memory";
+    const bool typed_only = argc > 1 && std::string(argv[1]) == "--typed";
     const bool xbox_only =
-        argc > 1 && (std::string(argv[1]) == "--xbox" || lanes_only || list_only || memory_only);
+        argc > 1 && (std::string(argv[1]) == "--xbox" || lanes_only || list_only || memory_only || typed_only);
     const int library_arg = note_only || xbox_only ? 2 : 1;
     const std::string library = argc > library_arg ? argv[library_arg] : "C:\\whiwhi-alpha\\game\\XboxBvhBuilder.dll";
     std::vector<uint8_t> bytes;
@@ -1247,6 +1361,36 @@ int main(int argc, char **argv)
         std::printf("the shaders with them: their resources and the functions:\n");
         for (const auto &row : memory.resources)
             std::printf("   %3u shader(s): %s\n", row.second, row.first.c_str());
+        return 0;
+    }
+
+    if (typed_only)
+    {
+        std::printf("the shaders that call xbox.TypedLoad (value names %%v; numbers and DXIL's names kept):\n");
+        unsigned index = 0, found = 0;
+        const door::MemoryWindow typed_window;
+        for (const Container &container : containers)
+        {
+            IDxcBlob *original = blob_of(tools, bytes.data() + container.offset, container.size);
+            std::string text = disassemble(tools, original);
+            release(original);
+            if (text.find("@xbox.TypedLoad") != std::string::npos)
+            {
+                found++;
+                std::printf("   shader %u, %u bytes: %s\n", index, container.size, list_line(text).c_str());
+                read_typed_loads(text, "as the installation has it:");
+                door::llvm_copysign_fxd(text);
+                door::module_head_fxd(text, vendor_lanes());
+                door::xbox_arithmetic_fxd(text);
+                door::xbox_lane_fxd(text);
+                door::xbox_memory_fxd(text, typed_window);
+                read_typed_loads(text, "after the door's writers so far (copysign, head, arithmetic, lanes, memory):");
+            }
+            std::fill(text.begin(), text.end(), '\0');
+            text.clear();
+            index++;
+        }
+        std::printf("   %u shader(s)\n", found);
         return 0;
     }
 
@@ -1426,6 +1570,8 @@ int main(int argc, char **argv)
     std::map<std::string, unsigned> memory_written, memory_not_yet, memory_words;
     unsigned with_memory = 0, results_read = 0, values_read = 0, values_extracted = 0, value_lines_removed = 0;
     unsigned memory_declarations = 0, heap_flags = 0, memory_int64_flags = 0;
+    std::map<std::string, unsigned> typed_written, typed_not_yet, typed_words;
+    unsigned with_typed = 0, typed_values_read = 0, typed_declarations = 0;
     // For Microsoft's validator only: a window at the base address 0 with its views from the heap's place 0 (the
     // weave says the real ones when it makes a pipeline).
     const door::MemoryWindow window;
@@ -1533,6 +1679,21 @@ int main(int argc, char **argv)
             start = end == std::string::npos ? memory.not_yet_words.size() : end + 1;
         }
 
+        const door::TypedFxd typed = door::xbox_typed_fxd(text);
+        with_typed += typed.written.empty() && typed.not_yet.empty() ? 0 : 1;
+        for (const auto &n : typed.written)
+            typed_written[n.first] += n.second;
+        for (const auto &n : typed.not_yet)
+            typed_not_yet[n.first] += n.second;
+        typed_values_read += typed.values_read;
+        typed_declarations += typed.declarations_removed;
+        for (size_t start = 0; start < typed.not_yet_words.size();)
+        {
+            const size_t end = typed.not_yet_words.find('\n', start);
+            typed_words[typed.not_yet_words.substr(start, end - start)]++;
+            start = end == std::string::npos ? typed.not_yet_words.size() : end + 1;
+        }
+
         IDxcBlob *container_written = assemble(tools, text, words);
         std::fill(text.begin(), text.end(), '\0');
         text.clear();
@@ -1598,6 +1759,14 @@ int main(int argc, char **argv)
     for (const auto &n : memory_not_yet)
         std::printf("   %4u call(s) of %s not written yet\n", n.second, n.first.c_str());
     for (const auto &words : memory_words)
+        std::printf("   not written yet, in %u shader(s): %s\n", words.second, words.first.c_str());
+    std::printf("   xbox_typed_fxd, in %u shader(s): first values read as the byte %u; declarations taken out %u\n",
+                with_typed, typed_values_read, typed_declarations);
+    for (const auto &n : typed_written)
+        std::printf("   %4u call(s) of %s written with DXIL's own raw buffer load\n", n.second, n.first.c_str());
+    for (const auto &n : typed_not_yet)
+        std::printf("   %4u call(s) of %s not written yet\n", n.second, n.first.c_str());
+    for (const auto &words : typed_words)
         std::printf("   not written yet, in %u shader(s): %s\n", words.second, words.first.c_str());
     std::printf("4. Microsoft's assembler made a container of %u of %u texts\n", assembled, disassembled);
     print_tally("   its messages where it made none, by kind:", not_assembled);

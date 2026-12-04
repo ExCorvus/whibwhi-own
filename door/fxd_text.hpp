@@ -1,6 +1,7 @@
 // fxd_text: the pieces of LLVM's text form that the door's writers of the program's "xbox." functions share
-// (xbox_arithmetic_fxd, xbox_lane_fxd): lines and value names, the pairs the functions take, the numbering of a
-// function's unnamed values, metadata lists, the shader flags and the declarations.
+// (xbox_arithmetic_fxd, xbox_lane_fxd, xbox_memory_fxd, xbox_typed_fxd): lines and value names, the pairs the
+// functions take, the numbering of a function's unnamed values, metadata lists, the shader model, the shader flags and
+// the declarations.
 //
 // The text is the form Microsoft's disassembler prints and Microsoft's assembler reads.
 //
@@ -106,6 +107,9 @@ std::vector<std::string> list_operands(const std::string &line, size_t open, siz
 // The line that defines metadata `name` ("!12", "!dx.entryPoints"), or the end.
 size_t metadata_line(const std::vector<std::string> &lines, const std::string &name);
 std::string joined(const std::vector<std::string> &operands);
+
+// Whether the module is said as shader model major.minor or later (DXIL's !dx.shaderModel).
+bool shader_model_at_least(const std::vector<std::string> &lines, long long major, long long minor);
 
 // DXIL's shader flags (the entry's property tag 0): the bits in `bits` set, in a properties node of the module's own.
 // `added` holds the bits that were not set before. False when the entry has another shape.

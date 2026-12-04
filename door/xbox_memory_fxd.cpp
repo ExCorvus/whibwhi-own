@@ -242,26 +242,6 @@ bool read_words(const std::vector<std::string> &body, const std::map<std::string
     return true;
 }
 
-// Whether the module is said as shader model 6.6 or later, which taking resources from the heap needs.
-bool shader_model_66(const std::vector<std::string> &lines)
-{
-    const size_t named = fxd_text::metadata_line(lines, "!dx.shaderModel");
-    if (named == lines.size())
-        return false;
-    size_t close = 0;
-    const std::vector<std::string> nodes = fxd_text::list_operands(lines[named], lines[named].find("!{"), close);
-    if (nodes.size() != 1)
-        return false;
-    const size_t at = fxd_text::metadata_line(lines, nodes[0]);
-    if (at == lines.size())
-        return false;
-    const std::vector<std::string> model = fxd_text::list_operands(lines[at], lines[at].find("!{"), close);
-    long long major = 0, minor = 0;
-    return model.size() == 3 && starts_with(model[1], "i32 ") && starts_with(model[2], "i32 ") &&
-           fxd_text::integer_of(model[1].substr(4), major) && fxd_text::integer_of(model[2].substr(4), minor) &&
-           (major > 6 || (major == 6 && minor >= 6));
-}
-
 // What one function's writing gives, kept apart until the function holds together.
 struct Written
 {
@@ -504,7 +484,7 @@ MemoryFxd xbox_memory_fxd(std::string &module_text, const MemoryWindow &window)
     const std::vector<std::string> lines = fxd_text::split_lines(module_text);
 
     // Resources taken from the heap need shader model 6.6; the window needs a step of 1 to 31 bits.
-    const bool model = shader_model_66(lines);
+    const bool model = fxd_text::shader_model_at_least(lines, 6, 6);
     const bool step = window.step_bits >= 1 && window.step_bits <= 31;
     if (!model || !step)
     {

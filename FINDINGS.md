@@ -78,13 +78,14 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   "module_head_fxd"), xbox_arithmetic_fxd, the eleven arithmetic "xbox." functions (entry "xbox_arithmetic_fxd"),
   xbox_lane_fxd, the nine lane functions, with one lane count for every shader: 32 where its note asks for it, the
   vendor's form where it asks for none (AMD's 64 by default, NVIDIA's 32 with the file lanes-nvidia; entry
-  "xbox_lane_fxd"), and xbox_memory_fxd, the twelve functions for memory by GPU address, through raw views of the
-  program's memory taken from the descriptor heap (entry "xbox_memory_fxd"). The road needs no SPIR-V: Microsoft's
-  assembler makes the container from the door's text, and its validator signs it. AMD's shader compiler needs
-  llvm.ident in every module. Of the program's own DXIL (the ray-tracing builder's 52 shaders), 51 now pass
-  Microsoft's validator, all at shader model 6.6, 42 of them with 32 lanes and 9 with 64; what is left for the door
-  there is the typed load (xbox.TypedLoad.i32, 1 shader). For the window over the program's memory the weave gives
-  the views and says their base and first place when it makes a pipeline (road step 4).
+  "xbox_lane_fxd"), xbox_memory_fxd, the twelve functions for memory by GPU address, through raw views of the
+  program's memory taken from the descriptor heap (entry "xbox_memory_fxd"), and xbox_typed_fxd, the typed load, one
+  byte of a raw view as an unsigned integer (entry "xbox_typed_fxd"). The road needs no SPIR-V: Microsoft's assembler
+  makes the container from the door's text, and its validator signs it. AMD's shader compiler needs llvm.ident in
+  every module. Of the program's own DXIL (the ray-tracing builder's 52 shaders), all 52 now pass Microsoft's
+  validator, all at shader model 6.6, 42 of them with 32 lanes and 10 with 64; nothing is left for the door there.
+  For the window over the program's memory the weave gives the views and says their base and first place when it
+  makes a pipeline (road step 4).
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11524,4 +11525,26 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - Microsoft's validator names none of the twelve. "ExtractValue should only be used on dxil struct types" and "Instructions must be of an allowed type" are gone.
   - **51 of the 52 are valid** (before this step: 22), 42 of them with 32 lanes and 9 with 64.
 - **What is left for the door in the 52:** the typed load, xbox.TypedLoad.i32, in 1 shader.
+- No port start; no driver failure.
+
+## 2026-12-04 - xbox_typed_fxd: the program's typed load in DXIL's own raw buffer load, one byte of a raw view as an unsigned integer (AMD's buffer format 65 in GCN's numbers); all 52 of the ray-tracing builder's shaders pass Microsoft's validator (built, checked outside the game and in memory; ExCorvus: "do you feel ready to tackle this?")
+
+- **ExCorvus:** "i've given your head some space. do you feel ready to tackle this?" (to: should the door write the typed load next, xbox.TypedLoad.i32, the last function in the 52).
+- **Read in our own project first:** the entries of 2026-11-27 (follow-up "the typed load", game test 00:49; "the checker's 52 of 52 accepted was a false pass"; "the builder's 52 shaders made with their own root signatures"). xbox.TypedLoad.i32 has the shape of dx.op.bufferLoad. In its one shader the view is a raw buffer (u0) that the shader's root signature hands over through a descriptor table, and the last operand is 65 at both calls. The record read 65 as DXGI's number, A8_UNORM. The fork's dxil-spirv was taught the byte at the byte offset as an integer in the first value, inferred from the use ("not written anywhere").
+- **Its calls in the 52** (in memory, numbers and names only, "door/build.cmd typed"): 2 calls in 1 shader (38,248 bytes, groups of 1,024, the note without the lane option, so 64 lanes). It is declared as %dx.types.ResRet.i32 (i32, %dx.types.Handle, i32, i32). The operands are the operation 138, the view u0 (createHandle of the UAV range 0; after module_head_fxd a writable raw buffer, {4107, 0}), an offset and the format 65. The offsets are worked out of the thread and group numbers, the root constants and multiples of 3 and 9. Each result is read by one extractvalue of its first value; nothing reads its other values or its status. One first value is combined with or and stored. The other is read by its low four bits, by shifts of 2 and 4, by its two low bits, and by bit 7 (13 times).
+- **What 65 says** (AMD's public LLVM backend, SIDefines.h, read for this step): in GCN's buffer format numbers the data format sits in bits 0-3 and the number format in bits 4-6 (DFMT_8 = 1, NFMT_UINT = 4, NFMT_SHIFT = 4). So 65 is data format 8 with number format UINT: one byte as an unsigned integer, which is how the shader uses it. In RDNA's unified numbers 65 is 16_16_16_16_UNORM (GFX10) or no format (GFX11). As DXGI's number it is A8_UNORM, a fraction in the fourth value. The use fits neither. This replaces the reading of 2026-11-27; what the fork's translation does was already the same.
+- **Microsoft's form** (its compiler, a reference at shader models 6.5 and 6.6 that reads a byte from a RWByteAddressBuffer): and -4 of the offset; rawBufferLoad (139) with mask 1 and alignment 4; extractvalue 0; shl 3 and and 24 of the offset; lshr; and 255. Its shader flag for raw buffers (16) comes with the resource, not with the load.
+- **Built** (door/, on the PC):
+  - xbox_typed_fxd, run after xbox_memory_fxd. It writes the typed load in that form, on the view the program hands it. The call's result keeps its name for rawBufferLoad's DXIL ResRet, and the extractvalue lines that read its first value read the byte; no unnamed value is added or taken out. Out of the view the load gives 0, as AMD's does. Not yet: other formats and operation numbers, and results read otherwise. rawBufferLoad needs shader model 6.2 (module_head_fxd writes 6.6).
+  - fxd_text tells the module's shader model (xbox_memory_fxd's own test moved there).
+  - builder_check reads the typed load's calls ("door/build.cmd typed").
+- **Checked outside the game** (door/tests/typed_check.cpp, "door/build.cmd typedcheck"):
+  1. A buffer of 8 KB on the card holds bytes. The view the module reads is a raw view of 4 KB from its byte 1,024 on (u0, through a descriptor table, as the builder's shader takes it), so that what lies before and after the view is not zero. A module calls the typed load in the program's form (operation 138, format 65, unnamed values, the program's head), 3 calls, and reads first values 4 times (one result twice). Written, it is valid and signed.
+  2. Windows' own Direct3D 12 with the Agility SDK's runtime 621 ran it over 4,160 threads.
+  3. Every word against AMD's definition of the format 65: 0 of 33,280 different. That covers every byte of the view at each of the four places in its dword, the offsets 3t + 1 and 9t + 5 (the shapes of the shader's offsets), the low four bits and bit 7, and loads past the view's end (64, 2,795 and 3,705 of them), which give 0.
+  4. The checks of llvm.copysign.fxd, module_head_fxd, xbox_arithmetic_fxd, xbox_lane_fxd and xbox_memory_fxd hold as before.
+- **The ray-tracing builder's 52 shaders** (in memory, "door/build.cmd builder"; nothing of the program written or printed):
+  - Both calls are written and their declaration is taken out; with it goes the validator's "uses resource in function signature". The 2 first values read the byte.
+  - **All 52 are valid** (before this step: 51), 42 of them with 32 lanes and 10 with 64, all at shader model 6.6.
+- **What is left for the door in the 52:** nothing. Every "xbox." call in them is written in DXIL's own form.
 - No port start; no driver failure.
