@@ -50,6 +50,11 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   as before, about 126 s in, with the same driver reports: Windows' 2-second limit is not what ends the start. The
   setting stays as long as ExCorvus keeps it. Next in the start's order: the same row of SEQUENCE.md, the lists'
   numbers of device slot 73.
+- **Device slot 73's lists, read** (ExCorvus: "yes"; entry "device slot 73, the lists' numbers, read"): the list type
+  (the first number) is applied; the other three numbers (2 or 6, 1, 0) have no place in Windows' list creation and
+  no public name, the title's own fixed values like the creation block. The five frame lists ask for the console's own
+  list interface; what the program calls on them is answered. Whether the three numbers count as the driver's
+  business is ExCorvus's to say. Next in the same row: the step between two places of a heap of type 4.
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11217,3 +11222,13 @@ Read on the port's copy of the program, read-only (measure/pe_image.py); Microso
 - **Done:** ExCorvus set TdrDelay to 60 seconds and restarted Windows; the agent checked the value and the restart before the start. Nothing in the port changed: the weave still makes the lanes without flags. Taking the value out again gives back Windows' 2 seconds.
 - **Seen** (the agent's screenshots): black at about 30 s and 55 s; a loading picture at about 90 s; at about 120 s the desktop, the program ended.
 - **What the start says:** with Windows' limit at 60 seconds instead of 2, the start ended about as far in as before (01:33: about 144 s), not a minute later, with the same reports. Work that only needed more than 2 seconds, up to a minute, would now have finished, so Windows' 2-second limit is not what ends the start. Not established: what the card was doing in the minute before the reports. On the port's path the two lanes' "no GPU timeout" has no answer for those two queues alone; Windows' 60 seconds for the whole machine is the nearest one, and it stays as long as ExCorvus keeps it.
+
+## 2026-12-04 - device slot 73, the lists' numbers, read: the list type is applied; the other three numbers have no place in Windows' list creation and no public name (read, no build; ExCorvus: "yes")
+
+Read in the record (workbench/refusals/refusal-reports/V73.md and the entries it names), in the weave's code and in the log of 01:33; the program was not read again, the record has it. Nothing was built; nothing in the port changed.
+
+- **The call:** device slot 73 makes a command list from the device, a description of four numbers (16 bytes), the allocator, the starting pipeline (0), an interface identifier and a place for the list. Its first six calls, the same in every start: {0, 2, 1, 0} and four times {2, 2, 1, 0} for the five frame lists (fn 0x2478440; the descriptions stand in the program's read-only data), then {0, 6, 1, 0} for the first of the lists the program's threads record into (fn 0x17f6cf0 builds {kind, 6, 1, 0}).
+- **What the weave answers:** a PC command list of the type the first number names (0 direct, 2 compute), on the PC allocator, with node mask 0 (weave/d3d12_xs.cpp, w_device_slot73). The other three numbers are dropped, without a line in the log since 2026-12-03 19:54.
+- **Windows' twin:** ID3D12Device::CreateCommandList takes a node mask, the type, the allocator, the starting pipeline, the identifier and the place; CreateCommandList1 a node mask, the type and flags, of which only "none" is public. Neither has a description block or a place for a second or third number. Microsoft has no public name for the second number (2 for the frame lists, 6 for the threads' lists) or the third (1 in all six). The fourth is 0 in all six; as in the queues' descriptions it may be the card mask, which changes nothing on a PC with one card; not established.
+- **The frame lists' interface:** the five frame lists ask for the interface c3827890-4024-474c-98cf-645b51dc4874, which is not a public PC identifier; the threads' lists ask for the public ID3D12GraphicsCommandList. The weave does not read the identifier: every list gets the weave's list, which serves the console list's methods as well as the public ones. What the program calls on a frame list is answered: list slots 132 and 131 name the list's own memory (log of 01:33, lines 101-108: 7 MiB for the direct list, 1 MiB for each compute list), taken and kept while the PC list keeps the driver's own memory (READ-FIRST sections 1 and 3); then Close, and the submit.
+- **What the reading says:** the lists are made, of the type asked, and every call the program makes on them is answered. The three numbers are like the creation block: the title's own fixed values, with no place on the PC. Whether they count as the driver's business, as the creation block does, is ExCorvus's to say.
