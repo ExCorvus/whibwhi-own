@@ -18,6 +18,7 @@
 #include "module_head_fxd.hpp"
 #include "xbox_arithmetic_fxd.hpp"
 #include "xbox_lane_fxd.hpp"
+#include "xbox_memory_fxd.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -659,6 +660,105 @@ bool names_value(const std::string &line, const std::string &name)
     return false;
 }
 
+// The twelve functions for memory by GPU address ("build.cmd memory").
+const char *const kMemory[] = {"xbox.global_load_dword_with_cache",   "xbox.global_load_dwordx2_with_cache",
+                               "xbox.global_load_dwordx3_with_cache", "xbox.global_load_dwordx4_with_cache",
+                               "xbox.s_load_dword_with_cache",        "xbox.global_store_dword_with_cache",
+                               "xbox.global_store_dwordx3_with_cache", "xbox.global_store_dwordx4_with_cache",
+                               "xbox.global_atomic_add",              "xbox.global_atomic_sub",
+                               "xbox.global_atomic_fmin",             "xbox.global_atomic_fmax"};
+
+// The parts of an instruction's operand list split at the commas of its own level.
+std::vector<std::string> pieces_of(const std::string &text)
+{
+    std::vector<std::string> pieces;
+    std::string current;
+    int depth = 0;
+    for (const char c : text)
+    {
+        if (c == '(' || c == '{' || c == '[' || c == '<')
+            depth++;
+        if (c == ')' || c == '}' || c == ']' || c == '>')
+            depth--;
+        if (c == ',' && depth == 0)
+        {
+            pieces.push_back(current);
+            current.clear();
+            continue;
+        }
+        current += c;
+    }
+    pieces.push_back(current);
+    for (std::string &piece : pieces)
+    {
+        const size_t first = piece.find_first_not_of(' ');
+        const size_t last = piece.find_last_not_of(' ');
+        piece = first == std::string::npos ? std::string() : piece.substr(first, last - first + 1);
+    }
+    return pieces;
+}
+
+// What a value is made of, as operation names (constants K, a row of a constant buffer cb[row]), `depth` steps back.
+std::string expression_of(const std::vector<std::string> &lines, const std::map<std::string, size_t> &defined_at,
+                          const std::string &value, int depth)
+{
+    if (value.empty() || value[0] != '%')
+        return "K";
+    const auto definition = defined_at.find(value);
+    if (definition == defined_at.end())
+        return "(argument)";
+    const std::string &line = lines[definition->second];
+    const std::string operation = operation_of(line);
+    if (operation.rfind("call @", 0) == 0)
+    {
+        if (operation.find("@dx.op.cbufferLoadLegacy") != std::string::npos)
+        {
+            const std::string call = line.substr(0, line.find("  ;"));
+            const size_t close = call.rfind(')');
+            const size_t comma = call.rfind(',', close);
+            const std::string row = call.substr(comma + 2, close - comma - 2);
+            return "cb[" + (row.empty() || row[0] == '%' ? std::string("v") : row) + "]";
+        }
+        return operation.substr(5);
+    }
+    if (operation == "phi" || operation == "load" || operation == "alloca" || operation == "getelementptr" ||
+        depth <= 0)
+        return depth <= 0 ? operation + "(..)" : operation;
+    const size_t equals = line.find(" = ");
+    size_t at = line.find(operation, equals) + operation.size() + 1;
+    std::string rest = at < line.size() ? line.substr(at) : std::string();
+    const size_t comment = rest.find(';');
+    if (comment != std::string::npos)
+        rest = rest.substr(0, comment);
+    std::vector<std::string> children;
+    std::string suffix;
+    if (operation == "zext" || operation == "sext" || operation == "trunc" || operation == "bitcast" ||
+        operation == "ptrtoint" || operation == "inttoptr")
+    {
+        const size_t space = rest.find(' ');
+        const size_t to = rest.find(" to ");
+        children.push_back(rest.substr(space + 1, to - space - 1));
+    }
+    else
+    {
+        const std::vector<std::string> pieces = pieces_of(rest);
+        if (operation == "extractvalue" && pieces.size() == 2)
+        {
+            children.push_back(pieces[0].substr(pieces[0].rfind(' ') + 1));
+            suffix = "#" + pieces[1];
+        }
+        else
+        {
+            for (const std::string &piece : pieces)
+                children.push_back(piece.substr(piece.rfind(' ') + 1));
+        }
+    }
+    std::string text = operation + suffix + "(";
+    for (size_t c = 0; c < children.size(); ++c)
+        text += (c ? ", " : "") + expression_of(lines, defined_at, children[c], depth - 1);
+    return text + ")";
+}
+
 // The shape of a call line: every value name written %v and every number K, so that only its form shows.
 std::string shape_of(const std::string &line)
 {
@@ -790,6 +890,100 @@ std::string list_line(const std::string &text)
     for (const auto &c : called)
         line += " " + c.first + " " + std::to_string(c.second);
     return line;
+}
+
+struct MemoryTally
+{
+    std::map<std::string, unsigned> calls;            // name -> calls
+    std::map<std::string, std::set<std::string>> ops; // name -> the values of its first operand
+    std::map<std::string, unsigned> constants;        // "name operand k: value" -> calls (after the address)
+    std::map<std::string, unsigned> addresses;        // "name: the address made of ..." -> calls
+    std::map<std::string, unsigned> values;           // "name: the value made of ..." (stores, atomics) -> calls
+    std::map<std::string, unsigned> taken_by;         // "name's result: operation" -> times
+    std::map<std::string, unsigned> resources;        // the shader's resources and which functions -> shaders
+};
+
+void read_memory_forms(const std::string &text, MemoryTally &tally)
+{
+    std::vector<std::string> lines;
+    for (size_t start = 0; start < text.size();)
+    {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos)
+            end = text.size();
+        lines.push_back(text.substr(start, end - start));
+        start = end + 1;
+    }
+    std::map<std::string, size_t> defined_at;
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        if (lines[i].rfind("  %", 0) == 0)
+        {
+            const size_t equals = lines[i].find(" = ");
+            if (equals != std::string::npos)
+                defined_at[lines[i].substr(2, equals - 2)] = i;
+        }
+    }
+    std::set<std::string> used;
+    for (size_t i = 0; i < lines.size(); ++i)
+    {
+        const std::string &line = lines[i];
+        const size_t at = line.find("@xbox.");
+        if (at == std::string::npos || line.rfind("declare ", 0) == 0)
+            continue;
+        const size_t open = line.find('(', at);
+        const std::string name = line.substr(at + 1, open - at - 1);
+        bool memory = false;
+        for (const char *known : kMemory)
+            memory = memory || name == known;
+        if (!memory)
+            continue;
+        used.insert(name.substr(5));
+        tally.calls[name]++;
+        const std::vector<std::string> arguments = arguments_at(line, open);
+        for (size_t a = 0; a < arguments.size(); ++a)
+        {
+            std::string type, value;
+            type_and_value(arguments[a], type, value);
+            if (a == 0)
+            {
+                tally.ops[name].insert(value);
+                continue;
+            }
+            if (a == 1)
+            {
+                tally.addresses[name + ": " + type + " " + expression_of(lines, defined_at, value, 7)]++;
+                continue;
+            }
+            const bool is_value = (name.find("store") != std::string::npos && a == 2) ||
+                                  (name.find("atomic") != std::string::npos && a == 2);
+            if (is_value)
+                tally.values[name + ": " + type + " " + expression_of(lines, defined_at, value, 2)]++;
+            else
+                tally.constants[name + " operand " + std::to_string(a) + " (" + type + "): " +
+                                (value.empty() || value[0] != '%' ? value : std::string("a value"))]++;
+        }
+        const size_t equals = line.find(" = ");
+        if (equals != std::string::npos)
+        {
+            const std::string result = line.substr(line.find('%'), equals - line.find('%'));
+            for (size_t u = 0; u < lines.size(); ++u)
+            {
+                if (u != i && lines[u].rfind("  ", 0) == 0 && names_value(lines[u], result))
+                    tally.taken_by[name + "'s result: " + operation_of(lines[u])]++;
+            }
+        }
+    }
+    if (!used.empty())
+    {
+        std::string names;
+        for (const std::string &n : used)
+            names += (names.empty() ? "" : ", ") + n;
+        const std::string listed = list_line(text);
+        const size_t resources = listed.find("resources ");
+        const std::string counts = resources == std::string::npos ? "?" : listed.substr(resources + 10, 7);
+        tally.resources["resources " + counts + " (SRVs/UAVs/CBVs/samplers): " + names]++;
+    }
 }
 
 void read_xbox_forms(const std::string &text, XboxTally &tally, bool lanes = false)
@@ -988,7 +1182,9 @@ int main(int argc, char **argv)
     const bool note_only = argc > 1 && std::string(argv[1]) == "--note";
     const bool lanes_only = argc > 1 && std::string(argv[1]) == "--lanes";
     const bool list_only = argc > 1 && std::string(argv[1]) == "--list";
-    const bool xbox_only = argc > 1 && (std::string(argv[1]) == "--xbox" || lanes_only || list_only);
+    const bool memory_only = argc > 1 && std::string(argv[1]) == "--memory";
+    const bool xbox_only =
+        argc > 1 && (std::string(argv[1]) == "--xbox" || lanes_only || list_only || memory_only);
     const int library_arg = note_only || xbox_only ? 2 : 1;
     const std::string library = argc > library_arg ? argv[library_arg] : "C:\\whiwhi-alpha\\game\\XboxBvhBuilder.dll";
     std::vector<uint8_t> bytes;
@@ -1014,6 +1210,45 @@ int main(int argc, char **argv)
     Microsoft tools;
     if (!load_microsoft(tools))
         return 3;
+
+    if (memory_only)
+    {
+        MemoryTally memory;
+        for (const Container &container : containers)
+        {
+            IDxcBlob *original = blob_of(tools, bytes.data() + container.offset, container.size);
+            std::string text = disassemble(tools, original);
+            release(original);
+            read_memory_forms(text, memory);
+            std::fill(text.begin(), text.end(), '\0');
+            text.clear();
+        }
+        std::printf("the calls of the twelve functions for memory by address, and the values of their first operand:\n");
+        for (const auto &row : memory.calls)
+        {
+            std::string ops;
+            for (const std::string &op : memory.ops[row.first])
+                ops += (ops.empty() ? "" : ", ") + op;
+            std::printf("   %4u: %s (%s)\n", row.second, row.first.c_str(), ops.c_str());
+        }
+        std::printf("their operands after the address and the value:\n");
+        for (const auto &row : memory.constants)
+            std::printf("   %4u: %s\n", row.second, row.first.c_str());
+        std::printf("what their addresses are made of (operation names; K a constant, cb[n] row n of a constant "
+                    "buffer):\n");
+        for (const auto &row : memory.addresses)
+            std::printf("   %4u: %s\n", row.second, row.first.c_str());
+        std::printf("what the values stored and the atomics' values are made of:\n");
+        for (const auto &row : memory.values)
+            std::printf("   %4u: %s\n", row.second, row.first.c_str());
+        std::printf("what takes their results:\n");
+        for (const auto &row : memory.taken_by)
+            std::printf("   %4u: %s\n", row.second, row.first.c_str());
+        std::printf("the shaders with them: their resources and the functions:\n");
+        for (const auto &row : memory.resources)
+            std::printf("   %3u shader(s): %s\n", row.second, row.first.c_str());
+        return 0;
+    }
 
     if (list_only)
     {
@@ -1188,6 +1423,12 @@ int main(int argc, char **argv)
     std::map<std::string, unsigned> lane_written, lane_not_yet, lane_words;
     unsigned with_lanes = 0, ballot_reads = 0, lane_pairs_read = 0, lane_pairs_extracted = 0, lane_lines_removed = 0;
     unsigned lane_declarations = 0, lane_wave_flags = 0, lane_int64_flags = 0;
+    std::map<std::string, unsigned> memory_written, memory_not_yet, memory_words;
+    unsigned with_memory = 0, results_read = 0, values_read = 0, values_extracted = 0, value_lines_removed = 0;
+    unsigned memory_declarations = 0, heap_flags = 0, memory_int64_flags = 0;
+    // For Microsoft's validator only: a window at the base address 0 with its views from the heap's place 0 (the
+    // weave says the real ones when it makes a pipeline).
+    const door::MemoryWindow window;
     std::map<std::string, unsigned> not_disassembled;
 
     for (const Container &container : containers)
@@ -1272,6 +1513,26 @@ int main(int argc, char **argv)
             start = end == std::string::npos ? lane.not_yet_words.size() : end + 1;
         }
 
+        const door::MemoryFxd memory = door::xbox_memory_fxd(text, window);
+        with_memory += memory.written.empty() && memory.not_yet.empty() ? 0 : 1;
+        for (const auto &n : memory.written)
+            memory_written[n.first] += n.second;
+        for (const auto &n : memory.not_yet)
+            memory_not_yet[n.first] += n.second;
+        results_read += memory.results_read;
+        values_read += memory.values_read;
+        values_extracted += memory.values_extracted;
+        value_lines_removed += memory.value_lines_removed;
+        memory_declarations += memory.declarations_removed;
+        heap_flags += memory.heap_flag_added ? 1 : 0;
+        memory_int64_flags += memory.int64_flag_added ? 1 : 0;
+        for (size_t start = 0; start < memory.not_yet_words.size();)
+        {
+            const size_t end = memory.not_yet_words.find('\n', start);
+            memory_words[memory.not_yet_words.substr(start, end - start)]++;
+            start = end == std::string::npos ? memory.not_yet_words.size() : end + 1;
+        }
+
         IDxcBlob *container_written = assemble(tools, text, words);
         std::fill(text.begin(), text.end(), '\0');
         text.clear();
@@ -1326,6 +1587,17 @@ int main(int argc, char **argv)
     for (const auto &n : lane_not_yet)
         std::printf("   %4u call(s) of %s not written yet\n", n.second, n.first.c_str());
     for (const auto &words : lane_words)
+        std::printf("   not written yet, in %u shader(s): %s\n", words.second, words.first.c_str());
+    std::printf("   xbox_memory_fxd, in %u shader(s): load results read %u; stored values read %u, with extractvalue %u; "
+                "value lines taken out %u; declarations taken out %u; the heap flag added in %u, the 64-bit "
+                "operations flag in %u\n",
+                with_memory, results_read, values_read, values_extracted, value_lines_removed, memory_declarations,
+                heap_flags, memory_int64_flags);
+    for (const auto &n : memory_written)
+        std::printf("   %4u call(s) of %s written with DXIL's own raw buffer operations\n", n.second, n.first.c_str());
+    for (const auto &n : memory_not_yet)
+        std::printf("   %4u call(s) of %s not written yet\n", n.second, n.first.c_str());
+    for (const auto &words : memory_words)
         std::printf("   not written yet, in %u shader(s): %s\n", words.second, words.first.c_str());
     std::printf("4. Microsoft's assembler made a container of %u of %u texts\n", assembled, disassembled);
     print_tally("   its messages where it made none, by kind:", not_assembled);

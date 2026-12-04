@@ -14,7 +14,8 @@ namespace door
 {
 namespace
 {
-using fxd_text::is_digit;
+using fxd_text::Call;
+using fxd_text::integer_of;
 using fxd_text::made_by;
 using fxd_text::names_value;
 using fxd_text::PairRead;
@@ -76,114 +77,6 @@ std::string form_words(const Form &form)
     return words + ")";
 }
 
-// A call line, read: "<result> = [tail |notail ]call <type> @<name>(<operands>)[ #N][, !kind !N ...][ ; ...]".
-struct Call
-{
-    std::string indent;
-    std::string result;
-    std::string type;
-    std::string name;
-    std::vector<std::pair<std::string, std::string>> operands; // type, value
-    std::string attachments;                                    // the metadata it carries (", !dx.precise !12")
-};
-
-// An operand "T V" as its type and value; a type in braces is kept whole.
-bool type_and_value(const std::string &operand, std::string &type, std::string &value)
-{
-    size_t end = 0;
-    if (!operand.empty() && operand[0] == '{')
-    {
-        int depth = 0;
-        for (; end < operand.size(); ++end)
-        {
-            if (operand[end] == '{')
-                depth++;
-            if (operand[end] == '}' && --depth == 0)
-            {
-                ++end;
-                break;
-            }
-        }
-        if (depth != 0)
-            return false;
-    }
-    else
-    {
-        end = operand.find(' ');
-        if (end == std::string::npos)
-            return false;
-    }
-    if (end >= operand.size() || operand[end] != ' ')
-        return false;
-    type = operand.substr(0, end);
-    value = operand.substr(end + 1);
-    return !value.empty();
-}
-
-bool parse_call(const std::string &line, Call &call)
-{
-    const size_t first = line.find_first_not_of(' ');
-    if (first == std::string::npos || line[first] != '%')
-        return false;
-    const size_t equals = line.find(" = ", first);
-    if (equals == std::string::npos)
-        return false;
-    call.indent = line.substr(0, first);
-    call.result = line.substr(first, equals - first);
-    size_t at = equals + 3;
-    if (line.compare(at, 5, "tail ") == 0)
-        at += 5;
-    else if (line.compare(at, 7, "notail ") == 0)
-        at += 7;
-    if (line.compare(at, 5, "call ") != 0)
-        return false;
-    at += 5;
-    const size_t callee = line.find(" @", at);
-    if (callee == std::string::npos)
-        return false;
-    call.type = line.substr(at, callee - at);
-    const size_t open = line.find('(', callee);
-    if (open == std::string::npos)
-        return false;
-    call.name = line.substr(callee + 2, open - callee - 2);
-    call.operands.clear();
-    int depth = 0;
-    size_t start = open + 1;
-    size_t close = std::string::npos;
-    for (size_t i = open; i < line.size() && close == std::string::npos; ++i)
-    {
-        const char c = line[i];
-        if (c == '(' || c == '{' || c == '<' || c == '[')
-            depth++;
-        else if ((c == ')' || c == '}' || c == '>' || c == ']') && --depth == 0)
-            close = i;
-        if ((c == ',' && depth == 1) || close == i)
-        {
-            std::string piece = line.substr(start, i - start);
-            const size_t a = piece.find_first_not_of(' ');
-            const size_t b = piece.find_last_not_of(' ');
-            piece = a == std::string::npos ? std::string() : piece.substr(a, b - a + 1);
-            if (!piece.empty())
-            {
-                std::pair<std::string, std::string> operand;
-                if (!type_and_value(piece, operand.first, operand.second))
-                    return false;
-                call.operands.push_back(operand);
-            }
-            start = i + 1;
-        }
-    }
-    if (close == std::string::npos)
-        return false;
-    static const std::regex rest(std::string(R"(^(?: #[0-9]+)?)") + fxd_text::kAttachments + R"(\s*(;.*)?$)");
-    std::smatch match;
-    const std::string after = line.substr(close + 1);
-    if (!std::regex_match(after, match, rest))
-        return false;
-    call.attachments = match[1].str();
-    return true;
-}
-
 // Whether a call has the form: its number of the operation, the type it gives and the types of its operands.
 bool has_form(const Call &call, const Form &form)
 {
@@ -195,21 +88,6 @@ bool has_form(const Call &call, const Form &form)
     if (form.a && call.operands[1].first != form.a)
         return false;
     return !form.b || call.operands[2].first == form.b;
-}
-
-// A constant integer as LLVM's text writes it.
-bool integer_of(const std::string &value, long long &number)
-{
-    const size_t digits = !value.empty() && value[0] == '-' ? 1 : 0;
-    if (digits >= value.size() || value.size() > 19)
-        return false;
-    for (size_t k = digits; k < value.size(); ++k)
-    {
-        if (!is_digit(value[k]))
-            return false;
-    }
-    number = std::stoll(value);
-    return true;
 }
 
 // What one function's writing gives, kept apart until the function holds together.
@@ -244,7 +122,8 @@ bool write_function(std::vector<std::string> &body, const std::string &module_te
         if (!form)
             continue;
         Call call;
-        if (!parse_call(line, call) || call.name != name || !has_form(call, *form))
+        if (!fxd_text::parse_call(line, call) || call.result.empty() || call.name != name ||
+            !has_form(call, *form))
         {
             w.not_yet[name]++;
             w.words.insert(form_words(*form));

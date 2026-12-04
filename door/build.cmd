@@ -36,7 +36,9 @@ cl %FLAGS% "%~dp0fxd_text.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_
 if errorlevel 1 exit /b 1
 cl %FLAGS% "%~dp0fxd_text.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_fxd.cpp" "%~dp0xbox_lane_fxd.cpp" "%~dp0tests\lane_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\lane_check.exe" ole32.lib
 if errorlevel 1 exit /b 1
-cl %FLAGS% "%~dp0fxd_text.cpp" "%~dp0llvm_copysign_fxd.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_fxd.cpp" "%~dp0xbox_lane_fxd.cpp" "%~dp0tests\builder_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\builder_check.exe" ole32.lib
+cl %FLAGS% "%~dp0fxd_text.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_fxd.cpp" "%~dp0xbox_lane_fxd.cpp" "%~dp0xbox_memory_fxd.cpp" "%~dp0tests\memory_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\memory_check.exe" ole32.lib
+if errorlevel 1 exit /b 1
+cl %FLAGS% "%~dp0fxd_text.cpp" "%~dp0llvm_copysign_fxd.cpp" "%~dp0module_head_fxd.cpp" "%~dp0xbox_arithmetic_fxd.cpp" "%~dp0xbox_lane_fxd.cpp" "%~dp0xbox_memory_fxd.cpp" "%~dp0tests\builder_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\builder_check.exe" ole32.lib
 if errorlevel 1 exit /b 1
 if /i "%~1"=="builder" (
     "%OUT%\builder_check.exe"
@@ -44,6 +46,8 @@ if /i "%~1"=="builder" (
     "%OUT%\head_check.exe"
 ) else if /i "%~1"=="arith" (
     "%OUT%\arith_check.exe"
+) else if /i "%~1"=="memcheck" (
+    "%OUT%\memory_check.exe"
 ) else if /i "%~1"=="lanecheck" (
     "%OUT%\lane_check.exe"
 ) else if /i "%~1"=="note" (
@@ -54,6 +58,8 @@ if /i "%~1"=="builder" (
     "%OUT%\builder_check.exe" --lanes
 ) else if /i "%~1"=="list" (
     "%OUT%\builder_check.exe" --list
+) else if /i "%~1"=="memory" (
+    "%OUT%\builder_check.exe" --memory
 ) else if /i "%~1"=="only" (
     rem built, nothing run
 ) else (

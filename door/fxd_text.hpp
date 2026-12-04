@@ -55,6 +55,23 @@ const std::regex &extract_pattern();
 // The two elements of a constant pair ("{ i32 5, i32 7 }", zeroinitializer, undef).
 bool constant_elements(const std::string &pair, const std::string &type, std::string elements[2]);
 
+// A call line, read: "[<result> = ][tail |notail ]call <type> @<name>(<operands>)[ #N][, !kind !N ...][ ; ...]".
+// A call that gives nothing (void) has no result.
+struct Call
+{
+    std::string indent;
+    std::string result;
+    std::string type;
+    std::string name;
+    std::vector<std::pair<std::string, std::string>> operands; // type, value
+    std::string attachments;                                    // the metadata it carries (", !dx.precise !12")
+};
+bool parse_call(const std::string &line, Call &call);
+// An operand "T V" as its type and value; a type in braces is kept whole.
+bool type_and_value(const std::string &operand, std::string &type, std::string &value);
+// A constant integer as LLVM's text writes it.
+bool integer_of(const std::string &value, long long &number);
+
 // How a pair operand is read.
 struct PairRead
 {
@@ -94,6 +111,7 @@ std::string joined(const std::vector<std::string> &operands);
 // `added` holds the bits that were not set before. False when the entry has another shape.
 constexpr uint64_t kWaveOpsFlag = 1ull << 19;
 constexpr uint64_t kInt64OpsFlag = 1ull << 20;
+constexpr uint64_t kHeapIndexingFlag = 1ull << 30; // resources taken from the descriptor heap by their place
 bool set_shader_flags(std::vector<std::string> &lines, uint64_t bits, uint64_t &added);
 
 // The module's lines with the declarations of the functions `names` that no call is left of taken out, with the

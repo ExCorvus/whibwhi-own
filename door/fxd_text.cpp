@@ -159,6 +159,121 @@ bool constant_elements(const std::string &pair, const std::string &type, std::st
     return true;
 }
 
+bool type_and_value(const std::string &operand, std::string &type, std::string &value)
+{
+    size_t end = 0;
+    if (!operand.empty() && operand[0] == '{')
+    {
+        int depth = 0;
+        for (; end < operand.size(); ++end)
+        {
+            if (operand[end] == '{')
+                depth++;
+            if (operand[end] == '}' && --depth == 0)
+            {
+                ++end;
+                break;
+            }
+        }
+        if (depth != 0)
+            return false;
+    }
+    else
+    {
+        end = operand.find(' ');
+        if (end == std::string::npos)
+            return false;
+    }
+    if (end >= operand.size() || operand[end] != ' ')
+        return false;
+    type = operand.substr(0, end);
+    value = operand.substr(end + 1);
+    return !value.empty();
+}
+
+bool parse_call(const std::string &line, Call &call)
+{
+    const size_t first = line.find_first_not_of(' ');
+    if (first == std::string::npos)
+        return false;
+    call.indent = line.substr(0, first);
+    size_t at = first;
+    call.result.clear();
+    if (line[first] == '%')
+    {
+        const size_t equals = line.find(" = ", first);
+        if (equals == std::string::npos)
+            return false;
+        call.result = line.substr(first, equals - first);
+        at = equals + 3;
+    }
+    if (line.compare(at, 5, "tail ") == 0)
+        at += 5;
+    else if (line.compare(at, 7, "notail ") == 0)
+        at += 7;
+    if (line.compare(at, 5, "call ") != 0)
+        return false;
+    at += 5;
+    const size_t callee = line.find(" @", at);
+    if (callee == std::string::npos)
+        return false;
+    call.type = line.substr(at, callee - at);
+    const size_t open = line.find('(', callee);
+    if (open == std::string::npos)
+        return false;
+    call.name = line.substr(callee + 2, open - callee - 2);
+    call.operands.clear();
+    int depth = 0;
+    size_t start = open + 1;
+    size_t close = std::string::npos;
+    for (size_t i = open; i < line.size() && close == std::string::npos; ++i)
+    {
+        const char c = line[i];
+        if (c == '(' || c == '{' || c == '<' || c == '[')
+            depth++;
+        else if ((c == ')' || c == '}' || c == '>' || c == ']') && --depth == 0)
+            close = i;
+        if ((c == ',' && depth == 1) || close == i)
+        {
+            std::string piece = line.substr(start, i - start);
+            const size_t a = piece.find_first_not_of(' ');
+            const size_t b = piece.find_last_not_of(' ');
+            piece = a == std::string::npos ? std::string() : piece.substr(a, b - a + 1);
+            if (!piece.empty())
+            {
+                std::pair<std::string, std::string> operand;
+                if (!type_and_value(piece, operand.first, operand.second))
+                    return false;
+                call.operands.push_back(operand);
+            }
+            start = i + 1;
+        }
+    }
+    if (close == std::string::npos)
+        return false;
+    static const std::regex rest(std::string(R"(^(?: #[0-9]+)?)") + kAttachments + R"(\s*(;.*)?$)");
+    std::smatch match;
+    const std::string after = line.substr(close + 1);
+    if (!std::regex_match(after, match, rest))
+        return false;
+    call.attachments = match[1].str();
+    return true;
+}
+
+bool integer_of(const std::string &value, long long &number)
+{
+    const size_t digits = !value.empty() && value[0] == '-' ? 1 : 0;
+    if (digits >= value.size() || value.size() > 19)
+        return false;
+    for (size_t k = digits; k < value.size(); ++k)
+    {
+        if (!is_digit(value[k]))
+            return false;
+    }
+    number = std::stoll(value);
+    return true;
+}
+
 bool read_pair(const std::vector<std::string> &body, const std::map<std::string, size_t> &made_at,
                const std::string &pair, const std::string &type, const std::string &indent, const std::string &base,
                PairRead &read)

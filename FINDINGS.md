@@ -76,13 +76,15 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   seconds. First pieces done, each checked on Windows' own Direct3D 12: llvm.copysign.fxd (entry
   "llvm.copysign.fxd"), module_head_fxd, the head of the program's shaders in Windows' form (entry
   "module_head_fxd"), xbox_arithmetic_fxd, the eleven arithmetic "xbox." functions (entry "xbox_arithmetic_fxd"),
-  and xbox_lane_fxd, the nine lane functions, with one lane count for every shader: 32 where its note asks for it,
-  the vendor's form where it asks for none (AMD's 64 by default, NVIDIA's 32 with the file lanes-nvidia; entry
-  "xbox_lane_fxd"). The road needs no SPIR-V: Microsoft's assembler makes the container from the door's text, and
-  its validator signs it. AMD's shader compiler needs llvm.ident in every module. Of the program's own DXIL (the
-  ray-tracing builder's 52 shaders), 22 now pass Microsoft's validator, all at shader model 6.6, 13 of them with 32
-  lanes and 9 with 64; what is left for the door there is the 13 functions named "xbox." for memory by address and
-  the typed load, and two form rules (entry "xbox_lane_fxd").
+  xbox_lane_fxd, the nine lane functions, with one lane count for every shader: 32 where its note asks for it, the
+  vendor's form where it asks for none (AMD's 64 by default, NVIDIA's 32 with the file lanes-nvidia; entry
+  "xbox_lane_fxd"), and xbox_memory_fxd, the twelve functions for memory by GPU address, through raw views of the
+  program's memory taken from the descriptor heap (entry "xbox_memory_fxd"). The road needs no SPIR-V: Microsoft's
+  assembler makes the container from the door's text, and its validator signs it. AMD's shader compiler needs
+  llvm.ident in every module. Of the program's own DXIL (the ray-tracing builder's 52 shaders), 51 now pass
+  Microsoft's validator, all at shader model 6.6, 42 of them with 32 lanes and 9 with 64; what is left for the door
+  there is the typed load (xbox.TypedLoad.i32, 1 shader). For the window over the program's memory the weave gives
+  the views and says their base and first place when it makes a pipeline (road step 4).
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11498,4 +11500,28 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - Microsoft's validator names none of the nine and nothing new. "ExtractValue should only be used on dxil struct types" now comes 958 times in 13 shaders (before: 1,086 in 15).
   - **22 of the 52 are valid** (before this step: 13), 13 of them with 32 lanes and 9 with 64.
 - **What is left for the door in the 52:** the 13 functions for memory by GPU address (12) and the typed load, and the two form rules: extractvalue of pairs not of DXIL's own types (958 in 13 shaders) and the 21 instructions of other types (2 shaders).
+- No port start; no driver failure.
+
+## 2026-12-04 - xbox_memory_fxd: the program's twelve functions for memory by GPU address in DXIL's own raw buffer operations, through views of the program's memory taken from the descriptor heap; 51 of the ray-tracing builder's 52 shaders pass Microsoft's validator (built, checked outside the game and in memory; ExCorvus: "Yes, write them")
+
+- **ExCorvus:** "Yes, write them" (to: should the door write the 12 memory functions next, reads, writes and atomics by GPU address).
+- **Read in our own project first:** the road of 2026-12-04 (entry "the port moves onto Windows' own Direct3D 12 with Microsoft's Agility SDK"), step 2: "memory by address through raw views of the program's memory taken from the descriptor heap", and "a raw view is addressed with a 32-bit offset, so the program's memory is reached through several views". The fork's dxil-spirv reads the twelve as loads and stores of 1 to 4 dwords at a GPU virtual address and atomics that give back the value before, and does not read their two last operands. The builder's own root signature (entry of 2026-11-26): a shader-resource view, an unordered-access view and 16 root constants.
+- **Their calls in the 52** (in memory, numbers and names only, "door/build.cmd memory"): 742 calls in 30 shaders. Loads of one dword 227, of two 129, of three 184, of four 44, and the scalar load 32; stores of one dword 1, of three 6, of four 9; atomic add 4, sub 4, float minimum 51 and maximum 51. The two last operands are undef in all of them. The addresses are 64-bit values from the root constants plus offsets, pointers read from memory, pointers made of two loaded words, and words loaded before; the atomics' addresses come from the root constants, some through a phi. The results of the loads of two to four dwords are read only with extractvalue (958 lines); the stored values are constants or made by insertvalue.
+- **Microsoft's forms** (its compiler, a reference at shader model 6.6): a view from the heap is createHandleFromHeap (218), its index marked not uniform, then annotateHandle as a writable raw buffer {4107, 0}; rawBufferLoad with masks 1, 3, 7 and 15, rawBufferStore; atomicBinOp (Add 0, IMin 4, IMax 5, UMin 6, UMax 7); the shader flag for resources from the heap is bit 30.
+- **The float atomics:** AMD's public LLVM backend selects LLVM's atomic float maximum and minimum on global memory to GLOBAL_ATOMIC_FMAX and FMIN (FLATInstructions.td; gfx10 encodings 0x040 and 0x03F). Their rule for NaN and -0 was not in what was read.
+- **Built** (door/, on the PC):
+  - xbox_memory_fxd, run after xbox_lane_fxd. The program's memory is seen through a window: from its base address, a raw view every 2^step bytes (31 bits at the runtime, a view every 2 GB), at the descriptor heap's places from the first view's on; each view reaches at least 16 bytes past the next one's start, so a read or write of up to four dwords stays inside one view. For an address, the view's place is (address - base) >> step plus the first place, and the offset is the low step bits. Loads and stores are DXIL's raw buffer operations on that view. A load of two to four dwords gives DXIL's own ResRet, and its extractvalue lines read that. Stored values are read element by element, and the insertvalue lines that only made them are taken out. The integer atomics are atomicBinOp Add (of 0 minus the value for sub). DXIL changes memory with integer operations only, so the float maximum and minimum work on the float's bits: a value with the sign bit clear goes through IMax (IMin), one with it set through UMin (UMax), which is the order of floats with -0 below +0. Both operations are done, the one not needed with a value that changes nothing, and a NaN value changes nothing. DXIL's flags for resources from the heap and for 64-bit operations are added.
+  - Where the weave sits (road step 4, not built yet): it gives the program's memory as one range with those views in the descriptor heap, and says their base and first place when it makes a pipeline.
+  - fxd_text reads call lines now (a call that gives nothing included); xbox_lane_fxd uses it.
+- **Checked outside the game** (door/tests/memory_check.cpp, "door/build.cmd memcheck"):
+  1. A buffer of 1 MB on the card plays the program's memory. The window over it has a view every 64 KB (a step of 16 bits, so that the addresses reach 16 views), at the heap's places 3 to 18. A module calls the twelve in the program's form (unnamed values, the program's head), 20 calls, with addresses from the root constants (64-bit rows of the constant buffer), from a table of pointers in the memory and from a loaded word; one load of four dwords crosses the first 64 KB step. Written with that window, it is valid and signed, and the heap flag was added.
+  2. Windows' own Direct3D 12 with the Agility SDK's runtime 621 ran it over 4,096 threads, with a root signature that lets the shader take its views from the heap by their places.
+  3. The whole buffer against AMD's definitions: 0 words different. That covers the loads, the stores of one, three and four dwords (also a constant and zeros), the words after the atomic addition and subtraction, and the float maximum and minimum of 16 bins (zeros of both signs, NaNs of both signs, denormals, ordinary numbers, infinities, the largest numbers). The words before the 4,096 additions were 7 to 4,102, each once; before the subtractions 5,000 down to 905, each once. A second run gave the same.
+  4. The checks of llvm.copysign.fxd, module_head_fxd, xbox_arithmetic_fxd and xbox_lane_fxd hold as before.
+- **Not the same, known:** a NaN already in the memory, with the sign bit clear for the maximum (set for the minimum), stays. The program's float atomics take their values from wave minima and maxima; the check holds no NaN in the memory.
+- **The ray-tracing builder's 52 shaders** (in memory, "door/build.cmd builder"; for the validator a window at the base address 0 from the heap's place 0; nothing of the program written or printed):
+  - All 742 calls of the twelve, in 30 shaders, are written; none is left, and their 85 declarations are taken out. The 958 extractvalue lines of the loads' results read DXIL's own ResRet. 15 stored values were read element by element, and 21 insertvalue lines taken out. The heap flag was added in 30 shaders.
+  - Microsoft's validator names none of the twelve. "ExtractValue should only be used on dxil struct types" and "Instructions must be of an allowed type" are gone.
+  - **51 of the 52 are valid** (before this step: 22), 42 of them with 32 lanes and 9 with 64.
+- **What is left for the door in the 52:** the typed load, xbox.TypedLoad.i32, in 1 shader.
 - No port start; no driver failure.
