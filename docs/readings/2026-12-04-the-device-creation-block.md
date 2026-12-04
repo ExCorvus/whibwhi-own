@@ -73,8 +73,9 @@ them comes from the player, a file or the machine.
 - The block's values are the title's own and fixed: in 80 bytes, 0x20004 at +0, 0x100000 at +8, 1 at +0x20, +0x24 and
   +0x28, and 0x20 at +0x3c.
 - By Microsoft's public names, the structure holds the version, the debug flags and the device flags; three memory
-  sizes for the console's command ring and scratch memory; two buffer sizes for amplification shaders; and switches
-  that leave out the allocations for geometry shaders, tessellation and ray tracing.
+  sizes for the console's command ring and scratch memory; two buffer sizes for amplification shaders; two switches
+  that leave out the allocations for geometry shaders and for tessellation; and a switch named DisableDXR, which the
+  samples set unless they use ray tracing.
 - Which member each of the program's values is stands only in Microsoft's NDA reference, so it is not established here.
   Nothing public places +0x20, +0x24, +0x28 or +0x3c.
 - The weave's log names the first four 32-bit words of the block only.
