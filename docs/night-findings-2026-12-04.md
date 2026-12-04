@@ -56,6 +56,12 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
    is never asked and every drawing pipeline comes whole through slot 86. **Windows' form:** Direct3D 12 makes a
    drawing pipeline only whole; the whole pipeline would be made when slot 55 gives the rest, with the door writing
    each stage from the compiled code as it does for slot 67. A reading, not a step taken.
+5. **Device slot 70's two buffer views** (FINDINGS, "night finding 5"). Both start off a 64 KiB boundary by an amount
+   that is not a whole number of their elements (2,048 and 320 bytes), and the weave places its PC buffer on the
+   boundary below, so no view is made. **Windows' form: tight alignment** (Agility SDK 1.716,
+   D3D12_RESOURCE_FLAG_USE_TIGHT_ALIGNMENT): a placed buffer at its own address, in steps as small as 8 bytes. The
+   port's graphics library knows it (tier 1 on this card) in steps of 256 bytes: enough for the first view
+   (0x6200), not for the second (0x1c80, 128 past a step).
 
 ## For ExCorvus in the morning
 
@@ -66,3 +72,6 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
 3. Type 105: the next reading is the program's code that writes its records, to tell threads from thread groups.
 4. Slot 57: whether the drawing pipelines' first road (slot 57, then slot 55) is to be answered like slot 67's is
    yours to say; today every drawing pipeline takes the second road, slot 86.
+5. Slot 70's two views: building their answer would be the weave placing view buffers with tight alignment at the
+   view's own address, and the graphics library placing tight buffers in the card's own steps instead of 256 bytes.
+   Yours to say.
