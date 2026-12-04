@@ -39,7 +39,7 @@ table of the start of 16:48 (2026-12-03 evening) is in the history of this file.
 | when | strand | the call | mark |
 |---|---|---|---|
 | before the device | R, S, P | the weave's attachments, Windows' runtime (the user and the questions about a server the weave's), GameInput, Microsoft's DirectStorage and the twelve archives, the window | WHOLE, or settled (the virtual memory: the driver's) |
-| **the device, before 4.7 s** | **G** | **D3D12XboxCreateDevice: a PC device; nothing of the program's 64-byte creation block is applied. The first call of the start not answered in full.** | **NO** |
+| **the device, before 4.7 s** | **G** | **D3D12XboxCreateDevice: a PC device; nothing of the program's 80-byte creation block is applied (its values the title's own and fixed; which member each is only in Microsoft's NDA reference). The first call of the start not answered in full.** | **NO** |
 | before 4.7 s | G | the fences' shared flag; the lists' own memory; the queues' flags and card masks and the lists' numbers (slots 48, 73); the step of a heap of type 4; the screen surfaces' bits; the root signature bits; the command signature of type 105 | NO |
 | 4.7 s | G | device slot 67: its first calculating shaders written by the door and on the card | WHOLE |
 | 4.7 to 8.0 s | G | device slot 57 and eight list slots "not implemented"; two buffer views of slot 70 not made | NO |

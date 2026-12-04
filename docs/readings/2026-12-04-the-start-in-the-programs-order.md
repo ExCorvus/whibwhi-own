@@ -1,5 +1,8 @@
 # The start, in the program's order (reading of the start of 01:33, 2026-12-04)
 
+**Corrected later the same night** ([2026-12-04-the-device-creation-block.md](2026-12-04-the-device-creation-block.md)):
+the creation block is 80 bytes, not 64 as written below (the number was taken from the record).
+
 ExCorvus: "ok how are we gonna continue"; "Yes, read it": read the start of 01:33 from its first line, in the order the
 program asks, every strand, and stop at the first call that does not get its full answer. The sound strand is read in
 its place, for her sentence of the step before: "the reason it always crashes there is probably because important
