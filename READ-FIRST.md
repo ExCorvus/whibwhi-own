@@ -80,12 +80,14 @@ FINDINGS of 2026-12-02; that is where they stay.
 
 ## 4. Where a start stops today (a fact, not a task)
 
-On Windows' own Direct3D 12 (since 2026-12-04 20:08): 2.8 seconds in. Device slot 133's buffer lies on the program's
-own memory (the memory library's sections opened on the card by their handles, the pages of a placeholder the program
-splits in the order of its addresses). Device slot 127's screen surface is made by the PC driver and named by the
-program's block. The next call without its full answer is device slot 127's flag bits 0xc00000. The program stops
-with a write at address 0 inside a library that Windows' runtime calls; the driver does not reset (FINDINGS
-2026-12-04, "device slot 127's screen surface made by the PC driver and named by the program's block").
+On Windows' own Direct3D 12 (since 2026-12-04 20:25): about 6 seconds in, after the program's first presents.
+Device slot 133's buffer lies on the program's own memory (the memory library's sections opened on the card by their
+handles). Device slot 127's screen surfaces are made by the PC driver and named by the program's blocks.
+Render-target and depth handles go into Windows' own heaps; the root signature's two console bits are left out; the
+door writes the builder's DXIL at slot 62. The next call without its full answer is slot 62's builder shaders that
+reach the program's memory by address (the window over that memory); then the door's DXIL for the program's machine
+code. Windows' device is removed and the program stops at its own breakpoint; the driver does not reset (FINDINGS
+2026-12-04, "three more roads of the cut given their DX12 form").
 
 The Vulkan road's other roads still wait for their form in DX12 (FINDINGS 2026-12-04, the same entry): ExCorvus,
 2026-12-04: "i asked you to replace the vulkan roads with DX12 not to just hang everything onto dx12".
