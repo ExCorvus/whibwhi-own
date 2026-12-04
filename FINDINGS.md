@@ -11399,3 +11399,12 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - TypedLoad.i32, which also "uses resource in function signature".
 - **Two of DXIL's form rules:** "ExtractValue should only be used on dxil struct types and cmpxchg" (16 shaders, 1,030 times) and "Instructions must be of an allowed type" (5 shaders, 117 times).
 - **So what is left of the copysign door for Windows in the program's own DXIL:** the target name and the note in Windows' form, the 33 functions in DXIL's own operations, and the two form rules.
+
+## 2026-12-04 - the note 'xbox.compiler.options' of the ray-tracing builder's shaders, read: two options; the lane count has a Windows form from shader model 6.6 on (read in memory, no build; ExCorvus: "Yes, read it")
+
+- **How it was read** (door/tests/builder_check.cpp, "door/build.cmd note"; it stays on the PC): the 52 shaders of the port's XboxBvhBuilder.dll, read only and in memory, as text from Microsoft's disassembler. Printed were only the note's shape and the strings that are plainly names; any other string would have been shown as its length.
+- **What the note holds:** pairs of a name and a value, both strings. `__XBOX_INLINE_SOURCE` = "1" in all 52 shaders; `__XBOX_ENABLE_WAVE32` = "1" in 42 of them. The other 10 carry only the first.
+- **Beside it:** all 52 modules say shader model cs 6.5, and their entries carry two properties, the shader flags (DXIL's tag 0) and the thread group size (tag 4). None names a lane count.
+- **The Windows form of `__XBOX_ENABLE_WAVE32`:** DXIL names a compute shader's lane count as the entry property tag 11 with the value !{i32 32}. That is how Microsoft's compiler (Windows SDK) writes [WaveSize(32)], from shader model 6.6 on. Checked on a hand-made module (no game data): said as 6.6, Microsoft's validator refuses DXIL's older way of making resource handles: "opcode 'CreateHandle' should only be used in 'Shader model 6.5 and below'". At 6.6 Microsoft's compiler makes them with createHandleFromBinding followed by annotateHandle. So the 42 shaders' lane count in Windows' form is: the module said as 6.6, its handles made the 6.6 way, and tag 11 with 32.
+- **Not found yet:** the Windows form of `__XBOX_INLINE_SOURCE`. Not read yet: the lane count the 10 shaders without `__XBOX_ENABLE_WAVE32` run with on the console.
+- **The target name:** the Xbox's 'dxil-ms-xb2' is the PC's 'dxil-ms-dx'.
