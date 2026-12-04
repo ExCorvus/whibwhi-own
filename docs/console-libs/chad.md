@@ -38,7 +38,45 @@ forward and inverse Fourier transforms besides. In the documentation's words, wh
 
 - **Nobody reads an answer page right after the call** (read 2026-12-04 in the program, read-only; section 5 said fn 0x43b2a40 and fn 0x43b3980 copy out at once, which is wrong): fn 0x43b2a40 sets its stream's state +0xa8 to 5 and keeps the sequence number at +0x78; on a later pass, in state 5, it goes on only when the status block's +0xc is 0 and its +4 equals +0x78. fn 0x43b3980 (one to four blocks of 0x400 frames, only when its object's +0x20 is 2) copies each block into an input page, submits it with the handle at +0x38 and keeps the sequence number at +0x40; it reads no output page. So the program waits for the hardware, as the documentation says it must.
 
-What the weave answers is in weave/chad.cpp and FINDINGS.md, 2026-12-04, "chad is the convolution reverb".
+**Correction (2026-12-04, later): the program asks a forward Fourier stream, and its reverbs' impulse responses are
+made of its answers** (read in the program, read-only, with `measure/pe_image.py`; section 2 had left the description
+of fn 0x43b3920 unread, and the weave's chad said the program never asks a Fourier stream, which is wrong):
+
+- **fn 0x43b3920** activates a stream with the description {forward Fourier transform (2), no options, 0x400 frames,
+  1 channel, no impulse response} (16 bytes from the constant at 0x617ceb0, then 0 and a null pointer), the status
+  block going to +0x30 and the handle to +0x38 of its object, the result kept at +0x28.
+- **Its object** is an impulse response of 0x60 bytes. Its table is at 0x6682400; fn 0x13afa60 makes it for an owner
+  of 0x2048 bytes, which keeps it at +0x2018 (fn 0x13af6e0 lists the owners by a 64-bit key). Slot 1 adds a
+  reference (+8) and slot 2 drops one. Slot 3, fn 0x12cc750, starts it from state 0 or 5. It takes a number of
+  floats per channel (+0x14) and the channels (+0x18), and sizes the buffer as those floats rounded up to 4 KiB,
+  times the channels (+0x5c). Through fn 0x12cc7b0 it allocates the buffer from chad's sample pool (fn 0x12cc840,
+  the allocator at 0x9aea4d8), zeroes it (+0x50) and sets state 1 (+0x20). Slot 5, fn 0x43b3980, copies one to
+  four blocks of 0x400 frames from its caller into input pages and submits each one (both scales 1.0, no
+  multiplier). Slot 6, fn 0x43b3cc0, steps the state:
+  - in state 1, it activates the stream (fn 0x43b3920), reserves its pages and sets state 2;
+  - in state 2, once the status block's result is 0 and its last finished equals the last submitted, it copies each
+    new answer page, 0x1000 bytes (1024 floats), into the buffer, one after the other (+0x58 counts the floats), and
+    hands the pages back;
+  - a failure sets state 4.
+- **fn 0x3b770**, the reverb's activation (section 2), takes such an object only in state 5 with a buffer, and only
+  for a reverb that has none yet. It keeps a reference to the object (+0x88) and activates a convolution:
+  {type 1, options 2 when the stream has 2 channels (deinterleaved) and 8 more when the object has 2 channels (a
+  stereo impulse response), 0x400 frames, 1 or 2 channels, the impulse response's length = the buffer's size / 4,
+  the impulse response = the buffer}. It is reached from fn 0x20cfaa0, which fn 0x7cf90 calls for a message 0x578
+  carrying the object; the object's channels must match the reverb's. The client is connected for 1 channel
+  (section 4), and the starts of 2026-12-01 asked 1.
+- **So the impulse response the program hands to a reverb is a buffer of chad's own forward answers**, 1024 values
+  for every 1024 frames given, joined end to end. Nothing read here reads the values themselves. The documentation's
+  Fourier page agrees on the size: its sample fills each input with exactly the block's frames and steps its output
+  buffers by the block's frames, and only mono is supported.
+- **The starts of 2026-12-01** started three reverbs and no forward stream: the chad of that day logged every stream
+  start up to the eighth. Those three impulse responses came in finished, not through chad's forward transform.
+- **Not read yet:** what the program puts into each block it hands to slot 5 (that code is reached only through the
+  table), and where an object is set to state 5.
+- The reference page of XDspActivate names its library: **Chad.lib**.
+
+What the weave answers is in weave/chad.cpp and FINDINGS.md, 2026-12-04, "chad is the convolution reverb" and "the
+program builds its reverbs' impulse responses with chad's forward transform".
 
 ## 1. What chad is, as far as the image shows
 
