@@ -104,6 +104,9 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   the screen surfaces at slot 127 and stops 2.8 seconds in. Asked outside the game, Windows' own runtime places no
   texture that is drawn into on memory the program allocated, on this card: in rows only for copies, and the card's own
   arrangement not on a heap opened from existing memory (entry "the screen surface's form on the program's memory").
+  Since 20:08 slot 127's screen surface has its DX12 road: the PC driver makes it, and the program's block names it
+  (entry "device slot 127's screen surface made by the PC driver and named by the program's block"). A start still
+  stops 2.8 seconds in; the next call is slot 127's flag bits 0xc00000.
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11689,3 +11692,17 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - Format 28 is drawn into and written by shaders on this card, and the newer calls' layouts and barriers are there.
 - **So, as facts:** on Windows' own runtime with this card, a texture that is drawn into or written by shaders does not lie on memory the program allocated. Every heap opened from existing memory is a cross-adapter heap; such a heap takes textures only in rows or in Windows' standard 64 KiB arrangement; this card draws into neither, and takes a texture in rows only for copies. What the program's memory takes on this runtime: buffers (as slot 133's) and textures in rows that the card copies to and from. A form in which the card draws into the program's block is not found yet.
 - Only the check ran; nothing in the weave or the port changed.
+
+## 2026-12-04 - device slot 127's screen surface made by the PC driver and named by the program's block: its DX12 road instead of the Vulkan one (built, in the port, port start 20:08; ExCorvus: "why are you not using the driver? you just need to replace it with the dx12 one"; "i asked you to replace the vulkan roads with DX12 not to just hang everything onto dx12"; "DON'T PUT THE ROAD BACK")
+
+- **ExCorvus:** "yes, but why are you not using the driver? you just need to replace it with the dx12 one"; "i asked you to replace the vulkan roads with DX12 not to just hang everything onto dx12"; "it does it exactly the same"; "FIX IT", "DON'T PUT THE ROAD BACK".
+- **What the cut had done** (entry "the Vulkan road cut"): it took the fork's three functions out and left their calls on Windows' own Direct3D 12 as "not found yet", instead of giving each its road in DX12. At device slot 127 the screen surface was the PC device's own and nothing named it by the program's block: the block stood empty beside it, and a view the program asked for at the block's address found no surface.
+- **Built** (weave/d3d12_xs.cpp): slot 127's road in DX12. The PC driver makes the screen surface (CreateCommittedResource3 with the program's heap properties, its "can be displayed" heap flag, its layout and its clear value), in the driver's own arrangement and in the memory the driver chooses. The block the program hands out for it (XMemAlloc, as before) is its name: the surface's address is the block's, and a view the program asks for at that address names the surface (placed_textures), as for the textures the program places at addresses of its own (device slot 133). The Vulkan road's form, the surface in rows on the block, and the stand-in function left by the cut are gone from the weave.
+- **Checked:** weave\build.cmd, 18 of 18 sample tests.
+- **In the port:** d3d12_xs.dll of this step; the one before in `game\set-aside-before-surface-named`.
+- **Port start 20:08** (started by the agent on ExCorvus's standing word; the log read from its first line):
+  - Device slots 133 and 70 are answered as at 19:31, and the screen surface's size at slot 25.
+  - Device slot 127: "the screen surface (3840 x 2160, format 28) is made by the PC driver in its own arrangement; its name is the program's block of the memory library at 0x9c19f0000 (33423360 bytes), and a view asked for at that address names it". The line comes once.
+  - The program stops 2.8 seconds in, as at 19:31, with a write at address 0 inside a library that Windows' runtime calls. Windows' log holds no event of the display driver and no application error record, and there is no kernel report: the driver did not reset. Not read further (rules A and B).
+- **The start's next call, as a fact:** device slot 127's flag bits 0xc00000, not handed to the PC device yet.
+- **The other roads the cut left without their DX12 form** (entry "the Vulkan road cut"): the descriptor heaps on the memory library's memory (each held twice), textures on the program's memory and on the pool's pages (the PC device's own), the root signatures' two console bits, and the door's road for the program's own machine code (its DXIL not written yet). Each gets its road in DX12 in the order the start asks for it.

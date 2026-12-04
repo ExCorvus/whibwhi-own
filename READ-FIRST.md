@@ -80,12 +80,15 @@ FINDINGS of 2026-12-02; that is where they stay.
 
 ## 4. Where a start stops today (a fact, not a task)
 
-On Windows' own Direct3D 12 (since 2026-12-04 19:31): 2.8 seconds in. Device slot 133's buffer lies on the program's
+On Windows' own Direct3D 12 (since 2026-12-04 20:08): 2.8 seconds in. Device slot 133's buffer lies on the program's
 own memory (the memory library's sections opened on the card by their handles, the pages of a placeholder the program
-splits in the order of its addresses). The next calls without their full answer are device slot 127's: the screen
-surface on its block of the program's memory, and the flag bits 0xc00000. The program stops with a write at address 0
-inside a library that Windows' runtime calls; the driver does not reset (FINDINGS 2026-12-04, "the pages of a
-placeholder the program splits lie in their section in the order of its addresses").
+splits in the order of its addresses). Device slot 127's screen surface is made by the PC driver and named by the
+program's block. The next call without its full answer is device slot 127's flag bits 0xc00000. The program stops
+with a write at address 0 inside a library that Windows' runtime calls; the driver does not reset (FINDINGS
+2026-12-04, "device slot 127's screen surface made by the PC driver and named by the program's block").
+
+The Vulkan road's other roads still wait for their form in DX12 (FINDINGS 2026-12-04, the same entry): ExCorvus,
+2026-12-04: "i asked you to replace the vulkan roads with DX12 not to just hang everything onto dx12".
 
 On the Vulkan road, until then: about two and a half minutes in, directly after the dispatches of the installation's
 ray-tracing library, the device was lost and the graphics driver failed (Windows writes LiveKernelEvent 141), with
