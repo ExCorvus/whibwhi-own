@@ -1,7 +1,8 @@
 """Makes the PC device the way the port's weave makes it and asks it what the console's device creation block can
 switch on (FINDINGS 2026-12-04, "the device's creation block, tested"): the highest feature level and shader model,
 ray tracing, mesh and amplification shaders, and each condition of feature level 12_2 as the graphics library counts
-it. Nothing is drawn or dispatched; nothing of the game is loaded or read.
+it; and the step between two places of each heap type the program asks for at its start, 0 to 4 (FINDINGS 2026-12-04,
+"the step of a heap of type 4"). Nothing is drawn or dispatched; nothing of the game is loaded or read.
 
     python measure/device_caps.py "<the port's folder>"
     python measure/device_caps.py --windows
@@ -172,4 +173,10 @@ conditions = [
 ]
 for name, given in conditions:
     print(f"  12_2 needs {name}: {'given' if given else 'NOT GIVEN'}")
+
+# The program asks the step between two places of a heap (device slot 15, GetDescriptorHandleIncrementSize) for the
+# heap types 0 to 4 in a row at its start. The public heap types end at 3 (3 is the depth-stencil views' heap).
+step = ctypes.WINFUNCTYPE(c_uint, c_void_p, c_int)(methods[15])
+for heap_type in range(5):
+    print(f"the step between two places of a heap of type {heap_type}: {step(device, heap_type)} bytes")
 release(device)
