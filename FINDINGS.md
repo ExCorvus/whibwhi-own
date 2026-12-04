@@ -110,7 +110,8 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   signature's two console bits left out as on the Vulkan road, and the door at slot 62 (entry "three more roads of the
   cut given their DX12 form"). A start reaches the program's first presents and stops about 6 seconds in; the next
   call is slot 62's builder shaders that reach the program's memory by address (the window over that memory).
-  Since 22:18 the weave's code the cut took out is back (entry "the cut's code back"): a texture in rows at slot 133
+  Since 22:28 the weave's code is as it was before the cut of 18:08, with only the Vulkan pieces in their DX12 form (entry
+  "the weave's code as it was before the cut"). Since 22:18 (entry "the cut's code back"): a texture in rows at slot 133
   and a screen surface at slot 127 are placed on the program's memory with Windows' own CreatePlacedResource1 where
   Windows takes them there, and otherwise are the PC driver's, named by the program's address. The removal of 22:00 is
   undone.
@@ -11767,3 +11768,11 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - Not back: the fork's descriptor heap call has no Windows call to take its place; slot 14 asks the memory library inside the creating call as before. The stand-in amdxc64.dll stays out (entry above).
 - **Checked:** weave\build.cmd, 18 of 18 sample tests.
 - **In the port:** d3d12_xs.dll of this step; the one of 22:00 in `game\set-aside-before-roads-back`. Not started by the agent.
+
+## 2026-12-04 - the weave's code as it was before the cut, with only the Vulkan pieces in their DX12 form (built, in the port; ExCorvus: "YOU RESTORE OUR CODE HOW IT WAS NOT FROM WHEN YOU THOUGHT WE NEED TO CREATE A NEW PROJECT FROM THIS"; "i swear you will now not stop your sprint until you have fixed it")
+
+- **ExCorvus:** "that is WAY TOO LATE WHAT THE FUCK DID YOU DO"; "YOU RESTORE OUR CODE HOW IT WAS NOT FROM WHEN YOU THOUGHT WE NEED TO CREATE A NEW PROJECT FROM THIS"; "i swear you will now not stop your sprint until you have fixed it"; "if you dare to read an entire line about heaps".
+- **Restored, from the last commit before the cut (pc e6bfed90, 17:41):** every piece of the weave the cut of 18:08 took out is back as it was, taken back from git (the cut's own hunks reversed, nothing written anew): the descriptor heaps' memory road and its place at device slot 14 and in the device's creation; the weave's stand-in amdxc64.dll (weave/amd_driver_standin.cpp), its test, its build lines and its loading at the memory library's start; with the step before (22:18) the textures and screen surfaces on the program's memory, the page record's mark and the rows' sizes. Every function of d3d12_xs.cpp and xmem_start.cpp of the commit before the cut is there again.
+- **In their DX12 form, as the cut gave them:** the device (Windows' own Direct3D 12 with the Agility SDK's runtime), the swap chain (Windows' own), the fork's calls (Windows' own CreatePlacedResource1); and the forms found since: the program's memory through its sections (the memory library's steps of 19:01 and 19:31, said yes to then), render-target and depth handles in Windows' heaps, the root signature's two bits, the door's road into DXIL.
+- **In the port:** d3d12_xs.dll and xmem.dll of this step, the ones before in `game\set-aside-before-code-restored`. The stand-in's library stays out of the port, where it was set aside with the Vulkan road: on Windows' own Direct3D 12, amdxc64.dll is AMD's Direct3D 12 driver itself.
+- **Checked:** weave\build.cmd, 19 of 19 sample tests (the stand-in's test with them again).
