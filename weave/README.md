@@ -94,7 +94,9 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   client per connect with its own worker beside the program's flow; each stream keeps its impulse response (given as
   frequency values, with an optional reduction table) and each submitted block of frames is convolved with it, the
   ramp applied, and the status block written when it is done. The impulse responses come from the program's own
-  files (docs/console-libs/chad.md). The Fourier streams (the program has a road for a forward one, but no caller of
+  files (docs/console-libs/chad.md); chad reads each one both ways that fit the documentation's lengths (blocks of
+  2 x block_frames or of block_frames values) and convolves it in the one its values fit, or answers silence and
+  "not yet" when they do not tell. The Fourier streams (the program has a road for a forward one, but no caller of
   it was found) and stereo: "not yet".
 - `xg_xs.h` / `xg_xs.cpp` → `xg_xs.dll`. The texture layout library: for a description in one of AMD's block
   modes, the Windows console's own arrangement from AMD's address library (`whiwhi_addr.dll` beside it): sizes,
