@@ -40,7 +40,9 @@ forward and inverse Fourier transforms besides. In the documentation's words, wh
 
 **Correction (2026-12-04, later): the program asks a forward Fourier stream, and its reverbs' impulse responses are
 made of its answers** (read in the program, read-only, with `measure/pe_image.py`; section 2 had left the description
-of fn 0x43b3920 unread, and the weave's chad said the program never asks a Fourier stream, which is wrong):
+of fn 0x43b3920 unread, and the weave's chad said the program never asks a Fourier stream, which is wrong). *Corrected
+in the block after this one: the object can be filled through that stream, but the program fills it from its own
+files, and no caller of the forward road was found.*
 
 - **fn 0x43b3920** activates a stream with the description {forward Fourier transform (2), no options, 0x400 frames,
   1 channel, no impulse response} (16 bytes from the constant at 0x617ceb0, then 0 and a null pointer), the status
@@ -75,8 +77,39 @@ of fn 0x43b3920 unread, and the weave's chad said the program never asks a Fouri
   table), and where an object is set to state 5.
 - The reference page of XDspActivate names its library: **Chad.lib**.
 
-What the weave answers is in weave/chad.cpp and FINDINGS.md, 2026-12-04, "chad is the convolution reverb" and "the
-program builds its reverbs' impulse responses with chad's forward transform".
+**Correction (2026-12-04, later still): the impulse responses come from the program's own files; no caller of the
+forward road was found** (read in the program, read-only, with `measure/pe_image.py`). The block above was read from
+what the object can do, not from who calls it.
+
+- **The rest of the object's table** (0x6682400): slot 7 (0x1046920) sets state 5, finished; slot 8 (0x294db10)
+  answers whether there is a buffer; slot 9 (fn 0x1046930) copies a number of floats from its caller into the buffer,
+  after those already there (+0x58), within its size (+0x5c); slot 10 (0x3425500) answers 0x400. The table ends there
+  (0x6682458 begins another one).
+- **Who makes the objects:** only fn 0x13afa60, each for an owner of 0x2048 bytes that stands for one impulse-response
+  file, by the file's 64-bit key (+0x2028). The owners are made on demand (fn 0x13af6e0) and, at start-up, for a list
+  of files (fn 0x5c18450, which marks them to be kept, +0x2041).
+- **How an object is filled:** the owner's update (fn 0x5509970) moves the owner from its state 2 to 3, asks the
+  program's loader for the file by its key (fn 0xf29110, the request kept at +0x2020), attaches the object to the
+  request (fn 0x12a9660, at the request's +0x1c8; it is reached only from here) and moves the owner to its state 4.
+  When the request says loaded (+0x1ec = 3), the owner goes to its state 5. The request's start (fn 0x12cc4f0, reached from fn 0x43d0a30) reads the header of
+  each chunk (fn 0x4f13090) and starts the object (slot 3): the first chunk header's first dword as the count of
+  floats per channel, the request's chunk count (+0x1d4) as the channels. The request's update (fn 0x1046810, in the
+  request's table at 0x65f8360, calling fn 0x1046840) takes the chunks one after another: fn 0x1046980 copies up to
+  0x4000 floats of the chunk into a staging buffer of 64 KiB, unchanged, and slot 9 copies them into the object. After
+  the last chunk, slot 7 marks the object finished. The reverb (fn 0x3b770) takes it from there.
+- **The forward road** (slots 5 and 6, with the stream of fn 0x43b3920) is reached only through the table. No call of
+  it was found: none of the code that holds the object (the owners at +0x2018, the requests at +0x1c8, the reverbs at
+  +0x88) calls slot 5 or 6, and among the program's calls through a table's slot 5 none passes a block count, a block
+  size and a fifth argument the way fn 0x43b3980 takes them. The starts of 2026-12-01 agree: three reverbs started,
+  and no forward stream.
+- **So the frequency values reach chad as they are in the files.** They were made before the program runs; the
+  documentation's page on impulse response reduction speaks of the IR transform tool that turns impulse responses
+  from time into frequency values, with the reduction table. How a block of them is laid out, and how many values a
+  block holds, is in the values themselves; no code in the program builds a block.
+
+What the weave answers is in weave/chad.cpp and FINDINGS.md, 2026-12-04, "chad is the convolution reverb", "the
+program builds its reverbs' impulse responses with chad's forward transform" (corrected) and "the reverbs' impulse
+responses come from the program's own files".
 
 ## 1. What chad is, as far as the image shows
 
