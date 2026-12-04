@@ -2,6 +2,16 @@
 
 ExCorvus, 2026-12-04 about 04:00: "create a list of some night-findings for tonight, you can do while i am sleeping".
 
+**In short, for the morning (written at about 06:15, taken further after 06:20):** all six calls were read; nothing
+in the port changed, the port was not started. Windows' form found: device slot 70's two buffer views (tight
+alignment of placed buffers), list slot 70 by its shape (OMSetDepthBounds; both devices give the depth-bounds test),
+and the textures' flag bits by what Windows' own device does with the same textures (the driver chooses from the
+public usage bits, which the weave passes on). Device slot 57 is the drawing counterpart of slot 67. The root
+signature bits: the one Windows pair they could have been is ruled out, nothing reads them, and the PC pipelines
+work without them. Type 105: an indirect dispatch whose numbers are most likely threads; the card writes its
+records. On the way, nine more log lines that said the PC lacks something were reworded in the code (rule D); that
+library waits to go into the port.
+
 The calls of the start that are not answered in full, taken in the program's order from where the work stood
 (AGENTS.md rules A to D; the start of 01:33 in [readings/2026-12-04-the-start-in-the-programs-order.md](readings/2026-12-04-the-start-in-the-programs-order.md),
 the table "Where the sequence stands" in [SEQUENCE.md](SEQUENCE.md)). Each one is a reading: what the program asks,
@@ -68,6 +78,20 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
    and Windows' own give the depth-bounds test (checked tonight). **List slot 75**, one flag from the program's
    pipeline record beside it, fits the depth-bounds test's on and off, which Windows keeps in the pipeline; not
    established. **List slots 71, 72, 74, 126, 142 and 146**: Windows' forms not found yet.
+
+**Taken further after ExCorvus's word at about 06:20** ("don't leave things unanswered, you need to extend your
+scope"; FINDINGS, "the night's open points taken further"):
+
+- 1, the textures' flag bits: Windows' own device asked for the same textures (measure/texture_sizes.py). It gives
+  color render targets exactly the size the weave answers, with or without the render-target bit, and adds room of
+  its own only for depth targets. So on Windows the driver makes the choice the console's bits make, from the public
+  usage bits, which the weave passes on; render and depth targets are PC textures of their own in the port, so the
+  driver's room is there. Their NDA names aside, this is the answer that fits everything measured.
+- 2, the root signature bits: the one Windows pair they could have been (heaps indexed directly, 0x400 and 0x800) is
+  ruled out by the shaders' own requirement flags; everything the shaders require, both PC devices give. Nothing
+  reads the bits; Windows' own D3D12 refuses them, and the PC pipelines are made without them.
+- 3, type 105: the program first dispatches a pass sized in thread groups by itself, then executes type 105 with a
+  record the card writes. Most likely threads, like list slot 80; the record values would settle it.
 
 ## For ExCorvus in the morning
 

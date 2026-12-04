@@ -99,4 +99,16 @@ python measure/device_caps.py "<the port's folder>"
 python measure/device_caps.py --windows
 ```
 
+`texture_sizes.py` asks a PC device how much memory textures like the program's need (GetResourceAllocationInfo,
+the question the program asks at device slot 25): its screen surfaces, a render target, a depth target and a
+block-compressed texture, each with and without the public usage bits. With `--windows` it asks Windows' own
+Direct3D 12 and the card's own driver, whose answer shows what the driver adds beside the picture for a render or a
+depth target (FINDINGS 2026-12-04, "the night's open points taken further"). It creates and reads nothing else, and
+prints the PC's answers instead of checking FINDINGS.
+
+```
+python measure/texture_sizes.py --windows
+python measure/texture_sizes.py "<the port's folder>"
+```
+
 More scripts are added as the earlier results are turned into repeatable steps.
