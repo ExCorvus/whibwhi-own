@@ -71,9 +71,13 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   nine more log lines reworded by rule D is in the port since 04:21 (ExCorvus: "Yes, put it in").
 - **The port moves onto Windows' own Direct3D 12** (ExCorvus, 2026-12-04: "Yes, move it"; entry "the port moves onto
   Windows' own Direct3D 12 with Microsoft's Agility SDK"): so that the two compute lanes get "no GPU timeout" per
-  queue, the way Windows gives it. The first step is the door writing DXIL. Until the road carries the program's
-  pipelines, the port runs on the graphics library over Vulkan as before, and Windows' GPU timeout stays at 60
-  seconds. First pieces done, each checked on Windows' own Direct3D 12: llvm.copysign.fxd (entry
+  queue, the way Windows gives it. **Since 2026-12-04 18:04 the port runs on Windows' own Direct3D 12**, the Vulkan
+  road cut (ExCorvus: "you can basically cut the former path"; "vulkan is not necessary anymore. the weave's
+  thinness is of the highest importance"; entry "the Vulkan road cut"): the device is made by Windows with the
+  Agility SDK's runtime 1.621, the picture goes through Windows' own swap chain, and AMD's own driver library answers
+  behind FSR. A start stops 2.5 seconds in, at the first call that has no answer on this road yet: device slot 133,
+  a buffer on the program's own memory, refused by Windows' OpenExistingHeapFromAddress1. Windows' GPU timeout stays at
+  60 seconds. Door pieces done, each checked on Windows' own Direct3D 12: llvm.copysign.fxd (entry
   "llvm.copysign.fxd"), module_head_fxd, the head of the program's shaders in Windows' form (entry
   "module_head_fxd"), xbox_arithmetic_fxd, the eleven arithmetic "xbox." functions (entry "xbox_arithmetic_fxd"),
   xbox_lane_fxd, the nine lane functions, with one lane count for every shader: 32 where its note asks for it, the
@@ -95,6 +99,11 @@ as one.
 
 **What is in the port** (`C:\whiwhi-alpha\game`, the installation's own program file, unchanged):
 
+- Since 2026-12-04 18:04 (entry "the Vulkan road cut"; it replaces the points of this list about the weave, the
+  graphics library, the weave's `amdxc64.dll` and vkd3d's cache): d3d12_xs.dll and xmem.dll of the pc branch of that
+  step, Microsoft's D3D12Core.dll 1.621 in `game\D3D12`; the graphics library and the stand-in `amdxc64.dll` set aside
+  in `C:\whiwhi-alpha\set-aside-vulkan-road`, the weave's two libraries before in
+  `game\set-aside-before-windows-d3d12`. The list as it stood at 16:48 follows.
 - The weave: d3d12_xs.dll and xmem.dll of whiwhi f4b5e86. A pipeline the PC device refuses gets the device's own
   answer, no false success (entry "nothing bypassed").
 - The graphics library: d3d12core.dll of vkd3d-xbox e17f2996 (branch door-drawing), with the door dxil-spirv-xbox
@@ -11548,3 +11557,29 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - **All 52 are valid** (before this step: 51), 42 of them with 32 lanes and 10 with 64, all at shader model 6.6.
 - **What is left for the door in the 52:** nothing. Every "xbox." call in them is written in DXIL's own form.
 - No port start; no driver failure.
+
+## 2026-12-04 - the Vulkan road cut: the weave's device is Windows' own Direct3D 12 with the Agility SDK's runtime, the picture goes through Windows' own swap chain, AMD's own driver library answers behind FSR; a start stops 2.5 s in at device slot 133 (built, in the port, port start 18:04; ExCorvus: "you can basically cut the former path"; "vulkan is not necessary anymore. the weave's thinness is of the highest importance")
+
+- **ExCorvus:** "can d3d12 be optimized since we are now shifting something? you can basically cut the former path. we don't need to first vulkan it and then dx it again, ok? we can door it right into dx. let's do this and the upload a bundle of the files we are allowed to"; then "yes, vulkan is not necessary anymore. the weave's thinness is of the highest importance".
+- **Read in our own project first:** the road of 2026-12-04 (entry "the port moves onto Windows' own Direct3D 12 with Microsoft's Agility SDK"), steps 4 and 5; READ-FIRST section 2, where the fork's graphics library and the weave's stand-in amdxc64.dll stood as in the port on purpose (her words today cross them out; READ-FIRST changed with this step). In the weave the Vulkan road was six things:
+  - the device from a vkd3d-built d3d12.dll beside the program (d3d12_vk.dll), with vkd3d's settings (its pipeline cache, its configuration, its shader dump);
+  - the picture through vkd3d's own swap chain on a Vulkan surface;
+  - three of the fork's own functions: the descriptor heaps on the memory library's memory, a texture on the program's memory, a texture on the pool's pages;
+  - root signatures with the console's two flag bits, which only vkd3d's serializer took;
+  - the door inside vkd3d's dxil-spirv;
+  - the weave's stand-in amdxc64.dll and its loading at the memory library's start, there because AMD's own driver library stops when the device is not AMD's own.
+- **Built** (weave/, on the PC):
+  - The device: Windows' own d3d12.dll from System32. Before its first device the weave names the Agility SDK's runtime 1.621 to Windows (ID3D12SDKConfiguration::SetSDKVersion, the folder D3D12 beside the program) when D3D12Core.dll lies there; otherwise the system's own runtime answers. Windows takes the name without looking and refuses the first call that needs a runtime that is not there (D3D12_ERROR_INVALID_REDIST, seen in the weave's own test), so the weave looks first. vkd3d's settings and the loading of d3d12_vk.dll are gone.
+  - The picture: Windows' own swap chain (DXGI's CreateSwapChainForHwnd on the PC queue, for the program's window; DXGI does not watch the window's messages). What the weave used of vkd3d's swap chain is DXGI's own: the buffer and its index, Present1, the present's number, and the frame statistics (the newest shown present and the refresh it was shown at, in QueryPerformanceCounter ticks), which the screen's beat reads as before. vkd3d's swap chain interfaces and the Vulkan surface are gone.
+  - The fork's three functions are gone. On Windows' own Direct3D 12 a descriptor heap's memory is Windows' own, and the program's address for it comes from the memory library: each heap is held twice (one memory for both: its Windows form not found yet). A texture or a display surface on the program's memory is the PC device's own (its Windows form not found yet; the first candidate is Windows' own public way, the memory opened as a heap and a row-major texture placed in it, which vkd3d refused).
+  - The stand-in amdxc64.dll, its test and its loading at the memory library's start are gone: on Windows' own Direct3D 12 the device behind FSR's questions is AMD's own, and AMD's own driver library (installed with the driver) answers.
+  - Not changed: render-target and depth heap handles go down as the program's addresses, as before. The door's DXIL for the program's machine code is not written yet; a pipeline the device does not take is handed back as before.
+  - Thinner: 1,206 lines out and 132 in; d3d12_xs.cpp from 11,171 to 10,700 lines; the stand-in and its test (575 lines) gone.
+- **Checked outside the game:** weave/build.cmd builds, 18 of 18 sample tests pass (the stand-in's test went with it). The device test once with the Agility SDK's runtime beside it (named, 0x0, the root signature serialized through it) and once without (the system's own runtime answers).
+- **In the port** (C:\whiwhi-alpha\game): d3d12_xs.dll and xmem.dll of this step; Microsoft's D3D12Core.dll 1.621 (signed by Microsoft) in game\D3D12. Set aside in C:\whiwhi-alpha\set-aside-vulkan-road: d3d12_vk.dll and d3d12core.dll (the fork's) and the weave's amdxc64.dll. The weave's two libraries before in game\set-aside-before-windows-d3d12.
+- **Port start 18:04** (started by the agent on ExCorvus's standing word; the log read from its first line; nothing of the game written down):
+  - Windows' own Direct3D 12 makes the device: "the Agility SDK's runtime 621 in the folder D3D12 beside the program is named to it (0x0)", "PC device created". The display's adapter and output, its 54 modes, the screen's beat at 60 Hz and the command lists' memory are answered as before.
+  - The first call without its answer: device slot 133, a buffer of 182,452,224 bytes on the program's own memory (at 0x9b6b10000). The weave opens that memory as a heap with Windows' own OpenExistingHeapFromAddress1, and Windows answers 0x80070057 (E_INVALIDARG); the weave hands the program that answer. On the Vulkan road vkd3d imported the same memory with a Vulkan host-memory import.
+  - The program then stops at its own check (a breakpoint in its image) 2.5 seconds in. No picture. No driver failure.
+- **The start's next call, as a fact:** device slot 133, the buffer on the program's own memory, on Windows' own Direct3D 12.
+- **Also changed in the record:** READ-FIRST (sections 1, 2 and 4), docs/BUILD-AND-RUN.md (the device's section, the FSR files), NOTICE.md (the Agility SDK's runtime; vkd3d-proton and the stand-in until 2026-12-04), README.md. AGENTS.md is ExCorvus's text and still names vkd3d in safety rules 7 and 8.

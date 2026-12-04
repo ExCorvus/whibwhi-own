@@ -56,8 +56,8 @@
 #undef D3D12SerializeVersionedRootSignature
 #undef D3D12CreateRootSignatureDeserializer
 
-#include <dxgi1_2.h>  // the swap chain description the PC library takes
-#include <dxgi1_4.h>  // Windows' adapter by its LUID, for the device's IDXGIDevice
+#include <dxgi1_2.h>  // Windows' swap chain on the program's window
+#include <dxgi1_4.h>  // Windows' adapter by its LUID, for the device's IDXGIDevice; the swap chain's buffer index
 #include <intrin.h>
 
 #include <algorithm>
@@ -1209,57 +1209,6 @@ void* xmem_function(const char* name) {
     return xmem ? reinterpret_cast<void*>(GetProcAddress(xmem, name)) : nullptr;
 }
 
-// One memory for each descriptor heap shaders reach (ExCorvus, 2026-11-28: "it needs to have a single memory,
-// ofc"; measured at 17:02: the program's memory and the PC heap held different things in the same slot). On the
-// Windows console the graphics library asks the memory library for a heap's memory, and the program's own routine
-// answers with the address it chose (see "descriptor heaps" above). vkd3d-xbox takes the same way when it is given
-// the memory library: vkd3d_xbox_set_descriptor_heap_memory (d3d12core.dll). Its heaps are then
-// made on memory from XMemAlloc, called inside the creating call, and that memory is the heap: the CPU sees the
-// slots at the address the memory library gave, the GPU reads the heaps shaders see from it. Since 2026-12-03 that
-// holds for every heap, of every type, whether shaders see it or not: the heaps are not sorted.
-namespace heap_memory {
-bool g_on = false;
-thread_local void* t_given = nullptr;
-thread_local unsigned long long t_given_bytes = 0;
-
-void* allocate(void*, std::uint64_t bytes, std::uint32_t type, std::uint32_t flags) {
-    const auto alloc = reinterpret_cast<void* (*)(unsigned long long, unsigned long long)>(xmem_function("XMemAlloc"));
-    void* at = alloc ? alloc(bytes, kDescriptorHeapAttributes) : nullptr;
-    t_given = at;
-    t_given_bytes = bytes;
-    (void)type;
-    (void)flags;
-    return at;
-}
-
-void release(void*, void* address) {
-    if (const auto free_memory = reinterpret_cast<void (*)(void*, unsigned long long)>(xmem_function("XMemFree"))) {
-        free_memory(address, kDescriptorHeapAttributes);
-    }
-}
-
-void attach(ID3D12Device* pc) {
-    char choice[8] = {};
-    if (GetEnvironmentVariableA("WHIWHI_ONE_HEAP_MEMORY", choice, sizeof(choice)) > 0 && choice[0] == '0') {
-        logf("descriptor heap memory: WHIWHI_ONE_HEAP_MEMORY=0 - not handed to the graphics library; each heap "
-             "shaders reach is held twice (the program's memory and the PC heap)\n");
-        return;
-    }
-    const HMODULE core = GetModuleHandleA("d3d12core.dll");
-    using Set = HRESULT(__stdcall*)(ID3D12Device*, void* (*)(void*, std::uint64_t, std::uint32_t, std::uint32_t),
-                                    void (*)(void*, void*), void*);
-    const auto set = core ? reinterpret_cast<Set>(GetProcAddress(core, "vkd3d_xbox_set_descriptor_heap_memory")) : nullptr;
-    if (!set) {
-        logf("descriptor heap memory: the graphics library has no way to take the memory library's memory - each "
-             "heap shaders reach is held twice (the program's memory and the PC heap)\n");
-        return;
-    }
-    const HRESULT hr = set(pc, &allocate, &release, nullptr);
-    g_on = hr == 0;
-    logf("descriptor heap memory: handed to the graphics library: 0x%lx - every heap is %s\n",
-         static_cast<unsigned long>(hr), g_on ? "made on the memory library's memory (one memory)" : "held twice");
-}
-}  // namespace heap_memory
 
 void forget_descriptor_heap(Wrap* heap) {
     AcquireSRWLockExclusive(&g_heaps_lock);
@@ -2221,7 +2170,8 @@ bool copy_guarded(std::uint8_t* to, const void* from, std::size_t bytes) {
 // copy of every stage's container; draws with it are held and counted under their own name.
 //
 // The program's own calculating shaders that the door cannot read yet (device slot 62: every container of the
-// program's own goes to the PC device first, whose dxil-spirv reads it through its door; AGENTS.md rule 9). Rule 9
+// program's own goes to the PC device first; on the Vulkan road until 2026-12-04 its dxil-spirv read it through the
+// door, and Windows' own Direct3D 12 reads DXIL; AGENTS.md rule 9). Rule 9
 // withdrew the afternoon decision of 2026-11-30 that they "belong unchanged into the game logic"; until the door reads
 // every one, a shader it cannot read yet is kept as the program handed it (copied: the program puts it together in a
 // scratch area and frees that right after the call; read at image+0x247fe66), and the program gets back an object in
@@ -3549,9 +3499,9 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
     if (!is_plain_pc_shader(pc.CS.pShaderBytecode, pc.CS.BytecodeLength)) {
         // A calculating shader of the program's own: its container carries the GPU's own machine code. It goes to the
         // graphics card as the same shader in the card's own words (AGENTS.md rule 9): the container is handed
-        // unchanged to the PC device, whose dxil-spirv reads the machine code through its door (vkd3d-xbox,
-        // subprojects/dxil-spirv/bc/module_xbox_ir.cpp) and writes the PC shader. A shader the door cannot read yet
-        // is handed back unchanged, as before; the door's own log line ("xbox door: ...") names what stopped it.
+        // unchanged to the PC device. On the Vulkan road until 2026-12-04 the device's dxil-spirv read the machine
+        // code through the door; Windows' own Direct3D 12 reads DXIL, which the door does not write for machine code
+        // yet. A shader the device does not take is handed back unchanged, as before.
         const unsigned long long bytes = static_cast<unsigned long long>(pc.CS.BytecodeLength);
         // The game's own FSR's calculating shader takes the same road as every other shader of the program (ExCorvus,
         // 2026-12-03: "we cannot bypass anything"; "it's all of them"). Until now the weave kept it from the card and
@@ -3648,8 +3598,8 @@ HRESULT __stdcall w_device_slot62(Wrap* self, void* description, void* zero1, vo
 // until its shape is read. The stream itself walks by the public
 // subobject shapes (boots b170-b171); its shader stages hold the program's own containers with the GPU's machine
 // code. Since 2026-12-03 (ExCorvus: "The door") they go to the PC device as the program gave them, the same road as
-// its calculating shaders at slot 62: the PC device's dxil-spirv reads the machine code through its door and writes
-// the PC shader (AGENTS.md rule 9). The weave changes two things in its copy of the stream, neither of them a
+// its calculating shaders at slot 62 (on the Vulkan road until 2026-12-04 the device's dxil-spirv read the machine
+// code through the door; Windows' own Direct3D 12 reads DXIL; AGENTS.md rule 9). The weave changes two things in its copy of the stream, neither of them a
 // shader: the root signature becomes the PC object of the program's own root signature (made at device slot 16),
 // and the console's rectangle topology type becomes the triangle type. A pipeline the door cannot read yet is
 // handed back as an object with nothing behind it, the answer is success and its draws are held (see "handed back
@@ -4178,7 +4128,8 @@ std::string read_note(const std::vector<std::uint8_t>& note, whiwhi::weave::Modu
 
 // Device slot 67: a compute pipeline from finished code (ExCorvus, 2026-12-02: "let's let the compute pipelines
 // in"). The program hands a calculating shader of its own as four pieces: two small ones (28 and 20 bytes), the code,
-// and the note beside it. The door (vkd3d-xbox, dxil-spirv) writes the card's shader from a container of the
+// and the note beside it. The door (on the Vulkan road until 2026-12-04 inside vkd3d-xbox's dxil-spirv; on Windows'
+// own Direct3D 12 the door's DXIL for machine code is not written yet) writes the card's shader from a container of the
 // program's form: a module with the code, two tables and the shader's setup words, and a description part that
 // names the thread group. This function lays the four pieces out in that form and changes none of them:
 //   - the code piece as the module's code (without the record at its end that only says the code's length);
@@ -4848,12 +4799,6 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
     }
     ID3D12Device* device = static_cast<ID3D12Device*>(self->pc);
     ID3D12DescriptorHeap* heap = nullptr;
-    // Every heap the program makes is one memory with the PC heap, whatever its type and whether shaders see it
-    // (ExCorvus, 2026-12-03: "you are sorting heaps"; "remove them"). Until then only the heaps of types 0 and 1 that
-    // shaders see were; the others were kept a second time in the graphics library's own memory.
-    const bool one_memory = heap_memory::g_on;
-    heap_memory::t_given = nullptr;
-    heap_memory::t_given_bytes = 0;
     const HRESULT hr = device->CreateDescriptorHeap(desc, __uuidof(ID3D12DescriptorHeap), reinterpret_cast<void**>(&heap));
     if (hr != 0 || !heap) {
         logf("device slot 14: the PC device could not create the descriptor heap (type %u, %u descriptors, flags "
@@ -4872,18 +4817,10 @@ HRESULT __stdcall w_device_slot14(Wrap* self, const D3D12_DESCRIPTOR_HEAP_DESC* 
     }
     Wrap* wrapped = wrap_kind(heap, kHeap);
     range.wrap = wrapped;
-    if (one_memory && heap_memory::t_given) {
-        // The heap is the memory the memory library gave inside the creating call; the PC library hands it back
-        // and gives it to the memory library again itself (heap_memory::release), so the wrap holds no address.
-        range.title = reinterpret_cast<unsigned long long>(heap_memory::t_given);
-        if ((range.pc_cpu & ~0x3Full) != range.title) {
-            logf("device slot 14: heap type %u: the memory library gave 0x%llx but the PC heap starts at 0x%llx\n",
-                 static_cast<unsigned>(desc->Type), range.title, range.pc_cpu);
-        }
-    }
-    if (range.title) {
-        // already the heap's own memory
-    } else if (const auto allocate =
+    // The address the program sees as the heap's start comes from the memory library; the heap is Windows' own. One
+    // memory for both (as the fork gave it on the Vulkan road until 2026-12-04): its Windows form is not found yet, so
+    // each heap is held twice.
+    if (const auto allocate =
             reinterpret_cast<void* (*)(unsigned long long, unsigned long long)>(xmem_function("XMemAlloc"))) {
         void* at = allocate(range.bytes, kDescriptorHeapAttributes);
         if (!at) {
@@ -5680,8 +5617,7 @@ HRESULT __stdcall w_wait_frame_event(Wrap*, void* type_arg, void* timeout_arg, v
 //
 // Arguments read off the call: (pool address, pool size in 64 KiB pages, a place for a result the image never
 // reads again). The PC work is to make that memory readable by the GPU where it lies: the PC device opens the
-// pool's own memory as heaps (ID3D12Device13::OpenExistingHeapFromAddress1; vkd3d-proton does this with a Vulkan
-// host-memory import, nothing is copied). The heaps are kept here; nothing is written to the third argument because
+// pool's own memory as heaps (Windows' own ID3D12Device13::OpenExistingHeapFromAddress1; nothing is copied). The heaps are kept here; nothing is written to the third argument because
 // what the console writes there is not known.
 //
 // In pieces (ExCorvus, 2026-12-03: "Yes, build it"): the graphics library lays one buffer over each heap, and the
@@ -5851,7 +5787,6 @@ namespace record_road {
 enum class Road { kNone, kOnPool, kRefused };
 Road place(unsigned long long address, unsigned long long bytes, unsigned long long& pool_address, const char*& why,
            bool marking = true);
-void mark(unsigned long long address, unsigned long long bytes);
 void say(unsigned long long address, unsigned long long bytes, unsigned long long pool_address, Road road,
          const char* why);
 }  // namespace record_road
@@ -6148,32 +6083,6 @@ ID3D12Device13* pc_device13(Wrap* self);
 // Taken off the description: the program's layout number and the flag bits whose Windows form is not found yet.
 void* xg_function(const char* name);  // a function of the weave's texture layout library, defined further down
 
-// Bytes per pixel of a texture that can lie in plain rows: the texture layout library's own number, the one that
-// told the program its rows (whiwhi_xg_bits_per_pixel), so the two cannot differ. 0 for the formats whose rows are
-// not plain colour rows: block formats (rows of blocks), depth formats (the fork makes them as depth targets, not in
-// rows), and the numbers from 116 on (the console's own depth formats and ones not measured). 0 also, for now, for
-// the 12-byte formats (5 to 8): whether the driver takes them in rows has not been asked yet.
-unsigned row_texture_pixel_bytes(DXGI_FORMAT f) {
-    const unsigned n = static_cast<unsigned>(f);
-    const bool blocks = (n >= 70 && n <= 84) || (n >= 94 && n <= 99);
-    const bool depth = (n >= 19 && n <= 22) || n == 40 || (n >= 44 && n <= 47) || n == 55;
-    if (blocks || depth || n >= 116 || (n >= 5 && n <= 8)) {
-        return 0;
-    }
-    using Bits = unsigned (*)(unsigned);
-    static const auto bits = reinterpret_cast<Bits>(xg_function("whiwhi_xg_bits_per_pixel"));
-    if (!bits) {
-        static std::atomic<bool> said{false};
-        if (!said.exchange(true)) {
-            logf("device slot 133: the texture layout library gives no bits per pixel (whiwhi_xg_bits_per_pixel) - no "
-                 "placed texture can lie in the program's memory\n");
-        }
-        return 0;
-    }
-    const unsigned b = bits(n);
-    return b % 8 == 0 ? b / 8 : 0;
-}
-
 // Textures the program placed at an address of its own (device slot 133), by that address. On the Windows console a
 // view is an address and a description: a view the program asks for by address (device slot 70) of such a texture
 // shows what was pushed into that texture. Here the PC texture made for the address is that texture, so the view
@@ -6298,166 +6207,14 @@ void not_in_program_memory(unsigned long long address, const D3D12_RESOURCE_DESC
     }
 }
 
-HRESULT texture_in_program_memory(Wrap* self, ID3D12Device13* device, unsigned long long address,
-                                  const D3D12_RESOURCE_DESC1& pc_desc, unsigned layout, const D3D12_CLEAR_VALUE* clear,
-                                  void** out, bool show) {
-    const unsigned drawn = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL |
-                           D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-    if (pc_desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || pc_desc.MipLevels != 1 ||
-        pc_desc.DepthOrArraySize != 1 || pc_desc.SampleDesc.Count != 1) {
-        not_in_program_memory(address, pc_desc, "it is not a two-dimensional texture of one level, one slice and one sample");
-        return S_FALSE;
-    }
-    if (static_cast<unsigned>(pc_desc.Flags) & drawn) {
-        not_in_program_memory(address, pc_desc, "it is drawn into (a render target, a depth target or writable)");
-        return S_FALSE;
-    }
-    const unsigned pixel = row_texture_pixel_bytes(pc_desc.Format);
-    if (!pixel) {
-        not_in_program_memory(address, pc_desc, "its format has no plain colour rows here");
-        return S_FALSE;
-    }
-    // How long a row may be is the driver's answer: the fork asks it how it lays out the rows and refuses the texture
-    // when they are not the program's rows.
-    const unsigned long long bytes = pc_desc.Width * pixel * pc_desc.Height;
-    // The public way (the memory opened as a heap, a row-major texture placed in it) is refused by the PC library:
-    // such memory holds buffers only (FINDINGS 2026-11-28). The fork offers it: vkd3d_xbox_texture_on_memory.
-    using OnMemory = HRESULT(__stdcall*)(ID3D12Device*, const D3D12_RESOURCE_DESC1*, void*, D3D12_RESOURCE_STATES,
-                                         REFIID, void**);
-    static const auto on_memory = [] {
-        const HMODULE core = GetModuleHandleA("d3d12core.dll");
-        return core ? reinterpret_cast<OnMemory>(GetProcAddress(core, "vkd3d_xbox_texture_on_memory")) : nullptr;
-    }();
-    if (!on_memory) {
-        not_in_program_memory(address, pc_desc, "the graphics library has no texture on memory");
-        return S_FALSE;
-    }
-    if (address & 0xFFFull) {
-        not_in_program_memory(address, pc_desc, "it does not start on a 4 KiB boundary");
-        return S_FALSE;
-    }
-    (void)clear;
-    D3D12_RESOURCE_DESC1 rows = pc_desc;
-    rows.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-    rows.Flags = static_cast<D3D12_RESOURCE_FLAGS>(static_cast<unsigned>(rows.Flags) |
-                                                   D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER);
-    // The slot's fourth argument is a layout number of the newer calls; the fork's call takes the older state.
-    const D3D12_RESOURCE_STATES state = layout == D3D12_BARRIER_LAYOUT_SHADER_RESOURCE
-                                            ? D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE
-                                        : layout == D3D12_BARRIER_LAYOUT_GENERIC_READ ? D3D12_RESOURCE_STATE_GENERIC_READ
-                                        : layout == D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS
-                                            ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS
-                                            : D3D12_RESOURCE_STATE_COMMON;
-    // The page record first: an address whose pages it maps onto the pool is the pool's bytes. The pages are marked as
-    // lying under the texture only once the fork has made it there.
-    unsigned long long pool_address = 0;
-    const char* why = nullptr;
-    const record_road::Road road = record_road::place(address, bytes, pool_address, why, false);
-    if (road == record_road::Road::kRefused) {
-        if (first_for_format(why, static_cast<unsigned>(rows.Format))) {
-            logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d), at an address the page record maps onto "
-                 "the pool, is not placed on those pool pages: %s - a PC texture of its own instead (said once for this "
-                 "reason and format)\n",
-                 address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format), why);
-        }
-        return S_FALSE;
-    }
-    if (road == record_road::Road::kOnPool) {
-        using OnHeap = HRESULT(__stdcall*)(ID3D12Device*, const D3D12_RESOURCE_DESC1*, ID3D12Heap*, UINT64,
-                                           D3D12_RESOURCE_STATES, REFIID, void**);
-        static const auto on_heap = [] {
-            const HMODULE core = GetModuleHandleA("d3d12core.dll");
-            return core ? reinterpret_cast<OnHeap>(GetProcAddress(core, "vkd3d_xbox_texture_on_heap")) : nullptr;
-        }();
-        const unsigned long long pool_offset = pool_address - reinterpret_cast<std::uintptr_t>(g_pool_address);
-        unsigned long long in_piece = 0;
-        ID3D12Heap* const piece = pool_piece(pool_offset, bytes, in_piece);
-        if (!piece) {
-            if (first_for_format("across two pieces of the pool", static_cast<unsigned>(rows.Format))) {
-                logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d) would lie across the border of two "
-                     "pieces of the pool on the card (pool page %llu) - a PC texture of its own instead (said once for "
-                     "this format)\n",
-                     address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
-                     pool_offset >> 16);
-            }
-            return S_FALSE;
-        }
-        if (on_heap) {
-            ID3D12Resource* on_pool = nullptr;
-            const HRESULT made = on_heap(static_cast<ID3D12Device*>(self->pc), &rows, piece, in_piece, state,
-                                         __uuidof(ID3D12Resource), reinterpret_cast<void**>(&on_pool));
-            if (made != 0 || !on_pool) {
-                // Not the old road: the driver would only be offered the empty address range again.
-                static std::atomic<int> told{0};
-                if (told.fetch_add(1) < 8 || first_for_format("not made on the pool's pages", static_cast<unsigned>(rows.Format))) {
-                    logf("device slot 133: the fork did not make the texture at 0x%llx (%llu x %u, format %d) on the "
-                         "pool's own pages at 0x%llx (pool page %llu): 0x%lx - a PC texture of its own instead\n",
-                         address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
-                         pool_address, pool_offset >> 16, static_cast<unsigned long>(made));
-                }
-                return S_FALSE;
-            }
-            record_road::mark(address, bytes);
-            Wrap* wrapped = wrap_kind(on_pool, kResource);
-            wrapped->title_address = address;
-            wrapped->title_bytes = bytes;
-            wrapped->over_image_memory = true;
-            wrapped->pool_bytes_at = pool_address;
-            placed_textures::note(wrapped);
-            *out = wrapped;
-            static std::atomic<int> told{0};
-            if (show || told.fetch_add(1) < 8 || first_for_format("lies on the pool's pages", static_cast<unsigned>(rows.Format))) {
-                logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d), at an address the page record maps "
-                     "onto the pool, lies on the pool's own pages at 0x%llx (pool page %llu, %llu bytes into it): made "
-                     "there in rows of %llu bytes - one memory, nothing copied\n",
-                     address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
-                     pool_address, pool_offset >> 16, pool_offset & 0xFFFFull,
-                     static_cast<unsigned long long>(rows.Width * pixel));
-            }
-            return 0;
-        }
-        static std::atomic<bool> said{false};
-        if (!said.exchange(true)) {
-            logf("device slot 133: the graphics library has no texture on a heap (an older d3d12core.dll); a texture at "
-                 "an address the page record maps onto the pool is answered as before\n");
-        }
-    }
-    ID3D12Resource* resource = nullptr;
-    HRESULT hr = on_memory(static_cast<ID3D12Device*>(self->pc), &rows, reinterpret_cast<void*>(address), state,
-                           __uuidof(ID3D12Resource), reinterpret_cast<void**>(&resource));
-    (void)device;
-    if (hr != 0 || !resource) {
-        // A refusal where the page record names none of the texture's pages is said up to 32 times: whether the record
-        // names them later than the texture is placed is what those lines show.
-        static std::atomic<int> told{0};
-        const int n = told.fetch_add(1);
-        if (n < 4 || first_for_format("refused in rows", static_cast<unsigned>(rows.Format)) ||
-            (road == record_road::Road::kNone && n < 32)) {
-            logf("device slot 133: the PC device refused the texture in rows at 0x%llx (%llu x %u, format %d, initial "
-                 "layout 0x%x): 0x%lx - a PC texture of its own instead\n",
-                 address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
-                 layout, static_cast<unsigned long>(hr));
-            logf("device slot 133:   the memory it was refused for: %s%s\n", memory_at(address, bytes).c_str(),
-                 road == record_road::Road::kNone
-                     ? "; the page record names none of its 64 KiB pages"
-                     : "; the page record maps its pages onto the pool, but the graphics library has no texture on a heap");
-        }
-        return S_FALSE;
-    }
-    Wrap* wrapped = wrap_kind(resource, kResource);
-    wrapped->title_address = address;
-    wrapped->title_bytes = bytes;
-    wrapped->over_image_memory = true;
-    placed_textures::note(wrapped);
-    *out = wrapped;
-    static std::atomic<int> told{0};
-    if (show || told.fetch_add(1) < 8 || first_for_format("lies in the program's memory", static_cast<unsigned>(rows.Format))) {
-        logf("device slot 133: the texture at 0x%llx (%llu x %u, format %d) lies in the program's memory, in rows of "
-             "%llu bytes, as on the console - what the program writes there is the texture\n",
-             address, static_cast<unsigned long long>(rows.Width), rows.Height, static_cast<int>(rows.Format),
-             static_cast<unsigned long long>(rows.Width * pixel));
-    }
-    return 0;
+// A texture on the program's own memory, as on the console (device slot 133): what the program writes there is the
+// texture. On the Vulkan road the fork made it there (vkd3d_xbox_texture_on_memory, on the pool's pages
+// vkd3d_xbox_texture_on_heap) until 2026-12-04. On Windows' own Direct3D 12 its form is not found yet: S_FALSE, and the
+// caller makes a PC texture of its own.
+HRESULT texture_in_program_memory(Wrap*, ID3D12Device13*, unsigned long long address, const D3D12_RESOURCE_DESC1& pc_desc,
+                                  unsigned, const D3D12_CLEAR_VALUE*, void**, bool) {
+    not_in_program_memory(address, pc_desc, "on Windows' own Direct3D 12 its form is not found yet");
+    return S_FALSE;
 }
 
 unsigned element_bytes(unsigned format);
@@ -8855,9 +8612,9 @@ void* __stdcall w_device_allocation_info2(void* place, Wrap* self, unsigned int 
 // What is ours and not measured: the low attribute bits the console's library asks with.
 // The surface lies on that block (ExCorvus, 2026-12-01: the program's memory and the weave's are not pushed into
 // different heaps; what they make draws the frame together into the one pool). Until then the pixels were in the PC
-// device's memory and the block stood empty beside them: held twice. The fork makes the PC surface on the block in
-// rows, drawn into and written by shaders as its description allows (display_surface_on_block). Where it cannot, that
-// is said and the surface is the PC device's own as before.
+// device's memory and the block stood empty beside them: held twice. On the Vulkan road the fork made the PC surface on
+// the block in rows (display_surface_on_block) until 2026-12-04; on Windows' own Direct3D 12 that form is not found
+// yet, it is said, and the surface is the PC device's own.
 constexpr unsigned long long kDisplaySurfaceAttributes = 0x00808000ull;
 
 // Bytes per pixel of the formats a displayable surface can have here; 0 for a format not in the list.
@@ -8883,88 +8640,15 @@ unsigned display_pixel_bytes(DXGI_FORMAT format) {
     }
 }
 
-// The PC surface made on the surface's own block, in rows of the program's width, with one reference for the caller;
-// nullptr with the reason in `why` where it is not. The block is read through the page record first, as every picture
-// on the program's memory is (texture_in_program_memory): when its pages are the pool's, the surface is made on the
-// pool heap's own memory there and `pool_bytes_at` names that place.
-ID3D12Resource* display_surface_on_block(Wrap* self, unsigned long long block, unsigned long long bytes,
-                                         const D3D12_RESOURCE_DESC1& pc_desc, unsigned layout,
-                                         unsigned long long& pool_bytes_at, std::string& why) {
+// The PC surface made on the surface's own block, in rows of the program's width. On the Vulkan road the fork made it
+// there (on the pool heap's own memory where the page record maps the block onto the pool) until 2026-12-04. On
+// Windows' own Direct3D 12 its form is not found yet: nullptr with the reason in `why`, and the surface is the PC
+// device's own.
+ID3D12Resource* display_surface_on_block(Wrap*, unsigned long long, unsigned long long, const D3D12_RESOURCE_DESC1&,
+                                         unsigned, unsigned long long& pool_bytes_at, std::string& why) {
     pool_bytes_at = 0;
-    if (block & 0xFFFull) {
-        why = "its block does not start on a 4 KiB boundary";
-        return nullptr;
-    }
-    if (pc_desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || pc_desc.MipLevels != 1 ||
-        pc_desc.DepthOrArraySize != 1 || pc_desc.SampleDesc.Count != 1) {
-        why = "it is not a two-dimensional surface of one level, one slice and one sample";
-        return nullptr;
-    }
-    D3D12_RESOURCE_DESC1 rows = pc_desc;
-    rows.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
-    rows.Flags = static_cast<D3D12_RESOURCE_FLAGS>(static_cast<unsigned>(rows.Flags) |
-                                                   D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER);
-    // The slot's fourth argument is a layout number of the newer calls; the fork's calls take the older state.
-    const D3D12_RESOURCE_STATES state =
-        layout == D3D12_BARRIER_LAYOUT_RENDER_TARGET       ? D3D12_RESOURCE_STATE_RENDER_TARGET
-        : layout == D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS  ? D3D12_RESOURCE_STATE_UNORDERED_ACCESS
-        : layout == D3D12_BARRIER_LAYOUT_SHADER_RESOURCE   ? D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE
-        : layout == D3D12_BARRIER_LAYOUT_GENERIC_READ      ? D3D12_RESOURCE_STATE_GENERIC_READ
-        : layout == D3D12_BARRIER_LAYOUT_COPY_SOURCE       ? D3D12_RESOURCE_STATE_COPY_SOURCE
-        : layout == D3D12_BARRIER_LAYOUT_COPY_DEST         ? D3D12_RESOURCE_STATE_COPY_DEST
-                                                           : D3D12_RESOURCE_STATE_COMMON;
-    const HMODULE core = GetModuleHandleA("d3d12core.dll");
-    unsigned long long pool_address = 0;
-    const char* record_why = nullptr;
-    const record_road::Road road = record_road::place(block, bytes, pool_address, record_why, false);
-    if (road == record_road::Road::kRefused) {
-        why = std::string("its block lies where the page record maps onto the pool, but: ") +
-              (record_why ? record_why : "no reason given");
-        return nullptr;
-    }
-    ID3D12Resource* surface = nullptr;
-    HRESULT made = 0;
-    if (road == record_road::Road::kOnPool) {
-        using OnHeap = HRESULT(__stdcall*)(ID3D12Device*, const D3D12_RESOURCE_DESC1*, ID3D12Heap*, UINT64,
-                                           D3D12_RESOURCE_STATES, REFIID, void**);
-        const auto on_heap = core ? reinterpret_cast<OnHeap>(GetProcAddress(core, "vkd3d_xbox_texture_on_heap")) : nullptr;
-        if (!on_heap) {
-            why = "its block is the pool's, and the graphics library has no texture on a heap";
-            return nullptr;
-        }
-        const unsigned long long offset = pool_address - reinterpret_cast<std::uintptr_t>(g_pool_address);
-        unsigned long long in_piece = 0;
-        ID3D12Heap* const piece = pool_piece(offset, bytes, in_piece);
-        if (!piece) {
-            why = "its block is the pool's, across the border of two pieces of the pool on the card";
-            return nullptr;
-        }
-        made = on_heap(static_cast<ID3D12Device*>(self->pc), &rows, piece, in_piece, state,
-                       __uuidof(ID3D12Resource), reinterpret_cast<void**>(&surface));
-        if (made == 0 && surface) {
-            record_road::mark(block, bytes);
-            pool_bytes_at = pool_address;
-        }
-    } else {
-        using OnMemory = HRESULT(__stdcall*)(ID3D12Device*, const D3D12_RESOURCE_DESC1*, void*, D3D12_RESOURCE_STATES,
-                                             REFIID, void**);
-        const auto on_memory =
-            core ? reinterpret_cast<OnMemory>(GetProcAddress(core, "vkd3d_xbox_texture_on_memory")) : nullptr;
-        if (!on_memory) {
-            why = "the graphics library has no texture on memory";
-            return nullptr;
-        }
-        made = on_memory(static_cast<ID3D12Device*>(self->pc), &rows, reinterpret_cast<void*>(block), state,
-                         __uuidof(ID3D12Resource), reinterpret_cast<void**>(&surface));
-    }
-    if (made != 0 || !surface) {
-        char text[160];
-        std::snprintf(text, sizeof(text), "the graphics library did not make it there (0x%lx; its own line in the log "
-                      "says why)", static_cast<unsigned long>(made));
-        why = text;
-        return nullptr;
-    }
-    return surface;
+    why = "a surface on the program's memory: on Windows' own Direct3D 12 its form is not found yet";
+    return nullptr;
 }
 
 HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* properties, unsigned int heap_flags,
@@ -9316,10 +9000,10 @@ std::atomic<unsigned long long> g_view_removed{0};  // pages no longer shown, co
 // (run 07:04): two buffer views of the program's at slot 70 named such addresses; until then the weave asked the
 // driver to take the empty reserved range of the view over, the driver refused, and vkd3d used memory of its own.
 // Slot 17, slot 133 and list slot 48 take the same road; no run has shown any of them at such an address.
-// A texture in rows that the program places at such an address (slot 133, texture_in_program_memory) takes the same
-// look-up: on the pool's pages the fork makes it on the pool heap's own memory at that place (vkd3d_xbox_texture_on_heap);
-// refused, it is said with its own line and gets a PC texture of its own, as before (measured 2026-11-30, the port start
-// of 10:14: nine one-channel textures in rows were placed at addresses in this view).
+// A texture in rows that the program places at such an address (slot 133, texture_in_program_memory) took the same
+// look-up on the Vulkan road, where the fork made it on the pool heap's own memory (measured 2026-11-30, the port start
+// of 10:14: nine one-channel textures in rows were placed at addresses in this view); on Windows' own Direct3D 12 its
+// form is not found yet, and it gets a PC texture of its own.
 // Not followed, but said: a later call of slot 31 that changes a page under a buffer placed here. The PC buffer stays
 // on the pool pages it was placed on; such a change is counted (page_taken_away, page_shown) and written.
 namespace record_road {
@@ -9412,23 +9096,6 @@ Road place(unsigned long long address, unsigned long long bytes, unsigned long l
         pool_address = reinterpret_cast<std::uintptr_t>(g_pool_address) + offset;
     }
     return road;
-}
-
-// The pages of [address, address + bytes) now lie under something placed through the record (a texture the fork has
-// made on the pool's pages). Taken in the same order as place() and apply_page_mappings: the record's lock, then the
-// leaf.
-void mark(unsigned long long address, unsigned long long bytes) {
-    const unsigned long long span = bytes ? bytes : 1;
-    const unsigned long long first = address >> 16;
-    const unsigned long long last = address > ~0ull - (span - 1) ? (~0ull >> 16) : (address + span - 1) >> 16;
-    AcquireSRWLockShared(&g_view_pages_lock);
-    {
-        std::lock_guard<std::mutex> hold(g_under_lock);
-        for (unsigned long long page = first; page <= last && page - first < (1ull << 20); ++page) {
-            g_under.insert(page);
-        }
-    }
-    ReleaseSRWLockShared(&g_view_pages_lock);
 }
 
 void say(unsigned long long address, unsigned long long bytes, unsigned long long pool_address, Road road,
@@ -9901,118 +9568,14 @@ HRESULT __stdcall w_queue_slot31(Wrap* self, void* batch_count, void* batches, v
 //
 // What is done with it: the surface the image names is a real PC texture (the image made it through device
 // slot 127). It is copied into the next buffer of a swap chain on the window the image itself created, and that
-// buffer is presented. The swap chain is the PC library's own (it hands one out through the command queue); its
-// buffers have the surface's size and format and the library scales them to the window. So what reaches the
-// window is exactly what the image's own commands left in its surface - nothing is drawn by the weave.
+// buffer is presented. The swap chain is Windows' own (DXGI's, made on the PC queue for that window); its buffers
+// have the surface's size and format and Windows scales them to the window. So what reaches the window is exactly
+// what the image's own commands left in its surface - nothing is drawn by the weave.
 //
 // Stated limits: only the first plane is shown (more than one is logged); the rectangle, the colour space, the
 // frame token and the present parameters are not used; a picture is shown when the program presents it (no
 // rhythm of the weave's own: the program keeps its own timing). The image's surface is copied without a state change of
 // its own: which state the image left it in is not tracked.
-const GUID kVkSwapChainFactoryId = {0xe7d6c3ca, 0x23a0, 0x4e08, {0x9f, 0x2f, 0xea, 0x52, 0x31, 0xdf, 0x66, 0x33}};
-const GUID kVkSurfaceFactoryId = {0x1e7895a1, 0x1bc3, 0x4f9c, {0xa6, 0x70, 0x29, 0x0a, 0x4b, 0xc9, 0x58, 0x1a}};
-
-// The three interfaces of the PC library this uses, declared from its published interface description
-// (method order only; no code of the library is in this file).
-struct VkSurfaceFactoryInterface : IUnknown {
-    virtual int __stdcall CreateSurface(void* instance, void* adapter, unsigned long long* surface) = 0;
-};
-
-struct VkSwapChainInterface : IUnknown {
-    virtual HRESULT __stdcall GetDesc(DXGI_SWAP_CHAIN_DESC1* desc) = 0;
-    virtual HRESULT __stdcall GetAdapter(REFIID id, void** out) = 0;
-    virtual HRESULT __stdcall GetDevice(REFIID id, void** out) = 0;
-    virtual HRESULT __stdcall GetImage(UINT buffer, REFIID id, void** out) = 0;
-    virtual UINT __stdcall GetImageIndex() = 0;
-    virtual UINT __stdcall GetFrameLatency() = 0;
-    virtual HANDLE __stdcall GetFrameLatencyEvent() = 0;
-    virtual HRESULT __stdcall ChangeProperties(const DXGI_SWAP_CHAIN_DESC1* desc, const UINT* masks,
-                                               IUnknown* const* queues) = 0;
-    virtual HRESULT __stdcall SetPresentRegion(const RECT* region) = 0;
-    virtual HRESULT __stdcall SetGammaControl(UINT count, const void* points) = 0;
-    virtual HRESULT __stdcall SetFrameLatency(UINT latency) = 0;
-    virtual HRESULT __stdcall Present(UINT interval, UINT flags, const DXGI_PRESENT_PARAMETERS* parameters) = 0;
-};
-
-// The same swap chain's second interface (IDXGIVkSwapChain1): all methods of the first, then the present count and
-// the frame statistics (the newest shown present and the QueryPerformanceCounter time it was shown).
-const GUID kVkSwapChain1Id = {0x785326d4, 0xb77b, 0x4826, {0xae, 0x70, 0x8d, 0x08, 0x30, 0x8e, 0xe6, 0xd1}};
-struct VkFrameStatistics {
-    unsigned long long present_count;
-    unsigned long long present_qpc_time;
-};
-struct VkSwapChain1Interface : VkSwapChainInterface {
-    virtual UINT __stdcall CheckColorSpaceSupport(DXGI_COLOR_SPACE_TYPE space) = 0;
-    virtual HRESULT __stdcall SetColorSpace(DXGI_COLOR_SPACE_TYPE space) = 0;
-    virtual HRESULT __stdcall SetHDRMetaData(const void* metadata) = 0;
-    virtual void __stdcall GetLastPresentCount(unsigned long long* count) = 0;
-    virtual void __stdcall GetFrameStatistics(VkFrameStatistics* statistics) = 0;
-};
-
-struct VkSwapChainFactoryInterface : IUnknown {
-    virtual HRESULT __stdcall CreateSwapChain(VkSurfaceFactoryInterface* surface, const DXGI_SWAP_CHAIN_DESC1* desc,
-                                              VkSwapChainInterface** out) = 0;
-};
-
-// Gives the PC library a Vulkan surface for one window, through the Vulkan loader's own function.
-class WindowSurface final : public VkSurfaceFactoryInterface {
-public:
-    explicit WindowSurface(HWND window) : window_(window) {}
-
-    HRESULT __stdcall QueryInterface(REFIID id, void** out) override {
-        if (!out) {
-            return 0x80004003L;
-        }
-        if (IsEqualGUID(id, __uuidof(IUnknown)) || IsEqualGUID(id, kVkSurfaceFactoryId)) {
-            *out = this;
-            AddRef();
-            return 0;
-        }
-        *out = nullptr;
-        return 0x80004002L;
-    }
-    ULONG __stdcall AddRef() override { return refs_.fetch_add(1) + 1; }
-    ULONG __stdcall Release() override {
-        const ULONG left = refs_.fetch_sub(1) - 1;
-        if (left == 0) {
-            delete this;
-        }
-        return left;
-    }
-
-    int __stdcall CreateSurface(void* instance, void*, unsigned long long* surface) override {
-        const int kNotReady = -3;  // VK_ERROR_INITIALIZATION_FAILED
-        const HMODULE loader = GetModuleHandleA("vulkan-1.dll");
-        if (!loader || !surface) {
-            return kNotReady;
-        }
-        using Lookup = void* (__stdcall*)(void*, const char*);
-        const auto lookup = reinterpret_cast<Lookup>(GetProcAddress(loader, "vkGetInstanceProcAddr"));
-        if (!lookup) {
-            return kNotReady;
-        }
-        struct Request {  // VkWin32SurfaceCreateInfoKHR
-            int type;
-            const void* next;
-            unsigned flags;
-            HINSTANCE module;
-            HWND window;
-        };
-        using Create = int(__stdcall*)(void*, const Request*, const void*, unsigned long long*);
-        const auto create = reinterpret_cast<Create>(lookup(instance, "vkCreateWin32SurfaceKHR"));
-        if (!create) {
-            return kNotReady;
-        }
-        const Request request{1000009000, nullptr, 0,
-                              reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(window_, GWLP_HINSTANCE)), window_};
-        return create(instance, &request, nullptr, surface);
-    }
-
-private:
-    HWND window_;
-    std::atomic<ULONG> refs_{1};
-};
-
 // The window the image created: the top-level window of this process with the largest client area.
 HWND find_image_window() {
     struct Best {
@@ -10049,9 +9612,7 @@ struct Presenter {
     std::mutex lock;
     bool given_up = false;  // set when the swap chain could not be made; said once
     HWND window = nullptr;
-    VkSwapChainInterface* chain = nullptr;
-    VkSwapChain1Interface* chain1 = nullptr;  // for the frame statistics; null when the PC library has none
-    bool chain1_asked = false;
+    IDXGISwapChain3* chain = nullptr;
     unsigned long long width = 0;
     unsigned height = 0;
     DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
@@ -10067,16 +9628,19 @@ Presenter g_presenter;
 // The swap chain's report of the presents that were shown, handed to the screen's beat once the presenter has it and
 // read at every refresh: the report names only the newest shown present, and on the screen's beat a new picture is
 // shown at most once a refresh, so each shown present gets its time.
-std::atomic<VkSwapChain1Interface*> g_shown_report{nullptr};
+std::atomic<IDXGISwapChain3*> g_shown_report{nullptr};
 
+// Windows' frame statistics of a flip swap chain: PresentCount is the newest shown present (the number
+// GetLastPresentCount gave it), SyncQPCTime the screen's refresh it was shown at, in QueryPerformanceCounter ticks.
 void poll_shown_frames() {
-    VkSwapChain1Interface* const report = g_shown_report.load(std::memory_order_acquire);
+    IDXGISwapChain3* const report = g_shown_report.load(std::memory_order_acquire);
     if (!report) {
         return;
     }
-    VkFrameStatistics shown{};
-    report->GetFrameStatistics(&shown);
-    note_frame_shown(shown.present_count, shown.present_qpc_time);
+    DXGI_FRAME_STATISTICS shown{};
+    if (report->GetFrameStatistics(&shown) == 0) {
+        note_frame_shown(shown.PresentCount, static_cast<unsigned long long>(shown.SyncQPCTime.QuadPart));
+    }
 }
 
 // Makes the swap chain and the objects for the copy. Called with the presenter's lock held.
@@ -10098,11 +9662,14 @@ bool presenter_start(Presenter& p, Wrap* queue, const D3D12_RESOURCE_DESC& surfa
          static_cast<void*>(p.window), name, r.right - r.left, r.bottom - r.top,
          hidden ? "hidden - left as the program has it; the program shows its window itself" : "visible");
 
-    VkSwapChainFactoryInterface* factory = nullptr;
-    HRESULT hr = static_cast<IUnknown*>(queue->pc)->QueryInterface(kVkSwapChainFactoryId,
-                                                                   reinterpret_cast<void**>(&factory));
+    using CreateFactory = HRESULT(WINAPI*)(UINT, REFIID, void**);
+    const HMODULE dxgi = LoadLibraryA("dxgi.dll");
+    const auto create_factory = dxgi ? reinterpret_cast<CreateFactory>(GetProcAddress(dxgi, "CreateDXGIFactory2")) : nullptr;
+    IDXGIFactory2* factory = nullptr;
+    HRESULT hr = create_factory ? create_factory(0, __uuidof(IDXGIFactory2), reinterpret_cast<void**>(&factory))
+                                : 0x80004005L;
     if (hr != 0 || !factory) {
-        logf("PresentX: the PC queue hands out no swap chain (0x%lx) - not shown\n", static_cast<unsigned long>(hr));
+        logf("PresentX: Windows' DXGI gave no factory (0x%lx) - not shown\n", static_cast<unsigned long>(hr));
         return false;
     }
     DXGI_SWAP_CHAIN_DESC1 desc{};
@@ -10115,12 +9682,19 @@ bool presenter_start(Presenter& p, Wrap* queue, const D3D12_RESOURCE_DESC& surfa
     desc.Scaling = DXGI_SCALING_STRETCH;
     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     desc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
-    auto* surface_factory = new WindowSurface(p.window);
-    hr = factory->CreateSwapChain(surface_factory, &desc, &p.chain);
-    surface_factory->Release();
+    IDXGISwapChain1* made = nullptr;
+    hr = factory->CreateSwapChainForHwnd(static_cast<IUnknown*>(queue->pc), p.window, &desc, nullptr, nullptr, &made);
+    if (hr == 0) {
+        // The window is the program's: Windows' DXGI does not watch its messages (no screen switch of its own).
+        factory->MakeWindowAssociation(p.window, DXGI_MWA_NO_WINDOW_CHANGES);
+    }
     factory->Release();
+    if (hr == 0 && made) {
+        hr = made->QueryInterface(__uuidof(IDXGISwapChain3), reinterpret_cast<void**>(&p.chain));
+        made->Release();
+    }
     if (hr != 0 || !p.chain) {
-        logf("PresentX: the PC library made no swap chain of %u x %u, format %u, on the window (0x%lx) - not shown\n",
+        logf("PresentX: Windows made no swap chain of %u x %u, format %u, on the window (0x%lx) - not shown\n",
              desc.Width, desc.Height, static_cast<unsigned>(desc.Format), static_cast<unsigned long>(hr));
         p.chain = nullptr;
         return false;
@@ -10571,7 +10145,7 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
         }
     }
     ID3D12Resource* back = nullptr;
-    HRESULT hr = p.chain->GetImage(p.chain->GetImageIndex(), IID_PPV_ARGS(&back));
+    HRESULT hr = p.chain->GetBuffer(p.chain->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&back));
     if (hr == 0) {
         hr = p.allocator->Reset();
     }
@@ -10604,7 +10178,7 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
         p.list->ResourceBarrier(1, &barrier);
     }
     // Measuring run only: the pictures whose values are counted are also copied, in the same list, into a buffer
-    // the CPU can read (the picture lies in the graphics library's memory, FINDINGS 2026-11-27), and counted there
+    // the CPU can read (the picture lies in the PC device's memory, FINDINGS 2026-11-27), and counted there
     // once the copy has finished.
     ID3D12Resource* read_back = nullptr;
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
@@ -10625,30 +10199,22 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
     queue->ExecuteCommandLists(1, lists);
     queue->Signal(p.fence, ++p.copies);
     // Shown at the screen's next refresh, as Windows shows a picture on the screen's beat (sync interval 1; with 0 the
-    // PC library shows it at once, between two refreshes). The Windows console's screen shows a presented plane at its
+    // swap chain shows it at once, between two refreshes). The Windows console's screen shows a presented plane at its
     // next refresh.
     const DXGI_PRESENT_PARAMETERS none{};
-    hr = p.chain->Present(1, 0, &none);
+    hr = p.chain->Present1(1, 0, &none);
     if (hr == 0) {
         ++p.shown;
         LARGE_INTEGER presented{};
         QueryPerformanceCounter(&presented);
-        if (!p.chain1_asked) {
-            p.chain1_asked = true;
-            void* second = nullptr;
-            if (p.chain->QueryInterface(kVkSwapChain1Id, &second) == 0 && second) {
-                p.chain1 = static_cast<VkSwapChain1Interface*>(second);
-                g_shown_report.store(p.chain1, std::memory_order_release);
-            }
-            logf("PresentX: the swap chain %s its frame statistics (when a present was shown)\n",
-                 p.chain1 ? "reports" : "does not report");
+        if (!g_shown_report.load(std::memory_order_relaxed)) {
+            g_shown_report.store(p.chain, std::memory_order_release);
         }
-        unsigned long long present_count = 0;
-        if (p.chain1) {
-            p.chain1->GetLastPresentCount(&present_count);
-            VkFrameStatistics shown{};
-            p.chain1->GetFrameStatistics(&shown);
-            note_frame_shown(shown.present_count, shown.present_qpc_time);
+        UINT present_count = 0;
+        p.chain->GetLastPresentCount(&present_count);
+        DXGI_FRAME_STATISTICS shown{};
+        if (p.chain->GetFrameStatistics(&shown) == 0) {
+            note_frame_shown(shown.PresentCount, static_cast<unsigned long long>(shown.SyncQPCTime.QuadPart));
         }
         note_frame_presented(token, present_count, static_cast<unsigned long long>(presented.QuadPart));
         if (read_back) {
@@ -10682,86 +10248,49 @@ HRESULT __stdcall w_presentx(Wrap* self, unsigned int plane_count, const unsigne
     return hr;
 }
 
-// The PC library the device comes from: a vkd3d-built d3d12.dll beside the weave (D3D12 on Vulkan, so the
-// program's own memory can be imported into the GPU zero-copy), else the system's native d3d12.dll. The device
-// and the functions of the same library that the program's own libraries import (the root signature serializer
-// and reader) come from this one library, so a description reaches the device the way it was given.
+// The PC library the device comes from: Windows' own Direct3D 12 (the system's d3d12.dll), with the runtime of
+// Microsoft's Agility SDK named to it before its first device (ExCorvus, 2026-12-04: "Yes, move it"; "vulkan is not
+// necessary anymore. the weave's thinness is of the highest importance"): D3D12Core.dll 1.621 in the folder D3D12
+// beside the program, named through ID3D12SDKConfiguration::SetSDKVersion (developer mode lets a runtime be named for
+// a program that names none itself; the program file names none). Without it the system's own runtime answers. The
+// device and the functions of the same library that the program's own libraries import (the root signature
+// serializer and reader) come from this one library, so a description reaches the device the way it was given.
+constexpr UINT kAgilityVersion = 621;
+const GUID kD3D12SDKConfiguration = {0x7cda6aca, 0xa03e, 0x49c8, {0x94, 0x58, 0x03, 0x34, 0xd2, 0x0e, 0x07, 0xce}};
+
 HMODULE pc_d3d12() {
     static const HMODULE module = [] {
-        HMODULE d3d12 = nullptr;
-        char self[MAX_PATH * 2] = {};
-        if (GetModuleFileNameA(nullptr, self, sizeof(self)) > 0) {
-            std::string dir = self;
-            const std::size_t slash = dir.find_last_of("\\/");
-            if (slash != std::string::npos) {
-                dir.resize(slash + 1);
-            }
-            const std::string vk = dir + "d3d12_vk.dll";
-            // vkd3d's own pipeline cache (ExCorvus, 2026-11-28, AGENTS.md rule 5: on the PC, not committed) is kept
-            // in %LOCALAPPDATA%\whiwhi\vkd3d-cache, so that what the PC device built in an earlier run is there
-            // before the program asks again (measured 2026-11-28: building inside the PC device is the larger part
-            // of the time the program goes without a progress report). A path the user set themselves is kept.
-            if (GetEnvironmentVariableA("VKD3D_SHADER_CACHE_PATH", nullptr, 0) == 0) {
-                char base[MAX_PATH] = {};
-                const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, sizeof(base));
-                if (n > 0 && n < sizeof(base)) {
-                    std::string cache = std::string(base) + "\\whiwhi";
-                    CreateDirectoryA(cache.c_str(), nullptr);
-                    cache += "\\vkd3d-cache";
-                    CreateDirectoryA(cache.c_str(), nullptr);
-                    SetEnvironmentVariableA("VKD3D_SHADER_CACHE_PATH", cache.c_str());
-                    logf("vkd3d's pipeline cache: %s\n", cache.c_str());
-                } else {
-                    SetEnvironmentVariableA("VKD3D_SHADER_CACHE_PATH", "0");
-                    logf("vkd3d's pipeline cache: no place for it (LOCALAPPDATA not readable) - turned off\n");
-                }
-            }
-            // vkd3d's heap robustness (on by default on the descriptor heap path) keeps a block of its own in front
-            // of the slots of the heap shaders see; the program reads its slots directly by place and its heaps start
-            // at the address the memory library gave (measured 2026-11-28, runs 17:37 and 17:40). Off, unless the
-            // user set VKD3D_CONFIG themselves.
-            // "fault" (ExCorvus, 2026-12-02: "do it"): after a lost device vkd3d asks the driver what failed
-            // (VK_KHR_device_fault: the kind of failure, the card's address, the driver's own words) and writes it;
-            // the device lost at the port start of 2026-12-02 01:41 came with no word of where. Only a report.
-            if (GetEnvironmentVariableA("VKD3D_CONFIG", nullptr, 0) == 0) {
-                SetEnvironmentVariableA("VKD3D_CONFIG", "no_default_heap_robustness,fault");
-                logf("vkd3d's configuration: no_default_heap_robustness (the slots of a heap start at its memory), fault "
-                     "(the driver's own report after a lost device)\n");
-            }
-            // Every shader vkd3d hands to the driver, written as the SPIR-V it made, to be checked afterwards by Vulkan's
-            // validator outside the program (ExCorvus, 2026-12-02: "i feel like the reason the driver dies is because we
-            // throw the shader at it in raw bytes, when it should be llvm.copysign.f32'ed"; "set it up, maybe we have to
-            // make a bigger copysign door"). On 2026-11-27 the driver failed on a shader with a value the translator never
-            // wrote. Khronos' validation layer cannot run in this process (it stopped in the installation's own C++
-            // runtime, port starts of 2026-12-02 02:09 to 02:12), so vkd3d's own dump is used: only while the switch file
-            // %LOCALAPPDATA%\whiwhi\shader-check exists (debugging, taken away afterwards), into
-            // %LOCALAPPDATA%\whiwhi\shader-check-files\<process>. Only vkd3d's SPIR-V is written: the program's own
-            // shaders in their own form only with VKD3D_SHADER_DUMP_INPUT, which the weave never sets (vkd3d-xbox
-            // 62f6a5b3; safety rule 7). The files stay on this PC and never go into the repository.
-            {
-                char base[MAX_PATH] = {};
-                const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
-                const std::string root = n && n < MAX_PATH ? std::string(base) + "\\whiwhi" : std::string();
-                if (!root.empty() && GetFileAttributesA((root + "\\shader-check").c_str()) != INVALID_FILE_ATTRIBUTES &&
-                    GetEnvironmentVariableA("VKD3D_SHADER_DUMP_PATH", nullptr, 0) == 0) {
-                    const std::string folder = root + "\\shader-check-files";
-                    CreateDirectoryA(folder.c_str(), nullptr);
-                    const std::string mine = folder + "\\" + std::to_string(GetCurrentProcessId());
-                    CreateDirectoryA(mine.c_str(), nullptr);
-                    SetEnvironmentVariableA("VKD3D_SHADER_DUMP_INPUT", nullptr);
-                    SetEnvironmentVariableA("VKD3D_SHADER_DUMP_PATH", mine.c_str());
-                    logf("[shader check] vkd3d writes the SPIR-V of every shader it hands to the driver into %s (the "
-                         "switch file %s\\shader-check is there); checked afterwards outside the program\n",
-                         mine.c_str(), root.c_str());
-                }
-            }            d3d12 = LoadLibraryExA(vk.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-            if (d3d12) {
-                logf("using the vkd3d-built d3d12.dll at %s (D3D12 on Vulkan)\n", vk.c_str());
-            }
-        }
+        const HMODULE d3d12 = LoadLibraryExA("d3d12.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!d3d12) {
-            d3d12 = LoadLibraryA("d3d12.dll");
+            return d3d12;
         }
+        // Windows takes the runtime's name without looking, and refuses the first call that needs a runtime that is
+        // not there (D3D12_ERROR_INVALID_REDIST): so it is named only when it lies beside the program.
+        char self[MAX_PATH * 2] = {};
+        std::string runtime;
+        if (GetModuleFileNameA(nullptr, self, sizeof(self)) > 0) {
+            runtime = self;
+            runtime.resize(runtime.find_last_of("\\/") + 1);
+            runtime += "D3D12\\D3D12Core.dll";
+        }
+        if (runtime.empty() || GetFileAttributesA(runtime.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            logf("Windows' own Direct3D 12: no Agility SDK runtime in the folder D3D12 beside the program - the "
+                 "system's own runtime answers\n");
+            return d3d12;
+        }
+        using GetInterface = HRESULT(WINAPI*)(REFCLSID, REFIID, void**);
+        const auto get_interface = reinterpret_cast<GetInterface>(GetProcAddress(d3d12, "D3D12GetInterface"));
+        ID3D12SDKConfiguration* configuration = nullptr;
+        HRESULT hr = get_interface ? get_interface(kD3D12SDKConfiguration, __uuidof(ID3D12SDKConfiguration),
+                                                   reinterpret_cast<void**>(&configuration))
+                                   : 0x80004002L;
+        if (hr == 0 && configuration) {
+            hr = configuration->SetSDKVersion(kAgilityVersion, ".\\D3D12\\");
+            configuration->Release();
+        }
+        logf("Windows' own Direct3D 12: the Agility SDK's runtime %u in the folder D3D12 beside the program %s (0x%lx)\n",
+             kAgilityVersion, hr == 0 ? "is named to it" : "is not taken - the system's own runtime answers",
+             static_cast<unsigned long>(hr));
         return d3d12;
     }();
     return module;
@@ -10804,7 +10333,6 @@ long __stdcall D3D12XboxCreateDevice(IUnknown* adapter, const void* parameters, 
         logf("D3D12CreateDevice failed 0x%lx\n", static_cast<unsigned long>(hr));
         return hr ? static_cast<long>(hr) : 0x80004005L;
     }
-    heap_memory::attach(pc);
     // Creating methods, by their public D3D12 slot: (slot, position of the identifier, position of the place for
     // the result, kind of object).
     g_device = wrap_object(
@@ -10959,7 +10487,8 @@ int __stdcall whiwhi_d3d12_object_layout(unsigned long long* image_area_end, uns
 // Exported under the PC's own plain name: the program's import resolves to this definition, which forwards to the
 // one in the library the device comes from (pc_d3d12). Measured 2026-11-26: the installation's XboxBvhBuilder.dll
 // describes its root signature with flags 0x3000000, two bits the PC's list does not have; Windows' own
-// d3d12.dll refuses them, vkd3d-proton's serializer writes them as given and its device creates the root signature.
+// d3d12.dll refuses them (on the Vulkan road until 2026-12-04, vkd3d-proton's serializer wrote them as given and its
+// device made the root signature). Their Windows form is not found yet.
 extern "C" __declspec(dllexport) long __stdcall D3D12SerializeVersionedRootSignature(const void* desc, void** blob,
                                                                                     void** error_blob) {
     static const auto fn = reinterpret_cast<long(__stdcall*)(const void*, void**, void**)>(

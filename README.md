@@ -84,10 +84,12 @@ every port start has its own folder in [runs/](runs/README.md).*
 
 - **The weave** ([`weave/`](weave/)): the system libraries of the console that a PC does not have: memory, graphics
   entry points, storage, sound, texture layout, the game runtime, and the weave in the game's own process.
-- **Two forks**, in their own repositories:
-  [vkd3d-xbox](https://github.com/ExCorvus/vkd3d-xbox) (a fork of vkd3d-proton: Direct3D 12 on Vulkan) and
-  [dxil-spirv-xbox](https://github.com/ExCorvus/dxil-spirv-xbox) (a fork of dxil-spirv), the door: it writes the
-  game's shaders in the graphics card's own words.
+- **Windows' own Direct3D 12** with the runtime of Microsoft's Agility SDK beside the program (since 2026-12-04;
+  until then the PC device ran on Vulkan through the fork [vkd3d-xbox](https://github.com/ExCorvus/vkd3d-xbox)).
+- **The door**: it writes the game's shaders in the graphics card's own words, on the road to DXIL for Windows' own
+  Direct3D 12 (so far the ray-tracing builder's shaders). Its
+  reading of the game's machine code is in the fork [dxil-spirv-xbox](https://github.com/ExCorvus/dxil-spirv-xbox) (a
+  fork of dxil-spirv), in its own repository.
 - **The installation's own libraries**, used as they are: its video, web and ray-tracing libraries.
 - **A few public libraries** that are built on your own PC and never stored here: AMD's address library, FFmpeg's
   XMA2 decoder, libopus and bcpack-rs. See [NOTICE.md](NOTICE.md) and [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md).
@@ -182,7 +184,9 @@ Direct3D 12 for graphics. Most of what the program asks of its console libraries
 Direct3D 12, with a few additions. Whatever Windows already has, Windows answers. Where the PC's own libraries
 refuse something the program gives them (a flag, a shader instruction, a memory kind), the fix belongs in the
 library at the border, so that it takes what the program gives. The program is never bent to fit the library.
-That is why the weave carries its own forks of vkd3d-proton and dxil-spirv.
+That is why the weave carried its own forks of vkd3d-proton and dxil-spirv; since 2026-12-04 the PC device is
+Windows' own Direct3D 12, and the door's road is Windows' own DXIL (written so far for the ray-tracing builder's
+shaders).
 
 **A consideration for other games.** The weave is measured on one program so far. Every game on the Xbox is its
 own web: it hangs its parts together in its own way, asks the console libraries in its own order, and makes its own
@@ -241,7 +245,7 @@ Every file is described in [weave/README.md](weave/README.md). In groups:
 | Part | What it is |
 | --- | --- |
 | `xmem` | the console's memory library, straight into Windows' own memory calls |
-| `d3d12_xs` | the console's graphics entry points, over a PC Direct3D 12 device (vkd3d-xbox) |
+| `d3d12_xs` | the console's graphics entry points, over Windows' own Direct3D 12 device (the Agility SDK's runtime) |
 | `shader_*` | the readers of the game's shader containers that the door's part needs, and the rectangle shader |
 | `xg_xs`, `addr_bridge` | texture layout: how a texture's pixels are arranged in memory, through AMD's address library |
 | `xcrdapi`, `inflate`, `bcpack_bridge/` | the console's file-read library, through Microsoft's DirectStorage for Windows, with the console's unpacking beside it |

@@ -53,12 +53,13 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
   program stops at an exception: where, the registers and what they point at, the calls that led there. Only
   writing. In a measuring run it also writes down the objects on the way to an access fault (what each calling
   function kept, and what those places hold), read only.
-- `d3d12_xs.h` / `d3d12_xs.cpp` → `d3d12_xs.dll`. The console's graphics entry points. Creates a PC D3D12
-  device and hands the game its own objects around the PC ones: functions the two share are forwarded, the
-  console-only ones the game uses are written out as they are measured (queues and submission, command lists,
-  fences, the frame clock, descriptor heaps, buffers over the game's own memory, textures, display surfaces,
-  presentation to the game's window), and every other one logs its arguments once and answers "not
-  implemented". Draws are held while no pipeline state exists.
+- `d3d12_xs.h` / `d3d12_xs.cpp` → `d3d12_xs.dll`. The console's graphics entry points. Creates the PC device with
+  Windows' own Direct3D 12, the Agility SDK's runtime in the folder `D3D12` beside the program (since 2026-12-04;
+  the road over Vulkan through vkd3d-proton is cut), and hands the game its own objects around the PC ones:
+  functions the two share are forwarded, the others the game uses are written out as they are measured (queues
+  and submission, command lists, fences, the frame clock, descriptor heaps, buffers over the game's own memory,
+  textures, display surfaces, presentation to the game's window through Windows' own swap chain), and every other
+  one logs its arguments once and answers "not implemented". Draws are held while no pipeline state exists.
 - `xcrdapi.h` / `xcrdapi.cpp` → `XCRDAPI.dll`. The console's file-read library, answered by Microsoft's DirectStorage
   for Windows (`dstorage.dll` and `dstoragecore.dll` beside the program). The program's files and status arrays are
   Microsoft's objects; its factory and queues are Microsoft's, seen through a thin table that says the console's
@@ -131,9 +132,10 @@ The runtime, the console libraries it provides, the tools and the tests. All of 
 
 ## Tests
 
-`tests/` holds 19 tests (image, imports, loader, thread_storage, console, xmem, d3d12_xs, shader_container,
-shader_dxbc, shader_walk, shader_names, shader_program, acpxapu, chad, xcrdapi, inflate, gfx_stubs, xg,
-amd_driver_standin). They use made-up inputs only: no game files, no GPU.
+`tests/` holds 18 tests (image, imports, loader, thread_storage, console, xmem, d3d12_xs, shader_container,
+shader_dxbc, shader_walk, shader_names, shader_program, acpxapu, chad, xcrdapi, inflate, gfx_stubs, xg). They use
+made-up inputs only: no game files, no GPU. (The stand-in for AMD's driver library and its test went with the
+Vulkan road on 2026-12-04: on Windows' own Direct3D 12, AMD's own driver library answers.)
 
 ## Taken out (2026-12-03, "declutter")
 
