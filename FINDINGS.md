@@ -11647,3 +11647,13 @@ Read in the program and the installation's ray-tracing library (read-only), and 
 - **So:** on Windows' own runtime the card takes the program's pages only as heaps, in the order their section has them. A buffer the program lays over pages in another order has no tiled form on the program's memory there. Windows' own words for the refusal need its debug layer (the optional feature "Graphics Tools", not on the PC).
 - **The card's view** (queue slot 31, entry of 2026-12-02 "the program's page table handed to the driver") sets its tiles onto the pool's pieces the same way; on Windows' runtime its first page-table call meets the same refusal. Today's starts do not reach it (they stop at slot 133).
 - Nothing in the weave or the port changed by this check.
+
+## 2026-12-04 - Windows' own words for its refusals, with its debug layer (Graphics Tools on the PC since 19:22; checked outside the game)
+
+- **ExCorvus:** "i installed the layer"; "it isn't even in there"; "oh no i found it"; "installing". Windows' optional feature Graphics Tools is on the PC since 19:22 (its d3d12SDKLayers.dll in System32), and the debug layer now starts with the Agility SDK's runtime 1.621; before, Windows said "an SDK component is missing", although the package's own debug layer lay beside the runtime and asks Windows' d3d12.dll only for functions it has.
+- **What Windows' runtime says** (measure/card_memory.cpp with the debug layer on):
+  - a range for pages opened as one heap: "cannot open a region that spans multiple VirtualAlloc allocations" (each page's view is an allocation of its own);
+  - committed memory with no-cache: "must point to a memory region that can be written without PAGE_NOCACHE";
+  - a reserved buffer's tiles set onto a heap opened from existing memory: "UpdateTileMappings does not work with cross-adapter shared heaps", and the runtime removes the device (DXGI_ERROR_INVALID_CALL: "There is strong evidence that the application has performed an illegal or undefined operation"). A heap opened from an address or from a file mapping is always such a heap (flags 0x421, shared and shared across adapters).
+- **So, as facts:** on Windows' own runtime the card takes the program's memory as heaps of single allocations (committed memory, one view, or a section by its handle) and buffers placed on them where the bytes lie one after the other; no tile of the card lies on the program's memory. Slot 133's buffer needs its pages one after the other in a section, in the program's order. The card's view (its tiles onto the pool's pieces) has no form on the program's memory on this runtime.
+- Only the check ran; nothing in the weave or the port changed.
