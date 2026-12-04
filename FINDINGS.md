@@ -101,7 +101,9 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   (entry "Windows' own words for its refusals"). Since 19:31 the pages of a placeholder the program splits lie in their
   section in the order of its addresses, and slot 133's 174 MiB buffer is one heap on the card, no copy (entry "the
   pages of a placeholder the program splits lie in their section in the order of its addresses"). A start goes on to
-  the screen surfaces at slot 127 and stops 2.8 seconds in.
+  the screen surfaces at slot 127 and stops 2.8 seconds in. Asked outside the game, Windows' own runtime places no
+  texture that is drawn into on memory the program allocated, on this card: in rows only for copies, and the card's own
+  arrangement not on a heap opened from existing memory (entry "the screen surface's form on the program's memory").
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11674,3 +11676,16 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - Then the screen surfaces (device slots 25 and 127; 3840 x 2160, format 28): their sizes are answered; slot 127 does not hand the flag bits 0xc00000 to the PC device yet, and the screen surface is not on its block of the memory library: its form on Windows' own Direct3D 12 is not found yet, and a surface of the PC device's own stands beside the empty block (held twice).
   - The program stops 2.8 seconds in, with a write at address 0 inside a library that Windows' runtime calls on a call of the weave. Windows' log holds no event of the display driver and no application error record, and there is no kernel report: the driver did not reset. Not read further (rules A and B).
 - **The start's next calls, as facts:** device slot 127: the screen surface on its block of the program's memory, and the flag bits 0xc00000.
+
+## 2026-12-04 - the screen surface's form on the program's memory: Windows' own Direct3D 12 places no texture that is drawn into on memory the program allocated, on this card (a check outside the game; ExCorvus: "that sounds like a good idea, but slowly")
+
+- **ExCorvus:** "that sounds like a good idea, but slowly", to: ask Windows' own Direct3D 12 outside the game first whether it places the program's screen surface on its block in the form it has for a picture on memory the processor and the card share (a texture in rows with the cross-adapter flag, in a heap opened from that memory), and build only after that.
+- **The block, from the record:** device slot 127 asks the memory library (XMemAlloc, attributes 0x00808000) for each screen surface's block, and the program hands such requests out of one block of its own (the comment at slot 127 in weave/d3d12_xs.cpp). The blocks have no physical page of the memory library behind them (entry "one picture for one memory taken out again", 2026-12-01): XMemAlloc's memory is committed read-write memory below 1 TiB.
+- **Built:** measure/card_memory.cpp, run as `card_memory.exe surface`, on Windows' own Direct3D 12 with the Agility SDK's runtime 1.621 and its debug layer, outside the game. It places the program's screen surface (3840 x 2160, format 28, drawn into and written by shaders) on blocks of each kind the memory library hands out: two blocks one after the other in one region of committed read-write memory, both opened by their addresses at once, and a block of a 2 GiB section's pages, the section opened by its handle. It asks for the layout shaders write in (the program's), then the layout for drawing into, then the common one. Where Windows placed it, the card would copy it out, write by shaders into one corner and draw into the far one, and the processor would read those at the block's address.
+- **Windows' answers** (the card: AMD Radeon RX 9070 XT with AMD's driver; the device was not lost, the check ran to its end):
+  - The heaps open: both blocks of the region at once by their addresses, and the section by its handle; each of type 4, write-back, in system memory, flags 0x421, as in the entries above.
+  - In rows, with the cross-adapter flag: refused on every block, in every layout: "The D3D12 device being used only supports copies to/from row major textures. Neither D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET nor D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS may be set." (debug layer, id 599). The card's capabilities say the same: CrossAdapterRowMajorTextureSupported no.
+  - In the card's own arrangement on the same heap, with the cross-adapter flag and without it: refused: "If D3D12_HEAP_FLAG_SHARED_CROSS_ADAPTER is set then the resource layout must be either D3D12_TEXTURE_LAYOUT_ROW_MAJOR or D3D12_TEXTURE_LAYOUT_64KB_STANDARD_SWIZZLE." (id 638). Windows' standard 64 KiB arrangement: StandardSwizzle64KBSupported no.
+  - Format 28 is drawn into and written by shaders on this card, and the newer calls' layouts and barriers are there.
+- **So, as facts:** on Windows' own runtime with this card, a texture that is drawn into or written by shaders does not lie on memory the program allocated. Every heap opened from existing memory is a cross-adapter heap; such a heap takes textures only in rows or in Windows' standard 64 KiB arrangement; this card draws into neither, and takes a texture in rows only for copies. What the program's memory takes on this runtime: buffers (as slot 133's) and textures in rows that the card copies to and from. A form in which the card draws into the program's block is not found yet.
+- Only the check ran; nothing in the weave or the port changed.

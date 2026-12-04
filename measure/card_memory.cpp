@@ -14,7 +14,15 @@
 // copies other bytes in, which the processor then reads at the program's address and, where there is one, through a
 // second view of the same memory.
 //
-//   card_memory.exe
+// With "surface", only the program's screen surface on its block (device slot 127; FINDINGS 2026-12-04, "the screen
+// surface's form on the program's memory"): Windows' own form for a picture on memory processor and card share is a
+// texture in rows (D3D12_TEXTURE_LAYOUT_ROW_MAJOR) with the cross-adapter flag, placed in a heap opened from that
+// memory. The check places the program's surface (3840 x 2160, format 28, drawn into and written by shaders) that way
+// on a block of each kind the memory library hands out, and the card copies it out, writes by shaders into one corner
+// and draws into the far one, which the processor reads at the block's address.
+//
+//   card_memory.exe            the kinds of memory
+//   card_memory.exe surface    the program's screen surface on its block
 //
 // The folder D3D12 beside the program holds the Agility SDK's runtime (D3D12Core.dll) and its debug layer
 // (d3d12SDKLayers.dll), both from the package Microsoft.Direct3D.D3D12 1.621.0 (docs/BUILD-AND-RUN.md). Needs the PC's
@@ -49,11 +57,13 @@ constexpr std::uint64_t kHighest = (1ull << 40) - 1;   // ... and below 1 TiB
 
 ID3D12Device* g_device = nullptr;
 ID3D12Device3* g_device3 = nullptr;
+ID3D12Device10* g_device10 = nullptr;
 ID3D12Device13* g_device13 = nullptr;
 ID3D12InfoQueue* g_info = nullptr;
 ID3D12CommandQueue* g_queue = nullptr;
 ID3D12CommandAllocator* g_allocator = nullptr;
 ID3D12GraphicsCommandList* g_list = nullptr;
+ID3D12GraphicsCommandList7* g_list7 = nullptr;
 ID3D12Fence* g_fence = nullptr;
 UINT64 g_fence_value = 0;
 HANDLE g_event = nullptr;
@@ -425,6 +435,7 @@ bool start_device() {
     std::printf("the runtime in this process: %ls\n", core);
     g_device->QueryInterface(IID_PPV_ARGS(&g_info));
     g_device->QueryInterface(IID_PPV_ARGS(&g_device3));
+    g_device->QueryInterface(IID_PPV_ARGS(&g_device10));
     g_device->QueryInterface(IID_PPV_ARGS(&g_device13));
     if (!g_device3 || !g_device13) {
         std::printf("the device gives no ID3D12Device3 or ID3D12Device13\n");
@@ -470,6 +481,7 @@ bool start_device() {
         return false;
     }
     g_list->Close();
+    g_list->QueryInterface(IID_PPV_ARGS(&g_list7));
     g_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     g_upload = committed_buffer(D3D12_HEAP_TYPE_UPLOAD, kBytes, D3D12_RESOURCE_STATE_GENERIC_READ);
     g_readback = committed_buffer(D3D12_HEAP_TYPE_READBACK, kBytes, D3D12_RESOURCE_STATE_COPY_DEST);
@@ -477,12 +489,375 @@ bool start_device() {
     return g_event && g_upload && g_readback;
 }
 
+// ---- The program's screen surface on its block (device slot 127) ---------------------------------------------------
+//
+// The program makes two screen surfaces (device slot 127; FINDINGS 2026-12-01, "the screen surface on its own block"):
+// 3840 x 2160, format 28 (R8G8B8A8_UNORM), drawn into and written by shaders, made in the layout shaders write in, each
+// on a block of the program's memory of the size it was told for it (device slot 25). The memory library hands out
+// committed read-write memory (XMemAlloc) and pages of its sections; the program hands its screen surfaces out of one
+// block of its own.
+
+constexpr UINT64 kSurfaceWidth = 3840;
+constexpr UINT kSurfaceHeight = 2160;
+constexpr std::uint64_t kSurfaceBlockBytes = 33423360;  // what the program is told for the surface (device slot 25)
+constexpr std::uint32_t kProcessorSeed = 0x5A5A5A5Au;
+constexpr UINT kShaderValues[4] = {0x11, 0x22, 0x33, 0x44};  // taken bit for bit: the bytes 11 22 33 44
+constexpr std::uint32_t kShaderWord = 0x44332211u;
+constexpr FLOAT kDrawnColour[4] = {0.0f, 1.0f, 0.0f, 1.0f};  // the bytes 00 ff 00 ff
+constexpr std::uint32_t kDrawnWord = 0xFF00FF00u;
+constexpr D3D12_RECT kShaderRect = {64, 32, 192, 96};
+constexpr D3D12_RECT kDrawnRect = {3700, 2100, 3840, 2160};  // to the last pixel
+
+// The program's screen surface in rows (`layout` ROW_MAJOR) or in the card's own arrangement (UNKNOWN).
+D3D12_RESOURCE_DESC1 surface_desc(D3D12_TEXTURE_LAYOUT layout, bool cross_adapter) {
+    D3D12_RESOURCE_DESC1 desc{};
+    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    desc.Width = kSurfaceWidth;
+    desc.Height = kSurfaceHeight;
+    desc.DepthOrArraySize = 1;
+    desc.MipLevels = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Layout = layout;
+    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS |
+                 (cross_adapter ? D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER : D3D12_RESOURCE_FLAG_NONE);
+    return desc;
+}
+
+const char* layout_name(D3D12_BARRIER_LAYOUT layout) {
+    switch (layout) {
+    case D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS: return "written by shaders (the program's)";
+    case D3D12_BARRIER_LAYOUT_RENDER_TARGET: return "drawn into";
+    case D3D12_BARRIER_LAYOUT_COMMON: return "common";
+    default: return "another";
+    }
+}
+
+void texture_barrier(ID3D12Resource* texture, D3D12_BARRIER_SYNC sync_before, D3D12_BARRIER_ACCESS access_before,
+                     D3D12_BARRIER_LAYOUT layout_before, D3D12_BARRIER_SYNC sync_after,
+                     D3D12_BARRIER_ACCESS access_after, D3D12_BARRIER_LAYOUT layout_after) {
+    D3D12_TEXTURE_BARRIER barrier{};
+    barrier.SyncBefore = sync_before;
+    barrier.SyncAfter = sync_after;
+    barrier.AccessBefore = access_before;
+    barrier.AccessAfter = access_after;
+    barrier.LayoutBefore = layout_before;
+    barrier.LayoutAfter = layout_after;
+    barrier.pResource = texture;
+    barrier.Subresources.IndexOrFirstMipLevel = 0xffffffffu;  // all of it
+    D3D12_BARRIER_GROUP group{};
+    group.Type = D3D12_BARRIER_TYPE_TEXTURE;
+    group.NumBarriers = 1;
+    group.pTextureBarriers = &barrier;
+    g_list7->Barrier(1, &group);
+}
+
+std::uint32_t word_at(const unsigned char* at) {
+    std::uint32_t word = 0;
+    std::memcpy(&word, at, sizeof(word));
+    return word;
+}
+
+bool inside(const D3D12_RECT& rect, std::uint64_t x, std::uint64_t y) {
+    return x >= static_cast<std::uint64_t>(rect.left) && x < static_cast<std::uint64_t>(rect.right) &&
+           y >= static_cast<std::uint64_t>(rect.top) && y < static_cast<std::uint64_t>(rect.bottom);
+}
+
+// Words compared with what was expected there: how many differ, and the first that does.
+struct Compared {
+    std::uint64_t words = 0;
+    std::uint64_t wrong = 0;
+    std::uint64_t first_at = 0;
+    std::uint32_t first_seen = 0;
+    std::uint32_t first_expected = 0;
+    void add(std::uint64_t at, std::uint32_t seen, std::uint32_t expected) {
+        ++words;
+        if (seen != expected) {
+            if (wrong == 0) {
+                first_at = at;
+                first_seen = seen;
+                first_expected = expected;
+            }
+            ++wrong;
+        }
+    }
+    void say(const char* what) const {
+        std::printf("      %s: %s (%llu of %llu words differ", what, wrong == 0 ? "yes" : "NO",
+                    static_cast<unsigned long long>(wrong), static_cast<unsigned long long>(words));
+        if (wrong) {
+            std::printf("; the first at byte %llu of the block: 0x%08x where 0x%08x was expected",
+                        static_cast<unsigned long long>(first_at), first_seen, first_expected);
+        }
+        std::printf(")\n");
+    }
+};
+
+// The program's screen surface (`desc`) placed at `place` of `heap`, whose bytes the processor sees at `block`.
+void use_surface(ID3D12Heap* heap, std::uint64_t place, unsigned char* block, const D3D12_RESOURCE_DESC1& desc) {
+    const D3D12_HEAP_DESC hd = heap->GetDesc();
+    std::printf("      the heap: %llu bytes, type %d, processor pages %s, memory %s, flags 0x%x\n",
+                static_cast<unsigned long long>(hd.SizeInBytes), static_cast<int>(hd.Properties.Type),
+                page_property_name(hd.Properties.CPUPageProperty), pool_name(hd.Properties.MemoryPoolPreference),
+                static_cast<unsigned>(hd.Flags));
+    std::printf("      the texture: %s, flags 0x%x\n",
+                desc.Layout == D3D12_TEXTURE_LAYOUT_ROW_MAJOR ? "in rows" : "in the card's own arrangement",
+                static_cast<unsigned>(desc.Flags));
+    D3D12_RESOURCE_ALLOCATION_INFO1 each{};
+    const D3D12_RESOURCE_ALLOCATION_INFO info = g_device10->GetResourceAllocationInfo2(0, 1, &desc, &each);
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+    UINT rows = 0;
+    UINT64 row_bytes = 0;
+    UINT64 total = 0;
+    g_device10->GetCopyableFootprints1(&desc, 0, 1, 0, &footprint, &rows, &row_bytes, &total);
+    const std::uint64_t pitch = footprint.Footprint.RowPitch;
+    if (info.SizeInBytes == ~0ull) {
+        std::printf("      Windows gives no size for it\n");
+    } else {
+        std::printf("      it takes %llu bytes, alignment 0x%llx (the block: %llu bytes); copied out in %u rows of %llu "
+                    "bytes, %llu bytes apart\n",
+                    static_cast<unsigned long long>(info.SizeInBytes), static_cast<unsigned long long>(info.Alignment),
+                    static_cast<unsigned long long>(kSurfaceBlockBytes), rows,
+                    static_cast<unsigned long long>(row_bytes), static_cast<unsigned long long>(pitch));
+    }
+    say_debug_layer();
+    ID3D12Resource* texture = nullptr;
+    D3D12_BARRIER_LAYOUT layout = D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS;
+    for (const D3D12_BARRIER_LAYOUT asked : {D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS, D3D12_BARRIER_LAYOUT_RENDER_TARGET,
+                                             D3D12_BARRIER_LAYOUT_COMMON}) {
+        const HRESULT hr = g_device10->CreatePlacedResource2(heap, place, &desc, asked, nullptr, 0, nullptr,
+                                                             IID_PPV_ARGS(&texture));
+        std::printf("      CreatePlacedResource2 at byte %llu of the heap, in the layout %s: 0x%08lx%s\n",
+                    static_cast<unsigned long long>(place), layout_name(asked), static_cast<unsigned long>(hr),
+                    SUCCEEDED(hr) ? " - placed" : " - refused");
+        say_debug_layer();
+        if (SUCCEEDED(hr)) {
+            layout = asked;
+            break;
+        }
+        texture = nullptr;
+    }
+    if (!texture) {
+        return;
+    }
+    ID3D12DescriptorHeap* targets = nullptr;
+    ID3D12DescriptorHeap* views = nullptr;
+    ID3D12DescriptorHeap* visible = nullptr;
+    D3D12_DESCRIPTOR_HEAP_DESC dhd{};
+    dhd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+    dhd.NumDescriptors = 1;
+    g_device->CreateDescriptorHeap(&dhd, IID_PPV_ARGS(&targets));
+    dhd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    g_device->CreateDescriptorHeap(&dhd, IID_PPV_ARGS(&views));
+    dhd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    g_device->CreateDescriptorHeap(&dhd, IID_PPV_ARGS(&visible));
+    ID3D12Resource* readback = committed_buffer(D3D12_HEAP_TYPE_READBACK, total, D3D12_RESOURCE_STATE_COPY_DEST);
+    if (targets && views && visible && readback) {
+        g_device->CreateRenderTargetView(texture, nullptr, targets->GetCPUDescriptorHandleForHeapStart());
+        g_device->CreateUnorderedAccessView(texture, nullptr, nullptr, views->GetCPUDescriptorHandleForHeapStart());
+        g_device->CreateUnorderedAccessView(texture, nullptr, nullptr, visible->GetCPUDescriptorHandleForHeapStart());
+        std::printf("      its views for drawing into and for shaders to write through: made\n");
+        say_debug_layer();
+
+        // The processor writes the whole block; the card copies the texture out, then writes by shaders into one
+        // corner and draws into the far one.
+        fill(block, kSurfaceBlockBytes, kProcessorSeed);
+        bool done = !g_lost && SUCCEEDED(g_allocator->Reset()) && SUCCEEDED(g_list->Reset(g_allocator, nullptr));
+        if (done) {
+            texture_barrier(texture, D3D12_BARRIER_SYNC_NONE, D3D12_BARRIER_ACCESS_NO_ACCESS, layout,
+                            D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_SOURCE,
+                            D3D12_BARRIER_LAYOUT_COPY_SOURCE);
+            D3D12_TEXTURE_COPY_LOCATION to{};
+            to.pResource = readback;
+            to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            to.PlacedFootprint = footprint;
+            D3D12_TEXTURE_COPY_LOCATION from{};
+            from.pResource = texture;
+            from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            from.SubresourceIndex = 0;
+            g_list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+            texture_barrier(texture, D3D12_BARRIER_SYNC_COPY, D3D12_BARRIER_ACCESS_COPY_SOURCE,
+                            D3D12_BARRIER_LAYOUT_COPY_SOURCE, D3D12_BARRIER_SYNC_CLEAR_UNORDERED_ACCESS_VIEW,
+                            D3D12_BARRIER_ACCESS_UNORDERED_ACCESS, D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS);
+            g_list->SetDescriptorHeaps(1, &visible);
+            g_list->ClearUnorderedAccessViewUint(visible->GetGPUDescriptorHandleForHeapStart(),
+                                                 views->GetCPUDescriptorHandleForHeapStart(), texture, kShaderValues, 1,
+                                                 &kShaderRect);
+            texture_barrier(texture, D3D12_BARRIER_SYNC_CLEAR_UNORDERED_ACCESS_VIEW,
+                            D3D12_BARRIER_ACCESS_UNORDERED_ACCESS, D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS,
+                            D3D12_BARRIER_SYNC_RENDER_TARGET, D3D12_BARRIER_ACCESS_RENDER_TARGET,
+                            D3D12_BARRIER_LAYOUT_RENDER_TARGET);
+            g_list->ClearRenderTargetView(targets->GetCPUDescriptorHandleForHeapStart(), kDrawnColour, 1,
+                                          &kDrawnRect);
+            texture_barrier(texture, D3D12_BARRIER_SYNC_RENDER_TARGET, D3D12_BARRIER_ACCESS_RENDER_TARGET,
+                            D3D12_BARRIER_LAYOUT_RENDER_TARGET, D3D12_BARRIER_SYNC_NONE,
+                            D3D12_BARRIER_ACCESS_NO_ACCESS, D3D12_BARRIER_LAYOUT_COMMON);
+            done = SUCCEEDED(g_list->Close());
+            say_debug_layer();
+            if (done) {
+                ID3D12CommandList* lists[] = {g_list};
+                g_queue->ExecuteCommandLists(1, lists);
+                done = wait_for_card();
+                say_debug_layer();
+            }
+        }
+        if (!done) {
+            std::printf("      the card's work on the surface did not finish\n");
+        } else {
+            void* out = nullptr;
+            readback->Map(0, nullptr, &out);
+            const auto* copied = static_cast<const unsigned char*>(out) + footprint.Offset;
+            Compared read;
+            for (std::uint64_t y = 0; y < rows; ++y) {
+                for (std::uint64_t x = 0; x < kSurfaceWidth; ++x) {
+                    const std::uint64_t at = y * pitch + x * 4;
+                    read.add(at, word_at(copied + at), pattern(at / 4, kProcessorSeed));
+                }
+            }
+            const D3D12_RANGE nothing_written{0, 0};
+            readback->Unmap(0, &nothing_written);
+            read.say("the card reads the rows the processor wrote at the block's address");
+            Compared shader;
+            Compared drawn;
+            Compared rest;
+            Compared past;
+            for (std::uint64_t y = 0; y < kSurfaceHeight; ++y) {
+                for (std::uint64_t x = 0; x < kSurfaceWidth; ++x) {
+                    const std::uint64_t at = y * pitch + x * 4;
+                    const std::uint32_t seen = word_at(block + at);
+                    if (inside(kShaderRect, x, y)) {
+                        shader.add(at, seen, kShaderWord);
+                    } else if (inside(kDrawnRect, x, y)) {
+                        drawn.add(at, seen, kDrawnWord);
+                    } else {
+                        rest.add(at, seen, pattern(at / 4, kProcessorSeed));
+                    }
+                }
+            }
+            for (std::uint64_t at = (kSurfaceHeight - 1) * pitch + kSurfaceWidth * 4; at < kSurfaceBlockBytes; at += 4) {
+                past.add(at, word_at(block + at), pattern(at / 4, kProcessorSeed));
+            }
+            shader.say("written by shaders into the corner x 64-191, y 32-95: the processor reads it at the block's "
+                       "address, in rows");
+            drawn.say("drawn into the far corner x 3700-3839, y 2100-2159 (to the last pixel): read there, in rows");
+            rest.say("the rest of the rows hold what the processor wrote");
+            past.say("the block past the rows untouched");
+        }
+    } else {
+        std::printf("      the views' heaps or the readback buffer were not made\n");
+        say_debug_layer();
+    }
+    if (readback) readback->Release();
+    if (visible) visible->Release();
+    if (views) views->Release();
+    if (targets) targets->Release();
+    texture->Release();
+}
+
+void surface_check() {
+    std::printf("\nThe program's screen surface on its block (device slot 127): 3840 x 2160, format 28, drawn into and "
+                "written by shaders; Windows' form: in rows, with the cross-adapter flag, placed in a heap opened from "
+                "the memory\n");
+    D3D12_FEATURE_DATA_D3D12_OPTIONS options{};
+    HRESULT hr = g_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof(options));
+    std::printf("the card draws into a texture in rows on shared memory (CrossAdapterRowMajorTextureSupported): %s; "
+                "Windows' standard 64 KiB arrangement (StandardSwizzle64KBSupported): %s (0x%08lx)\n",
+                options.CrossAdapterRowMajorTextureSupported ? "yes" : "no",
+                options.StandardSwizzle64KBSupported ? "yes" : "no", static_cast<unsigned long>(hr));
+    D3D12_FEATURE_DATA_FORMAT_SUPPORT format{};
+    format.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    hr = g_device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &format, sizeof(format));
+    std::printf("format 28: drawn into %s, written by shaders %s (0x%08lx)\n",
+                (format.Support1 & D3D12_FORMAT_SUPPORT1_RENDER_TARGET) ? "yes" : "no",
+                (format.Support2 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE) ? "yes" : "no",
+                static_cast<unsigned long>(hr));
+    D3D12_FEATURE_DATA_D3D12_OPTIONS12 options12{};
+    hr = g_device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS12, &options12, sizeof(options12));
+    std::printf("the newer calls' layouts and barriers (EnhancedBarriersSupported): %s (0x%08lx)\n",
+                options12.EnhancedBarriersSupported ? "yes" : "no", static_cast<unsigned long>(hr));
+    say_debug_layer();
+    if (!g_device10 || !g_list7) {
+        std::printf("the device gives no ID3D12Device10, or the list no ID3D12GraphicsCommandList7\n");
+        return;
+    }
+
+    std::printf("\n  committed read-write memory, as XMemAlloc gives it: one region of two blocks, as the program hands "
+                "its two screen surfaces out of one block of its own; both blocks opened by their addresses at once\n");
+    auto* region = static_cast<unsigned char*>(
+        below_the_line(2 * kSurfaceBlockBytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    if (!region) {
+        std::printf("      Windows gave no such memory (error %lu)\n", GetLastError());
+    } else {
+        std::printf("      made at %p (%llu bytes, protection 0x4)\n", static_cast<void*>(region),
+                    static_cast<unsigned long long>(2 * kSurfaceBlockBytes));
+        ID3D12Heap* heaps[2] = {};
+        for (int i = 0; i < 2; ++i) {
+            heaps[i] = open_by_address(region + i * kSurfaceBlockBytes, kSurfaceBlockBytes);
+        }
+        for (int i = 0; i < 2 && !g_lost; ++i) {
+            std::printf("\n    block %d, at byte %llu of the region\n", i + 1,
+                        static_cast<unsigned long long>(i * kSurfaceBlockBytes));
+            if (heaps[i]) {
+                use_surface(heaps[i], 0, region + i * kSurfaceBlockBytes,
+                            surface_desc(D3D12_TEXTURE_LAYOUT_ROW_MAJOR, true));
+            }
+        }
+        // The card's own arrangement on the same memory, with the cross-adapter flag and without it.
+        for (const bool cross_adapter : {true, false}) {
+            if (g_lost || !heaps[0]) {
+                break;
+            }
+            std::printf("\n    block 1 again, the surface in the card's own arrangement%s\n",
+                        cross_adapter ? ", with the cross-adapter flag" : ", without the cross-adapter flag");
+            use_surface(heaps[0], 0, region, surface_desc(D3D12_TEXTURE_LAYOUT_UNKNOWN, cross_adapter));
+        }
+        for (ID3D12Heap* heap : heaps) {
+            if (heap) heap->Release();
+        }
+        VirtualFree(region, 0, MEM_RELEASE);
+    }
+
+    if (!g_lost) {
+        constexpr std::uint64_t kPlace = 1000 * kPage;
+        std::printf("\n  pages of the memory library's section (2 GiB, pagefile-backed): a block at byte %llu of it, the "
+                    "section opened by its handle\n",
+                    static_cast<unsigned long long>(kPlace));
+        HANDLE section = new_section();
+        auto* block = section ? static_cast<unsigned char*>(MapViewOfFile(section, FILE_MAP_WRITE,
+                                                                          static_cast<DWORD>(kPlace >> 32),
+                                                                          static_cast<DWORD>(kPlace),
+                                                                          static_cast<SIZE_T>(kSurfaceBlockBytes)))
+                              : nullptr;
+        if (!block) {
+            std::printf("      the section or its view was not made (error %lu)\n", GetLastError());
+        } else {
+            ID3D12Heap* heap = nullptr;
+            hr = g_device3->OpenExistingHeapFromFileMapping(section, IID_PPV_ARGS(&heap));
+            std::printf("      OpenExistingHeapFromFileMapping: 0x%08lx%s\n", static_cast<unsigned long>(hr),
+                        SUCCEEDED(hr) ? " - opened" : " - refused");
+            say_debug_layer();
+            if (SUCCEEDED(hr)) {
+                use_surface(heap, kPlace, block, surface_desc(D3D12_TEXTURE_LAYOUT_ROW_MAJOR, true));
+                heap->Release();
+            }
+            UnmapViewOfFile(block);
+        }
+        if (section) {
+            CloseHandle(section);
+        }
+    }
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     if (!start_device()) {
         return 1;
+    }
+    if (argc > 1 && std::strcmp(argv[1], "surface") == 0) {
+        surface_check();
+        std::printf("\n%s\n", g_lost ? "the check ended early: the device was lost" : "the check ran to its end");
+        return g_lost ? 2 : 0;
     }
 
     std::printf("\nCommitted memory, as the memory library gives the program's committed regions:");

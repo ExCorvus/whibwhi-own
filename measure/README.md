@@ -110,7 +110,14 @@ of the game and prints the PC's answers. The folder `D3D12` beside it holds the 
 ```
 cl /std:c++17 /EHsc /O2 /W4 measure\card_memory.cpp onecore.lib dxgi.lib
 card_memory.exe
+card_memory.exe surface
 ```
+
+With `surface` it asks only about the program's screen surface (device slot 127: 3840 x 2160, format 28, drawn into
+and written by shaders): placed in rows with the cross-adapter flag, and in the card's own arrangement, on blocks of
+committed memory opened by their addresses and on a section's pages opened by its handle; where Windows places it, the
+card copies it out, writes by shaders into one corner and draws into the far one, and the program reads those at the
+block's address (FINDINGS 2026-12-04, "the screen surface's form on the program's memory").
 
 `texture_sizes.py` asks a PC device how much memory textures like the program's need (GetResourceAllocationInfo,
 the question the program asks at device slot 25): its screen surfaces, a render target, a depth target and a
