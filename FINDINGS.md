@@ -11583,3 +11583,11 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - The program then stops at its own check (a breakpoint in its image) 2.5 seconds in. No picture. No driver failure.
 - **The start's next call, as a fact:** device slot 133, the buffer on the program's own memory, on Windows' own Direct3D 12.
 - **Also changed in the record:** READ-FIRST (sections 1, 2 and 4), docs/BUILD-AND-RUN.md (the device's section, the FSR files), NOTICE.md (the Agility SDK's runtime; vkd3d-proton and the stand-in until 2026-12-04), README.md. AGENTS.md is ExCorvus's text and still names vkd3d in safety rules 7 and 8.
+
+## 2026-12-04 - the code goes up: the branch pc on GitHub, public (ExCorvus: "public, our deal was to decide about commits on the fly if something is worthy uploading")
+
+- **ExCorvus:** "upload a bundle of the files we are allowed to"; to the question whether the branch pc goes up as its own branch of the public repository or into a private one: "public, our deal was to decide about commits on the fly if something is worthy uploading".
+- **What goes up:** the branch `pc` as it stands after the step "the Vulkan road cut", as its own branch `pc` of the public repository; `master` stays the account of the steps. Beyond master it holds 87 commits and 36 files: the door (door/: the writers of the program's "xbox." functions in DXIL, their checks on the card, the builder check), the weave's changes since 2026-12-03 23:22 (among them the device on Windows' own Direct3D 12) and one script.
+- **Checked before it went up:** the no-game-data gate over the 36 files: clean. The personal name and the PC account's name in those files and in the 87 commit messages: none. No file of keys or settings.
+- **The forks:** their newest commits were already on GitHub, the same as on the PC: branch door-drawing of vkd3d-xbox (d46d5b2a) and of dxil-spirv-xbox (d7d6ac55).
+- AGENTS.md ("Commits") says it now: `pc` goes up as its own public branch when ExCorvus decides that it is worth uploading.
