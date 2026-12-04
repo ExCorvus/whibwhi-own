@@ -154,6 +154,269 @@ void add_kinds(std::map<std::string, Tally> &tally, const std::string &words)
     }
 }
 
+// The note 'xbox.compiler.options', read from Microsoft's disassembly in memory (ExCorvus, 2026-12-04: "Yes, read
+// it"): its shape, and of its strings only what is plainly a name. An option written with a value ("-X value",
+// "-X=value") gives its name only; any other string is shown as its length.
+struct Metadata
+{
+    std::map<std::string, std::vector<std::string>> nodes; // "!12" -> its operands
+    std::map<std::string, std::vector<std::string>> named; // "xbox.compiler.options" -> its operands
+};
+
+// The operands inside "!{" ... "}" at `open`, split at the commas of this level; strings (!"...") and nested lists
+// are kept whole. `close` gets the place of the closing brace.
+std::vector<std::string> operands_at(const std::string &line, size_t open, size_t &close)
+{
+    std::vector<std::string> operands;
+    std::string current;
+    int depth = 0;
+    bool in_string = false;
+    close = std::string::npos;
+    for (size_t i = open + 2; i < line.size(); ++i)
+    {
+        const char c = line[i];
+        if (in_string)
+        {
+            current += c;
+            if (c == '"')
+                in_string = false;
+            continue;
+        }
+        if (c == '"')
+        {
+            in_string = true;
+            current += c;
+            continue;
+        }
+        if (c == '{' || c == '(' || c == '<' || c == '[')
+            depth++;
+        if (c == '}' && depth == 0)
+        {
+            close = i;
+            break;
+        }
+        if (c == '}' || c == ')' || c == '>' || c == ']')
+            depth--;
+        if (c == ',' && depth == 0)
+        {
+            operands.push_back(current);
+            current.clear();
+            continue;
+        }
+        current += c;
+    }
+    if (!current.empty())
+        operands.push_back(current);
+    for (std::string &operand : operands)
+    {
+        const size_t first = operand.find_first_not_of(' ');
+        const size_t last = operand.find_last_not_of(' ');
+        operand = first == std::string::npos ? std::string() : operand.substr(first, last - first + 1);
+    }
+    return operands;
+}
+
+Metadata read_metadata(const std::string &text)
+{
+    Metadata metadata;
+    size_t start = 0;
+    while (start < text.size())
+    {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos)
+            end = text.size();
+        const std::string line = text.substr(start, end - start);
+        start = end + 1;
+        if (line.size() < 4 || line[0] != '!')
+            continue;
+        const size_t equals = line.find(" = ");
+        const size_t open = line.find("!{", equals == std::string::npos ? 0 : equals);
+        if (equals == std::string::npos || open == std::string::npos)
+            continue;
+        size_t close = 0;
+        std::vector<std::string> operands = operands_at(line, open, close);
+        const std::string name = line.substr(0, equals);
+        if (name.size() > 1 && name[1] >= '0' && name[1] <= '9')
+            metadata.nodes[name] = std::move(operands);
+        else
+            metadata.named[name.substr(1)] = std::move(operands);
+    }
+    return metadata;
+}
+
+std::string operand_kind(const std::string &operand)
+{
+    if (operand.rfind("!\"", 0) == 0)
+        return "string";
+    if (operand == "null")
+        return "null";
+    if (operand.size() > 1 && operand[0] == '!' && operand[1] >= '0' && operand[1] <= '9')
+        return "node";
+    const size_t space = operand.find(' ');
+    return space == std::string::npos ? "other" : operand.substr(0, space);
+}
+
+std::string string_of(const std::string &operand)
+{
+    std::string out;
+    for (size_t i = 2; i + 1 < operand.size(); ++i)
+    {
+        if (operand[i] == '\\' && i + 2 < operand.size() - 1)
+        {
+            out += static_cast<char>(std::stoi(operand.substr(i + 1, 2), nullptr, 16));
+            i += 2;
+        }
+        else
+        {
+            out += operand[i];
+        }
+    }
+    return out;
+}
+
+bool plainly_a_name(const std::string &s)
+{
+    if (s.empty() || s.size() > 48)
+        return false;
+    for (const char c : s)
+    {
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' ||
+              c == '-'))
+            return false;
+    }
+    return true;
+}
+
+// The names in one string of the note.
+std::vector<std::string> names_in(const std::string &s)
+{
+    std::vector<std::string> names;
+    if (!s.empty() && (s[0] == '-' || s[0] == '/'))
+    {
+        size_t at = 0;
+        while (at < s.size())
+        {
+            const size_t next = s.find(' ', at);
+            const std::string token = s.substr(at, next == std::string::npos ? std::string::npos : next - at);
+            if (!token.empty() && (token[0] == '-' || token[0] == '/'))
+                names.push_back(token.substr(0, token.find_first_of("=:")));
+            if (next == std::string::npos)
+                break;
+            at = next + 1;
+        }
+        return names;
+    }
+    names.push_back(plainly_a_name(s) ? s : "(a string of " + std::to_string(s.size()) + " characters)");
+    return names;
+}
+
+struct NoteTally
+{
+    unsigned with_note = 0;
+    std::map<std::string, unsigned> shapes;
+    std::map<std::string, unsigned> names;
+    std::map<std::string, std::set<std::string>> numbers; // name -> the numbers written right after it
+    std::map<std::string, unsigned> shader_models;         // "cs 6.5" -> shaders
+    std::map<std::string, unsigned> entry_tags;            // the entry's property tags, as numbers -> shaders
+};
+
+// The number in a typed constant ("i32 5" -> "5").
+std::string number_of(const std::string &operand)
+{
+    const size_t space = operand.find(' ');
+    return space == std::string::npos ? operand : operand.substr(space + 1);
+}
+
+// The shader model the module says, and the tags of its entry's properties (DXIL's dx.entryPoints: the entry, its
+// name, its signatures, its resources, then its properties as pairs of a tag and a value).
+void read_model_and_entry(const Metadata &metadata, NoteTally &tally)
+{
+    const auto model = metadata.named.find("dx.shaderModel");
+    if (model != metadata.named.end() && !model->second.empty())
+    {
+        const auto node = metadata.nodes.find(model->second[0]);
+        if (node != metadata.nodes.end() && node->second.size() == 3)
+            tally.shader_models[string_of(node->second[0]) + " " + number_of(node->second[1]) + "." +
+                                number_of(node->second[2])]++;
+    }
+    const auto entries = metadata.named.find("dx.entryPoints");
+    if (entries == metadata.named.end() || entries->second.empty())
+        return;
+    const auto entry = metadata.nodes.find(entries->second[0]);
+    if (entry == metadata.nodes.end() || entry->second.size() < 5)
+        return;
+    const auto properties = metadata.nodes.find(entry->second[4]);
+    if (properties == metadata.nodes.end())
+    {
+        tally.entry_tags["(none)"]++;
+        return;
+    }
+    std::string tags;
+    for (size_t i = 0; i + 1 < properties->second.size(); i += 2)
+        tags += (tags.empty() ? "" : ", ") + number_of(properties->second[i]);
+    tally.entry_tags[tags]++;
+}
+
+void describe_node(const Metadata &metadata, const std::string &id, int depth, std::string &shape,
+                   std::set<std::string> &names, std::map<std::string, std::set<std::string>> &numbers)
+{
+    const auto node = metadata.nodes.find(id);
+    if (node == metadata.nodes.end() || depth > 4)
+    {
+        shape += "?";
+        return;
+    }
+    shape += "{";
+    std::string last_name;
+    for (size_t i = 0; i < node->second.size(); ++i)
+    {
+        const std::string &operand = node->second[i];
+        const std::string kind = operand_kind(operand);
+        if (i)
+            shape += ", ";
+        if (kind == "node")
+        {
+            describe_node(metadata, operand, depth + 1, shape, names, numbers);
+            last_name.clear();
+            continue;
+        }
+        shape += kind;
+        if (kind == "string")
+        {
+            const std::vector<std::string> found = names_in(string_of(operand));
+            for (const std::string &name : found)
+                names.insert(name);
+            last_name = found.size() == 1 ? found[0] : std::string();
+        }
+        else if ((kind == "i1" || kind == "i8" || kind == "i16" || kind == "i32" || kind == "i64") && !last_name.empty())
+        {
+            numbers[last_name].insert(operand.substr(operand.find(' ') + 1));
+        }
+    }
+    shape += "}";
+}
+
+void read_the_note(const std::string &text, NoteTally &tally)
+{
+    const Metadata metadata = read_metadata(text);
+    read_model_and_entry(metadata, tally);
+    const auto note = metadata.named.find("xbox.compiler.options");
+    if (note == metadata.named.end())
+        return;
+    tally.with_note++;
+    std::string shape;
+    std::set<std::string> names;
+    for (size_t i = 0; i < note->second.size(); ++i)
+    {
+        if (i)
+            shape += ", ";
+        describe_node(metadata, note->second[i], 0, shape, names, tally.numbers);
+    }
+    tally.shapes[shape]++;
+    for (const std::string &name : names)
+        tally.names[name]++;
+}
+
 void print_tally(const char *title, const std::map<std::string, Tally> &tally)
 {
     std::printf("%s\n", title);
@@ -174,7 +437,9 @@ void print_tally(const char *title, const std::map<std::string, Tally> &tally)
 int main(int argc, char **argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    const std::string library = argc > 1 ? argv[1] : "C:\\whiwhi-alpha\\game\\XboxBvhBuilder.dll";
+    const bool note_only = argc > 1 && std::string(argv[1]) == "--note";
+    const int library_arg = note_only ? 2 : 1;
+    const std::string library = argc > library_arg ? argv[library_arg] : "C:\\whiwhi-alpha\\game\\XboxBvhBuilder.dll";
     std::vector<uint8_t> bytes;
     {
         FILE *file = nullptr;
@@ -197,6 +462,49 @@ int main(int argc, char **argv)
     Microsoft tools;
     if (!load_microsoft(tools))
         return 3;
+
+    if (note_only)
+    {
+        NoteTally note;
+        unsigned disassembled = 0;
+        for (const Container &container : containers)
+        {
+            IDxcBlob *original = blob_of(tools, bytes.data() + container.offset, container.size);
+            std::string text = disassemble(tools, original);
+            release(original);
+            if (text.empty())
+                continue;
+            disassembled++;
+            read_the_note(text, note);
+            std::fill(text.begin(), text.end(), '\0');
+            text.clear();
+        }
+        std::printf("the note 'xbox.compiler.options': in %u of %u texts from Microsoft's disassembler\n",
+                    note.with_note, disassembled);
+        std::printf("   its shapes:\n");
+        for (const auto &shape : note.shapes)
+            std::printf("   %3u shader(s): %s\n", shape.second, shape.first.c_str());
+        std::printf("   its names:\n");
+        for (const auto &name : note.names)
+        {
+            std::string numbers;
+            const auto found = note.numbers.find(name.first);
+            if (found != note.numbers.end())
+            {
+                for (const std::string &number : found->second)
+                    numbers += (numbers.empty() ? "" : ", ") + number;
+            }
+            std::printf("   %3u shader(s): %s%s%s%s\n", name.second, name.first.c_str(),
+                        numbers.empty() ? "" : " (the numbers after it: ", numbers.c_str(), numbers.empty() ? "" : ")");
+        }
+        std::printf("the shader model the modules say:\n");
+        for (const auto &model : note.shader_models)
+            std::printf("   %3u shader(s): %s\n", model.second, model.first.c_str());
+        std::printf("the tags of the entry's properties (DXIL's numbers):\n");
+        for (const auto &tags : note.entry_tags)
+            std::printf("   %3u shader(s): %s\n", tags.second, tags.first.c_str());
+        return 0;
+    }
 
     std::map<std::string, Tally> before, not_assembled, after;
     unsigned valid_before = 0, disassembled = 0, assembled = 0, valid_after = 0;

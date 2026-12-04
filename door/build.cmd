@@ -4,7 +4,8 @@ rem   fxd_check.exe: llvm.copysign.fxd on a module written in the check (no game
 rem     shader compiler and validator from the Windows SDK and Windows' own Direct3D 12, whose runtime comes from
 rem     Microsoft's Agility SDK (NuGet package Microsoft.Direct3D.D3D12) copied beside the check. Always run.
 rem   builder_check.exe: the ray-tracing builder's own DXIL (the port's XboxBvhBuilder.dll, read only, in memory)
-rem     through Microsoft's tools and llvm.copysign.fxd. Run with "build.cmd builder".
+rem     through Microsoft's tools and llvm.copysign.fxd. Run with "build.cmd builder"; "build.cmd note" reads the
+rem     shaders' note 'xbox.compiler.options' (its shape and the names of its options only); "build.cmd only" builds.
 rem WHIWHI_AGILITY_DIR names the folder of the package's x64 runtime (D3D12Core.dll); WHIWHI_DXC_DIR the folder of
 rem dxcompiler.dll and dxil.dll (by default the Windows SDK's).
 setlocal
@@ -24,6 +25,10 @@ cl %FLAGS% "%~dp0llvm_copysign_fxd.cpp" "%~dp0tests\builder_check.cpp" /Fo"%OUT%
 if errorlevel 1 exit /b 1
 if /i "%~1"=="builder" (
     "%OUT%\builder_check.exe"
+) else if /i "%~1"=="note" (
+    "%OUT%\builder_check.exe" --note
+) else if /i "%~1"=="only" (
+    rem built, nothing run
 ) else (
     "%OUT%\fxd_check.exe"
 )
