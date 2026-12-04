@@ -39,8 +39,9 @@ table of the start of 16:48 (2026-12-03 evening) is in the history of this file.
 | when | strand | the call | mark |
 |---|---|---|---|
 | before the device | R, S, P | the weave's attachments, Windows' runtime (the user and the questions about a server the weave's), GameInput, Microsoft's DirectStorage and the twelve archives, the window | WHOLE, or settled (the virtual memory: the driver's) |
-| **the device, before 4.7 s** | **G** | **D3D12XboxCreateDevice: a PC device; nothing of the program's 80-byte creation block is applied (its values the title's own and fixed; which member each is only in Microsoft's NDA reference). The first call of the start not answered in full.** | **NO** |
-| before 4.7 s | G | the fences' shared flag; the lists' own memory; the queues' flags and card masks and the lists' numbers (slots 48, 73); the step of a heap of type 4; the screen surfaces' bits; the root signature bits; the command signature of type 105 | NO |
+| the device, before 4.7 s | G | D3D12XboxCreateDevice: a PC device. The program's 80-byte creation block (its values the title's own and fixed; which member each is only in Microsoft's NDA reference) counts as the driver's business (ExCorvus, 2026-12-04); tested: the PC device gives what its members can switch on (ray tracing 1.1, mesh and amplification shaders, geometry and tessellation, shader model 6.8). Highest feature level 12_1: conservative rasterization tier 2, 12_2 needs 3 | WHOLE as the driver's |
+| **before 4.7 s** | **G** | **five fences asked as shared ones (flag 0x1): ordinary fences, the flag ignored by the graphics library. The first call of the start not answered in full (not read yet).** | **NO** |
+| before 4.7 s | G | the lists' own memory; the queues' flags and card masks and the lists' numbers (slots 48, 73); the step of a heap of type 4; the screen surfaces' bits; the root signature bits; the command signature of type 105 | NO |
 | 4.7 s | G | device slot 67: its first calculating shaders written by the door and on the card | WHOLE |
 | 4.7 to 8.0 s | G | device slot 57 and eight list slots "not implemented"; two buffer views of slot 70 not made | NO |
 | 6.4 to 8.0 s | A | the audio heap, the shape contexts, the sound chip, the stream channel, chad's connect | WHOLE (the heap's second number taken without its meaning known) |

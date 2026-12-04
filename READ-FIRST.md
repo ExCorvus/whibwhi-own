@@ -13,7 +13,9 @@ in practice.
 - **The console is a Windows PC in a less fancy coat.** "it is the same." Do not reason your way to a different
   machine, a different chip, or a special ability the PC lacks.
 - **The driver knows the memory.** "it just knows, it knows how my gpu behaves and my cpu." The weave does not place,
-  size or hand out memory for the card, and does not act as the driver.
+  size or hand out memory for the card, and does not act as the driver. This takes in the program's device creation
+  block (ExCorvus, 2026-12-04: "Yes, move on"; "we need to test if the driver accepts it., and adapt if necessary").
+  Tested the same night: the PC device gives everything the block's members can switch on (FINDINGS 2026-12-04).
 - **What FSR produces is none of our business.** "there are shaders that are inside the game, meant for the game,
   but the shaders fsr produces are none of our business." Do not read, list, lay out, translate, hold or steer FSR's
   passes or what it paints with. No loop, look or border that writes down what FSR is asked (ExCorvus, 2026-12-03:

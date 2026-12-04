@@ -66,7 +66,7 @@ your copy is another version, the report shows straight away which results hold 
 | `command_words.py` | FINDINGS 2026-12-01, "three readings of the program file made repeatable": the program's code holds none of the hardware command words that set a shader's registers or start work (AMD's public command format), so the rule for what the Windows console's system puts into a calculating shader's first registers is not in the program's own code |
 | `builder_pipelines.cpp` | FINDINGS 2026-11-27, "the builder's 52 shaders made with their own root signatures" (game test 01:34): all 52 compute pipelines made on one PC device, each with its own root signature, in the builder's measured order; no error line of the PC library; with `--validate`, no message of the Vulkan validation layer. Needs a PC and its graphics card (see below) |
 
-## The one that needs the graphics card
+## The ones that need the graphics card
 
 `builder_pipelines.cpp` is a small C++ program, because it has to talk to the PC graphics library. It hands the
 builder's shaders to your graphics driver to be compiled into pipelines, and runs none of them. It needs:
@@ -82,5 +82,17 @@ builder_pipelines.exe "<your game folder>\XboxBvhBuilder.dll" --validate
 
 The same program run beside an unchanged vkd3d-proton (71cae09) makes 9 of the 52: the 9 shaders that use none of
 the console shader compiler's own functions. That is the check that it can tell a difference.
+
+`device_caps.py` makes the PC device the way the port's weave makes it (the fork's `d3d12_vk.dll` and
+`d3d12core.dll` from the port's folder, the weave's vkd3d settings, feature level 12_1 asked) and prints what it
+gives for what the console's device creation block can switch on: the highest feature level and shader model, ray
+tracing, mesh and amplification shaders, and each of the graphics library's conditions for feature level 12_2. It
+draws and dispatches nothing, reads no file of the game and writes nothing (the pipeline cache is turned off). Its
+answers belong to your PC and its driver, so it prints them instead of checking FINDINGS, and `run_all.py` and the
+game test do not run it (FINDINGS 2026-12-04, "the device's creation block counts as the driver's business").
+
+```
+python measure/device_caps.py "<the port's folder>"
+```
 
 More scripts are added as the earlier results are turned into repeatable steps.

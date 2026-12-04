@@ -23,14 +23,21 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   first each time, not read further.
 - **The start in the program's order, read again from the start of 2026-12-04 01:33** (entry "the start of 01:33 in
   the program's order"; [docs/readings/2026-12-04-the-start-in-the-programs-order.md](docs/readings/2026-12-04-the-start-in-the-programs-order.md)):
-  the first call not answered in full is the graphics device's creation, D3D12XboxCreateDevice (nothing of the
-  program's 80-byte creation block is applied). Device slot 67's first stop is at 8.0 s. chad's one call in the
+  the first call not answered in full was the graphics device's creation, D3D12XboxCreateDevice (nothing of the
+  program's 80-byte creation block is applied; since counted as the driver's business, below). Device slot 67's first
+  stop is at 8.0 s. chad's one call in the
   start, the connect, is answered. This replaces "The start, in the program's order" below.
 - **The creation block, read** (entry "the device's creation block";
   [docs/readings/2026-12-04-the-device-creation-block.md](docs/readings/2026-12-04-the-device-creation-block.md)):
   its values are the title's own and the same in every start (0x20004 at +0, 0x100000 at +8, 1 at +0x20, +0x24 and
   +0x28, 0x20 at +0x3c). Microsoft names the structure's members in its public sample code; which place is which
   member stands only in its NDA reference, not opened.
+- **The creation block counts as the driver's business** (ExCorvus, 2026-12-04: "Yes, move on"; "we need to test if
+  the driver accepts it., and adapt if necessary"; entry "the device's creation block counts as the driver's
+  business"). Tested outside the game (measure/device_caps.py): the PC device gives everything the block's members
+  can switch on; nothing adapted. Its highest feature level is 12_1, not 12_2: conservative rasterization tier 2, and
+  12_2 needs tier 3, which AMD's Vulkan driver does not give. So the start's first call not answered in full is now
+  the next one: the five fences asked as shared ones (not read yet).
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11161,3 +11168,11 @@ Reading: [docs/readings/2026-12-04-the-device-creation-block.md](docs/readings/2
 - **Microsoft in public:** the pages for D3D12XBOX_CREATE_DEVICE_PARAMETERS, D3D12XBOX_CREATE_DEVICE_FLAGS, D3D12XBOX_PROCESS_DEBUG_FLAGS and D3D12ConfigureVirtualMemoryX are in its NDA documentation (8 of the 160 pages of the d3d12_xs reference on docs.xbox.com are public). Its public sample code on GitHub (Xbox-GDK-Samples, Xbox-ATG-Samples, DirectML) sets the members by name: Version, ProcessDebugFlags, GraphicsCommandQueueRingSizeBytes, GraphicsScratchMemorySizeBytes, ComputeScratchMemorySizeBytes, DisableGeometryShaderAllocations, DisableTessellationShaderAllocations, and on the Series consoles DisableDXR, CreateDeviceFlags, AmplificationShaderIndirectArgsBufferSize and AmplificationShaderPayloadBufferSize.
 - **Not established:** which member each of the program's six values is. The order and the places are only in the NDA reference.
 - Corrected with it: the Current state block and SEQUENCE.md (80 bytes); a note at the top of the reading of the start of 01:33; the label of the clearing check in measure/graphics_calls.py and measure/README.md (the check itself, the three places of the stores, is unchanged).
+
+## 2026-12-04 - the device's creation block counts as the driver's business; tested: the PC device gives everything the block's members can switch on (ExCorvus: "Yes, move on"; "wait, we need to test if the driver accepts it., and adapt if necessary")
+
+- **Her decision:** to the question "Should the creation block count as the driver's business, like the virtual memory, so we move on to the next call?", ExCorvus answered "Yes, move on", and then: "wait, we need to test if the driver accepts it., and adapt if necessary". Written into READ-FIRST section 1 ("The driver knows the memory").
+- **The test** (made outside the game; [measure/device_caps.py](measure/device_caps.py)): the PC device made the way the weave makes it: the port's vkd3d loader and the fork's core (d46d5b2a, loaded from the port's folder, checked), the weave's VKD3D_CONFIG, AMD's driver underneath, asked at feature level 12_1 as the weave asks. Nothing drawn or dispatched, nothing of the game loaded, the pipeline cache off.
+- **What the device gives, against the block's public members:** ray tracing tier 1.1 (what DisableDXR would switch off); mesh and amplification shaders, tier 1 (what the two amplification-shader buffer sizes are for); geometry and tessellation shaders (part of every feature level from 11_0); shader model 6.8. The memory sizes (the command ring, the scratch memory) and the device flags have no PC form: the PC's driver keeps its own memory (READ-FIRST). **So the driver accepts what the block can ask; nothing was adapted.**
+- **Seen with it: the device's highest feature level is 12_1, not 12_2.** Of the fork's fourteen conditions for 12_2 beyond 12_1 (libs/vkd3d/device.c) the device meets thirteen: shader model, wave operations, 64-bit integer operations, the depth bounds test, copy queue timestamps, fully typed format casting, the viewport and render-target index from any stage, resource binding tier 3, tiled resources tier 4, ray tracing 1.1, variable shading rate tier 2, mesh shaders tier 1, sampler feedback 0.9. The one it misses: conservative rasterization is tier 2, and tier 3 needs AMD's Vulkan driver to give a pixel shader the input that says a pixel is fully covered (`fullyCoveredFragmentShaderInputVariable`), which it does not. A shader that uses that input is refused by the graphics library (device.c). **Not adapted:** answering 12_2 would claim work the driver does not do (rule 4). Whether the program asks for the feature level, or uses that input, is not read.
+- **Next in the start's order:** the five fences asked as shared ones (flag 0x1), answered as ordinary fences. The Current state block and SEQUENCE.md name them as the first call not answered in full; not read yet.
