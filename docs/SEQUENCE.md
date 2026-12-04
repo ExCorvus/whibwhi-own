@@ -29,19 +29,25 @@ Windows and the weave meet. It was checked against the record by a second reader
 
 "Read once" after a sentence means: read in the executable by one reader, not yet repeatable by a script.
 
-## Where the sequence stands (2026-12-03 evening, start of 16:48)
+## Where the sequence stands (2026-12-04, start of 01:33)
 
-Read from the run's first line forward (AGENTS.md rules A to C). The same as the Current state block of
-[FINDINGS.md](../FINDINGS.md); the beats below keep the older detail.
+Read from the run's first line forward (AGENTS.md rules A to C;
+[readings/2026-12-04-the-start-in-the-programs-order.md](readings/2026-12-04-the-start-in-the-programs-order.md)).
+The same as the Current state block of [FINDINGS.md](../FINDINGS.md); the beats below keep the older detail. The
+table of the start of 16:48 (2026-12-03 evening) is in the history of this file.
 
 | when | strand | the call | mark |
 |---|---|---|---|
-| 0 to about 12 s | R, S, G, P | the libraries, Windows' runtime, the window, the device, the shader database, the user and the saves | as in beats 1 to 5 |
-| about 12.0 s | G | device slot 67, finished code for compute pipelines: the first 32 written by the door and on the card | WHOLE as far as spirv-val and the driver show (1,989 of 1,989 valid) |
-| **about 12.1 s** | **G** | **slot 67's first shader the door does not write: a vector compare, VOPC / VOP3 opcode 143; "not yet", then the second road (slot 62). The first call of the start not answered in full.** | **NO** |
-| later | G | the door's other stops on the second road: 66 of 65,536, among them samplers with MIMG opcode 71 and words from a scalar min, max or choice by condition | NO |
-| about 35 s in earlier starts | G | the program makes FSR; its five calls go by a plain redirect to AMD's Direct3D FSR with the PC objects (the redirect writes nothing down, so the 16:48 log has no line of it) | WHOLE as a redirect; FSR's per-frame work not yet seen asked |
-| to about 3 min | U | black, an even dark grey, a loading picture; the A prompt (15:12) and the game's artworks (16:00) seen in earlier starts; the intro not yet | |
+| before the device | R, S, P | the weave's attachments, Windows' runtime (the user and the questions about a server the weave's), GameInput, Microsoft's DirectStorage and the twelve archives, the window | WHOLE, or settled (the virtual memory: the driver's) |
+| **the device, before 4.7 s** | **G** | **D3D12XboxCreateDevice: a PC device; nothing of the program's 64-byte creation block is applied. The first call of the start not answered in full.** | **NO** |
+| before 4.7 s | G | the fences' shared flag; the lists' own memory; the queues' flags and card masks and the lists' numbers (slots 48, 73); the step of a heap of type 4; the screen surfaces' bits; the root signature bits; the command signature of type 105 | NO |
+| 4.7 s | G | device slot 67: its first calculating shaders written by the door and on the card | WHOLE |
+| 4.7 to 8.0 s | G | device slot 57 and eight list slots "not implemented"; two buffer views of slot 70 not made | NO |
+| 6.4 to 8.0 s | A | the audio heap, the shape contexts, the sound chip, the stream channel, chad's connect | WHOLE (the heap's second number taken without its meaning known) |
+| 8.0 s | G | device slot 67's first shaders the door does not write: "not yet", then the second road (slot 62) | NO |
+| from between 22.3 and 40.7 s | G | device slot 86: the drawing pipeline with subobject type 24 in the vertex shader's place, refused by the graphics library, asked again and again | NO |
+| about 35 s in earlier starts | G | the program makes FSR; its five calls go by a plain redirect to AMD's Direct3D FSR with the PC objects (the redirect writes nothing down, so the log has no line of it) | WHOLE as a redirect; FSR's per-frame work not yet seen asked |
+| to about 144 s | U | black, the intro's painted picture, the loading screen, a second loading picture; the end not read | |
 
 Which effect asks slot 67 is not named by the call (one job worker asks). Its first shaders build pyramids of
 smaller pictures (reading); ExCorvus's reading: GI, whose pyramids the tracing and the denoiser read. FINDINGS
