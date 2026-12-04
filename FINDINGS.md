@@ -13,7 +13,7 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   d7d6ac55, which follows the copy of the interpolation register through the blocks; the fork takes Windows' video
   states, 4116a163). The build the intro ran with (bf712256, 9b6acfe93a45047e...) is in
   `game\set-aside-before-door-copy-across-blocks`.
-- d3d12_xs.dll (876c56f0bbc7a863..., since 2026-12-04 03:49 with the log wording of rule D; before it 01ab7db210362e9c..., decluttered: the page pool open on the card as heaps of at most 2 GiB; slot 133's 0x20000 as the state VIDEO_DECODE_WRITE; slot 49's
+- d3d12_xs.dll (541f68f9dea48f96..., since 2026-12-04 04:21 with both passes of rule D's log wording; before it 876c56f0bbc7a863... (03:49) and 01ab7db210362e9c..., decluttered: the page pool open on the card as heaps of at most 2 GiB; slot 133's 0x20000 as the state VIDEO_DECODE_WRITE; slot 49's
   hint 0x11f to AMD's driver as Fluid Motion Frames, which the driver has on for the whole PC).
 - xmem.dll (9e408d232400256b..., decluttered: straight into Windows; the working-set answer's four counts each their own number,
   game limit and game used the RAM, tools limit and tools used the card's own memory, read from the PC it runs on;
@@ -68,7 +68,7 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   further after ExCorvus's word ("don't leave things unanswered"): the textures' flag bits answered by what Windows'
   own device does with the same textures (the driver chooses from the public usage bits); the root signature bits'
   one possible Windows pair ruled out, nothing reads them; type 105 most likely threads. The graphics library with
-  nine more log lines reworded by rule D waits in weave/build for the port.
+  nine more log lines reworded by rule D is in the port since 04:21 (ExCorvus: "Yes, put it in").
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11329,7 +11329,7 @@ Read in the record (workbench/refusals/refusal-reports, C70 to C146), the weave'
 - **Windows' form, list slot 70: the depth bounds, by shape.** Two floats with the whole range 0.0 to 1.0 as default is the shape of the public OMSetDepthBounds(min, max) of ID3D12GraphicsCommandList1 (the record's inference, not measured). Checked tonight: both the port's device and Windows' own give the depth-bounds test. List slot 75's one flag, taken from the program's pipeline record and set beside slot 70 on the drawing path, fits the depth-bounds test's on and off, which Windows keeps in the pipeline (DepthBoundsTestEnable of D3D12_DEPTH_STENCIL_DESC1); a reading of the shapes side by side, not established.
 - **Windows' form for list slots 71, 72, 74, 126, 142 and 146: not found yet.** Their shapes match no public list method by themselves (the record says the same for each).
 
-## 2026-12-04 - the night's open points taken further (ExCorvus, about 06:20: "noo please don't leave things unanswered, you need to extend your scope if you cannot find a way")
+## 2026-12-04 - the night's open points taken further (ExCorvus, about 04:13: "noo please don't leave things unanswered, you need to extend your scope if you cannot find a way")
 
 Read in the program and the installation's ray-tracing library (read-only), and asked of both PC devices outside the game (measure/texture_sizes.py, new; measure/device_caps.py's way of making them). Nothing was built into the port; the port was not started.
 
@@ -11337,3 +11337,9 @@ Read in the program and the installation's ray-tracing library (read-only), and 
 - **The textures' flag bits: where the screen surfaces' bits come from.** The flag word handed to the texture maker carries the public usage bits (render target from fn 0xcc2780, writable when the record's byte +0xd has bit 0x10, which the screen-surface maker fn 0x247ad10 sets on one of the program's settings); the texture builder (fn 0x4ecc940 and its variant fn 0xc4b030, which also adds 0x1000000) picks the rest from the record. The record is copied whole into the texture (fn 0x164db0, bytes +0 to +0x0d); no writer of record byte +0x0d bits 1 and 2 was found on the screen surfaces' road, so for them the bits are given further on. The 64 MiB block the program sizes for its screen surfaces as a Series X (fn 0x247ad10, 0x4000000; 0x5200000 otherwise) holds two 4K surfaces at the weave's size with 256 KiB to spare, within the program's own check of what stays unused (at most 0x1fffff).
 - **The root signature bits 0x3000000: the lead "directly indexed" tested and refuted.** Windows' only pair of root signature flags that come together is CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED and SAMPLER_HEAP_DIRECTLY_INDEXED (0x400, 0x800). The 52 shaders of the ray-tracing library name in their own requirement flags (SFI0) only 64-bit integers, wave operations and 16-bit types (measure/builder_shaders.py), never indexing a descriptor heap directly, so the two bits are not that pair. Both PC devices give all three of what the shaders require (checked tonight). Windows' own serializer refuses the two bits; the port's graphics library makes the root signatures without them, and nothing in the program, the library or the shaders reads them.
 - **Type 105: where its records come from.** In fn 0x3904a0 the program first sets four root constants and dispatches directly with a thread-group count it works out itself (the element count plus 63, divided by 64: fn 0x13e340, which writes the dispatch into the list's own memory as record 0x4002c400 or 0x4002e800, or else calls the public Dispatch, list slot 14), sets three more root constants and then executes type 105 with a record whose address the pass description hands in (fn 0x38fda0, its +0x58). The program sizes its direct dispatches in thread groups itself and has the public indirect dispatch (type 2) as well; a second indirect type with the same 12 bytes therefore most likely reads its numbers differently, as threads like list slot 80. Which it is, the records' values would say; they are written by the card.
+
+## 2026-12-04 - rule D, second pass, in the port: the start of 04:21's log has none of its wordings (built into the port, a start's log checked; ExCorvus: "Yes, put it in")
+
+- **Into the port:** d3d12_xs.dll of rule D's second pass (sha256 541f68f9dea48f96...; built at 04:03, nothing in the weave changed since); the one before (876c56f0bbc7a863...) in `game\set-aside-before-rule-d-second-pass`.
+- **Seen:** the start of 04:21:44, started by the agent: its log has none of the wordings rule D rules out, and the command signature of argument type 105 is "kept as its description; executing it is not carried out yet, and each execution says so". The agent ended the program at about 56 s once the log was read; no report in Windows' error reporting. Run: [runs/2026-12-04-0421-port](runs/2026-12-04-0421-port/README.md).
+- **Correction, the times of the night's steps:** the titles of the commits from 3749ed84 to 0f2ab8de carry times the agent wrote without reading the clock (04:00 to 06:50). The steps were made from 03:54 to 04:19, as the commits' own times say, and ExCorvus's word "don't leave things unanswered" came at about 04:13. The night's page and the heading of "the night's open points taken further" are corrected; the commit titles stay as they are (no history rewrite).

@@ -1,8 +1,8 @@
 # Night findings, 2026-12-04
 
-ExCorvus, 2026-12-04 about 04:00: "create a list of some night-findings for tonight, you can do while i am sleeping".
+ExCorvus, 2026-12-04 about 03:52: "create a list of some night-findings for tonight, you can do while i am sleeping".
 
-**In short, for the morning (written at about 06:15, taken further after 06:20):** all six calls were read; nothing
+**In short (written at about 04:12, taken further after 04:13; the work of the list ran from 03:54 to 04:19):** all six calls were read; nothing
 in the port changed, the port was not started. Windows' form found: device slot 70's two buffer views (tight
 alignment of placed buffers), list slot 70 by its shape (OMSetDepthBounds; both devices give the depth-bounds test),
 and the textures' flag bits by what Windows' own device does with the same textures (the driver chooses from the
@@ -79,7 +79,7 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
    pipeline record beside it, fits the depth-bounds test's on and off, which Windows keeps in the pipeline; not
    established. **List slots 71, 72, 74, 126, 142 and 146**: Windows' forms not found yet.
 
-**Taken further after ExCorvus's word at about 06:20** ("don't leave things unanswered, you need to extend your
+**Taken further after ExCorvus's word at about 04:13** ("don't leave things unanswered, you need to extend your
 scope"; FINDINGS, "the night's open points taken further"):
 
 - 1, the textures' flag bits: Windows' own device asked for the same textures (measure/texture_sizes.py). It gives
