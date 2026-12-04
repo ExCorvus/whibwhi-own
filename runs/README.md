@@ -207,3 +207,5 @@ in [FINDINGS.md](../FINDINGS.md) under its date.
 | `2026-12-04-0318-port` | started and watched by the agent: Windows' GPU timeout at 60 seconds, the port as at 01:33; a loading picture; the graphics driver reset, the log ends at about 126 s, as before |
 | `2026-12-04-0349-port` | started, checked and ended by the agent: the weave's logs without "console-only"; ended at about 59 s once the log was read, no driver report |
 | `2026-12-04-0421-port` | started, checked and ended by the agent: rule D's second pass in the port, the log without any of its wordings; ended at about 56 s, no report |
+| `2026-12-04-1221-port` | started by ExCorvus after the night, through the program file instead of the package: Windows' runtime did not answer the permanent local storage, the weave did; the rest as at 03:18; the graphics driver reset, the log ends at about 140 s |
+| `2026-12-04-1350-port` | started by ExCorvus through the package ("ok i started it correctly, same as before"): asked and answered as at 03:18; the graphics driver reset, the log ends at about 200 s |
