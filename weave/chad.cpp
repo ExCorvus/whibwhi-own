@@ -15,7 +15,10 @@
 //
 // What the program asks (its calls, docs/console-libs/chad.md): one client on its 0x60000-byte ring, 24 seconds of
 // impulse response in all, at most 128 streams, mono; streams of convolution in blocks of 1024 frames, mono, with
-// impulse responses of 71, 81 and 96 blocks (the starts of 2026-12-01); every command with both scales 1.0.
+// impulse responses of 0x23800, 0x28800 and 0x30000 floats (the starts of 2026-12-01); every command with both
+// scales 1.0. It also asks a forward Fourier stream in blocks of 1024 frames, mono (fn 0x43b3920), and builds the
+// impulse responses of its reverbs from that stream's answers, 1024 values for every 1024 frames, joined end to end
+// (fn 0x43b3cc0, fn 0x3b770). How a reverb block is made of those answers - one answer, or two - is not read yet.
 //
 // How the weave answers it: each client has its own worker, the hardware server in its PC form, beside the
 // program's flow. XDspActivate takes a copy of the impulse response; XDspSubmitCommand queues the command, writes
@@ -26,7 +29,9 @@
 // documentation does not say how a block is packed. The worker checks, once per stream, that the program's own
 // impulse response fits this packing: the first 8 blocks, turned back, must be one block of samples followed by
 // zeros. A stream that fits is convolved; one that does not is answered with silence and says "not yet" in the log.
-// Stereo streams and the Fourier streams are not asked by the program and are answered "not yet" (E_NOTIMPL).
+// The forward Fourier stream the program asks is answered "not yet" (E_NOTIMPL) until it is built so that its
+// answers are what this convolution reads as an impulse response. Stereo streams (the program's client is connected
+// for one channel) and inverse Fourier streams (not asked) are answered "not yet" too.
 //
 // The transforms are the weave's own (radix 2, no third-party code). The log lines state what happened (rule 14);
 // the worker writes them, beside the program's flow (rule 13).
