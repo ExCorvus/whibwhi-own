@@ -92,6 +92,12 @@ code. Windows' device is removed and the program stops at its own breakpoint; th
 The Vulkan road's other roads still wait for their form in DX12 (FINDINGS 2026-12-04, the same entry): ExCorvus,
 2026-12-04: "i asked you to replace the vulkan roads with DX12 not to just hang everything onto dx12".
 
+Since 21:11 the program's own shaders take the door's road to Windows' device (the door's module in DXIL, its
+printer, the door's writers, Microsoft's assembler and validator): thousands of its drawing pipelines on the card.
+**Before the next start, Windows is restarted:** at 21:14 Windows' commit was nearly full (102 of 110 GiB) with no
+start running, held by the memory library's page sections of the day's starts (FINDINGS 2026-12-04, "the door's road
+for the program's own shaders").
+
 On the Vulkan road, until then: about two and a half minutes in, directly after the dispatches of the installation's
 ray-tracing library, the device was lost and the graphics driver failed (Windows writes LiveKernelEvent 141), with
 every FSR set-up tried and with Windows' GPU timeout at 60 seconds instead of 2 (2026-12-04 03:18, FINDINGS).
