@@ -11255,3 +11255,7 @@ Read in the record (workbench/refusals/refusal-reports/V73.md and the entries it
 - **Into the port:** d3d12_xs.dll and XCRDAPI.dll built anew from the weave's code with only this change (sha256 876c56f0bbc7a863... and ece9fc8d0107bbfc...); the ones before in `game\set-aside-before-no-console-only`. The weave's 19 sample tests pass.
 - **Seen:** the start of 03:49:24, started by the agent: its log has none of the old wordings and the new lines where they were. The agent ended the program at about 59 s once the log was read; no graphics driver report. Run: [runs/2026-12-04-0349-port](runs/2026-12-04-0349-port/README.md).
 - **Today's pages:** the current state and SEQUENCE.md no longer call the frame lists' interface the console's own; its identifier is not public.
+
+## 2026-12-04 - the night's list of findings (ExCorvus: "create a list of some night-findings for tonight, you can do while i am sleeping")
+
+- Six calls of the start that are not answered in full, in the program's order from the textures' flag bits on, each to be read during the night: [docs/night-findings-2026-12-04.md](docs/night-findings-2026-12-04.md). Readings only: nothing is built into the port, the port is not started, no Windows setting is changed. Each finding gets its own entry here and its own commit; what needs building, a start or a decision waits on that page for ExCorvus.
