@@ -89,10 +89,13 @@ gives for what the console's device creation block can switch on: the highest fe
 tracing, mesh and amplification shaders, and each of the graphics library's conditions for feature level 12_2. It
 draws and dispatches nothing, reads no file of the game and writes nothing (the pipeline cache is turned off). Its
 answers belong to your PC and its driver, so it prints them instead of checking FINDINGS, and `run_all.py` and the
-game test do not run it (FINDINGS 2026-12-04, "the device's creation block counts as the driver's business").
+game test do not run it (FINDINGS 2026-12-04, "the device's creation block counts as the driver's business"). With
+`--windows` it asks Windows' own Direct3D 12 and the card's own D3D12 driver the same questions, for comparison
+(FINDINGS 2026-12-04, "why the port's device says 12_1").
 
 ```
 python measure/device_caps.py "<the port's folder>"
+python measure/device_caps.py --windows
 ```
 
 More scripts are added as the earlier results are turned into repeatable steps.

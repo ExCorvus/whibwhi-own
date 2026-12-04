@@ -4,11 +4,14 @@ ray tracing, mesh and amplification shaders, and each condition of feature level
 it. Nothing is drawn or dispatched; nothing of the game is loaded or read.
 
     python measure/device_caps.py "<the port's folder>"
+    python measure/device_caps.py --windows
 
 The port's folder holds the graphics library the weave loads: d3d12_vk.dll (the fork's d3d12.dll, renamed) and
-d3d12core.dll (docs/BUILD-AND-RUN.md). Needs the PC's graphics card. This is not a check of FINDINGS with "same"
-lines: it prints the device's answers, which belong to the PC and its driver, and it reads no file of the game, so
-run_all.py and the game test do not run it.
+d3d12core.dll (docs/BUILD-AND-RUN.md). With --windows the same questions go to Windows' own Direct3D 12 and the
+card's own D3D12 driver instead, for comparison (FINDINGS 2026-12-04, "why the port's device says 12_1"); the port's
+folder is then not named at all, so the weave's stand-in amdxc64.dll cannot be loaded. Needs the PC's graphics card.
+This is not a check of FINDINGS with "same" lines: it prints the device's answers, which belong to the PC and its
+driver, and it reads no file of the game, so run_all.py and the game test do not run it.
 """
 import ctypes
 import os
@@ -16,24 +19,28 @@ import sys
 import uuid
 from ctypes import POINTER, byref, c_int, c_long, c_uint, c_void_p, wintypes
 
-if len(sys.argv) != 2 or not os.path.isfile(os.path.join(sys.argv[1], "d3d12_vk.dll")):
+WINDOWS = len(sys.argv) == 2 and sys.argv[1] == "--windows"
+if len(sys.argv) != 2 or not (WINDOWS or os.path.isfile(os.path.join(sys.argv[1], "d3d12_vk.dll"))):
     print(__doc__)
     sys.exit(2)
-PORT = os.path.abspath(sys.argv[1])
-
-# As the weave sets them (weave/d3d12_xs.cpp); the pipeline cache turned off, so nothing is written anywhere.
-os.environ["VKD3D_CONFIG"] = "no_default_heap_robustness,fault"
-os.environ["VKD3D_SHADER_CACHE_PATH"] = "0"
 
 kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 kernel.SetDllDirectoryW.argtypes = [wintypes.LPCWSTR]
 kernel.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 kernel.GetModuleHandleW.restype = c_void_p
 kernel.GetModuleFileNameW.argtypes = [c_void_p, wintypes.LPWSTR, wintypes.DWORD]
-# d3d12_vk.dll opens d3d12core.dll by name: the port's folder is searched before the system folder.
-kernel.SetDllDirectoryW(PORT)
-os.add_dll_directory(PORT)
-loader = ctypes.WinDLL(os.path.join(PORT, "d3d12_vk.dll"))
+if WINDOWS:
+    PORT = None
+    loader = ctypes.WinDLL(os.path.join(os.environ["SystemRoot"], "System32", "d3d12.dll"))
+else:
+    PORT = os.path.abspath(sys.argv[1])
+    # As the weave sets them (weave/d3d12_xs.cpp); the pipeline cache turned off, so nothing is written anywhere.
+    os.environ["VKD3D_CONFIG"] = "no_default_heap_robustness,fault"
+    os.environ["VKD3D_SHADER_CACHE_PATH"] = "0"
+    # d3d12_vk.dll opens d3d12core.dll by name: the port's folder is searched before the system folder.
+    kernel.SetDllDirectoryW(PORT)
+    os.add_dll_directory(PORT)
+    loader = ctypes.WinDLL(os.path.join(PORT, "d3d12_vk.dll"))
 
 
 class GUID(ctypes.Structure):
@@ -62,10 +69,14 @@ create.restype = c_long
 create.argtypes = [c_void_p, c_int, POINTER(GUID), POINTER(c_void_p)]
 device = c_void_p()
 hr = create(None, 0xC100, byref(guid("189819f1-1db6-4b57-be54-1821339b85f7")), byref(device))  # 12_1, as the weave
-print(f"the device, asked at feature level 12_1 as the weave asks: {hr & 0xFFFFFFFF:#010x}"
-      f"{'' if device.value else ' (no device)'}")
+print(f"{'Windows' + chr(39) + ' own Direct3D 12' if WINDOWS else 'the port' + chr(39) + 's graphics library'}: the device, "
+      f"asked at feature level 12_1 as the weave asks: {hr & 0xFFFFFFFF:#010x}{'' if device.value else ' (no device)'}")
 core = loaded_from("d3d12core.dll")
-print(f"d3d12core.dll: {core} ({'the port' + chr(39) + 's' if core and os.path.dirname(core).lower() == PORT.lower() else 'NOT the port' + chr(39) + 's'})")
+if WINDOWS:
+    print(f"d3d12core.dll: {core}; the card's D3D12 driver: {loaded_from('amdxc64.dll')}")
+else:
+    ours = bool(core) and os.path.dirname(core).lower() == PORT.lower()
+    print(f"d3d12core.dll: {core} ({'the port' + chr(39) + 's' if ours else 'NOT the port' + chr(39) + 's'})")
 if hr < 0 or not device.value:
     sys.exit(1)
 
@@ -141,7 +152,8 @@ for feature, data in ((0, o), (8, o1), (18, o2), (21, o3), (27, o5), (30, o6), (
 print(f"ray tracing tier: {o5.raytracing_tier} (10 is 1.0, 11 is 1.1)")
 print(f"mesh and amplification shader tier: {o7.mesh_tier} (10 is tier 1)")
 
-# The graphics library's own conditions for 12_2 (libs/vkd3d/device.c, d3d12_device_caps_init_feature_level).
+# The conditions for 12_2 as the port's graphics library counts them (libs/vkd3d/device.c,
+# d3d12_device_caps_init_feature_level); asked of Windows' own runtime too, for comparison.
 conditions = [
     ("shader model 6.5", model.highest >= 0x65),
     ("viewport and render-target index from any stage without GS emulation", o.vp_rt_index_without_gs),
