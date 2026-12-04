@@ -5,7 +5,8 @@
 // every shader container in it ("DXBC" with a size and a table of parts that hold together):
 // 1. Microsoft's validator (dxil.dll of the Windows SDK) on the container as the installation has it;
 // 2. Microsoft's disassembler (dxcompiler.dll) gives the module as text, kept in memory only;
-// 3. llvm.copysign.fxd writes its copysigns with DXIL's own operations;
+// 3. llvm.copysign.fxd writes its copysigns with DXIL's own operations, and module_head_fxd the module's head in
+//    Windows' form (the target name, the note's options, and with the lane count shader model 6.6 and its handles);
 // 4. Microsoft's assembler makes a container of the written text, and Microsoft's validator answers it.
 //
 // Nothing of the program is written to disk or printed: of Microsoft's messages only their kinds (the words after
@@ -14,6 +15,7 @@
 
 #include "llvm_copysign_fxd.hpp"
 #include "microsoft_tools.hpp"
+#include "module_head_fxd.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -317,6 +319,7 @@ struct NoteTally
     std::map<std::string, unsigned> names;
     std::map<std::string, std::set<std::string>> numbers; // name -> the numbers written right after it
     std::map<std::string, unsigned> shader_models;         // "cs 6.5" -> shaders
+    std::map<std::string, unsigned> versions;              // "dx.valver 1.5" -> shaders
     std::map<std::string, unsigned> entry_tags;            // the entry's property tags, as numbers -> shaders
     std::map<std::string, unsigned> resources;             // "UAV kind 11, extra tags 1" -> resources
     std::map<std::string, unsigned> handle_calls;          // "createHandle: index constant" -> calls
@@ -354,6 +357,13 @@ void read_resources(const Metadata &metadata, const std::string &text, NoteTally
                     what += " sampler kind " + number_of(e[6]);
                 if (e.size() > 5)
                     what += number_of(e[5]) == "-1" ? ", unbounded" : (number_of(e[5]) == "1" ? "" : ", a range");
+                if (c == 1 && e.size() > 9)
+                {
+                    // A UAV's flags: globally coherent, with a counter, rasterizer ordered.
+                    what += number_of(e[7]) == "true" ? ", globally coherent" : "";
+                    what += number_of(e[8]) == "true" ? ", with a counter" : "";
+                    what += number_of(e[9]) == "true" ? ", rasterizer ordered" : "";
+                }
                 const size_t extra_at = c == 0 ? 8 : c == 1 ? 10 : c == 2 ? 7 : 7;
                 if (e.size() > extra_at && e[extra_at] != "null")
                 {
@@ -415,6 +425,19 @@ void read_model_and_entry(const Metadata &metadata, NoteTally &tally)
         if (node != metadata.nodes.end() && node->second.size() == 3)
             tally.shader_models[string_of(node->second[0]) + " " + number_of(node->second[1]) + "." +
                                 number_of(node->second[2])]++;
+    }
+    // The DXIL version the module says, and the validator version it is made for.
+    for (const char *name : {"dx.version", "dx.valver"})
+    {
+        std::string said = "(none)";
+        const auto named = metadata.named.find(name);
+        if (named != metadata.named.end() && !named->second.empty())
+        {
+            const auto node = metadata.nodes.find(named->second[0]);
+            if (node != metadata.nodes.end() && node->second.size() == 2)
+                said = number_of(node->second[0]) + "." + number_of(node->second[1]);
+        }
+        tally.versions[std::string(name) + " " + said]++;
     }
     const auto entries = metadata.named.find("dx.entryPoints");
     if (entries == metadata.named.end() || entries->second.empty())
@@ -533,7 +556,8 @@ int main(int argc, char **argv)
         std::fclose(file);
     }
     const std::vector<Container> containers = find_containers(bytes);
-    std::printf("[door] the ray-tracing builder's own DXIL through Microsoft's tools and llvm.copysign.fxd, in memory\n");
+    std::printf("[door] the ray-tracing builder's own DXIL through Microsoft's tools, llvm.copysign.fxd and "
+                "module_head_fxd, in memory\n");
     std::printf("   %zu shader container(s) in %s (%zu bytes, read only)\n", containers.size(), library.c_str(),
                 bytes.size());
 
@@ -588,6 +612,9 @@ int main(int argc, char **argv)
         std::printf("the shader model the modules say:\n");
         for (const auto &model : note.shader_models)
             std::printf("   %3u shader(s): %s\n", model.second, model.first.c_str());
+        std::printf("the DXIL version and the validator version the modules say:\n");
+        for (const auto &version : note.versions)
+            std::printf("   %3u shader(s): %s\n", version.second, version.first.c_str());
         std::printf("the tags of the entry's properties (DXIL's numbers):\n");
         for (const auto &tags : note.entry_tags)
             std::printf("   %3u shader(s): %s\n", tags.second, tags.first.c_str());
@@ -609,6 +636,9 @@ int main(int argc, char **argv)
     std::map<std::string, Tally> before, not_assembled, after;
     unsigned valid_before = 0, disassembled = 0, assembled = 0, valid_after = 0;
     unsigned with_copysign = 0, written = 0, not_yet = 0, declarations_removed = 0;
+    unsigned targets = 0, with_note = 0, notes_out = 0, wave32 = 0, lanes = 0, raised = 0, handles = 0;
+    unsigned valid_with_lanes = 0;
+    std::map<std::string, unsigned> head_not_yet; // module_head_fxd's words -> shaders
     std::map<std::string, unsigned> not_disassembled;
 
     for (const Container &container : containers)
@@ -639,6 +669,21 @@ int main(int argc, char **argv)
         not_yet += fxd.not_yet;
         declarations_removed += fxd.declaration_removed ? 1 : 0;
 
+        const door::HeadFxd head = door::module_head_fxd(text);
+        targets += head.target_written ? 1 : 0;
+        with_note += head.note_found ? 1 : 0;
+        notes_out += head.note_taken_out ? 1 : 0;
+        wave32 += head.wave32_asked ? 1 : 0;
+        lanes += head.lanes_written ? 1 : 0;
+        raised += head.model_raised ? 1 : 0;
+        handles += head.handles_written;
+        for (size_t start = 0; start < head.not_yet.size();)
+        {
+            const size_t end = head.not_yet.find('\n', start);
+            head_not_yet[head.not_yet.substr(start, end - start)]++;
+            start = end == std::string::npos ? head.not_yet.size() : end + 1;
+        }
+
         IDxcBlob *container_written = assemble(tools, text, words);
         std::fill(text.begin(), text.end(), '\0');
         text.clear();
@@ -649,7 +694,10 @@ int main(int argc, char **argv)
         }
         assembled++;
         if (validate(tools, container_written, words, false))
+        {
             valid_after++;
+            valid_with_lanes += head.lanes_written ? 1 : 0;
+        }
         else
             add_kinds(after, words);
         release(container_written);
@@ -664,9 +712,16 @@ int main(int argc, char **argv)
     std::printf("3. llvm.copysign.fxd: copysign in %u shader(s); %u call(s) written with DXIL's own operations, %u not "
                 "yet; the declaration taken out in %u\n",
                 with_copysign, written, not_yet, declarations_removed);
+    std::printf("   module_head_fxd: the target name written in %u; the note taken out in %u of the %u that carry it; "
+                "32 lanes asked in %u, written in %u (said as 6.6 in %u); %u handle(s) made the 6.6 way\n",
+                targets, notes_out, with_note, wave32, lanes, raised, handles);
+    for (const auto &words : head_not_yet)
+        std::printf("   not written yet, in %u shader(s): %s\n", words.second, words.first.c_str());
     std::printf("4. Microsoft's assembler made a container of %u of %u texts\n", assembled, disassembled);
     print_tally("   its messages where it made none, by kind:", not_assembled);
-    std::printf("   Microsoft's validator on the written containers: %u valid of %u\n", valid_after, assembled);
+    std::printf("   Microsoft's validator on the written containers: %u valid of %u (%u of them with the lane count 32, "
+                "said as 6.6)\n",
+                valid_after, assembled, valid_with_lanes);
     print_tally("   its messages, by kind:", after);
     return 0;
 }

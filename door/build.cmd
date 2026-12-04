@@ -3,9 +3,12 @@ rem Builds the door's checks in door\build and runs them, outside the game.
 rem   fxd_check.exe: llvm.copysign.fxd on a module written in the check (no game data), with Microsoft's DirectX
 rem     shader compiler and validator from the Windows SDK and Windows' own Direct3D 12, whose runtime comes from
 rem     Microsoft's Agility SDK (NuGet package Microsoft.Direct3D.D3D12) copied beside the check. Always run.
+rem   head_check.exe: module_head_fxd on a module written in the check (no game data), the same way, run on the card.
+rem     Run with "build.cmd head".
 rem   builder_check.exe: the ray-tracing builder's own DXIL (the port's XboxBvhBuilder.dll, read only, in memory)
-rem     through Microsoft's tools and llvm.copysign.fxd. Run with "build.cmd builder"; "build.cmd note" reads the
-rem     shaders' note 'xbox.compiler.options' (its shape and the names of its options only); "build.cmd only" builds.
+rem     through Microsoft's tools, llvm.copysign.fxd and module_head_fxd. Run with "build.cmd builder"; "build.cmd
+rem     note" reads the shaders' note 'xbox.compiler.options' (its shape and the names of its options only);
+rem     "build.cmd only" builds.
 rem WHIWHI_AGILITY_DIR names the folder of the package's x64 runtime (D3D12Core.dll); WHIWHI_DXC_DIR the folder of
 rem dxcompiler.dll and dxil.dll (by default the Windows SDK's).
 setlocal
@@ -21,10 +24,14 @@ if errorlevel 1 (
 set "FLAGS=/nologo /EHsc /O2 /std:c++17 /W4 /utf-8 /I"%~dp0." /I"%~dp0tests""
 cl %FLAGS% "%~dp0llvm_copysign_fxd.cpp" "%~dp0tests\fxd_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\fxd_check.exe" ole32.lib
 if errorlevel 1 exit /b 1
-cl %FLAGS% "%~dp0llvm_copysign_fxd.cpp" "%~dp0tests\builder_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\builder_check.exe" ole32.lib
+cl %FLAGS% "%~dp0module_head_fxd.cpp" "%~dp0tests\head_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\head_check.exe" ole32.lib
+if errorlevel 1 exit /b 1
+cl %FLAGS% "%~dp0llvm_copysign_fxd.cpp" "%~dp0module_head_fxd.cpp" "%~dp0tests\builder_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\builder_check.exe" ole32.lib
 if errorlevel 1 exit /b 1
 if /i "%~1"=="builder" (
     "%OUT%\builder_check.exe"
+) else if /i "%~1"=="head" (
+    "%OUT%\head_check.exe"
 ) else if /i "%~1"=="note" (
     "%OUT%\builder_check.exe" --note
 ) else if /i "%~1"=="only" (
