@@ -37,6 +37,11 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
    written by compute. **Windows' form: not found yet**; neither Windows' public resource flags nor the flags Windows
    hands the driver reach these values. What the bits follow (use and format) is what a driver goes by to lay out
    and compress a texture; that is a reading of the pattern, not established.
+2. **The root signature bits 0x3000000** (FINDINGS, "night finding 2"). All 17 root signatures with them in the start
+   of 03:18 belong to the installation's ray-tracing library: its compiled shaders carry the two bits, and nothing
+   reads them back. The graphics library makes the root signatures and leaves the two bits out. **Windows' form: not
+   found yet**; every public list of root signature flags (the SDK, Microsoft's newest headers, the driver
+   interface, LLVM) ends at 0x800, and Microsoft's public shader compiler knows only 0x80000000 beyond that.
 
 ## For ExCorvus in the morning
 
