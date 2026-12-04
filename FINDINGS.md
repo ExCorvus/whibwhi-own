@@ -74,12 +74,13 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   queue, the way Windows gives it. The first step is the door writing DXIL. Until the road carries the program's
   pipelines, the port runs on the graphics library over Vulkan as before, and Windows' GPU timeout stays at 60
   seconds. First pieces done, each checked on Windows' own Direct3D 12: llvm.copysign.fxd (entry
-  "llvm.copysign.fxd") and module_head_fxd, the head of the program's shaders in Windows' form (entry
-  "module_head_fxd"). The road needs no SPIR-V: Microsoft's assembler makes the container from the door's text, and
-  its validator signs it. AMD's shader compiler needs llvm.ident in every module. Of the program's own DXIL (the
-  ray-tracing builder's 52 shaders), 9 now pass Microsoft's validator, at shader model 6.6 with 32 lanes; what is
-  left for the door there is the 33 functions named "xbox." and two form rules (entry "the ray-tracing builder's own
-  DXIL through Microsoft's tools").
+  "llvm.copysign.fxd"), module_head_fxd, the head of the program's shaders in Windows' form (entry
+  "module_head_fxd"), and xbox_arithmetic_fxd, the eleven arithmetic "xbox." functions (entry
+  "xbox_arithmetic_fxd"). The road needs no SPIR-V: Microsoft's assembler makes the container from the door's text,
+  and its validator signs it. AMD's shader compiler needs llvm.ident in every module. Of the program's own DXIL (the
+  ray-tracing builder's 52 shaders), 13 now pass Microsoft's validator, 11 of them at shader model 6.6 with 32
+  lanes; what is left for the door there is the 22 functions named "xbox." for memory by address, the lanes and the
+  typed load, and two form rules (entry "xbox_arithmetic_fxd").
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11441,3 +11442,35 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - Microsoft's validator no longer names the target or the note, and names nothing new. **9 of the 52 are valid**, all 9 at shader model 6.6 with 32 lanes: the program's own DXIL in Windows' form.
   - In the other 43 the validator names what the entry "the ray-tracing builder's own DXIL" lists: the 33 functions named "xbox." and the two form rules.
 - **Not read yet:** the lane count the 10 shaders without `__XBOX_ENABLE_WAVE32` run with on the console. They keep shader model 6.5 and the driver's own choice of lanes.
+
+## 2026-12-04 - xbox_arithmetic_fxd: the program's eleven arithmetic "xbox." functions in DXIL's own operations; all 503 calls in the ray-tracing builder's 52 shaders written (built, checked outside the game and in memory; ExCorvus: "Yes, write them")
+
+- **Their forms, read in the 52** (in memory; types, numbers and the names of operations only): each function takes DXIL's place for the number of the operation first:
+  - BFI 23;
+  - Min3, Max3 and Med3: 8, 9 and 10 for F32, 14, 15 and 16 for U32;
+  - V_ALIGNBYTE_B32 332, V_CNDMASK_B32 170, V_PK_MIN_F16 223 and V_PK_MAX_F16 224.
+
+  V_CNDMASK_B32 takes a 64-bit lane mask and its two values as pairs of i32. The packed half forms take and give pairs of halves; the two shaders with them use native 16-bit types. The masks are constants (45 calls) or come from the lanes' Ballot64 (32). All 180 Med3_F32 calls hold a value between two constants, and 60 of them carry HLSL's precise mark.
+- **What each instruction is**, read from AMD's public LLVM backend (AMD's ISA guides did not load from AMD's site):
+  - V_BFI_B32 takes the mask first.
+  - V_ALIGNBYTE_B32 takes the high dword first, and the low two bits of the third operand as the shift in bytes.
+  - V_CNDMASK_B32 gives its second value where the lane's mask bit is set.
+  - V_MED3_F32 gives the minimum of the three when one is NaN. Otherwise it compares the largest of the three bit for bit with the first, then the second, and takes the larger of the other two.
+- **What it is** (`door/xbox_arithmetic_fxd.hpp`, `door/xbox_arithmetic_fxd.cpp`; on the PC): it writes each call with DXIL's own operations, numbered as Microsoft's compiler numbers them:
+  - FMin 36 and FMax 35, for float and for half; UMin 40 and UMax 39; IsNaN 8;
+  - the lane number, WaveGetLaneIndex 111, with DXIL's wave operations flag added where the shader did not have it;
+  - and, or, xor, shifts, compares and selects.
+
+  Med3_F32 is FMax of FMin(a, b) and FMin(FMax(a, b), c), or with a NaN among the three, their minimum. AMD's definition gives exactly that middle value in the order FMin and FMax keep (-0 below +0), denormals included. HLSL's precise mark on a call goes onto every DXIL call written for it, as Microsoft's compiler marks them. Pairs are read element by element: constants as written, a pair made by insertvalue from what it was made of, a written V_PK result from its halves, anything else with extractvalue. The lines that only made or read the pairs are taken out, and the values are numbered again.
+- **Checked outside the game** (door/tests/arith_check.cpp, run by "door/build.cmd arith"):
+  1. The module calls all eleven functions in the program's form, with unnamed values and the program's head. Written, it is valid and signed.
+  2. Windows' own Direct3D 12, with the Agility SDK's runtime 621, ran it on the card over 4,096 threads: every combination of three of sixteen bit patterns (zeros of both signs, ordinary values, infinities, NaNs with payloads, denormals, the largest float, and half floats of those kinds).
+  3. Each of the 20 values every thread writes is AMD's definition bit for bit, a NaN where the definition gives a NaN, or the same with 32-bit denormals flushed. This module names no denormal mode, and the card flushes them. With 64 lanes, the same.
+  4. A first form of Med3_F32 compared the largest value with the input's own bits; where a denormal met zeros it gave 66 different values. The form above gives none.
+  5. A second module with V_CNDMASK_B32 and no wave operation is written with DXIL's wave operations flag, and Microsoft's validator accepts it.
+- **The ray-tracing builder's 52 shaders** (in memory, "door/build.cmd builder"; nothing of the program written or printed; the forms read with "door/build.cmd xbox"):
+  - All 503 calls of the eleven, in 29 shaders, are written; none is left, and their 44 declarations are taken out.
+  - 146 pairs were read element by element, and 32 (the masks from Ballot64) with extractvalue. 104 lines of pairs were taken out. The wave operations flag was added in the 8 shaders with V_CNDMASK_B32.
+  - Microsoft's validator no longer names any of the eleven, and names nothing new. "Instructions must be of an allowed type" now comes 21 times in 2 shaders (before: 117 times in 5).
+  - **13 of the 52 are valid** (before this step: 9).
+- **What is left for the door in the 52:** the 22 functions for memory by GPU address (12), the lanes (9) and the typed load, and the two form rules. The extractvalue of pairs made elsewhere includes the 32 masks that the lanes' Ballot64 makes; the other form rule is the 21 instructions of other types.
