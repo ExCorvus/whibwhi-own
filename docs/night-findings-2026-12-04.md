@@ -30,8 +30,15 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
 
 ## What was found (filled in through the night)
 
-(nothing yet)
+1. **The textures' flag bits** (FINDINGS, "night finding 1"). The program's texture builder (fn 0x4ecc940) adds them
+   to the public usage bits, picked from three flag bytes of each texture's own record and from its format. In the
+   start of 03:18: 0xc00000 only on render targets (the 4K screen surfaces among them), 0x300000 on textures read by
+   shaders and on some render targets (the 1080p screen surfaces among them), 0x80300000 on one depth texture also
+   written by compute. **Windows' form: not found yet**; neither Windows' public resource flags nor the flags Windows
+   hands the driver reach these values. What the bits follow (use and format) is what a driver goes by to lay out
+   and compress a texture; that is a reading of the pattern, not established.
 
 ## For ExCorvus in the morning
 
-(nothing yet)
+1. The textures' flag bits: still open is which part of the program sets the record's bits for render targets
+   (record +0x0d bits 1 and 2), which would name the use behind 0x400000 and 0x800000 exactly.
