@@ -1,7 +1,10 @@
 @echo off
-rem Builds door\build\fxd_check.exe and runs it: llvm.copysign.fxd checked outside the game, with Microsoft's
-rem DirectX shader compiler and validator from the Windows SDK and Windows' own Direct3D 12, whose runtime comes from
-rem Microsoft's Agility SDK (NuGet package Microsoft.Direct3D.D3D12) copied beside the check. No game data.
+rem Builds the door's checks in door\build and runs them, outside the game.
+rem   fxd_check.exe: llvm.copysign.fxd on a module written in the check (no game data), with Microsoft's DirectX
+rem     shader compiler and validator from the Windows SDK and Windows' own Direct3D 12, whose runtime comes from
+rem     Microsoft's Agility SDK (NuGet package Microsoft.Direct3D.D3D12) copied beside the check. Always run.
+rem   builder_check.exe: the ray-tracing builder's own DXIL (the port's XboxBvhBuilder.dll, read only, in memory)
+rem     through Microsoft's tools and llvm.copysign.fxd. Run with "build.cmd builder".
 rem WHIWHI_AGILITY_DIR names the folder of the package's x64 runtime (D3D12Core.dll); WHIWHI_DXC_DIR the folder of
 rem dxcompiler.dll and dxil.dll (by default the Windows SDK's).
 setlocal
@@ -14,7 +17,14 @@ if errorlevel 1 (
     echo the Agility SDK's runtime is not in %WHIWHI_AGILITY_DIR%
     exit /b 1
 )
-cl /nologo /EHsc /O2 /std:c++17 /W4 /utf-8 /I"%~dp0." "%~dp0llvm_copysign_fxd.cpp" "%~dp0tests\fxd_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\fxd_check.exe" ole32.lib
+set "FLAGS=/nologo /EHsc /O2 /std:c++17 /W4 /utf-8 /I"%~dp0." /I"%~dp0tests""
+cl %FLAGS% "%~dp0llvm_copysign_fxd.cpp" "%~dp0tests\fxd_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\fxd_check.exe" ole32.lib
 if errorlevel 1 exit /b 1
-"%OUT%\fxd_check.exe"
+cl %FLAGS% "%~dp0llvm_copysign_fxd.cpp" "%~dp0tests\builder_check.cpp" /Fo"%OUT%\\" /Fe"%OUT%\builder_check.exe" ole32.lib
+if errorlevel 1 exit /b 1
+if /i "%~1"=="builder" (
+    "%OUT%\builder_check.exe"
+) else (
+    "%OUT%\fxd_check.exe"
+)
 endlocal & exit /b %errorlevel%

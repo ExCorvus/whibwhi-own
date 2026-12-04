@@ -75,7 +75,9 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   pipelines, the port runs on the graphics library over Vulkan as before, and Windows' GPU timeout stays at 60
   seconds. First piece done: llvm.copysign.fxd, checked on Windows' own Direct3D 12 (entry "llvm.copysign.fxd").
   The road needs no SPIR-V: Microsoft's assembler makes the container from the door's text, and its validator signs
-  it. AMD's shader compiler needs llvm.ident in every module.
+  it. AMD's shader compiler needs llvm.ident in every module. The program's own DXIL (the ray-tracing builder's 52
+  shaders) goes through Microsoft's disassembler and assembler; what is left for the door there is listed in the
+  entry "the ray-tracing builder's own DXIL through Microsoft's tools".
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11383,3 +11385,17 @@ Read in the program and the installation's ray-tracing library (read-only), and 
 - **Checked outside the game** (door/tests/fxd_check.cpp, built and run by door/build.cmd; a module written in the check, no game data): (1) the module calling llvm.copysign.f32 is refused by Microsoft's validator: "External function 'llvm.copysign.f32' is not a DXIL function."; (2) read back by Microsoft's disassembler and written by llvm.copysign.fxd (one call, the declaration taken out), it is valid and signed; (3) Windows' own Direct3D 12, with the Agility SDK's runtime 621 loaded from beside the check, made the compute pipeline on the card and ran it; (4) 8 of 8 results are copysign bit for bit: both zeros, an infinity, a quiet and a signalling NaN with their payloads, the smallest denormal and ordinary values.
 - **Found on the way:** AMD's shader compiler needs llvm.ident, the note of who made a module, which Microsoft's validator does not ask for. Without it the compiler faults (above); with it, in Microsoft's compiler's words or in other words, the pipeline is made. Microsoft's own modules all carry it, so every module the door hands to Windows carries llvm.ident. On 2026-11-27 the same library faulted at a nearby place on the ray-tracing builder's shaders with console functions; whether that had the same cause is not checked.
 - **What goes up** (ExCorvus: "THAT code we are allowed to commit, right? it could be useful for people"; "yes, i confirm it. no game data. just this function as a commit. (titled "or was it...?")"): the function's two files under door/. The check and its build script stay on the PC.
+
+## 2026-12-04 - the ray-tracing builder's own DXIL through Microsoft's tools and llvm.copysign.fxd: what is left for the door (read in memory, no build; ExCorvus: "Yes, do that")
+
+- **How it was read** (door/tests/builder_check.cpp, run by "door/build.cmd builder"; it stays on the PC): the port's XboxBvhBuilder.dll read only, into memory, and its 52 shader containers, the same as on 2026-11-27. Each was handed to Microsoft's validator, disassembler and assembler (Windows SDK) and to llvm.copysign.fxd. Nothing of the program was written to disk or printed: only the kinds of Microsoft's messages, with the names of the functions and notes they name, and counts.
+- **Microsoft's tools read the Xbox's form:** the disassembler gave the text of 52 of 52, and the assembler made a container of 52 of 52 written texts. The text road works for the program's own DXIL.
+- **llvm.copysign.fxd:** copysign in 3 of the 52 shaders; 27 calls written with DXIL's own operations, none left, and the declaration taken out in all 3. Microsoft's validator no longer names llvm.copysign.f32.
+- **What Microsoft's validator still names, in all 52:** the Xbox's target name 'dxil-ms-xb2' (the PC's is 'dxil-ms-dx'), and the named note 'xbox.compiler.options' (its Windows form not found yet).
+- **The console compiler's own functions, 33 names, in 1 to 17 shaders each:**
+  - memory by GPU address, 12: global_load_dword, _dwordx2, _dwordx3 and _dwordx4, s_load_dword, global_store_dword, _dwordx3 and _dwordx4 (all "_with_cache"), and global_atomic_add, _sub, _fmin and _fmax;
+  - lanes, 9: LaneSwizzle.i32, ReadLane.i32, GetLaneID, MakeUniform.i32 and .i64, Ballot64, MBCNT64, S_BCNT1_U64, WaveMin_U32;
+  - arithmetic forms, 11: V_CNDMASK_B32, BFI, Min3, Max3 and Med3 in F32 and U32, V_ALIGNBYTE_B32, V_PK_MIN_F16 and V_PK_MAX_F16;
+  - TypedLoad.i32, which also "uses resource in function signature".
+- **Two of DXIL's form rules:** "ExtractValue should only be used on dxil struct types and cmpxchg" (16 shaders, 1,030 times) and "Instructions must be of an allowed type" (5 shaders, 117 times).
+- **So what is left of the copysign door for Windows in the program's own DXIL:** the target name and the note in Windows' form, the 33 functions in DXIL's own operations, and the two form rules.
