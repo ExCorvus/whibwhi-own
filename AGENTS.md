@@ -175,8 +175,12 @@ D. **Nothing is "console-only".** The console is a Windows PC (READ-FIRST sectio
     measurement scripts in `measure/` (ExCorvus: "if we create measurement scripts and all that those go up too").
     The commit says in plain words how the change works; it does not hold the weave's own code. Only how it works,
     never the numbers of a particular PC (ExCorvus: "only how it works"). Pushed as the work goes.
-  - **On the PC** (branch `pc` of this repository, never pushed): the same step with its code: the weave's sources,
-    tests, tools and scripts. The fork's commits (vkd3d-xbox and the door) also stay on the PC from now on.
+  - **On the PC** (branch `pc` of this repository): the same step with its code: the weave's sources, tests, tools
+    and scripts. It goes up as its own public branch `pc` when ExCorvus decides that it is worth uploading, like
+    everything else "on the fly" (ExCorvus, 2026-12-04: "public, our deal was to decide about commits on the fly if
+    something is worthy uploading"; first up after the step "the Vulkan road cut"). The forks' commits (vkd3d-xbox
+    and dxil-spirv-xbox, the door's reading of machine code) are on their own GitHub repositories, branch
+    `door-drawing`.
   - **The message** is the step's account, so that the history reads as a chronicle of the work:
     - the first line: the date and time of the step and what happened, in plain words;
     - **Asked:** ExCorvus's words that started the step;
