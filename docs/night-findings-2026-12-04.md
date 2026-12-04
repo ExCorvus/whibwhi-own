@@ -42,8 +42,19 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
    reads them back. The graphics library makes the root signatures and leaves the two bits out. **Windows' form: not
    found yet**; every public list of root signature flags (the SDK, Microsoft's newest headers, the driver
    interface, LLVM) ends at 0x800, and Microsoft's public shader compiler knows only 0x80000000 beyond that.
+3. **The command signature of argument type 105** (FINDINGS, "night finding 3"). Made with the other four at the
+   start; run from five places in the program through two functions that bring the compute state up to date first,
+   as before a dispatch; 12-byte records like a dispatch's. So it is an indirect execution of the dispatch kind. The
+   weave keeps the signature and does not carry out its executions. **Windows' form: not found yet**: Windows'
+   indirect dispatch (type 2) takes thread-group counts in the same 12 bytes; whether type 105's numbers are thread
+   groups or threads (as the direct dispatch of list slot 80 takes them) is not established.
+   - Found on the way: nine more log lines of the graphics library said the PC lacks something (one of them type
+     105's, in every start). Reworded, built and tested (FINDINGS, "rule D, second pass"); not put into the port.
 
 ## For ExCorvus in the morning
 
 1. The textures' flag bits: still open is which part of the program sets the record's bits for render targets
    (record +0x0d bits 1 and 2), which would name the use behind 0x400000 and 0x800000 exactly.
+2. Rule D, second pass: the graphics library with nine more log lines reworded (sha256 541f68f9dea48f96...) waits
+   in weave/build. Putting it into the port and checking one start's log is yours to say.
+3. Type 105: the next reading is the program's code that writes its records, to tell threads from thread groups.
