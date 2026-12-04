@@ -96,12 +96,12 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   and "the program's memory opened the way Windows' own runtime takes it"): the weave's memory work is Direct3D 12 and
   stays as it was (xmem's map with each range's protection, the pool at slot 74, slot 133's spans, the card's view with
   its tile mappings). Only the opening differs: vkd3d took a range of single page views by its address, Windows'
-  runtime takes the sections that hold the pages, by their handles; since 19:01 the weave opens them so. A start still
-  stops 2.5 s in at slot 133: its 174 MiB buffer begins on the 27 MiB second part of the program's large descriptor
-  heap memory and goes on into the next pieces of the same split placeholder, whose pages lie in the section in
-  another order, which one placed buffer cannot hold. Windows' runtime takes no tiles on the program's memory either:
-  setting a reserved buffer's tiles onto a section's heap removes the device (entry "Windows' own runtime takes no
-  tiles on the program's memory").
+  runtime takes the sections that hold the pages, by their handles; since 19:01 the weave opens them so. Windows'
+  runtime takes no tiles on the program's memory: "UpdateTileMappings does not work with cross-adapter shared heaps"
+  (entry "Windows' own words for its refusals"). Since 19:31 the pages of a placeholder the program splits lie in their
+  section in the order of its addresses, and slot 133's 174 MiB buffer is one heap on the card, no copy (entry "the
+  pages of a placeholder the program splits lie in their section in the order of its addresses"). A start goes on to
+  the screen surfaces at slot 127 and stops 2.8 seconds in.
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11657,3 +11657,20 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - a reserved buffer's tiles set onto a heap opened from existing memory: "UpdateTileMappings does not work with cross-adapter shared heaps", and the runtime removes the device (DXGI_ERROR_INVALID_CALL: "There is strong evidence that the application has performed an illegal or undefined operation"). A heap opened from an address or from a file mapping is always such a heap (flags 0x421, shared and shared across adapters).
 - **So, as facts:** on Windows' own runtime the card takes the program's memory as heaps of single allocations (committed memory, one view, or a section by its handle) and buffers placed on them where the bytes lie one after the other; no tile of the card lies on the program's memory. Slot 133's buffer needs its pages one after the other in a section, in the program's order. The card's view (its tiles onto the pool's pieces) has no form on the program's memory on this runtime.
 - Only the check ran; nothing in the weave or the port changed.
+
+## 2026-12-04 - the pages of a placeholder the program splits lie in their section in the order of its addresses: slot 133's buffer is one heap on the card, and a start goes on to the screen surfaces (built, in the port, port start 19:31; ExCorvus: "Yes, build it")
+
+- **ExCorvus:** "Yes, build it", to: each placeholder the program splits gets one stretch of a section; a page the program maps into it for the first time goes to its address's place in that stretch; the page numbers stay the program's.
+- **Before:** a page's place in a section was fixed by its number, so the pages lay in the section in the order the program was handed them. The program maps slices of one page array into the pieces of a split placeholder in another order than their addresses, so slot 133's buffer over two pieces lay over two runs, which Windows' runtime cannot place as one buffer and on which it lays no tile (the two entries above).
+- **Built (weave/xmem.cpp, weave/tests/test_xmem.cpp):**
+  - A page is a number until its memory is first needed; then it takes a place and keeps it until it is let go (not handed out and mapped nowhere). It is never moved: what was written into it, and the address a reader was given for it, stay where they are.
+  - A placeholder the program reserves is kept on record with its size. The first page mapped into one of its pieces takes the placeholder's stretch: one place for each of its 64 KiB steps, one after the other in one section. A page mapped into a piece for the first time lies at the place of its address there, whatever order the program maps its slices in; a page that has a place keeps it. The stretch is given back when the last range made of the placeholder's pieces is released.
+  - A page whose memory is needed elsewhere first (written by its entry before it is mapped, or mapped into a range that is no piece of a placeholder) takes a place of its own: one let go before, or the next new one.
+  - A place used before is cleared when a page takes it, so a page reads as zero as before; handing out pages no longer clears or makes memory.
+- **Checked:** the weave's 18 of 18 sample tests. xmem's new test does the program's sequence (one placeholder split into read-only, code and data pieces, one array of pages, the first slice mapped into the last piece) and finds the pieces' pages one run in the order of the addresses, the section holding what the addresses show; a page mapped a second time keeps its place; places given back read as zero.
+- **In the port:** xmem.dll of this step; the one before in `game\set-aside-before-stretch`.
+- **Port start 19:31** (started by the agent on ExCorvus's standing word; the log read from its first line):
+  - Device slot 133 is answered: the section that holds the program's pages is open on the card by its handle, and "a PC buffer of 182452224 bytes now lies over the image's memory at 0x9b6b10000 (no copy)", in Windows' state VIDEO_DECODE_WRITE for the console's flag 0x20000. Device slot 70's view of the whole buffer is made, no copy.
+  - Then the screen surfaces (device slots 25 and 127; 3840 x 2160, format 28): their sizes are answered; slot 127 does not hand the flag bits 0xc00000 to the PC device yet, and the screen surface is not on its block of the memory library: its form on Windows' own Direct3D 12 is not found yet, and a surface of the PC device's own stands beside the empty block (held twice).
+  - The program stops 2.8 seconds in, with a write at address 0 inside a library that Windows' runtime calls on a call of the weave. Windows' log holds no event of the display driver and no application error record, and there is no kernel report: the driver did not reset. Not read further (rules A and B).
+- **The start's next calls, as facts:** device slot 127: the screen surface on its block of the program's memory, and the flag bits 0xc00000.
