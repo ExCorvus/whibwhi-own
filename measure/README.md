@@ -86,8 +86,9 @@ the console shader compiler's own functions. That is the check that it can tell 
 `device_caps.py` makes the PC device the way the port's weave makes it (the fork's `d3d12_vk.dll` and
 `d3d12core.dll` from the port's folder, the weave's vkd3d settings, feature level 12_1 asked) and prints what it
 gives for what the console's device creation block can switch on: the highest feature level and shader model, ray
-tracing, mesh and amplification shaders, and each of the graphics library's conditions for feature level 12_2. It
-draws and dispatches nothing, reads no file of the game and writes nothing (the pipeline cache is turned off). Its
+tracing, mesh and amplification shaders, and each of the graphics library's conditions for feature level 12_2; and
+the step between two places of each heap type the program asks for at its start, 0 to 4 (FINDINGS 2026-12-04, "the
+step of a heap of type 4"). It draws and dispatches nothing, reads no file of the game and writes nothing (the pipeline cache is turned off). Its
 answers belong to your PC and its driver, so it prints them instead of checking FINDINGS, and `run_all.py` and the
 game test do not run it (FINDINGS 2026-12-04, "the device's creation block counts as the driver's business"). With
 `--windows` it asks Windows' own Direct3D 12 and the card's own D3D12 driver the same questions, for comparison

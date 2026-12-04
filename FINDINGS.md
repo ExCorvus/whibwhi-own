@@ -53,8 +53,13 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
 - **Device slot 73's lists, read** (ExCorvus: "yes"; entry "device slot 73, the lists' numbers, read"): the list type
   (the first number) is applied; the other three numbers (2 or 6, 1, 0) have no place in Windows' list creation and
   no public name, the title's own fixed values like the creation block. The five frame lists ask for the console's own
-  list interface; what the program calls on them is answered. Whether the three numbers count as the driver's
-  business is ExCorvus's to say. Next in the same row: the step between two places of a heap of type 4.
+  list interface; what the program calls on them is answered. The three numbers count as the driver's business, as
+  the creation block does (ExCorvus, 2026-12-04: "Yes, move on"). Next in the same row: the step between two places
+  of a heap of type 4.
+- **The step of a heap of type 4, read and tested** (entry "the step of a heap of type 4"): the program asks it once
+  at its start with the types 0 to 3 and keeps only type 0's answer. Windows' own Direct3D 12 answers 0 for type 4,
+  as the port's graphics library does (measure/device_caps.py). Answered in full. Next in the same row: the screen
+  surfaces' bits 0xc00000 and 0x300000.
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11232,3 +11237,11 @@ Read in the record (workbench/refusals/refusal-reports/V73.md and the entries it
 - **Windows' twin:** ID3D12Device::CreateCommandList takes a node mask, the type, the allocator, the starting pipeline, the identifier and the place; CreateCommandList1 a node mask, the type and flags, of which only "none" is public. Neither has a description block or a place for a second or third number. Microsoft has no public name for the second number (2 for the frame lists, 6 for the threads' lists) or the third (1 in all six). The fourth is 0 in all six; as in the queues' descriptions it may be the card mask, which changes nothing on a PC with one card; not established.
 - **The frame lists' interface:** the five frame lists ask for the interface c3827890-4024-474c-98cf-645b51dc4874, which is not a public PC identifier; the threads' lists ask for the public ID3D12GraphicsCommandList. The weave does not read the identifier: every list gets the weave's list, which serves the console list's methods as well as the public ones. What the program calls on a frame list is answered: list slots 132 and 131 name the list's own memory (log of 01:33, lines 101-108: 7 MiB for the direct list, 1 MiB for each compute list), taken and kept while the PC list keeps the driver's own memory (READ-FIRST sections 1 and 3); then Close, and the submit.
 - **What the reading says:** the lists are made, of the type asked, and every call the program makes on them is answered. The three numbers are like the creation block: the title's own fixed values, with no place on the PC. Whether they count as the driver's business, as the creation block does, is ExCorvus's to say.
+- **Decided** (ExCorvus, after the reading: "Yes, move on"): the three numbers count as the driver's business, as the creation block does.
+
+## 2026-12-04 - the step of a heap of type 4, read and tested: Windows' own Direct3D 12 answers 0 for it, as the port's graphics library does, and the program keeps only the answer for type 0 (read and tested outside the game, no build; ExCorvus: "Yes, move on")
+
+- **The call** (in the record: workbench/refusals/refusal-reports/K2.md): at its start (fn 0x2478440, from 0x2478e42 to 0x2478e9a) the program asks device slot 15, GetDescriptorHandleIncrementSize, for the step between two places of a descriptor heap, for the heap types 0, 1, 2, 3 and 4 in a row. It keeps only the answer for type 0 (at 0x75e7000); each of the other answers is followed at once by the next call. Type 4 is not a public heap type: the public list ends at 3, the depth-stencil views. The program makes no descriptor heap of type 4 in the starts read.
+- **What it gets:** the weave passes the call on by the public order. The graphics library gives the public types their steps and answers 0 for type 4, with its line "Unhandled type 0x4" (log of 01:33, line 131).
+- **Tested outside the game** (measure/device_caps.py, which now asks it, on the port's path and with --windows): Windows' own Direct3D 12 with the card's own D3D12 driver answers 0 for type 4 as well. For type 0, the one the program keeps, both give the same step.
+- **What the reading says:** the call is answered as Windows answers it (rule 1), and the answer for type 4 reaches nothing in the program. Answered in full; nothing to build.
