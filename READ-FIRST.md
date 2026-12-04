@@ -16,6 +16,11 @@ in practice.
   size or hand out memory for the card, and does not act as the driver. This takes in the program's device creation
   block (ExCorvus, 2026-12-04: "Yes, move on"; "we need to test if the driver accepts it., and adapt if necessary").
   Tested the same night: the PC device gives everything the block's members can switch on (FINDINGS 2026-12-04).
+- **The watchdog is the ground truth.** ExCorvus, 2026-12-04: "at the very start of this project, the watchdog was
+  why we discovered that people port it wrong"; "that is why watchdog is groundtruth". The program's fences, its
+  frame pacing and its watchdog are tied: what the watchdog sees is what the program knows of the card (FINDINGS
+  2026-12-04, the five fences). Safety rule 5 stands with it: never disable it, never report progress that did not
+  happen.
 - **What FSR produces is none of our business.** "there are shaders that are inside the game, meant for the game,
   but the shaders fsr produces are none of our business." Do not read, list, lay out, translate, hold or steer FSR's
   passes or what it paints with. No loop, look or border that writes down what FSR is asked (ExCorvus, 2026-12-03:
