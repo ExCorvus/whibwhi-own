@@ -75,12 +75,14 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   pipelines, the port runs on the graphics library over Vulkan as before, and Windows' GPU timeout stays at 60
   seconds. First pieces done, each checked on Windows' own Direct3D 12: llvm.copysign.fxd (entry
   "llvm.copysign.fxd"), module_head_fxd, the head of the program's shaders in Windows' form (entry
-  "module_head_fxd"), and xbox_arithmetic_fxd, the eleven arithmetic "xbox." functions (entry
-  "xbox_arithmetic_fxd"). The road needs no SPIR-V: Microsoft's assembler makes the container from the door's text,
-  and its validator signs it. AMD's shader compiler needs llvm.ident in every module. Of the program's own DXIL (the
-  ray-tracing builder's 52 shaders), 13 now pass Microsoft's validator, 11 of them at shader model 6.6 with 32
-  lanes; what is left for the door there is the 22 functions named "xbox." for memory by address, the lanes and the
-  typed load, and two form rules (entry "xbox_arithmetic_fxd").
+  "module_head_fxd"), xbox_arithmetic_fxd, the eleven arithmetic "xbox." functions (entry "xbox_arithmetic_fxd"),
+  and xbox_lane_fxd, the nine lane functions, with one lane count for every shader: 32 where its note asks for it,
+  the vendor's form where it asks for none (AMD's 64 by default, NVIDIA's 32 with the file lanes-nvidia; entry
+  "xbox_lane_fxd"). The road needs no SPIR-V: Microsoft's assembler makes the container from the door's text, and
+  its validator signs it. AMD's shader compiler needs llvm.ident in every module. Of the program's own DXIL (the
+  ray-tracing builder's 52 shaders), 22 now pass Microsoft's validator, all at shader model 6.6, 13 of them with 32
+  lanes and 9 with 64; what is left for the door there is the 13 functions named "xbox." for memory by address and
+  the typed load, and two form rules (entry "xbox_lane_fxd").
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11474,3 +11476,26 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - Microsoft's validator no longer names any of the eleven, and names nothing new. "Instructions must be of an allowed type" now comes 21 times in 2 shaders (before: 117 times in 5).
   - **13 of the 52 are valid** (before this step: 9).
 - **What is left for the door in the 52:** the 22 functions for memory by GPU address (12), the lanes (9) and the typed load, and the two form rules. The extractvalue of pairs made elsewhere includes the 32 masks that the lanes' Ballot64 makes; the other form rule is the 21 instructions of other types.
+
+## 2026-12-04 - xbox_lane_fxd: the program's nine lane functions in DXIL's own wave operations, and one lane count for every shader; 22 of the ray-tracing builder's 52 shaders pass Microsoft's validator (built, checked outside the game and in memory; ExCorvus: "can you continue?"; "it needs a switch because the game expects 1 yes, not 2")
+
+- **ExCorvus:** "can you continue?" (to: should the door write the nine lane functions next, with DXIL's own wave operations). While it was being written: "take a breathe for a moment. are all the shaders having versions of 2 lanes?"; "you could be getting confused right now, because that might be the nvidia incoproration that the original game has already woven in, you know. it might need a swith"; "it needs a switch because the game expects 1 yes, not 2"; "you are doing good, just take it slowly".
+- **Read in our own project first:** the fork's dxil-spirv (opcodes_llvm_builtins.cpp) already reads the nine for its SPIR-V road, none of them assuming 32 or 64 lanes: LaneSwizzle as AMD's ds_swizzle in bit-mask mode, Ballot64 as the lane mask {low, high} of the lanes whose condition is not 0, MBCNT64 as the mask's bits below the lane, S_BCNT1_U64 as the bits of both words. Microsoft's compiler (Windows SDK 10.0.26100) gave the forms of DXIL's wave operations: WaveActiveBallot gives %dx.types.fouri32, read with extractvalue; WaveGetLaneIndex is readonly, WaveGetLaneCount and Countbits readnone, the others nounwind; WaveActiveMin of an unsigned value is WaveActiveOp with i8 2, i8 1.
+- **Their calls in the 52** (in memory, numbers and names only, "door/build.cmd lanes"): 295 calls in 10 shaders. LaneSwizzle (75) has five patterns, 30, 60, 120, 240 and 480: AMD's broadcasts within groups of 2, 4, 8, 16 and 32 lanes, taken by selects and adds, the steps of a prefix sum (read from their form). ReadLane's lane (45) is the constant 31 (13) or made of MakeUniform (32). Ballot64's results (96) go to MBCNT64, S_BCNT1_U64, V_CNDMASK_B32 and extractvalue. MakeUniform.i64 reads the constant 0.
+- **The two lane forms** ("door/build.cmd list", one line per shader, numbers and names only): 42 of the 52 ask for 32 lanes, 10 for none. Some work is there in both forms: the prefix sum is in 2 shaders with 32 lanes and in 5 without the option, where a sixth step reads lane 31 (ReadLane) to join the two halves of 64 lanes; a shader of 1,024 threads reads memory as one of 32 threads does (88, 64, 45 and 4 loads of each width, 44 V_ALIGNBYTE_B32). Other work is in one form only. Until now the 10 got no lane count on the PC, and the card, which offers 32 to 64, could run them with either: two yeses where the program expects one.
+- **Built** (door/, on the PC):
+  - xbox_lane_fxd, run after xbox_arithmetic_fxd. GetLaneID is WaveGetLaneIndex. ReadLane is WaveReadLaneAt; a lane number other than a constant below 32 is masked with WaveGetLaneCount - 1, as V_READLANE_B32 takes its bits 4-0 with 32 lanes and 5-0 with 64. MakeUniform (32 and 64 bits) is WaveReadLaneFirst. LaneSwizzle (bit-mask mode, bit 15 clear) is WaveReadLaneAt of lane ((lane & and) | or) ^ xor in its group of 32, and 0 where that lane is not active (its bit in WaveActiveBallot(true)), as ds_swizzle gives. Ballot64 is WaveActiveBallot of the condition not 0; its result becomes DXIL's own %dx.types.fouri32, and the extractvalue lines, MBCNT64 and S_BCNT1_U64 that read it read its first two words. MBCNT64 is Countbits of both words masked below the lane (the low word whole for lanes 32 to 63, the high word none for lanes 0 to 31). S_BCNT1_U64 is Countbits of both words. WaveMin_U32 is WaveActiveOp Min, unsigned. DXIL's wave operations flag is added where it is missing, its 64-bit operations flag where the 64-bit read of the first lane needs it.
+  - module_head_fxd, the vendor's lane form (the switch of 2026-12-01 in the fork's door, now on this road too): a shader whose note asks for no lane count gets one, AMD's 64 by default, NVIDIA's 32 when the file %LOCALAPPDATA%\whiwhi\lanes-nvidia is there, written as the 32 is (shader model 6.6, the entry's property tag 11). Every shader says one lane count, and the driver chooses none.
+  - fxd_text: the text pieces the arithmetic and lane writers share (lines, pairs, the numbering, the flags, the declarations), taken out of xbox_arithmetic_fxd; its check gives the same values as before.
+- **Checked outside the game** (door/tests/lane_check.cpp, "door/build.cmd lanecheck"):
+  1. A small module with GetLaneID and MakeUniform.i64 that says neither flag: written, both flags are added, and Microsoft's validator accepts it.
+  2. A module calls the nine in the program's form (unnamed values, the program's head), 41 calls: the program's five patterns and three more, ReadLane at constants and at lanes made of MakeUniform, a Ballot64 read with extractvalue, by MBCNT64, by S_BCNT1_U64 and by V_CNDMASK_B32, pairs as constants and made by insertvalue, the program's prefix sum, and the same functions again in a branch where a quarter of the lanes is not active. Written, it is valid and signed.
+  3. Windows' own Direct3D 12 with the Agility SDK's runtime 621 ran it on the card over 4,096 threads, in each lane form: the note asking for 32 lanes, and the note asking for none in the vendor's form AMD (64) and NVIDIA (32). The card ran each with the lane count meant. Each of the 40 values every thread writes is AMD's definition, worked out wave by wave from the lanes the card reports: 0 different in all three.
+  4. The checks of module_head_fxd and xbox_arithmetic_fxd hold as before.
+- **The ray-tracing builder's 52 shaders** (in memory, "door/build.cmd builder"; nothing of the program written or printed):
+  - Every shader says one lane count: 32 in the 42 whose note asks for it, 64 in the other 10 (AMD's form, the default).
+  - All 295 calls of the nine are written; none is left, and their 27 declarations are taken out. The 128 reads of Ballot64's words (64 of the program's own, 64 from the V_CNDMASK_B32 written before) read DXIL's own ballot. The wave operations flag was added in 1 shader.
+  - Microsoft's validator names none of the nine and nothing new. "ExtractValue should only be used on dxil struct types" now comes 958 times in 13 shaders (before: 1,086 in 15).
+  - **22 of the 52 are valid** (before this step: 13), 13 of them with 32 lanes and 9 with 64.
+- **What is left for the door in the 52:** the 13 functions for memory by GPU address (12) and the typed load, and the two form rules: extractvalue of pairs not of DXIL's own types (958 in 13 shaders) and the 21 instructions of other types (2 shaders).
+- No port start; no driver failure.

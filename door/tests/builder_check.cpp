@@ -17,11 +17,13 @@
 #include "microsoft_tools.hpp"
 #include "module_head_fxd.hpp"
 #include "xbox_arithmetic_fxd.hpp"
+#include "xbox_lane_fxd.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <regex>
@@ -530,8 +532,16 @@ const char *const kArithmetic[] = {"xbox.V_CNDMASK_B32", "xbox.BFI",          "x
                                    "xbox.Med3_F32",      "xbox.Min3_U32",     "xbox.Max3_U32",       "xbox.Med3_U32",
                                    "xbox.V_ALIGNBYTE_B32", "xbox.V_PK_MIN_F16", "xbox.V_PK_MAX_F16"};
 
+// The nine lane functions ("build.cmd lanes").
+const char *const kLanes[] = {"xbox.LaneSwizzle.i32", "xbox.ReadLane.i32",    "xbox.GetLaneID",
+                              "xbox.MakeUniform.i32", "xbox.MakeUniform.i64", "xbox.Ballot64",
+                              "xbox.MBCNT64",         "xbox.S_BCNT1_U64",     "xbox.WaveMin_U32"};
+
 struct XboxTally
 {
+    std::map<std::string, unsigned> constants;           // "xbox.LaneSwizzle.i32 operand 2: 1055 (and ...)" -> calls
+    std::map<std::string, unsigned> shader_facts;        // the lane functions' shaders: lane count asked, flags
+    std::map<std::string, unsigned> value_made_by;       // "xbox.ReadLane.i32 operand 2: call @..." -> times
     std::map<std::string, unsigned> declarations;        // "xbox.BFI: i32 (i32, i32, i32, i32) nounwind" -> shaders
     std::map<std::string, unsigned> calls;               // name -> calls
     std::map<std::string, std::set<std::string>> ops;    // name -> the values of its first operand
@@ -657,7 +667,132 @@ std::string shape_of(const std::string &line)
     return std::regex_replace(std::regex_replace(line, names, "%v"), numbers, "K");
 }
 
-void read_xbox_forms(const std::string &text, XboxTally &tally)
+// The vendor's lane form, the switch of the fork's door (ExCorvus, 2026-12-01; 2026-12-04: "it needs a switch because
+// the game expects 1 yes, not 2"): AMD's 64 lanes by default, NVIDIA's 32 when the file
+// %LOCALAPPDATA%\whiwhi\lanes-nvidia is there.
+unsigned vendor_lanes()
+{
+    char *base = nullptr;
+    size_t length = 0;
+    bool nvidia = false;
+    if (_dupenv_s(&base, &length, "LOCALAPPDATA") == 0 && base)
+    {
+        FILE *file = nullptr;
+        if (fopen_s(&file, (std::string(base) + "\\whiwhi\\lanes-nvidia").c_str(), "rb") == 0 && file)
+        {
+            nvidia = true;
+            std::fclose(file);
+        }
+    }
+    std::free(base);
+    return nvidia ? 32u : 64u;
+}
+
+// The shader flags of the module's entry (its properties' tag 0), in hexadecimal; "(none)" without them.
+std::string shader_flags_of(const std::string &text)
+{
+    const Metadata metadata = read_metadata(text);
+    std::string flags = "(none)";
+    const auto entries = metadata.named.find("dx.entryPoints");
+    if (entries != metadata.named.end() && !entries->second.empty())
+    {
+        const auto entry = metadata.nodes.find(entries->second[0]);
+        if (entry != metadata.nodes.end() && entry->second.size() >= 5)
+        {
+            const auto properties = metadata.nodes.find(entry->second[4]);
+            for (size_t p = 0; properties != metadata.nodes.end() && p + 1 < properties->second.size(); p += 2)
+            {
+                if (number_of(properties->second[p]) == "0")
+                {
+                    char hex[32];
+                    std::snprintf(hex, sizeof(hex), "0x%llx",
+                                  static_cast<unsigned long long>(std::stoll(number_of(properties->second[p + 1]))));
+                    flags = hex;
+                }
+            }
+        }
+    }
+    return flags;
+}
+
+// One shader in a line ("build.cmd list"): the lane count its note asks, its group size, its resources (SRVs, UAVs,
+// CBVs, samplers), the number of instruction lines and the "xbox." functions it calls, with counts. Numbers and names
+// only.
+std::string list_line(const std::string &text)
+{
+    std::string line;
+    if (text.find("!\"__XBOX_ENABLE_WAVE32\", !\"1\"") != std::string::npos)
+        line += "32 lanes asked    ";
+    else if (text.find("__XBOX_ENABLE_WAVE32") != std::string::npos)
+        line += "32 lanes not asked";
+    else
+        line += "no lane note      ";
+    const Metadata metadata = read_metadata(text);
+    std::string group = "?";
+    const auto entries = metadata.named.find("dx.entryPoints");
+    if (entries != metadata.named.end() && !entries->second.empty())
+    {
+        const auto entry = metadata.nodes.find(entries->second[0]);
+        if (entry != metadata.nodes.end() && entry->second.size() >= 5)
+        {
+            const auto properties = metadata.nodes.find(entry->second[4]);
+            for (size_t p = 0; properties != metadata.nodes.end() && p + 1 < properties->second.size(); p += 2)
+            {
+                if (number_of(properties->second[p]) != "4")
+                    continue;
+                const auto threads = metadata.nodes.find(properties->second[p + 1]);
+                if (threads == metadata.nodes.end())
+                    continue;
+                group.clear();
+                for (const std::string &n : threads->second)
+                    group += (group.empty() ? "" : "x") + number_of(n);
+            }
+        }
+    }
+    std::string resources;
+    const auto listed = metadata.named.find("dx.resources");
+    if (listed != metadata.named.end() && !listed->second.empty())
+    {
+        const auto lists = metadata.nodes.find(listed->second[0]);
+        for (size_t k = 0; lists != metadata.nodes.end() && k < lists->second.size() && k < 4; ++k)
+        {
+            const auto list = metadata.nodes.find(lists->second[k]);
+            resources += (k ? "/" : "") + std::to_string(list == metadata.nodes.end() ? 0 : list->second.size());
+        }
+    }
+    unsigned instructions = 0;
+    std::map<std::string, unsigned> called;
+    bool inside = false;
+    size_t start = 0;
+    while (start < text.size())
+    {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos)
+            end = text.size();
+        const std::string l = text.substr(start, end - start);
+        start = end + 1;
+        if (l.rfind("define ", 0) == 0)
+            inside = true;
+        else if (l == "}")
+            inside = false;
+        else if (inside && l.rfind("  ", 0) == 0)
+        {
+            instructions++;
+            const size_t at = l.find("@xbox.");
+            if (at != std::string::npos)
+                called[l.substr(at + 6, l.find('(', at) - at - 6)]++;
+        }
+    }
+    char head[96];
+    std::snprintf(head, sizeof(head), "  group %-8s  resources %-9s  %5u lines ", group.c_str(), resources.c_str(),
+                  instructions);
+    line += head;
+    for (const auto &c : called)
+        line += " " + c.first + " " + std::to_string(c.second);
+    return line;
+}
+
+void read_xbox_forms(const std::string &text, XboxTally &tally, bool lanes = false)
 {
     std::vector<std::string> lines;
     for (size_t start = 0; start < text.size();)
@@ -687,6 +822,7 @@ void read_xbox_forms(const std::string &text, XboxTally &tally)
         }
     }
     bool halves = false;
+    bool any_call = false;
     std::set<std::string> declared;
     for (size_t i = 0; i < lines.size(); ++i)
     {
@@ -719,11 +855,20 @@ void read_xbox_forms(const std::string &text, XboxTally &tally)
             tally.declarations[signature + rest]++;
             continue;
         }
-        bool arithmetic = false;
-        for (const char *known : kArithmetic)
-            arithmetic = arithmetic || name == known;
-        if (!arithmetic)
+        bool known_name = false;
+        if (lanes)
+        {
+            for (const char *known : kLanes)
+                known_name = known_name || name == known;
+        }
+        else
+        {
+            for (const char *known : kArithmetic)
+                known_name = known_name || name == known;
+        }
+        if (!known_name)
             continue;
+        any_call = true;
         tally.calls[name]++;
         tally.shapes[shape_of(line)]++;
         halves = halves || name.find("V_PK_") != std::string::npos;
@@ -738,14 +883,45 @@ void read_xbox_forms(const std::string &text, XboxTally &tally)
                 tally.operands[place + ": " + (value == "undef" ? "undef" : "a constant")]++;
                 if (a == 0)
                     tally.ops[name].insert(value);
+                else if (lanes && value != "undef")
+                {
+                    std::string words = name + " operand " + std::to_string(a) + ": " + value;
+                    if (name == "xbox.LaneSwizzle.i32" && a == 2 && !value.empty() &&
+                        (std::isdigit(static_cast<unsigned char>(value[0])) || value[0] == '-'))
+                    {
+                        const unsigned long long pattern = static_cast<unsigned long long>(std::stoll(value));
+                        words += (pattern & 0x8000) ? " (bit 15 set)"
+                                                    : " (and " + std::to_string(pattern & 31) + ", or " +
+                                                          std::to_string((pattern >> 5) & 31) + ", xor " +
+                                                          std::to_string((pattern >> 10) & 31) + ")";
+                    }
+                    tally.constants[words]++;
+                }
                 continue;
             }
             tally.operands[place + ": a value"]++;
-            if (type[0] == '{' || type[0] == '<')
+            if (type[0] == '{' || type[0] == '<' || lanes)
             {
                 const auto definition = defined_at.find(value);
-                tally.made_by[place + ": " + (definition == defined_at.end() ? std::string("(an argument)")
-                                                                             : operation_of(lines[definition->second]))]++;
+                const std::string maker = definition == defined_at.end() ? std::string("(an argument)")
+                                                                         : operation_of(lines[definition->second]);
+                tally.made_by[place + ": " + maker]++;
+                if (lanes && definition != defined_at.end())
+                {
+                    // One step further back: what makes the first numbered value the maker reads.
+                    static const std::regex numbered(R"(%[0-9]+\b)");
+                    const std::string &maker_line = lines[definition->second];
+                    const size_t equals_at = maker_line.find(" = ");
+                    std::smatch first;
+                    const std::string read_part = maker_line.substr(equals_at == std::string::npos ? 0 : equals_at + 3);
+                    std::string before = "(no numbered value)";
+                    if (std::regex_search(read_part, first, numbered))
+                    {
+                        const auto behind = defined_at.find(first.str());
+                        before = behind == defined_at.end() ? "(an argument)" : operation_of(lines[behind->second]);
+                    }
+                    tally.value_made_by[place + ": " + maker + " <- " + before]++;
+                }
             }
         }
         // What takes the result.
@@ -760,30 +936,26 @@ void read_xbox_forms(const std::string &text, XboxTally &tally)
             }
         }
     }
+    if (lanes)
+    {
+        if (any_call)
+        {
+            const bool wave32 = text.find("!\"__XBOX_ENABLE_WAVE32\", !\"1\"") != std::string::npos;
+            std::string names;
+            for (const char *known : kLanes)
+            {
+                if (text.find(std::string("@") + known + "(i32") != std::string::npos)
+                    names += std::string(names.empty() ? "" : ", ") + (known + 5);
+            }
+            tally.shader_facts[std::string(wave32 ? "32 lanes asked" : "32 lanes not asked") + ", shader flags " +
+                               shader_flags_of(text) + ": " + names]++;
+        }
+        return;
+    }
     const bool cndmask = tally.calls.count("xbox.V_CNDMASK_B32") && text.find("@xbox.V_CNDMASK_B32(i32") != std::string::npos;
     if (halves || cndmask)
     {
-        const Metadata metadata = read_metadata(text);
-        std::string flags = "(none)";
-        const auto entries = metadata.named.find("dx.entryPoints");
-        if (entries != metadata.named.end() && !entries->second.empty())
-        {
-            const auto entry = metadata.nodes.find(entries->second[0]);
-            if (entry != metadata.nodes.end() && entry->second.size() >= 5)
-            {
-                const auto properties = metadata.nodes.find(entry->second[4]);
-                for (size_t p = 0; properties != metadata.nodes.end() && p + 1 < properties->second.size(); p += 2)
-                {
-                    if (number_of(properties->second[p]) == "0")
-                    {
-                        char hex[32];
-                        std::snprintf(hex, sizeof(hex), "0x%llx",
-                                      static_cast<unsigned long long>(std::stoll(number_of(properties->second[p + 1]))));
-                        flags = hex;
-                    }
-                }
-            }
-        }
+        const std::string flags = shader_flags_of(text);
         if (halves)
             tally.with_halves["with the packed half forms: shader flags " + flags]++;
         if (cndmask)
@@ -814,7 +986,9 @@ int main(int argc, char **argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     const bool note_only = argc > 1 && std::string(argv[1]) == "--note";
-    const bool xbox_only = argc > 1 && std::string(argv[1]) == "--xbox";
+    const bool lanes_only = argc > 1 && std::string(argv[1]) == "--lanes";
+    const bool list_only = argc > 1 && std::string(argv[1]) == "--list";
+    const bool xbox_only = argc > 1 && (std::string(argv[1]) == "--xbox" || lanes_only || list_only);
     const int library_arg = note_only || xbox_only ? 2 : 1;
     const std::string library = argc > library_arg ? argv[library_arg] : "C:\\whiwhi-alpha\\game\\XboxBvhBuilder.dll";
     std::vector<uint8_t> bytes;
@@ -841,6 +1015,24 @@ int main(int argc, char **argv)
     if (!load_microsoft(tools))
         return 3;
 
+    if (list_only)
+    {
+        std::printf("the shaders in the library's order: the lane count the note asks, the group size, the resources "
+                    "(SRVs/UAVs/CBVs/samplers), the instruction lines, the \"xbox.\" functions called:\n");
+        unsigned index = 0;
+        for (const Container &container : containers)
+        {
+            IDxcBlob *original = blob_of(tools, bytes.data() + container.offset, container.size);
+            std::string text = disassemble(tools, original);
+            release(original);
+            std::printf("   %2u  %6u bytes  %s\n", index++, container.size,
+                        text.empty() ? "(no text)" : list_line(text).c_str());
+            std::fill(text.begin(), text.end(), '\0');
+            text.clear();
+        }
+        return 0;
+    }
+
     if (xbox_only)
     {
         XboxTally xbox;
@@ -849,13 +1041,43 @@ int main(int argc, char **argv)
             IDxcBlob *original = blob_of(tools, bytes.data() + container.offset, container.size);
             std::string text = disassemble(tools, original);
             release(original);
-            read_xbox_forms(text, xbox);
+            read_xbox_forms(text, xbox, lanes_only);
             std::fill(text.begin(), text.end(), '\0');
             text.clear();
         }
         std::printf("the declarations of the \"xbox.\" functions (types and attributes):\n");
         for (const auto &row : xbox.declarations)
             std::printf("   %3u shader(s): %s\n", row.second, row.first.c_str());
+        if (lanes_only)
+        {
+            std::printf("the calls of the nine lane functions, and the values of their first operand:\n");
+            for (const auto &row : xbox.calls)
+            {
+                std::string ops;
+                for (const std::string &op : xbox.ops[row.first])
+                    ops += (ops.empty() ? "" : ", ") + op;
+                std::printf("   %4u: %s (%s)\n", row.second, row.first.c_str(), ops.c_str());
+            }
+            std::printf("their operands:\n");
+            for (const auto &row : xbox.operands)
+                std::printf("   %4u: %s\n", row.second, row.first.c_str());
+            std::printf("their constant operands after the first:\n");
+            for (const auto &row : xbox.constants)
+                std::printf("   %4u: %s\n", row.second, row.first.c_str());
+            std::printf("what makes their value operands (and what makes the first numbered value that reads):\n");
+            for (const auto &row : xbox.value_made_by)
+                std::printf("   %4u: %s\n", row.second, row.first.c_str());
+            std::printf("what takes their results:\n");
+            for (const auto &row : xbox.taken_by)
+                std::printf("   %4u: %s\n", row.second, row.first.c_str());
+            std::printf("the shapes of their calls (names %%v, numbers K):\n");
+            for (const auto &row : xbox.shapes)
+                std::printf("   %4u: %s\n", row.second, row.first.c_str());
+            std::printf("the shaders with lane functions: the lane count asked, the shader flags, the functions:\n");
+            for (const auto &row : xbox.shader_facts)
+                std::printf("   %3u shader(s): %s\n", row.second, row.first.c_str());
+            return 0;
+        }
         std::printf("the calls of the eleven arithmetic forms, and the values of their first operand:\n");
         for (const auto &row : xbox.calls)
         {
@@ -953,12 +1175,19 @@ int main(int argc, char **argv)
     std::map<std::string, Tally> before, not_assembled, after;
     unsigned valid_before = 0, disassembled = 0, assembled = 0, valid_after = 0;
     unsigned with_copysign = 0, written = 0, not_yet = 0, declarations_removed = 0;
-    unsigned targets = 0, with_note = 0, notes_out = 0, wave32 = 0, lanes = 0, raised = 0, handles = 0;
-    unsigned valid_with_lanes = 0;
+    unsigned targets = 0, with_note = 0, notes_out = 0, wave32 = 0, raised = 0, handles = 0;
+    std::map<unsigned, unsigned> lanes, valid_with_lanes; // the lane count written -> shaders
+    const unsigned vendor = vendor_lanes();
+    std::printf("   the vendor's lane form: %s (%u lanes)%s\n", vendor == 32 ? "NVIDIA" : "AMD", vendor,
+                vendor == 32 ? " - the file lanes-nvidia is there"
+                             : " - the default; the file lanes-nvidia switches to NVIDIA");
     std::map<std::string, unsigned> head_not_yet; // module_head_fxd's words -> shaders
     std::map<std::string, unsigned> arithmetic_written, arithmetic_not_yet, arithmetic_words;
     unsigned with_arithmetic = 0, pairs_read = 0, pairs_extracted = 0, pair_lines_removed = 0;
     unsigned arithmetic_declarations = 0, wave_flags = 0;
+    std::map<std::string, unsigned> lane_written, lane_not_yet, lane_words;
+    unsigned with_lanes = 0, ballot_reads = 0, lane_pairs_read = 0, lane_pairs_extracted = 0, lane_lines_removed = 0;
+    unsigned lane_declarations = 0, lane_wave_flags = 0, lane_int64_flags = 0;
     std::map<std::string, unsigned> not_disassembled;
 
     for (const Container &container : containers)
@@ -989,12 +1218,13 @@ int main(int argc, char **argv)
         not_yet += fxd.not_yet;
         declarations_removed += fxd.declaration_removed ? 1 : 0;
 
-        const door::HeadFxd head = door::module_head_fxd(text);
+        const door::HeadFxd head = door::module_head_fxd(text, vendor);
         targets += head.target_written ? 1 : 0;
         with_note += head.note_found ? 1 : 0;
         notes_out += head.note_taken_out ? 1 : 0;
         wave32 += head.wave32_asked ? 1 : 0;
-        lanes += head.lanes_written ? 1 : 0;
+        if (head.lanes_written)
+            lanes[head.lanes]++;
         raised += head.model_raised ? 1 : 0;
         handles += head.handles_written;
         for (size_t start = 0; start < head.not_yet.size();)
@@ -1022,6 +1252,26 @@ int main(int argc, char **argv)
             start = end == std::string::npos ? arithmetic.not_yet_words.size() : end + 1;
         }
 
+        const door::LaneFxd lane = door::xbox_lane_fxd(text);
+        with_lanes += lane.written.empty() && lane.not_yet.empty() ? 0 : 1;
+        for (const auto &n : lane.written)
+            lane_written[n.first] += n.second;
+        for (const auto &n : lane.not_yet)
+            lane_not_yet[n.first] += n.second;
+        ballot_reads += lane.ballot_reads;
+        lane_pairs_read += lane.pairs_read;
+        lane_pairs_extracted += lane.pairs_extracted;
+        lane_lines_removed += lane.pair_lines_removed;
+        lane_declarations += lane.declarations_removed;
+        lane_wave_flags += lane.wave_flag_added ? 1 : 0;
+        lane_int64_flags += lane.int64_flag_added ? 1 : 0;
+        for (size_t start = 0; start < lane.not_yet_words.size();)
+        {
+            const size_t end = lane.not_yet_words.find('\n', start);
+            lane_words[lane.not_yet_words.substr(start, end - start)]++;
+            start = end == std::string::npos ? lane.not_yet_words.size() : end + 1;
+        }
+
         IDxcBlob *container_written = assemble(tools, text, words);
         std::fill(text.begin(), text.end(), '\0');
         text.clear();
@@ -1034,7 +1284,8 @@ int main(int argc, char **argv)
         if (validate(tools, container_written, words, false))
         {
             valid_after++;
-            valid_with_lanes += head.lanes_written ? 1 : 0;
+            if (head.lanes_written)
+                valid_with_lanes[head.lanes]++;
         }
         else
             add_kinds(after, words);
@@ -1051,8 +1302,9 @@ int main(int argc, char **argv)
                 "yet; the declaration taken out in %u\n",
                 with_copysign, written, not_yet, declarations_removed);
     std::printf("   module_head_fxd: the target name written in %u; the note taken out in %u of the %u that carry it; "
-                "32 lanes asked in %u, written in %u (said as 6.6 in %u); %u handle(s) made the 6.6 way\n",
-                targets, notes_out, with_note, wave32, lanes, raised, handles);
+                "32 lanes asked in %u; the lane count written: 32 in %u, 64 in %u (said as 6.6 in %u); %u handle(s) "
+                "made the 6.6 way\n",
+                targets, notes_out, with_note, wave32, lanes[32], lanes[64], raised, handles);
     for (const auto &words : head_not_yet)
         std::printf("   not written yet, in %u shader(s): %s\n", words.second, words.first.c_str());
     std::printf("   xbox_arithmetic_fxd, in %u shader(s): pairs read %u, with extractvalue %u; pair lines taken out %u; "
@@ -1064,11 +1316,22 @@ int main(int argc, char **argv)
         std::printf("   %4u call(s) of %s not written yet\n", n.second, n.first.c_str());
     for (const auto &words : arithmetic_words)
         std::printf("   not written yet, in %u shader(s): %s\n", words.second, words.first.c_str());
+    std::printf("   xbox_lane_fxd, in %u shader(s): ballot words read %u; pairs read %u, with extractvalue %u; pair lines "
+                "taken out %u; declarations taken out %u; the wave operations flag added in %u, the 64-bit operations "
+                "flag in %u\n",
+                with_lanes, ballot_reads, lane_pairs_read, lane_pairs_extracted, lane_lines_removed, lane_declarations,
+                lane_wave_flags, lane_int64_flags);
+    for (const auto &n : lane_written)
+        std::printf("   %4u call(s) of %s written with DXIL's own wave operations\n", n.second, n.first.c_str());
+    for (const auto &n : lane_not_yet)
+        std::printf("   %4u call(s) of %s not written yet\n", n.second, n.first.c_str());
+    for (const auto &words : lane_words)
+        std::printf("   not written yet, in %u shader(s): %s\n", words.second, words.first.c_str());
     std::printf("4. Microsoft's assembler made a container of %u of %u texts\n", assembled, disassembled);
     print_tally("   its messages where it made none, by kind:", not_assembled);
-    std::printf("   Microsoft's validator on the written containers: %u valid of %u (%u of them with the lane count 32, "
-                "said as 6.6)\n",
-                valid_after, assembled, valid_with_lanes);
+    std::printf("   Microsoft's validator on the written containers: %u valid of %u (with the lane count 32: %u, with "
+                "64: %u; said as 6.6)\n",
+                valid_after, assembled, valid_with_lanes[32], valid_with_lanes[64]);
     print_tally("   its messages, by kind:", after);
     return 0;
 }

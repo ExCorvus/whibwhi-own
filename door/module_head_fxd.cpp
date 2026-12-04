@@ -458,7 +458,7 @@ struct Rewrite
 };
 } // namespace
 
-HeadFxd module_head_fxd(std::string &module_text)
+HeadFxd module_head_fxd(std::string &module_text, unsigned vendor_lanes)
 {
     HeadFxd done;
     const std::vector<std::string> lines = split_lines(module_text);
@@ -486,6 +486,7 @@ HeadFxd module_head_fxd(std::string &module_text)
     const auto note = metadata.named.find("xbox.compiler.options");
     std::set<unsigned long> note_nodes;
     bool note_known = false;
+    bool note_read = false;
     if (note != metadata.named.end())
     {
         done.note_found = true;
@@ -497,6 +498,7 @@ HeadFxd module_head_fxd(std::string &module_text)
         else
         {
             note_known = true;
+            note_read = true;
             for (size_t i = 0; i + 1 < strings.size(); i += 2)
             {
                 const std::string &name = strings[i];
@@ -514,9 +516,13 @@ HeadFxd module_head_fxd(std::string &module_text)
         }
     }
 
-    // 3. The lane count the note asks for: the module said as shader model 6.6, its handles made the 6.6 way, and the
-    // entry's property tag 11 with 32. All of it, or none of it.
-    if (done.wave32_asked)
+    // 3. The lane count: 32 where the note asks for it, the vendor's form where the note asks for none. The module said
+    // as shader model 6.6, its handles made the 6.6 way, and the entry's property tag 11 with the count. All of it, or
+    // none of it.
+    if (vendor_lanes != 32 && vendor_lanes != 64)
+        vendor_lanes = 0;
+    const unsigned lanes_asked = done.wave32_asked ? 32u : (note_read ? vendor_lanes : 0u);
+    if (lanes_asked)
     {
         std::set<std::string> missing;
         std::string kind;
@@ -675,9 +681,9 @@ HeadFxd module_head_fxd(std::string &module_text)
             if (valver_minor < 6)
                 said_anew("dx.valver", "i32 1, i32 6");
 
-            // The entry's property tag 11 with 32, in a properties node of its own.
+            // The entry's property tag 11 with the count, in a properties node of its own.
             const unsigned long lanes = next++;
-            added.push_back("!" + std::to_string(lanes) + " = !{i32 32}");
+            added.push_back("!" + std::to_string(lanes) + " = !{i32 " + std::to_string(lanes_asked) + "}");
             bool replaced = false;
             for (size_t i = 0; i + 1 < properties.size(); i += 2)
             {
@@ -701,12 +707,13 @@ HeadFxd module_head_fxd(std::string &module_text)
             out[entry->line] = {entry_line.substr(0, entry->open) + "!{" + joined(entry_operands) + "}" +
                                 entry_line.substr(entry->close + 1)};
             done.lanes_written = true;
+            done.lanes = lanes_asked;
         }
     }
 
     // 4. The note goes once every option of it has its Windows form written, with the nodes it is made of that no
     // other line names.
-    if (done.note_found && note_known && (!done.wave32_asked || done.lanes_written))
+    if (done.note_found && note_known && (lanes_asked == 0 || done.lanes_written))
     {
         out[note->second.line].clear();
         std::set<unsigned long> going = note_nodes;
