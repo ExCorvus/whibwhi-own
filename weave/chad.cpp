@@ -25,12 +25,16 @@
 // How the weave answers it: each client has its own worker, the hardware server in its PC form, beside the
 // program's flow. XDspActivate takes a copy of the impulse response; XDspSubmitCommand queues the command, writes
 // last_submitted and gives back the sequence number; the worker convolves the block and then writes last_processed.
-// The convolution is the uniformly partitioned one in the frequency domain: each impulse response block is the
-// transform of 2 x block_frames points (one block of the impulse response followed by as many zeros), kept as
-// block_frames complex pairs, the first pair holding the lowest frequency (real) and the highest (real) - the
-// documentation does not say how a block is packed. The worker checks, once per stream, that the program's own
-// impulse response fits this packing: the first 8 blocks, turned back, must be one block of samples followed by
-// zeros. A stream that fits is convolved; one that does not is answered with silence and says "not yet" in the log.
+// The convolution is the uniformly partitioned one in the frequency domain. The documentation does not say how many
+// values an impulse response block holds or how they are packed. Two readings fit its lengths (at least
+// 9 x block_frames x 2 floats, at most 16 s x 48000 x 2): a block of 2 x block_frames values, the transform of
+// block_frames frames followed by as many zeros, and a block of block_frames values, the transform of
+// block_frames / 2 frames followed by as many zeros. In both, the values are complex pairs, the first pair holding
+// the lowest frequency (real) and the highest (real). The worker reads the program's own impulse response both ways,
+// once per stream: under the right reading its first 8 blocks, turned back, are samples followed by zeros. If there
+// is a reduction table, the place where it begins also tells the block. The stream is convolved in the reading its
+// values fit, in steps of that reading's frames (one or two steps per command); when the values fit neither
+// reading, or both about as well, its pages are answered with silence and the log says "not yet".
 // The Fourier streams (no caller of the program's forward road was found; the inverse one is not asked) and stereo
 // streams (the program's client is connected for one channel) are answered "not yet" (E_NOTIMPL).
 //
@@ -83,6 +87,10 @@ constexpr double kSampleRate = 48000.0;
 // program's own impulse response, made with single-precision floats, leaves about 1e-12 there; a highest frequency
 // left out of the packing leaves about 1 / (4 x block_frames).
 constexpr double kFitRatio = 1e-3;
+// How many times smaller that share must be under one reading than under the other for the values to tell which
+// reading is theirs. Under the right reading it is the rounding of single-precision floats (about 1e-12); under the
+// other, the cut at the middle of the frequencies leaves about 1e-4 and more.
+constexpr double kDecides = 100.0;
 
 using Complex = std::complex<float>;
 
@@ -152,13 +160,14 @@ struct Stream {
     // Worker's own, after the check:
     bool ready = false;
     bool fits = false;
+    unsigned partition = 0;               // frames per impulse response block in the reading that fits: one step
     unsigned blocks = 0;                  // impulse response blocks convolved (the reduction table not among them)
-    std::vector<Complex> spectra;         // blocks x (block + 1): frequencies 0 .. block of each block
-    std::vector<Complex> history;         // blocks x (block + 1): the transforms of the latest inputs
-    unsigned newest = 0;                  // the history slot of the latest input
-    std::vector<float> previous;          // the previous input block
-    std::vector<Complex> work;            // 2 x block
-    std::vector<Complex> sum;             // block + 1
+    std::vector<Complex> spectra;         // blocks x (partition + 1): frequencies 0 .. partition of each block
+    std::vector<Complex> history;         // blocks x (partition + 1): the transforms of the latest steps of input
+    unsigned newest = 0;                  // the history slot of the latest step
+    std::vector<float> previous;          // the previous step's input frames (partition)
+    std::vector<Complex> work;            // 2 x partition
+    std::vector<Complex> sum;             // partition + 1
     Transform* transform = nullptr;
     unsigned long long answered = 0;
 };
@@ -197,153 +206,244 @@ bool inside(const Client* client, const void* pointer, unsigned long bytes) {
            p + bytes <= client->memory + client->memory_bytes;
 }
 
-// Reads the stream's impulse response into its spectra, applies the reduction table, and checks the packing.
+// One reading of the impulse response: blocks of 2 x partition values, each the transform of 2 x partition points
+// (partition frames, then as many zeros), the first pair the lowest and the highest frequency.
+struct Reading {
+    unsigned partition = 0;               // frames per block
+    unsigned values = 0;                  // values per block: 2 x partition
+    unsigned total = 0;                   // blocks, the reduction table among them
+    unsigned checked = 0;                 // blocks turned back for the check
+    bool usable = false;                  // the impulse response is whole blocks of this reading
+    bool table = false;                   // its last block begins with the reduction table's signature
+    double near_half = 0.0;               // energy of the turned-back blocks in their sample halves
+    double far_half = 0.0;                // ... and in their zero halves
+    double peak = 0.0;                    // the largest turned-back sample
+
+    double ratio() const { return near_half > 0.0 ? far_half / near_half : 0.0; }
+    bool fits() const { return usable && near_half > 0.0 && far_half / near_half < kFitRatio; }
+};
+
+// One block's values as the frequencies 0 .. partition of the transform of 2 x partition points. Frequencies at and
+// above `kept` are left out (the reduction table); the first pair (the lowest and the highest) is always taken.
+void unpack(const float* in, unsigned partition, unsigned kept, Complex* out) {
+    out[0] = Complex(in[0], 0.0f);
+    out[partition] = Complex(in[1], 0.0f);
+    const unsigned end = std::min(kept, partition);
+    for (unsigned j = 1; j < end; ++j) {
+        out[j] = Complex(in[2 * j], in[2 * j + 1]);
+    }
+}
+
+// Reads the impulse response as blocks of 2 x partition values and turns its first blocks back.
+Reading evaluate(const std::vector<float>& raw, unsigned partition) {
+    Reading r;
+    r.partition = partition;
+    r.values = 2 * partition;
+    if (raw.empty() || raw.size() % r.values != 0) {
+        return r;
+    }
+    r.usable = true;
+    r.total = static_cast<unsigned>(raw.size() / r.values);
+    if (r.total > kNeverReduced) {
+        std::uint32_t first = 0;
+        std::memcpy(&first, &raw[static_cast<std::size_t>(r.total - 1) * r.values], 4);
+        r.table = first == kReductionSignature;
+    }
+    r.checked = std::min(r.total - (r.table ? 1u : 0u), kNeverReduced);
+    const unsigned size = 2 * partition;
+    const Transform transform(size);
+    std::vector<Complex> work(size);
+    for (unsigned k = 0; k < r.checked; ++k) {
+        std::fill(work.begin(), work.end(), Complex());
+        unpack(&raw[static_cast<std::size_t>(k) * r.values], partition, partition, work.data());
+        for (unsigned j = 1; j < partition; ++j) {
+            work[size - j] = std::conj(work[j]);
+        }
+        transform.run(work.data(), true);
+        for (unsigned i = 0; i < size; ++i) {
+            const double v = work[i].real() / size;
+            (i < partition ? r.near_half : r.far_half) += v * v;
+            r.peak = std::max(r.peak, std::fabs(v));
+        }
+    }
+    return r;
+}
+
+std::string describe(const Reading& r) {
+    char text[200];
+    if (!r.usable) {
+        std::snprintf(text, sizeof(text), "as blocks of %u values (%u frames each): not whole blocks", r.values,
+                      r.partition);
+    } else {
+        std::snprintf(text, sizeof(text), "as blocks of %u values (%u frames each): %u blocks%s, %.2e of the energy "
+                      "of the first %u turned back in their zero halves", r.values, r.partition, r.total,
+                      r.table ? " with a reduction table" : "", r.near_half > 0.0 ? r.ratio() : 0.0, r.checked);
+    }
+    return text;
+}
+
+// Reads the stream's impulse response in the reading its values fit, applies the reduction table, and says so.
 void prepare(Stream* s) {
     const unsigned block = s->block;
-    const unsigned pairs = block;               // complex pairs per impulse response block
-    const unsigned floats_per_block = 2 * pairs;
-    unsigned total = static_cast<unsigned>(s->raw.size() / floats_per_block);
-    // The reduction table, if the last block is one.
+    const Reading wide = evaluate(s->raw, block);
+    const Reading narrow = evaluate(s->raw, block / 2);
+    const Reading* chosen = nullptr;
+    const char* why = "";
+    if (wide.table != narrow.table) {
+        const Reading& r = wide.table ? wide : narrow;
+        if (r.fits()) {
+            chosen = &r;
+            why = "its reduction table begins where a block of one reading begins, and its values fit that reading";
+        } else {
+            why = "its reduction table begins where a block of one reading begins, but its values do not fit that "
+                  "reading";
+        }
+    } else if (wide.fits() && narrow.fits()) {
+        if (wide.ratio() * kDecides <= narrow.ratio()) {
+            chosen = &wide;
+        } else if (narrow.ratio() * kDecides <= wide.ratio()) {
+            chosen = &narrow;
+        }
+        why = chosen ? "its values fit one reading far better than the other"
+                     : "its values fit both readings about as well, so they do not tell which is theirs";
+    } else if (wide.fits() || narrow.fits()) {
+        chosen = wide.fits() ? &wide : &narrow;
+        why = "its values fit one reading only";
+    } else {
+        why = "its values fit neither reading";
+    }
+    const std::string as_wide = describe(wide);
+    const std::string as_narrow = describe(narrow);
+    if (!chosen) {
+        s->raw.clear();
+        s->raw.shrink_to_fit();
+        s->fits = false;
+        s->ready = true;
+        s->client->silent_streams.fetch_add(1);
+        say("stream %lu: convolution of %u-frame blocks, mono; its impulse response read %s; read %s; %s - this "
+            "stream's pages are answered with silence: not yet", s->number, block, as_wide.c_str(),
+            as_narrow.c_str(), why);
+        return;
+    }
+
+    // The reduction table: entries of a cut-off and the block it holds from; one counts only if its block comes
+    // after the block of the entry before it.
+    const unsigned partition = chosen->partition;
+    const unsigned values = chosen->values;
+    unsigned total = chosen->total;
     struct Entry {
         unsigned cutoff;
         unsigned from;
     };
     std::vector<Entry> entries;
-    bool table = false;
-    if (total > kNeverReduced) {
-        std::uint32_t first = 0;
-        std::memcpy(&first, &s->raw[static_cast<std::size_t>(total - 1) * floats_per_block], 4);
-        if (first == kReductionSignature) {
-            table = true;
-            for (unsigned i = 1; i <= 15; ++i) {
-                std::uint32_t word = 0;
-                std::memcpy(&word, &s->raw[static_cast<std::size_t>(total - 1) * floats_per_block + i], 4);
-                const unsigned cutoff = word & 0xffffu;
-                const unsigned from = word >> 16;
-                if (cutoff == 0 && from == 0) {
-                    break;
-                }
-                if (cutoff < 16 || cutoff % 16 != 0 || cutoff > block || from < kNeverReduced) {
-                    say("stream %lu: reduction entry %u (cut-off %u, from block %u) is outside the documented rule; "
-                        "left out", s->number, i, cutoff, from);
-                    continue;
-                }
-                entries.push_back({cutoff, from});
+    if (chosen->table) {
+        const float* table = &s->raw[static_cast<std::size_t>(total - 1) * values];
+        for (unsigned i = 1; i <= 15; ++i) {
+            std::uint32_t word = 0;
+            std::memcpy(&word, &table[i], 4);
+            const unsigned cutoff = word & 0xffffu;
+            const unsigned from = word >> 16;
+            if (cutoff == 0 && from == 0) {
+                break;
             }
-            --total;
+            if (cutoff < 16 || cutoff % 16 != 0 || cutoff > block || from < kNeverReduced) {
+                say("stream %lu: reduction entry %u (cut-off %u, from block %u) is outside the documented rule; "
+                    "left out", s->number, i, cutoff, from);
+                continue;
+            }
+            if (!entries.empty() && from <= entries.back().from) {
+                continue;
+            }
+            entries.push_back({cutoff, from});
         }
+        --total;
     }
+    s->partition = partition;
     s->blocks = total;
-    const std::size_t bins = static_cast<std::size_t>(block) + 1;
+    const std::size_t bins = static_cast<std::size_t>(partition) + 1;
     s->spectra.assign(total * bins, Complex());
     bool highest_carried = false;
     for (unsigned k = 0; k < total; ++k) {
-        unsigned cutoff = pairs;
+        unsigned kept = partition;
         for (const Entry& e : entries) {
             if (k >= e.from) {
-                cutoff = e.cutoff;
+                kept = e.cutoff;
             }
         }
-        const float* in = &s->raw[static_cast<std::size_t>(k) * floats_per_block];
-        Complex* out = &s->spectra[k * bins];
-        out[0] = Complex(in[0], 0.0f);
-        out[block] = Complex(in[1], 0.0f);
+        const float* in = &s->raw[static_cast<std::size_t>(k) * values];
+        unpack(in, partition, kept, &s->spectra[k * bins]);
         if (in[1] != 0.0f) {
             highest_carried = true;
-        }
-        for (unsigned j = 1; j < cutoff; ++j) {
-            out[j] = Complex(in[2 * j], in[2 * j + 1]);
         }
     }
     s->raw.clear();
     s->raw.shrink_to_fit();
-
-    // The check: the never-reduced blocks turned back must be one block of samples followed by zeros.
-    const unsigned size = 2 * block;
-    s->work.assign(size, Complex());
-    double near_half = 0.0;
-    double far_half = 0.0;
-    double peak = 0.0;
-    const unsigned checked = std::min(total, kNeverReduced);
-    for (unsigned k = 0; k < checked; ++k) {
-        const Complex* spectrum = &s->spectra[k * bins];
-        for (unsigned j = 0; j <= block; ++j) {
-            s->work[j] = spectrum[j];
-        }
-        for (unsigned j = 1; j < block; ++j) {
-            s->work[size - j] = std::conj(spectrum[j]);
-        }
-        s->transform->run(s->work.data(), true);
-        for (unsigned i = 0; i < size; ++i) {
-            const double v = s->work[i].real() / size;
-            (i < block ? near_half : far_half) += v * v;
-            peak = std::max(peak, std::fabs(v));
-        }
-    }
-    const double ratio = near_half > 0.0 ? far_half / near_half : 0.0;
-    s->fits = near_half > 0.0 && ratio < kFitRatio;
+    s->transform = new Transform(2 * partition);
+    s->work.assign(2 * partition, Complex());
     s->history.assign(total * bins, Complex());
-    s->previous.assign(block, 0.0f);
+    s->previous.assign(partition, 0.0f);
     s->sum.assign(bins, Complex());
+    s->fits = true;
     s->ready = true;
-    const double seconds = total * static_cast<double>(block) / kSampleRate;
-    if (s->fits) {
-        say("stream %lu: convolution of %u-frame blocks, mono; impulse response of %u blocks (%.2f s at 48 kHz)%s%s; "
-            "its first %u blocks fit the packing (one block of samples, then zeros: %.2e of the energy in the zero "
-            "half), the highest frequency %s, the largest sample %.3g - convolved",
-            s->number, block, total, seconds, table ? ", a reduction table with " : "",
-            table ? (std::to_string(entries.size()) + (entries.size() == 1 ? " entry" : " entries")).c_str() : "", checked, ratio,
-            highest_carried ? "carried" : "not carried (0 in every block)", peak);
-    } else {
-        s->client->silent_streams.fetch_add(1);
-        say("stream %lu: convolution of %u-frame blocks, mono; impulse response of %u blocks (%.2f s at 48 kHz); its "
-            "first %u blocks do not fit the packing (%.2e of the energy in the half that should be zeros) - this "
-            "stream's pages are answered with silence: not yet",
-            s->number, block, total, seconds, checked, near_half > 0.0 ? ratio : 0.0);
+    const double seconds = total * static_cast<double>(partition) / kSampleRate;
+    std::string reduction;
+    if (chosen->table) {
+        reduction = ", a reduction table with " + std::to_string(entries.size()) +
+                    (entries.size() == 1 ? " entry" : " entries");
     }
+    say("stream %lu: convolution of %u-frame blocks, mono; its impulse response read %s; read %s; %s - read as "
+        "blocks of %u values: %u blocks of %u frames (%.2f s at 48 kHz)%s, the highest frequency %s, the largest "
+        "sample %.3g; convolved in %u step(s) of %u frames per command", s->number, block, as_wide.c_str(),
+        as_narrow.c_str(), why, values, total, partition, seconds, reduction.c_str(),
+        highest_carried ? "carried" : "not carried (0 in every block)", chosen->peak, block / partition, partition);
 }
 
 void convolve(Stream* s, const WhiwhiChadCommand& command) {
     const unsigned block = s->block;
-    const unsigned size = 2 * block;
-    const std::size_t bins = static_cast<std::size_t>(block) + 1;
     float* out = command.output;
     if (!s->fits) {
         std::memset(out, 0, sizeof(float) * block);
         return;
     }
-    // This input, after the previous one, transformed into the history.
-    for (unsigned i = 0; i < block; ++i) {
-        s->work[i] = Complex(s->previous[i], 0.0f);
-        s->work[block + i] = Complex(command.input[i], 0.0f);
-        s->previous[i] = command.input[i];
-    }
-    s->transform->run(s->work.data(), false);
-    s->newest = (s->newest + 1) % s->blocks;
-    std::memcpy(&s->history[s->newest * bins], s->work.data(), sizeof(Complex) * bins);
-    // The sum over the impulse response's blocks: block k meets the input of k commands ago.
-    std::fill(s->sum.begin(), s->sum.end(), Complex());
-    for (unsigned k = 0; k < s->blocks; ++k) {
-        const unsigned slot = (s->newest + s->blocks - k) % s->blocks;
-        const Complex* x = &s->history[slot * bins];
-        const Complex* h = &s->spectra[k * bins];
-        Complex* y = s->sum.data();
-        for (std::size_t j = 0; j < bins; ++j) {
-            y[j] += x[j] * h[j];
-        }
-    }
-    for (unsigned j = 0; j <= block; ++j) {
-        s->work[j] = s->sum[j];
-    }
-    for (unsigned j = 1; j < block; ++j) {
-        s->work[size - j] = std::conj(s->sum[j]);
-    }
-    s->transform->run(s->work.data(), true);
+    const unsigned partition = s->partition;
+    const unsigned size = 2 * partition;
+    const std::size_t bins = static_cast<std::size_t>(partition) + 1;
     const float scale = 1.0f / static_cast<float>(size);
     const float begin = command.begin_scale;
     const float step = (command.end_scale - command.begin_scale) / static_cast<float>(block);
-    for (unsigned i = 0; i < block; ++i) {
-        out[i] = s->work[block + i].real() * scale * (begin + step * static_cast<float>(i));
+    for (unsigned at = 0; at < block; at += partition) {
+        // This step's input, after the previous step's, transformed into the history.
+        const float* in = command.input + at;
+        for (unsigned i = 0; i < partition; ++i) {
+            s->work[i] = Complex(s->previous[i], 0.0f);
+            s->work[partition + i] = Complex(in[i], 0.0f);
+            s->previous[i] = in[i];
+        }
+        s->transform->run(s->work.data(), false);
+        s->newest = (s->newest + 1) % s->blocks;
+        std::memcpy(&s->history[s->newest * bins], s->work.data(), sizeof(Complex) * bins);
+        // The sum over the impulse response's blocks: block k meets the input of k steps ago.
+        std::fill(s->sum.begin(), s->sum.end(), Complex());
+        for (unsigned k = 0; k < s->blocks; ++k) {
+            const unsigned slot = (s->newest + s->blocks - k) % s->blocks;
+            const Complex* x = &s->history[slot * bins];
+            const Complex* h = &s->spectra[k * bins];
+            Complex* y = s->sum.data();
+            for (std::size_t j = 0; j < bins; ++j) {
+                y[j] += x[j] * h[j];
+            }
+        }
+        for (unsigned j = 0; j <= partition; ++j) {
+            s->work[j] = s->sum[j];
+        }
+        for (unsigned j = 1; j < partition; ++j) {
+            s->work[size - j] = std::conj(s->sum[j]);
+        }
+        s->transform->run(s->work.data(), true);
+        for (unsigned i = 0; i < partition; ++i) {
+            const unsigned frame = at + i;
+            out[frame] = s->work[partition + i].real() * scale * (begin + step * static_cast<float>(frame));
+        }
     }
 }
 
@@ -463,22 +563,19 @@ long __stdcall XDspActivate(void* client, const WhiwhiChadActivation* parameters
             p.impulse_response_floats, static_cast<const void*>(p.impulse_response));
         return kInvalidArg;
     }
-    if (floats < 9ull * block * 2 || floats > 16ull * 48000 * 2 || floats % (2ull * block) != 0) {
+    if (floats < 9ull * block * 2 || floats > 16ull * 48000 * 2 || floats % block != 0) {
         // The console's own answer for a length outside its rule is XDSP_E_INVALID_IMPULSE_RESPONSE_LENGTH, whose
-        // number the documentation does not give.
-        say("XDspActivate: an impulse response of %llu floats is not whole %u-frame blocks within the documented "
-            "lengths - invalid argument", floats, block);
+        // number the documentation does not give. Whole blocks of block_frames values are whole blocks in at
+        // least one of the two readings (prepare).
+        say("XDspActivate: an impulse response of %llu floats is not whole blocks of %u values within the "
+            "documented lengths - invalid argument", floats, block);
         return kInvalidArg;
     }
     Stream* s = nullptr;
     try {
         s = new Stream{};
         s->raw.assign(p.impulse_response, p.impulse_response + floats);
-        s->transform = new Transform(2 * block);
     } catch (...) {
-        if (s) {
-            delete s->transform;
-        }
         delete s;
         say("XDspActivate: no memory for an impulse response of %llu floats - out of memory", floats);
         return kOutOfMemory;

@@ -108,8 +108,8 @@ what the object can do, not from who calls it.
   block holds, is in the values themselves; no code in the program builds a block.
 
 What the weave answers is in weave/chad.cpp and FINDINGS.md, 2026-12-04, "chad is the convolution reverb", "the
-program builds its reverbs' impulse responses with chad's forward transform" (corrected) and "the reverbs' impulse
-responses come from the program's own files".
+program builds its reverbs' impulse responses with chad's forward transform" (corrected), "the reverbs' impulse
+responses come from the program's own files" and "chad tells the two readings of an impulse response apart".
 
 ## 1. What chad is, as far as the image shows
 

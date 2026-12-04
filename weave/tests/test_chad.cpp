@@ -1,11 +1,12 @@
 // Tests for chad.dll, the convolution reverb (no game data, no GPU, no audio device; made-up impulse responses whose
 // answer is known, so no proof with the program, AGENTS.md "Build"): the five exports by their names; a client and
 // streams as the documentation describes them; a page convolved with an impulse response that reaches across
-// blocks, given as the frequency values of the documented packing (made here by a direct transform of our own, not
-// the library's); the ramp of a command's two scales; the status block (last submitted, last processed, none
-// failed); the reduction table at the end of an impulse response; an impulse response that does not fit the
-// packing answered with silence; "not yet" for what the program does not ask; invalid arguments refused without
-// writing.
+// blocks, given as frequency values in each of the two readings chad tells apart (blocks of 2 x 1024 values, the
+// transform of 1024 frames and zeros; blocks of 1024 values, the transform of 512 frames and zeros; made here by a
+// direct transform of our own, not the library's); the ramp of a command's two scales; the status block (last
+// submitted, last processed, none failed); the reduction table at the end of an impulse response, in both readings;
+// silence for an impulse response that fits neither reading, and for one whose values fit both about as well;
+// "not yet" for what the program does not ask; invalid arguments refused without writing.
 #include "chad.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -17,6 +18,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -39,21 +41,21 @@ constexpr unsigned kBlock = 1024;
 constexpr long kNotYet = static_cast<long>(0x80004001);
 constexpr double kPi = 3.14159265358979323846;
 
-// One impulse response block as the documented packing holds it: the transform of 2 x kBlock points (the block's
-// samples, then zeros), kBlock complex pairs, the first pair the lowest and the highest frequency. A direct
-// transform over the block's non-zero samples.
-static void pack_block(const std::vector<std::pair<unsigned, double>>& samples, float* out) {
-    for (unsigned j = 0; j <= kBlock; ++j) {
+// One impulse response block of `frames` frames: the transform of 2 x frames points (the block's samples, then
+// zeros), `frames` complex pairs, the first pair the lowest and the highest frequency. A direct transform over the
+// block's non-zero samples.
+static void pack_block(const std::vector<std::pair<unsigned, double>>& samples, unsigned frames, float* out) {
+    for (unsigned j = 0; j <= frames; ++j) {
         double re = 0.0;
         double im = 0.0;
         for (const auto& s : samples) {
-            const double angle = -2.0 * kPi * j * s.first / (2.0 * kBlock);
+            const double angle = -2.0 * kPi * j * s.first / (2.0 * frames);
             re += s.second * std::cos(angle);
             im += s.second * std::sin(angle);
         }
         if (j == 0) {
             out[0] = static_cast<float>(re);
-        } else if (j == kBlock) {
+        } else if (j == frames) {
             out[1] = static_cast<float>(re);
         } else {
             out[2 * j] = static_cast<float>(re);
@@ -62,19 +64,30 @@ static void pack_block(const std::vector<std::pair<unsigned, double>>& samples, 
     }
 }
 
-// An impulse response of `blocks` blocks from (sample index, value) pairs.
-static std::vector<float> impulse_response(unsigned blocks, const std::vector<std::pair<unsigned, double>>& samples) {
-    std::vector<float> ir(static_cast<std::size_t>(blocks) * 2 * kBlock, 0.0f);
+// An impulse response of `blocks` blocks of `frames` frames (2 x frames values each) from (sample index, value)
+// pairs. kBlock frames per block is the first reading, kBlock / 2 the second.
+static std::vector<float> impulse_response(unsigned blocks, const std::vector<std::pair<unsigned, double>>& samples,
+                                           unsigned frames = kBlock) {
+    std::vector<float> ir(static_cast<std::size_t>(blocks) * 2 * frames, 0.0f);
     for (unsigned k = 0; k < blocks; ++k) {
         std::vector<std::pair<unsigned, double>> in_block;
         for (const auto& s : samples) {
-            if (s.first / kBlock == k) {
-                in_block.push_back({s.first % kBlock, s.second});
+            if (s.first / frames == k) {
+                in_block.push_back({s.first % frames, s.second});
             }
         }
-        pack_block(in_block, &ir[static_cast<std::size_t>(k) * 2 * kBlock]);
+        pack_block(in_block, frames, &ir[static_cast<std::size_t>(k) * 2 * frames]);
     }
     return ir;
+}
+
+// Writes a reduction table (the signature, then one entry) into the block of `values` values at `table`.
+static void reduction_table(float* table, unsigned values, unsigned cutoff, unsigned from) {
+    std::fill(table, table + values, 0.0f);
+    const std::uint32_t signature = 0xFFFFACE1u;
+    const std::uint32_t entry = cutoff | (from << 16);
+    std::memcpy(&table[0], &signature, 4);
+    std::memcpy(&table[1], &entry, 4);
 }
 
 static bool wait_for(const WhiwhiChadStatus* status, unsigned long sequence) {
@@ -200,12 +213,7 @@ int main(int argc, char** argv) {
         std::fill(block8, block8 + 2 * kBlock, 0.0f);
         block8[2 * 500] = 1.0f;
         if (with_table) {
-            float* table = &ir[9 * 2 * kBlock];
-            std::fill(table, table + 2 * kBlock, 0.0f);
-            const std::uint32_t signature = 0xFFFFACE1u;
-            const std::uint32_t entry = 16u | (8u << 16);
-            std::memcpy(&table[0], &signature, 4);
-            std::memcpy(&table[1], &entry, 4);
+            reduction_table(&ir[9 * 2 * kBlock], 2 * kBlock, 16, 8);
         }
         WhiwhiChadActivation p{WHIWHI_CHAD_CONVOLUTION, 0, kBlock, 1, static_cast<unsigned>(ir.size()), ir.data()};
         WhiwhiChadStatus* status = nullptr;
@@ -223,7 +231,7 @@ int main(int argc, char** argv) {
         CHECK(deactivate(stream) == 0);
     }
 
-    // 4. An impulse response that does not fit the packing (its block 0 turned back fills both halves): silence.
+    // 4. An impulse response that fits neither reading (its first block turned back fills both halves): silence.
     {
         std::vector<float> ir(9 * 2 * kBlock, 0.0f);
         ir[2 * 500] = 1.0f;
@@ -236,7 +244,81 @@ int main(int argc, char** argv) {
         CHECK(deactivate(stream) == 0);
     }
 
-    // 5. Not asked by the program: "not yet". Outside the documented values: refused, nothing written.
+    // 5. The second reading: blocks of 1024 values, each the transform of 512 frames and zeros. Taps 0.5 at 0,
+    //    0.25 at 700, 0.125 at 3000, 0.0625 at 4196 (block 8, past the checked ones) and 0.03125 at 8709 (the last
+    //    block, 17). The values fit this reading and not the first; each 1024-frame command is two steps of 512.
+    {
+        const unsigned half = kBlock / 2;
+        std::vector<float> ir = impulse_response(
+            18, {{0, 0.5}, {700, 0.25}, {3000, 0.125}, {8 * half + 100, 0.0625}, {17 * half + 5, 0.03125}}, half);
+        CHECK(ir.size() == 18 * kBlock);
+        WhiwhiChadActivation p{WHIWHI_CHAD_CONVOLUTION, 0, kBlock, 1, static_cast<unsigned>(ir.size()), ir.data()};
+        WhiwhiChadStatus* status = nullptr;
+        void* stream = nullptr;
+        CHECK(activate(client, &p, &status, &stream) == 0);
+        const std::vector<float> out = play(run, stream, status, 10, impulse);
+        const std::size_t at[] = {10, 710, 3010, 8 * half + 110, 17 * half + 15};
+        const double value[] = {0.5, 0.25, 0.125, 0.0625, 0.03125};
+        for (int i = 0; i < 5; ++i) {
+            CHECK(std::fabs(out[at[i]] - value[i]) < 1e-4);
+        }
+        double rest = 0.0;
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            if (std::find(std::begin(at), std::end(at), i) == std::end(at)) {
+                rest = std::fmax(rest, std::fabs(out[i]));
+            }
+        }
+        CHECK(rest < 1e-4);
+        CHECK(status->last_processed == 10);
+        CHECK(deactivate(stream) == 0);
+    }
+
+    // 6. The reduction table in the second reading: block 8 holds only frequency 400 of its 1024-point transform; a
+    //    table (cut-off 16 from block 8 on) in a last block of 1024 values leaves it out. 19 blocks with the table
+    //    are not whole blocks of the first reading. Without the table the same block is heard.
+    for (int with_table = 1; with_table >= 0; --with_table) {
+        const unsigned half = kBlock / 2;
+        const unsigned blocks = with_table ? 19 : 18;
+        std::vector<float> ir = impulse_response(blocks, {{0, 1.0}}, half);
+        float* block8 = &ir[8 * kBlock];
+        std::fill(block8, block8 + kBlock, 0.0f);
+        block8[2 * 400] = 1.0f;
+        if (with_table) {
+            reduction_table(&ir[18 * kBlock], kBlock, 16, 8);
+        }
+        WhiwhiChadActivation p{WHIWHI_CHAD_CONVOLUTION, 0, kBlock, 1, static_cast<unsigned>(ir.size()), ir.data()};
+        WhiwhiChadStatus* status = nullptr;
+        void* stream = nullptr;
+        CHECK(activate(client, &p, &status, &stream) == 0);
+        std::vector<float> first(kBlock, 0.0f);
+        first[0] = 1.0f;
+        const std::vector<float> out = play(run, stream, status, 6, first);
+        CHECK(std::fabs(out[0] - 1.0f) < 1e-4);
+        if (with_table) {
+            CHECK(largest(out, 8 * half, 6 * kBlock) < 1e-6);
+        } else {
+            CHECK(largest(out, 8 * half, 6 * kBlock) > 1e-4);
+        }
+        CHECK(deactivate(stream) == 0);
+    }
+
+    // 7. A delta whose highest frequency is left out (every pair (1, 0)): turned back, both readings leave a little in
+    //    their zero halves (about 2.4e-4 and 4.9e-4), so the values do not tell which reading is theirs: silence.
+    {
+        std::vector<float> ir(9 * 2 * kBlock, 0.0f);
+        for (unsigned j = 0; j < kBlock; ++j) {
+            ir[2 * j] = 1.0f;
+        }
+        WhiwhiChadActivation p{WHIWHI_CHAD_CONVOLUTION, 0, kBlock, 1, static_cast<unsigned>(ir.size()), ir.data()};
+        WhiwhiChadStatus* status = nullptr;
+        void* stream = nullptr;
+        CHECK(activate(client, &p, &status, &stream) == 0);
+        const std::vector<float> out = play(run, stream, status, 2, impulse);
+        CHECK(largest(out, 0, out.size()) == 0.0);
+        CHECK(deactivate(stream) == 0);
+    }
+
+    // 8. Not asked by the program: "not yet". Outside the documented values: refused, nothing written.
     {
         std::vector<float> ir = impulse_response(9, {{0, 1.0}});
         WhiwhiChadStatus* status = nullptr;
@@ -249,6 +331,10 @@ int main(int argc, char** argv) {
         CHECK(activate(client, &short_ir, &status, &stream) != 0);
         WhiwhiChadActivation odd_block{WHIWHI_CHAD_CONVOLUTION, 0, 256, 1, static_cast<unsigned>(ir.size()), ir.data()};
         CHECK(activate(client, &odd_block, &status, &stream) != 0);
+        // Not whole blocks in either reading (refused before anything is read).
+        WhiwhiChadActivation ragged{WHIWHI_CHAD_CONVOLUTION, 0, kBlock, 1,
+                                    static_cast<unsigned>(ir.size()) + kBlock / 2, ir.data()};
+        CHECK(activate(client, &ragged, &status, &stream) != 0);
         CHECK(activate(nullptr, &short_ir, &status, &stream) != 0);
         CHECK(status == nullptr && stream == nullptr);
 
@@ -270,8 +356,9 @@ int main(int argc, char** argv) {
     _aligned_free(memory);
     FreeLibrary(lib);
     if (failures == 0) {
-        std::printf("test_chad: all checks passed (a client, streams, pages convolved across blocks, the ramp, the "
-                    "status block, the reduction table, silence for a packing that does not fit, not yet, refusals)\n");
+        std::printf("test_chad: all checks passed (a client, streams, pages convolved across blocks in both readings, "
+                    "the ramp, the status block, the reduction table in both readings, silence for values that fit "
+                    "neither reading or both about as well, not yet, refusals)\n");
     }
     return failures == 0 ? 0 : 1;
 }
