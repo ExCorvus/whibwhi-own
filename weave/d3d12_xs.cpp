@@ -774,8 +774,8 @@ HRESULT __stdcall w_qi(Wrap* self, const GUID* riid, void** pp) {
                                                                                                  &pc_interface)
                                 : static_cast<HRESULT>(0x80004002L);
     if (hr != 0 || !pc_interface) {
-        logf("%s: asked for interface {%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x}, which the PC object "
-             "does not have; refused\n",
+        logf("%s: asked for interface {%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x}; the PC object gave none, "
+             "answered E_NOINTERFACE\n",
              self->kind, riid->Data1, riid->Data2, riid->Data3, riid->Data4[0], riid->Data4[1], riid->Data4[2],
              riid->Data4[3], riid->Data4[4], riid->Data4[5], riid->Data4[6], riid->Data4[7]);
         return 0x80004002L;  // E_NOINTERFACE
@@ -2444,8 +2444,8 @@ bool pipeline_ready(Wrap* self, const char* what, const void* from = nullptr) {
     if (self->pipeline_set.load() && !self->topology_known.load()) {
         const unsigned long long nth = g_draws_with_unknown_topology.fetch_add(1) + 1;
         if ((nth & (nth - 1)) == 0) {
-            logf("command list: %s asked while a primitive topology the PC library does not have is set (time "
-                 "%llu) - NOT DRAWN\n",
+            logf("command list: %s asked while a primitive topology not handed to the PC list yet is set (time "
+                 "%llu) - not drawn yet\n",
                  what, nth);
         }
         return false;
@@ -2802,9 +2802,9 @@ void __stdcall w_list_vertex_buffers(Wrap* self, unsigned int first, unsigned in
 // Device slot 41, CreateCommandSignature(description, root signature, identifier, out); the description is the
 // public one (measured at the image's five calls: stride, argument count, argument list, node mask). The image
 // creates five: draw (stride 16), indexed draw (20), an argument type 105 (stride 12), dispatch (12) and mesh
-// dispatch (12). Type 105 is not a type the PC library has, and what it draws is not known.
+// dispatch (12). Type 105 is not in the public list of argument types; its Windows form is not found yet.
 //
-// A signature the PC device can make is a real PC signature. One with a type it does not have is kept here as
+// A signature the PC device can make is a real PC signature. One with a type outside the public list is kept here as
 // its description only, with no PC object behind it: the image's start-up requires all five to exist, and a
 // signature is a description, not work. The work is the execution, and that is where it is refused: executing
 // such a signature draws nothing and says so (counted, first use logged with its arguments).
@@ -2865,9 +2865,8 @@ HRESULT __stdcall w_device_slot41(Wrap* self, const D3D12_COMMAND_SIGNATURE_DESC
     g_console_signatures[wrapped] = std::move(kept);
     ReleaseSRWLockExclusive(&g_signatures_lock);
     *out = wrapped;
-    logf("device slot 41: command signature with argument type %u (stride %u, %u arguments) - a type the PC device "
-         "does not have. Kept as a description only: executing it draws nothing until the type is understood, and "
-         "says so\n",
+    logf("device slot 41: command signature with argument type %u (stride %u, %u arguments) - kept as its "
+         "description; executing it is not carried out yet, and each execution says so\n",
          unknown_type, desc->ByteStride, desc->NumArgumentDescs);
     return 0;
 }
@@ -2912,7 +2911,7 @@ void __stdcall w_list_execute_indirect(Wrap* self, void* signature, unsigned int
     if (console) {
         if (nth == 0 || (nth & (nth - 1)) == 0) {  // the first, then every power of two
             logf("command list: indirect execution with argument type %u asked (time %llu; maximum count %u, "
-                 "argument buffer %p at offset %llu, count buffer %p) - NOT DRAWN, the type is not understood\n",
+                 "argument buffer %p at offset %llu, count buffer %p) - not carried out yet\n",
                  type, nth + 1, max_count, arguments, arguments_offset, count_buffer);
         }
         return;
@@ -3796,7 +3795,7 @@ std::vector<std::uint8_t> program_layout_signature(const void* blob, std::size_t
     std::vector<std::uint8_t> out;
     ID3D12VersionedRootSignatureDeserializer* reader = nullptr;
     if (!read || !write) {
-        reason = "the PC library has no root signature reader or writer";
+        reason = "the graphics library gave no root signature reader or writer";
         return out;
     }
     if (!blob || !can_read(blob, size) ||
@@ -4653,7 +4652,7 @@ HRESULT __stdcall w_device_stream_pipeline(Wrap* self, const void* desc, const G
             types += (types.empty() ? "" : " ") + std::to_string(type);
             std::size_t payload_at = 0, whole = 0;
             if (!stream_subobject(type, payload_at, whole) || at + whole > copy.size()) {
-                reason = "a subobject type the public list does not have, or one past the end";
+                reason = "a subobject type outside the public list, or one past the end";
                 break;
             }
             std::uint8_t* payload = copy.data() + at + payload_at;
@@ -5759,7 +5758,7 @@ HRESULT __stdcall w_device_slot74(Wrap* self, void* pool_address, void* pages, v
     HRESULT hr = static_cast<IUnknown*>(self->pc)->QueryInterface(__uuidof(ID3D12Device13),
                                                                    reinterpret_cast<void**>(&device13));
     if (hr != 0 || !device13) {
-        logf("device slot 74: the PC device has no ID3D12Device13 (0x%lx) - the pool cannot be opened as a heap\n",
+        logf("device slot 74: the PC device gave no ID3D12Device13 (0x%lx) - the pool is not opened as a heap\n",
              static_cast<unsigned long>(hr));
         return hr ? hr : 0x80004002L;
     }
@@ -6560,7 +6559,7 @@ HRESULT placed_texture(Wrap* self, unsigned long long address, const D3D12_RESOU
                        const D3D12_CLEAR_VALUE* clear, void** out, bool show) {
     ID3D12Device13* device = pc_device13(self);
     if (!device) {
-        logf("device slot 133: the PC device has no CreateCommittedResource3; a texture at 0x%llx is answered not "
+        logf("device slot 133: the PC device gave no CreateCommittedResource3; a texture at 0x%llx is answered not "
              "implemented\n",
              address);
         return 0x80004001L;
@@ -8985,7 +8984,7 @@ HRESULT __stdcall w_device_slot127(Wrap* self, const D3D12_HEAP_PROPERTIES* prop
     }
     ID3D12Device13* device = pc_device13(self);
     if (!device) {
-        logf("device slot 127: the PC device has no CreateCommittedResource3; answered not implemented\n");
+        logf("device slot 127: the PC device gave no CreateCommittedResource3; answered not implemented\n");
         return 0x80004001L;
     }
     D3D12_RESOURCE_DESC1 pc_desc{};
