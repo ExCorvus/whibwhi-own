@@ -318,7 +318,84 @@ struct NoteTally
     std::map<std::string, std::set<std::string>> numbers; // name -> the numbers written right after it
     std::map<std::string, unsigned> shader_models;         // "cs 6.5" -> shaders
     std::map<std::string, unsigned> entry_tags;            // the entry's property tags, as numbers -> shaders
+    std::map<std::string, unsigned> resources;             // "UAV kind 11, extra tags 1" -> resources
+    std::map<std::string, unsigned> handle_calls;          // "createHandle: index constant" -> calls
+    std::map<std::string, unsigned> named;                 // names of the module's named notes -> shaders
 };
+
+std::string number_of(const std::string &operand);
+
+// The resources the module declares (DXIL's dx.resources: lists of SRVs, UAVs, CBVs and samplers), by class, kind
+// and the tags of their extra properties; and how its handles are made. Only numbers and DXIL's own names.
+void read_resources(const Metadata &metadata, const std::string &text, NoteTally &tally)
+{
+    for (const auto &named : metadata.named)
+        tally.named[named.first]++;
+    const auto lists = metadata.named.find("dx.resources");
+    if (lists != metadata.named.end() && !lists->second.empty())
+    {
+        const auto top = metadata.nodes.find(lists->second[0]);
+        static const char *const kClasses[4] = {"SRV", "UAV", "CBV", "sampler"};
+        for (size_t c = 0; top != metadata.nodes.end() && c < top->second.size() && c < 4; ++c)
+        {
+            const auto list = metadata.nodes.find(top->second[c]);
+            if (list == metadata.nodes.end())
+                continue;
+            for (const std::string &entry_id : list->second)
+            {
+                const auto entry = metadata.nodes.find(entry_id);
+                if (entry == metadata.nodes.end())
+                    continue;
+                const std::vector<std::string> &e = entry->second;
+                std::string what = kClasses[c];
+                if ((c == 0 || c == 1) && e.size() > 6)
+                    what += " kind " + number_of(e[6]);
+                if (c == 3 && e.size() > 6)
+                    what += " sampler kind " + number_of(e[6]);
+                if (e.size() > 5)
+                    what += number_of(e[5]) == "-1" ? ", unbounded" : (number_of(e[5]) == "1" ? "" : ", a range");
+                const size_t extra_at = c == 0 ? 8 : c == 1 ? 10 : c == 2 ? 7 : 7;
+                if (e.size() > extra_at && e[extra_at] != "null")
+                {
+                    const auto extra = metadata.nodes.find(e[extra_at]);
+                    std::string tags;
+                    for (size_t i = 0; extra != metadata.nodes.end() && i + 1 < extra->second.size(); i += 2)
+                        tags += (tags.empty() ? "" : " ") + number_of(extra->second[i]);
+                    what += ", extra tags " + tags;
+                }
+                tally.resources[what]++;
+            }
+        }
+    }
+    static const char *const kOps[] = {"@dx.op.createHandle(", "@dx.op.createHandleFromBinding(",
+                                       "@dx.op.createHandleFromHeap(", "@dx.op.annotateHandle(",
+                                       "@dx.op.createHandleForLib("};
+    for (const char *op : kOps)
+    {
+        size_t at = 0;
+        while ((at = text.find(op, at)) != std::string::npos)
+        {
+            const size_t line_start = text.rfind('\n', at) + 1;
+            if (text.compare(line_start, 8, "declare ") != 0)
+            {
+                std::string kind = std::string(op + 1, std::strlen(op) - 2);
+                if (std::strcmp(op, "@dx.op.createHandle(") == 0)
+                {
+                    // createHandle(i32 57, i8 class, i32 range, i32 index, i1 non-uniform): is the index a constant?
+                    const size_t close = text.find(')', at);
+                    const std::string args = text.substr(at, close - at);
+                    size_t comma = 0;
+                    for (int n = 0; n < 3 && comma != std::string::npos; ++n)
+                        comma = args.find(',', comma + 1);
+                    const bool constant = comma != std::string::npos && args.find('%', comma) > args.find(',', comma + 1);
+                    kind += constant ? ": the index a constant" : ": the index a value";
+                }
+                tally.handle_calls[kind]++;
+            }
+            at += std::strlen(op);
+        }
+    }
+}
 
 // The number in a typed constant ("i32 5" -> "5").
 std::string number_of(const std::string &operand)
@@ -400,6 +477,7 @@ void read_the_note(const std::string &text, NoteTally &tally)
 {
     const Metadata metadata = read_metadata(text);
     read_model_and_entry(metadata, tally);
+    read_resources(metadata, text, tally);
     const auto note = metadata.named.find("xbox.compiler.options");
     if (note == metadata.named.end())
         return;
@@ -467,8 +545,18 @@ int main(int argc, char **argv)
     {
         NoteTally note;
         unsigned disassembled = 0;
+        std::map<std::string, unsigned> part_lists;
         for (const Container &container : containers)
         {
+            // The container's parts by their four-letter names (the table after the 32-byte header), and sizes.
+            std::string parts;
+            const uint32_t count = u32(bytes, container.offset + 28);
+            for (uint32_t p = 0; p < count; ++p)
+            {
+                const size_t at = container.offset + u32(bytes, container.offset + 32 + 4 * p);
+                parts += (parts.empty() ? "" : " ") + std::string(reinterpret_cast<const char *>(bytes.data() + at), 4);
+            }
+            part_lists[parts]++;
             IDxcBlob *original = blob_of(tools, bytes.data() + container.offset, container.size);
             std::string text = disassemble(tools, original);
             release(original);
@@ -503,6 +591,18 @@ int main(int argc, char **argv)
         std::printf("the tags of the entry's properties (DXIL's numbers):\n");
         for (const auto &tags : note.entry_tags)
             std::printf("   %3u shader(s): %s\n", tags.second, tags.first.c_str());
+        std::printf("the parts of the containers (four-letter names):\n");
+        for (const auto &parts : part_lists)
+            std::printf("   %3u container(s): %s\n", parts.second, parts.first.c_str());
+        std::printf("the named notes of the modules:\n");
+        for (const auto &named : note.named)
+            std::printf("   %3u shader(s): %s\n", named.second, named.first.c_str());
+        std::printf("the resources they declare (class, DXIL's kind, extra tags):\n");
+        for (const auto &resource : note.resources)
+            std::printf("   %4u: %s\n", resource.second, resource.first.c_str());
+        std::printf("how their handles are made:\n");
+        for (const auto &call : note.handle_calls)
+            std::printf("   %4u call(s): %s\n", call.second, call.first.c_str());
         return 0;
     }
 
