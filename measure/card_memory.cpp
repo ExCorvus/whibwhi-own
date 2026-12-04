@@ -42,7 +42,7 @@ const GUID kD3D12Debug = {0xf2352aeb, 0xdd84, 0x49fe, {0xb9, 0x7b, 0xa9, 0xdc, 0
 
 constexpr std::uint64_t kPage = 0x10000;               // the program's page: 64 KiB
 constexpr std::uint64_t kBytes = 4ull << 20;           // each kind of committed memory: 4 MiB
-constexpr std::uint64_t kSlabBytes = 256ull << 20;     // the memory library's section of physical pages
+constexpr std::uint64_t kSlabBytes = 2ull << 30;       // the memory library's section of physical pages (2 GiB)
 constexpr std::uint64_t kRangeSteps = 16;              // a range for pages: 16 steps of 64 KiB
 constexpr std::uint64_t kLowest = 1ull << 32;          // the memory library's line: above 4 GiB ...
 constexpr std::uint64_t kHighest = (1ull << 40) - 1;   // ... and below 1 TiB
@@ -188,9 +188,10 @@ const char* page_property_name(D3D12_CPU_PAGE_PROPERTY property) {
     }
 }
 
-// On a heap Windows opened: a buffer at its start, the card reads what the processor wrote at `cpu` (null: the
+// On a heap Windows opened: a buffer at `place` in it, the card reads what the processor wrote at `cpu` (null: the
 // processor has no access there) and writes bytes the processor reads at `cpu` and through `second` (or null).
-void use_heap(ID3D12Heap* heap, std::uint64_t bytes, unsigned char* cpu, const unsigned char* second) {
+void use_heap(ID3D12Heap* heap, std::uint64_t bytes, unsigned char* cpu, const unsigned char* second,
+              std::uint64_t place = 0) {
     const D3D12_HEAP_DESC hd = heap->GetDesc();
     std::printf("      the heap: %llu bytes, type %d, processor pages %s, memory %s, flags 0x%x\n",
                 static_cast<unsigned long long>(hd.SizeInBytes), static_cast<int>(hd.Properties.Type),
@@ -209,8 +210,9 @@ void use_heap(ID3D12Heap* heap, std::uint64_t bytes, unsigned char* cpu, const u
     }
     ID3D12Resource* placed = nullptr;
     const HRESULT hr =
-        g_device->CreatePlacedResource(heap, 0, &desc, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&placed));
-    std::printf("      a buffer of %llu bytes placed at its start: 0x%08lx\n", static_cast<unsigned long long>(bytes),
+        g_device->CreatePlacedResource(heap, place, &desc, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&placed));
+    std::printf("      a buffer of %llu bytes placed at byte %llu of the heap: 0x%08lx\n",
+                static_cast<unsigned long long>(bytes), static_cast<unsigned long long>(place),
                 static_cast<unsigned long>(hr));
     say_debug_layer();
     if (FAILED(hr)) {
@@ -299,8 +301,9 @@ void committed(const char* name, DWORD protect, std::uint64_t offset, std::uint6
 }
 
 // A range for pages as the memory library makes one: a placeholder split into 64 KiB placeholders, each replaced by a
-// view of one page of the section (page i at step i) with the given access; `mapped` false leaves the placeholders.
-unsigned char* range_for_pages(HANDLE section, DWORD access, bool mapped) {
+// view of one page of the section (page first + i at step i) with the given access; `mapped` false leaves the
+// placeholders.
+unsigned char* range_for_pages(HANDLE section, DWORD access, bool mapped, std::uint64_t first = 0) {
     auto* base = static_cast<unsigned char*>(
         below_the_line(kRangeSteps * kPage, MEM_RESERVE | MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS));
     if (!base) {
@@ -318,7 +321,7 @@ unsigned char* range_for_pages(HANDLE section, DWORD access, bool mapped) {
         }
     }
     for (std::uint64_t step = 0; step < kRangeSteps; ++step) {
-        if (!MapViewOfFile3(section, GetCurrentProcess(), base + step * kPage, step * kPage, kPage,
+        if (!MapViewOfFile3(section, GetCurrentProcess(), base + step * kPage, (first + step) * kPage, kPage,
                             MEM_REPLACE_PLACEHOLDER, access, nullptr, 0)) {
             std::printf("      page %llu could not be mapped (error %lu)\n", static_cast<unsigned long long>(step),
                         GetLastError());
@@ -478,7 +481,7 @@ int main() {
     if (!g_lost) committed("committed, read-write, no-cache (0x204)", PAGE_READWRITE | PAGE_NOCACHE, 0, kBytes);
     if (!g_lost) committed("a part inside committed memory (1 MiB in, of 8 MiB)", PAGE_READWRITE, 1ull << 20, 8ull << 20);
 
-    std::printf("\nThe physical pages' section (256 MiB, pagefile-backed), as the memory library makes it:");
+    std::printf("\nThe physical pages' section (2 GiB, pagefile-backed), as the memory library makes it:");
     HANDLE section = new_section();
     unsigned char* window = section ? static_cast<unsigned char*>(MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, 0)) : nullptr;
     if (!section || !window) {
@@ -495,6 +498,11 @@ int main() {
         say_debug_layer();
         if (SUCCEEDED(hr)) {
             use_heap(heap, kBytes, first_view, window);
+            if (!g_lost) {
+                std::printf("      ... and at the section's end:\n");
+                const std::uint64_t end_place = kSlabBytes - kBytes;
+                use_heap(heap, kBytes, first_view + end_place, window + end_place, end_place);
+            }
             heap->Release();
         }
         if (first_view) UnmapViewOfFile(first_view);
@@ -526,6 +534,27 @@ int main() {
                     use_heap(heap, kPage, range, window);
                     heap->Release();
                 }
+            }
+        }
+        release_range(range, true);
+    }
+    if (!g_lost) {
+        // The weave's way on Windows' own runtime (weave/d3d12_xs.cpp, span_heap and device slot 74): the program's bytes
+        // in a range for pages through the section that holds their pages, opened by its handle, at their place there.
+        constexpr std::uint64_t kFirst = 100;
+        std::printf("\n  the range (pages %llu to %llu of the section, in order), through the section that holds them, "
+                    "opened by its handle\n",
+                    static_cast<unsigned long long>(kFirst), static_cast<unsigned long long>(kFirst + kRangeSteps - 1));
+        unsigned char* range = range_for_pages(section, PAGE_READWRITE, true, kFirst);
+        if (range) {
+            ID3D12Heap* heap = nullptr;
+            const HRESULT hr = g_device3->OpenExistingHeapFromFileMapping(section, IID_PPV_ARGS(&heap));
+            std::printf("      OpenExistingHeapFromFileMapping: 0x%08lx%s\n", static_cast<unsigned long>(hr),
+                        SUCCEEDED(hr) ? " - opened" : " - refused");
+            say_debug_layer();
+            if (SUCCEEDED(hr)) {
+                use_heap(heap, kRangeSteps * kPage, range, window + kFirst * kPage, kFirst * kPage);
+                heap->Release();
             }
         }
         release_range(range, true);
