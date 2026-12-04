@@ -199,33 +199,24 @@ Environment variables read by the tools and libraries:
   it was given; only set it yourself when using the storage library without `boot_image`.
 - `WHIWHI_PEB_GAME=1` — make the process report the game executable as its main program file (diagnostics; not
   needed for a normal run).
-- `VKD3D_SHADER_CACHE_PATH` — vkd3d's on-disk shader cache. The weave sets it to `0` (off) unless you set it.
 - `WHIWHI_WATCH=<address inside the image, hex>` — stop when one byte at that address is written (diagnostics).
 - `WHIWHI_XMEM_TRACE=1` — log every call to the memory library.
 
-## Using vkd3d (D3D12 on Vulkan) underneath
+## Windows' own Direct3D 12 underneath (the Agility SDK's runtime)
 
-The weave prefers a vkd3d-built `d3d12.dll` (renamed `d3d12_vk.dll`) placed beside `boot_image.exe`, with its
-`d3d12core.dll`; otherwise it uses the system's native `d3d12.dll`. Build vkd3d-proton yourself (LGPL-2.1, see
-`NOTICE.md`), from the fork this project uses: <https://github.com/ExCorvus/vkd3d-xbox>, branch `whibwhi-own`.
-Its shader translator comes from <https://github.com/ExCorvus/dxil-spirv-xbox> (branch `whibwhi-own`, a submodule of
-the fork). The fork adds what the installation's own libraries need: their shaders call the console shader
-compiler's own functions (`xbox.*`) and use instructions the original translator did not read (see FINDINGS.md,
-2026-11-26 and 2026-11-27). With the original vkd3d-proton the installation's XboxBvhBuilder.dll cannot make its
-pipelines and the run stops about 5 seconds in.
+Since 2026-12-04 the weave makes its PC device with Windows' own Direct3D 12 (ExCorvus: "vulkan is not necessary
+anymore. the weave's thinness is of the highest importance"). It names the runtime of Microsoft's Agility SDK to
+Windows before its first device, when that runtime lies in a folder `D3D12` beside the program; otherwise the
+system's own runtime answers. Get the NuGet package Microsoft.Direct3D.D3D12 1.621.0 from Microsoft
+(<https://www.nuget.org/packages/Microsoft.Direct3D.D3D12>) and place its `build\native\bin\x64\D3D12Core.dll`
+(signed by Microsoft) in `D3D12\` beside the game's program file. Windows' developer mode must be on: the program
+names no runtime itself, and Windows lets a runtime be named for such a program only in developer mode.
 
-```
-git clone --recurse-submodules -b whibwhi-own https://github.com/ExCorvus/vkd3d-xbox.git vkd3d-proton
-# install meson, ninja, and widl (e.g. the MSYS2 mingw-w64-x86_64-tools package) first
-meson setup build --buildtype release -Db_vscrt=mt -Denable_tests=false   # inside an MSVC vcvars64 command prompt, LC_ALL=C
-meson compile -C build
-copy build\libs\d3d12\d3d12.dll  weave\build\d3d12_vk.dll
-copy build\libs\d3d12core\d3d12core.dll  weave\build\d3d12core.dll
-```
-
-With those two files beside the tools, `boot_image` logs "using the vkd3d-built d3d12.dll" and the PC device the
-weave creates runs on Vulkan. Buffers the game places in its own memory are opened on that device where they
-lie, without a copy, and the game's frames are presented through that library's swap chain.
+The weave's log says which runtime answered ("Windows' own Direct3D 12: the Agility SDK's runtime 621 in the folder
+D3D12 beside the program is named to it"). The game's frames are presented through Windows' own swap chain (DXGI).
+Until 2026-12-04 the PC device was vkd3d-proton's (Direct3D 12 on Vulkan), from the fork
+<https://github.com/ExCorvus/vkd3d-xbox>; that road is cut, and its two libraries are no longer placed beside the
+program.
 
 ## The sound chip's decoder: FFmpeg
 
@@ -253,8 +244,11 @@ Place beside the game's program file:
 
 - `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` from AMD's FidelityFX SDK release v2.4.0
   (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.4.0>, `Kits/FidelityFX/signedbin`,
-  AMD's binary licence, see `NOTICE.md`), as AMD signed them;
-- the weave's own `amdxc64.dll`, which `weave\build.cmd` builds from `weave/amd_driver_standin.cpp`.
+  AMD's binary licence, see `NOTICE.md`), as AMD signed them.
+
+AMD's own driver library (`amdxc64.dll`, installed with AMD's graphics driver) answers what that FSR asks of the
+driver: on Windows' own Direct3D 12 the device behind every question is AMD's own. (Until 2026-12-04 the weave built
+a stand-in of that library for the device on Vulkan; it went with that road.)
 
 Leave the installation's own `amd_fidelityfx_loader_xbox.dll` and `amd_fidelityfx_upscaler_xbox.dll` in their place.
 

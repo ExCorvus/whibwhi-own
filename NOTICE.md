@@ -8,10 +8,17 @@ The reverse-engineering findings, the memory/rendering model, and the porting ap
 (`FINDINGS.md`, `ATTRIBUTION.md`) are her original work, developed with an AI coding agent
 (see `ATTRIBUTION.md` for the split of ideas vs implementation).
 
-## Third-party library used at run time: vkd3d-proton (LGPL-2.1)
+## Microsoft's Direct3D 12 Agility SDK runtime (Microsoft's licence)
 
-The weave answers the game's Direct3D 12 calls on a PC device made by **vkd3d-proton** (Direct3D 12 implemented on
-Vulkan), which lets the game's own memory be opened on the graphics card without a copy. vkd3d-proton is copyright
+Since 2026-12-04 the weave answers the game's Direct3D 12 calls on a PC device made by Windows' own Direct3D 12, with
+the runtime of **Microsoft's DirectX 12 Agility SDK** (`D3D12Core.dll` of the NuGet package Microsoft.Direct3D.D3D12,
+signed by Microsoft) in a folder `D3D12` beside the game's program file. It is not vendored into this repository:
+get the package from Microsoft (see `docs/BUILD-AND-RUN.md`); its licence comes with the package.
+
+## Third-party library used at run time until 2026-12-04: vkd3d-proton (LGPL-2.1)
+
+Until 2026-12-04 the weave answered the game's Direct3D 12 calls on a PC device made by **vkd3d-proton** (Direct3D 12
+implemented on Vulkan); that road is cut (ExCorvus: "vulkan is not necessary anymore"). vkd3d-proton is copyright
 its authors (Valve / Hans-Kristian Arntzen / contributors) and licensed under the **GNU Lesser General Public License
 v2.1**; its source and license are at <https://github.com/HansKristian-Work/vkd3d-proton> (see its `LICENSE` and
 `COPYING.LESSER`).
@@ -62,8 +69,9 @@ behind the ones they name, to **AMD's FSR for Direct3D 12**, which the port plac
 the signed `amd_fidelityfx_loader_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` from AMD's FidelityFX SDK
 (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>, release v2.4.0, `Kits/FidelityFX/signedbin`). The
 installation's own FSR files stay in their place. Behind AMD's Direct3D FSR answers the FSR 4 library of AMD's
-graphics driver installed on the PC: the weave's own `amdxc64.dll` stands in under the name of the driver library that
-FSR looks for and passes FSR's request on to it (credit for what it was read from in `ATTRIBUTION.md`). Between
+graphics driver installed on the PC, through AMD's own driver library (`amdxc64.dll`). Until 2026-12-04, while the
+device ran on Vulkan, the weave's own `amdxc64.dll` stood in under that library's name and passed FSR's request on
+(credit for what it was read from in `ATTRIBUTION.md`). Between
 2026-12-02 evening and 2026-12-03 the port placed AMD's Vulkan FSR (`amd_fidelityfx_loader_vk.dll`,
 `amd_fidelityfx_upscaler_vk.dll`) instead.
 

@@ -34,7 +34,8 @@ in practice.
 - **Nothing is bypassed, and FSR's calls are redirected, not written down.** ExCorvus, 2026-12-03: "we cannot
   bypass anything"; "you need to redirect them, not WRITE THEM DOWN"; "THEY ARE PC OBJECTS THERE IS NO REASON TO
   RETRANSLATE IT ONLY TO TELL TO MY FSR THROUGH THE CORRECT INPUTS". The game's five FSR calls go to AMD's Direct3D FSR
-  (her FSR, with the driver's FSR 4 library behind the weave's stand-in `amdxc64.dll`), each with the PC objects behind
+  (her FSR, with the driver's FSR 4 library behind AMD's own driver library `amdxc64.dll`; until 2026-12-04 behind the
+  weave's stand-in of it), each with the PC objects behind
   the ones it names; nothing else changes and nothing is written down. No success for work that was not done (a
   drawing pipeline the PC device refuses gets the PC device's own answer).
 - **Our measurements must not be in the way of the flow** (rule 13). Measuring is a run of its own
@@ -50,10 +51,13 @@ in practice.
 ## 2. In the port on purpose. Do not undo
 
 - AMD's Direct3D FSR beside the program (`amd_fidelityfx_loader_dx12.dll` 2.3.0, `amd_fidelityfx_upscaler_dx12.dll`
-  4.1.2, signed by AMD) and the weave's stand-in `amdxc64.dll`, which writes nothing down. AMD's Vulkan FSR is set
-  aside in `C:\whiwhi-alpha\set-aside-vulkan-fsr`.
-- The graphics library of the fork's branch `port-notes`: the door writes no notes outside a measuring run.
-  Since 2026-12-02 late with one correction: the door's typed buffer store names all four of its values.
+  4.1.2, signed by AMD), with AMD's own driver library `amdxc64.dll` behind it. AMD's Vulkan FSR is set aside in
+  `C:\whiwhi-alpha\set-aside-vulkan-fsr`.
+- Windows' own Direct3D 12, with the Agility SDK's runtime 1.621 in the port's folder `D3D12` (ExCorvus, 2026-12-04:
+  "you can basically cut the former path. we don't need to first vulkan it and then dx it again"; "vulkan is not
+  necessary anymore. the weave's thinness is of the highest importance"). The graphics library of the fork (Direct3D
+  12 on Vulkan) and the weave's stand-in `amdxc64.dll` are set aside in `C:\whiwhi-alpha\set-aside-vulkan-road`;
+  they are the Vulkan road, not to be brought back.
 - No note files, tallies by file, or counts inside the program's calls (the size file, the storage tally by name,
   the frame's job count, the sound decoder's warnings).
 - Device slot 67 makes the program's compute pipelines from the four pieces it is handed, through the door
@@ -74,12 +78,15 @@ FINDINGS of 2026-12-02; that is where they stay.
 - Giving a command list memory of its own.
 - A count of the heart's pace.
 
-## 4. Where a loading start stops today (a fact, not a task)
+## 4. Where a start stops today (a fact, not a task)
 
-About two and a half minutes in, directly after the dispatches of the installation's ray-tracing library, the
-device is lost and the graphics driver fails (Windows writes LiveKernelEvent 141). It is the same with every FSR
-set-up tried, and with Windows' GPU timeout at 60 seconds instead of 2 (2026-12-04 03:18, FINDINGS). A start to the account prompt or the loading screen does not reach it. Do not ask ExCorvus for a
-start that runs into it unless the step cannot be seen any other way.
+On Windows' own Direct3D 12 (since 2026-12-04 18:04): 2.5 seconds in. The device is made; the first call without its
+answer is device slot 133, a buffer on the program's own memory, which Windows' `OpenExistingHeapFromAddress1` refuses
+(0x80070057); the program stops at its own check (FINDINGS 2026-12-04, "the Vulkan road cut").
+
+On the Vulkan road, until then: about two and a half minutes in, directly after the dispatches of the installation's
+ray-tracing library, the device was lost and the graphics driver failed (Windows writes LiveKernelEvent 141), with
+every FSR set-up tried and with Windows' GPU timeout at 60 seconds instead of 2 (2026-12-04 03:18, FINDINGS).
 
 ## 5. Left in the port from 2026-12-02 and not decided
 
