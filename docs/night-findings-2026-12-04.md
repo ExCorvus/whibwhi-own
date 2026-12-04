@@ -50,6 +50,12 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
    groups or threads (as the direct dispatch of list slot 80 takes them) is not established.
    - Found on the way: nine more log lines of the graphics library said the PC lacks something (one of them type
      105's, in every start). Reworded, built and tested (FINDINGS, "rule D, second pass"); not put into the port.
+4. **Device slot 57** (FINDINGS, "night finding 4"), from the record: the drawing counterpart of slot 67, a pipeline
+   made from the program's own compiled code, one piece per stage, kept as a base pipeline and completed later
+   through device slot 55 with a small description of the rest of the state. Answered "not implemented", so slot 55
+   is never asked and every drawing pipeline comes whole through slot 86. **Windows' form:** Direct3D 12 makes a
+   drawing pipeline only whole; the whole pipeline would be made when slot 55 gives the rest, with the door writing
+   each stage from the compiled code as it does for slot 67. A reading, not a step taken.
 
 ## For ExCorvus in the morning
 
@@ -58,3 +64,5 @@ what it gets today, and where Windows has the same thing (rule D). Nothing else.
 2. Rule D, second pass: the graphics library with nine more log lines reworded (sha256 541f68f9dea48f96...) waits
    in weave/build. Putting it into the port and checking one start's log is yours to say.
 3. Type 105: the next reading is the program's code that writes its records, to tell threads from thread groups.
+4. Slot 57: whether the drawing pipelines' first road (slot 57, then slot 55) is to be answered like slot 67's is
+   yours to say; today every drawing pipeline takes the second road, slot 86.
