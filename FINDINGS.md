@@ -24,8 +24,13 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
 - **The start in the program's order, read again from the start of 2026-12-04 01:33** (entry "the start of 01:33 in
   the program's order"; [docs/readings/2026-12-04-the-start-in-the-programs-order.md](docs/readings/2026-12-04-the-start-in-the-programs-order.md)):
   the first call not answered in full is the graphics device's creation, D3D12XboxCreateDevice (nothing of the
-  program's 64-byte creation block is applied). Device slot 67's first stop is at 8.0 s. chad's one call in the
+  program's 80-byte creation block is applied). Device slot 67's first stop is at 8.0 s. chad's one call in the
   start, the connect, is answered. This replaces "The start, in the program's order" below.
+- **The creation block, read** (entry "the device's creation block";
+  [docs/readings/2026-12-04-the-device-creation-block.md](docs/readings/2026-12-04-the-device-creation-block.md)):
+  its values are the title's own and the same in every start (0x20004 at +0, 0x100000 at +8, 1 at +0x20, +0x24 and
+  +0x28, 0x20 at +0x3c). Microsoft names the structure's members in its public sample code; which place is which
+  member stands only in its NDA reference, not opened.
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11146,3 +11151,13 @@ Reading: [docs/readings/2026-12-04-the-start-in-the-programs-order.md](docs/read
 - **On ExCorvus's sentence** ("the reason it always crashes there is probably because important things rely on chad"): nothing in the start's lines shows something that rests on chad and goes without its answer. The first call not answered in full lies in the graphics strand, at the device, before the sound starts.
 - **Not established:** what the creation block asks; which of these calls, if any, is why the start ends where it ends.
 - Also: the Current state block and the table "Where the sequence stands" in docs/SEQUENCE.md now follow this reading.
+
+## 2026-12-04 - the device's creation block: the program's values are its own and fixed; Microsoft names the members in public, their places only in its NDA reference (read, no build; ExCorvus: "Yes, read it")
+
+Reading: [docs/readings/2026-12-04-the-device-creation-block.md](docs/readings/2026-12-04-the-device-creation-block.md). Read on the port's copy of the program, read-only; Microsoft's public pages and public sample code. Microsoft's NDA pages were not opened (safety rule 9). Nothing was built; nothing in the port changed.
+
+- **The block:** 80 bytes (0x50), cleared, then 0x20004 at +0, 0x100000 at +8, 1 at +0x20 and +0x24, 1 at +0x28, 0x20 at +0x3c; every other place 0 (fn 0x2478440, before the call at 0x24785b7). **Correction:** the record has said 64 bytes since 2026-11-27, and the entry and readings of this night repeated it; the three 32-byte stores that clear the block reach to +0x4f. The weave's log names the first four 32-bit words.
+- **The two values from the settings are fixed at 1.** They are +0x19f and +0x1a0 of the program's settings record (at 0xa9437b8 when the device is made). The record starts with both at 0 (its constructor, fn 0x5eb1c60). At start-up the callback fn 0x2241f10 writes 0x101 over the two bytes with no condition; the callback after it is a bare return (fn 0x5955790). The record is copied into the application object, and then whole over 0xa9437b8 (fn 0x19f4df0) right before the graphics set-up reads it. No other writer was found on that path. None of the block's values comes from the player, a file or the machine.
+- **Microsoft in public:** the pages for D3D12XBOX_CREATE_DEVICE_PARAMETERS, D3D12XBOX_CREATE_DEVICE_FLAGS, D3D12XBOX_PROCESS_DEBUG_FLAGS and D3D12ConfigureVirtualMemoryX are in its NDA documentation (8 of the 160 pages of the d3d12_xs reference on docs.xbox.com are public). Its public sample code on GitHub (Xbox-GDK-Samples, Xbox-ATG-Samples, DirectML) sets the members by name: Version, ProcessDebugFlags, GraphicsCommandQueueRingSizeBytes, GraphicsScratchMemorySizeBytes, ComputeScratchMemorySizeBytes, DisableGeometryShaderAllocations, DisableTessellationShaderAllocations, and on the Series consoles DisableDXR, CreateDeviceFlags, AmplificationShaderIndirectArgsBufferSize and AmplificationShaderPayloadBufferSize.
+- **Not established:** which member each of the program's six values is. The order and the places are only in the NDA reference.
+- Corrected with it: the Current state block and SEQUENCE.md (80 bytes); a note at the top of the reading of the start of 01:33; the label of the clearing check in measure/graphics_calls.py and measure/README.md (the check itself, the three places of the stores, is unchanged).

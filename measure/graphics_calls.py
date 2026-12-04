@@ -2,7 +2,7 @@
 XboxBvhBuilder library:
 
 - the device is asked for once, by fn 0x2478440 through a jump to the D3D12XboxCreateDevice import, after the
-  program has registered and shown its own window; the 64-byte creation block and the call's arguments;
+  program has registered and shown its own window; the 80-byte creation block and the call's arguments;
 - what it asks of the device right after (custom heap properties, the pool queue, the objects of slot 48, the
   command signatures, the version-dependent slot 49);
 - the builder library's seven methods and where each is called; the one builder object of 0x18 bytes kept in
@@ -99,7 +99,8 @@ c.same("the creation block: the fields the program sets (the rest of its 64 byte
                0x28: 1, 0x3C: 0x20})
 zeroed = sorted(ins.operands[0].mem.disp for ins in setup[at[CALL] - 20:at[CALL]]
                 if ins.mnemonic == "vmovups" and ins.operands[0].type == X86_OP_MEM)
-c.same("the block is cleared with three 32-byte stores first (at +0, +0x20, +0x30: 64 bytes)", zeroed, [0, 0x20, 0x30])
+# Corrected 2026-12-04: the label said 64 bytes; three 32-byte stores at +0, +0x20 and +0x30 reach to +0x4f.
+c.same("the block is cleared with three 32-byte stores first (at +0, +0x20, +0x30: 80 bytes)", zeroed, [0, 0x20, 0x30])
 c.same("the call's arguments: adapter, block, interface id, where the device arrives",
        [argument_before(CALL, "rcx") if argument_before(CALL, "rcx") is not None else
         argument_before(CALL, "ecx"), argument_before(CALL, "rdx"), argument_before(CALL, "r8"),
