@@ -188,6 +188,8 @@ const char* page_property_name(D3D12_CPU_PAGE_PROPERTY property) {
     }
 }
 
+void exercise(ID3D12Resource* placed, std::uint64_t bytes, unsigned char* cpu, const unsigned char* second);
+
 // On a heap Windows opened: a buffer at `place` in it, the card reads what the processor wrote at `cpu` (null: the
 // processor has no access there) and writes bytes the processor reads at `cpu` and through `second` (or null).
 void use_heap(ID3D12Heap* heap, std::uint64_t bytes, unsigned char* cpu, const unsigned char* second,
@@ -218,6 +220,13 @@ void use_heap(ID3D12Heap* heap, std::uint64_t bytes, unsigned char* cpu, const u
     if (FAILED(hr)) {
         return;
     }
+    exercise(placed, bytes, cpu, second);
+    placed->Release();
+}
+
+// The card reads what the processor wrote at `cpu` (null: the processor has no access there) out of `resource`, and
+// writes bytes into it that the processor reads at `cpu` and through `second` (or null).
+void exercise(ID3D12Resource* placed, std::uint64_t bytes, unsigned char* cpu, const unsigned char* second) {
     void* out = nullptr;
     void* in = nullptr;
     g_readback->Map(0, nullptr, &out);
@@ -262,7 +271,6 @@ void use_heap(ID3D12Heap* heap, std::uint64_t bytes, unsigned char* cpu, const u
     const D3D12_RANGE nothing_written{0, 0};
     g_upload->Unmap(0, nullptr);
     g_readback->Unmap(0, &nothing_written);
-    placed->Release();
 }
 
 // Opens [at, at + bytes) with OpenExistingHeapFromAddress1; where Windows refuses, asks OpenExistingHeapFromAddress
@@ -301,9 +309,10 @@ void committed(const char* name, DWORD protect, std::uint64_t offset, std::uint6
 }
 
 // A range for pages as the memory library makes one: a placeholder split into 64 KiB placeholders, each replaced by a
-// view of one page of the section (page first + i at step i) with the given access; `mapped` false leaves the
-// placeholders.
-unsigned char* range_for_pages(HANDLE section, DWORD access, bool mapped, std::uint64_t first = 0) {
+// view of one page of the section (page first + i at step i, or first + 15 - i when `reverse`) with the given access;
+// `mapped` false leaves the placeholders.
+unsigned char* range_for_pages(HANDLE section, DWORD access, bool mapped, std::uint64_t first = 0,
+                               bool reverse = false) {
     auto* base = static_cast<unsigned char*>(
         below_the_line(kRangeSteps * kPage, MEM_RESERVE | MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS));
     if (!base) {
@@ -321,7 +330,8 @@ unsigned char* range_for_pages(HANDLE section, DWORD access, bool mapped, std::u
         }
     }
     for (std::uint64_t step = 0; step < kRangeSteps; ++step) {
-        if (!MapViewOfFile3(section, GetCurrentProcess(), base + step * kPage, (first + step) * kPage, kPage,
+        const std::uint64_t page = first + (reverse ? kRangeSteps - 1 - step : step);
+        if (!MapViewOfFile3(section, GetCurrentProcess(), base + step * kPage, page * kPage, kPage,
                             MEM_REPLACE_PLACEHOLDER, access, nullptr, 0)) {
             std::printf("      page %llu could not be mapped (error %lu)\n", static_cast<unsigned long long>(step),
                         GetLastError());
@@ -556,6 +566,68 @@ int main() {
                 use_heap(heap, kRangeSteps * kPage, range, window + kFirst * kPage, kFirst * kPage);
                 heap->Release();
             }
+        }
+        release_range(range, true);
+    }
+    // The weave's way for one buffer over pages that lie in the section in another order than at the program's
+    // addresses (weave/d3d12_xs.cpp, device slot 133): a reserved buffer, each 64 KiB tile set to the page that holds it
+    // (UpdateTileMappings onto the section's heap), asked with and without the cross-adapter flag.
+    // With the flag first: without it, Windows' runtime removes the device at the tile mapping (0x887A0001, an invalid
+    // call; FINDINGS 2026-12-04).
+    for (const bool cross_adapter : {true, false}) {
+        if (g_lost) {
+            break;
+        }
+        constexpr std::uint64_t kFirst = 200;
+        std::printf("\n  the range (pages %llu to %llu of the section, in reverse order), one reserved buffer over it with "
+                    "its tiles set to the section's pages%s\n",
+                    static_cast<unsigned long long>(kFirst), static_cast<unsigned long long>(kFirst + kRangeSteps - 1),
+                    cross_adapter ? " (asked with the cross-adapter flag)" : "");
+        unsigned char* range = range_for_pages(section, PAGE_READWRITE, true, kFirst, true);
+        ID3D12Heap* heap = nullptr;
+        if (range && SUCCEEDED(g_device3->OpenExistingHeapFromFileMapping(section, IID_PPV_ARGS(&heap)))) {
+            D3D12_RESOURCE_DESC desc{};
+            desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            desc.Width = kRangeSteps * kPage;
+            desc.Height = 1;
+            desc.DepthOrArraySize = 1;
+            desc.MipLevels = 1;
+            desc.SampleDesc.Count = 1;
+            desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS |
+                         (cross_adapter ? D3D12_RESOURCE_FLAG_ALLOW_CROSS_ADAPTER : D3D12_RESOURCE_FLAG_NONE);
+            ID3D12Resource* reserved = nullptr;
+            const HRESULT hr =
+                g_device->CreateReservedResource(&desc, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&reserved));
+            std::printf("      CreateReservedResource (%llu bytes): 0x%08lx\n",
+                        static_cast<unsigned long long>(desc.Width), static_cast<unsigned long>(hr));
+            say_debug_layer();
+            if (SUCCEEDED(hr)) {
+                D3D12_TILED_RESOURCE_COORDINATE where[kRangeSteps] = {};
+                D3D12_TILE_REGION_SIZE sizes[kRangeSteps] = {};
+                D3D12_TILE_RANGE_FLAGS flags[kRangeSteps] = {};
+                UINT starts[kRangeSteps] = {};
+                UINT counts[kRangeSteps] = {};
+                for (std::uint64_t i = 0; i < kRangeSteps; ++i) {
+                    where[i].X = static_cast<UINT>(i);
+                    sizes[i].NumTiles = 1;
+                    flags[i] = D3D12_TILE_RANGE_FLAG_NONE;
+                    starts[i] = static_cast<UINT>(kFirst + kRangeSteps - 1 - i);
+                    counts[i] = 1;
+                }
+                g_queue->UpdateTileMappings(reserved, static_cast<UINT>(kRangeSteps), where, sizes, heap,
+                                            static_cast<UINT>(kRangeSteps), flags, starts, counts,
+                                            D3D12_TILE_MAPPING_FLAG_NONE);
+                const bool set = wait_for_card();
+                std::printf("      its %llu tiles set to the section's pages in the program's order: %s\n",
+                            static_cast<unsigned long long>(kRangeSteps), set ? "done" : "NOT done");
+                say_debug_layer();
+                if (set) {
+                    exercise(reserved, kRangeSteps * kPage, range, nullptr);
+                }
+                reserved->Release();
+            }
+            heap->Release();
         }
         release_range(range, true);
     }

@@ -99,7 +99,9 @@ ran"). Entry "the door follows a copy of the interpolation register". In the por
   runtime takes the sections that hold the pages, by their handles; since 19:01 the weave opens them so. A start still
   stops 2.5 s in at slot 133: its 174 MiB buffer begins on the 27 MiB second part of the program's large descriptor
   heap memory and goes on into the next pieces of the same split placeholder, whose pages lie in the section in
-  another order, which one placed buffer cannot hold.
+  another order, which one placed buffer cannot hold. Windows' runtime takes no tiles on the program's memory either:
+  setting a reserved buffer's tiles onto a section's heap removes the device (entry "Windows' own runtime takes no
+  tiles on the program's memory").
 
 The points below are as they stood at 16:48 where nothing above replaces them.
 
@@ -11635,4 +11637,13 @@ Read in the program and the installation's ray-tracing library (read-only), and 
   - Everything up to device slot 133 as at 18:04.
   - Slot 133: the program's buffer of 182,452,224 bytes begins on a range for pages of 27 MiB (28,311,552 bytes, protection 0x8404, graphics execute-read and write-combined), whose pages lie one after the other in one section: that much Windows' runtime takes. The buffer goes on past it, and the pages behind are not the next ones in the section, so no one place in one heap holds the buffer; the weave answers that (0x80070057), and the program stops at its own check 2.5 seconds in, as before. No driver failure.
   - In the record: the 27 MiB is the second part of the program's large descriptor heap's memory, and the program's 174 MiB buffer begins there on purpose (entry of 2026-12-01 "where the table lies"; rule 11); the program splits one placeholder into five pieces and maps pages into them (entry of 2026-11-26 "the game's graphics start-up completes", its point "a buffer over the game's own memory").
-- **The start's next call, as a fact:** device slot 133, one buffer over pages that lie in the section in another order than at the program's addresses. In Windows' own form that is a reserved buffer whose 64 KiB tiles are set to those pages, the calls the card's view already makes; not adapted yet.
+- **The start's next call, as a fact:** device slot 133, one buffer over pages that lie in the section in another order than at the program's addresses. In Windows' own form that is a reserved buffer whose 64 KiB tiles are set to those pages, the calls the card's view already makes; not adapted yet. (Checked the same evening: Windows' runtime refuses exactly that; next entry.)
+
+## 2026-12-04 - Windows' own runtime takes no tiles on the program's memory: setting a reserved buffer's tiles onto a section's heap removes the device (0x887A0001), with and without the cross-adapter flag (checked outside the game; ExCorvus: "ok, let's go")
+
+- **Asked:** slot 133's buffer over pages in another order, as a reserved buffer with its tiles set to those pages (the card's view's calls). Checked on the card first, outside the game.
+- **The check** (measure/card_memory.cpp): a range for pages with its 16 pages mapped in reverse order, the section that holds them opened by its handle, a reserved buffer of 1 MiB made (Windows answered 0x0), its 16 tiles set onto the section's heap in the program's order with UpdateTileMappings on the check's own queue. At that call Windows' runtime removed the device: GetDeviceRemovedReason answers 0x887A0001, an invalid call. The same with the reserved buffer asked with the cross-adapter flag (the section's heap carries the cross-adapter flags, 0x421).
+- **Not a driver failure:** Windows' system log holds no event of the display driver in those minutes and there is no new kernel report; the runtime removed the check's own device. The machine and the card went on; the next check ran on a new device.
+- **So:** on Windows' own runtime the card takes the program's pages only as heaps, in the order their section has them. A buffer the program lays over pages in another order has no tiled form on the program's memory there. Windows' own words for the refusal need its debug layer (the optional feature "Graphics Tools", not on the PC).
+- **The card's view** (queue slot 31, entry of 2026-12-02 "the program's page table handed to the driver") sets its tiles onto the pool's pieces the same way; on Windows' runtime its first page-table call meets the same refusal. Today's starts do not reach it (they stop at slot 133).
+- Nothing in the weave or the port changed by this check.
