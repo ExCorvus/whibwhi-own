@@ -53,7 +53,13 @@ in practice.
 - AMD's Direct3D FSR beside the program (`amd_fidelityfx_loader_dx12.dll` 2.3.0, `amd_fidelityfx_upscaler_dx12.dll`
   4.1.2, signed by AMD), with AMD's own driver library `amdxc64.dll` behind it. AMD's Vulkan FSR is set aside in
   `C:\whiwhi-alpha\set-aside-vulkan-fsr`.
-- Windows' own Direct3D 12, with the Agility SDK's runtime 1.621 in the port's folder `D3D12` (ExCorvus, 2026-12-04:
+- **Since 2026-12-05 the port runs again on what worked** (ExCorvus, 2026-12-05: "i said it's important to have the
+  weave thin, not that you need to overwrite your own rules to make it nothing but thin. i want you to bring back what
+  worked, how often do i have to say it"): the build the entire intro ran with on 2026-12-03 21:48 and after:
+  d3d12_xs.dll 541f68f9..., xmem.dll 9e408d23..., the fork's d3d12core.dll f2f4484b... with d3d12_vk.dll, and the
+  weave's amdxc64.dll. The DX12 road's files are in `game\set-aside-before-bring-back`. The entry below is how it
+  stood from 2026-12-04 18:04 to 2026-12-05 01:00; the cut broke "replace roads, don't cut".
+- (2026-12-04 to 2026-12-05) Windows' own Direct3D 12, with the Agility SDK's runtime 1.621 in the port's folder `D3D12` (ExCorvus, 2026-12-04:
   "you can basically cut the former path. we don't need to first vulkan it and then dx it again"; "vulkan is not
   necessary anymore. the weave's thinness is of the highest importance"). The graphics library of the fork (Direct3D
   12 on Vulkan) and the weave's stand-in `amdxc64.dll` are set aside in `C:\whiwhi-alpha\set-aside-vulkan-road`;
